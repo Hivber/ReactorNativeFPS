@@ -20,7 +20,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
 public final class MainActivity extends Activity {
- private GameView game;
+ private GameView game;private HudView hud;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -28,10 +28,10 @@ public final class MainActivity extends Activity {
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
   FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
   game=new GameView();root.addView(game,new FrameLayout.LayoutParams(-1,-1));
-  root.addView(new HudView(),new FrameLayout.LayoutParams(-1,-1));
+  hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
- @Override protected void onPause(){if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
+ @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
  private final class GameView extends GLSurfaceView {
   private final GameRenderer renderer;
@@ -75,7 +75,7 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.FILL);p.setColor(0x990d171b);c.drawRoundRect(w*.39f,h*.035f,w*.61f,h*.095f,12,12,p);
    p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.max(12,h*.022f));p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));c.drawText("REACTOR   /   SECURE ZONE",w*.5f,h*.075f,p);
    p.setColor(0x990d171b);c.drawRoundRect(w*.78f,h*.035f,w*.97f,h*.10f,10,10,p);
-   p.setColor(Color.WHITE);p.setTextAlign(Paint.Align.CENTER);c.drawText("30  /  120     •     HP 100",w*.875f,h*.077f,p);
+   p.setColor(Color.WHITE);p.setTextAlign(Paint.Align.CENTER);c.drawText("TACTICAL HUD",w*.875f,h*.077f,p);
   }
   @Override public boolean onTouchEvent(MotionEvent e){
    int a=e.getActionMasked(),idx=e.getActionIndex();
@@ -90,7 +90,7 @@ public final class MainActivity extends Activity {
     if(at>=0){int control=active.valueAt(at);active.removeAt(at);game.control(control,false);invalidate();return true;}
     return active.size()>0;
    }
-   if(a==MotionEvent.ACTION_CANCEL){for(int i=0;i<active.size();i++)game.control(active.valueAt(i),false);active.clear();invalidate();return true;}
+   if(a==MotionEvent.ACTION_CANCEL){releaseControls();return true;}
    return active.size()>0;
   }
  }
