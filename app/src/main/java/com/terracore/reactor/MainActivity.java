@@ -40,6 +40,7 @@ public final class MainActivity extends Activity {
   @Override public boolean onTouchEvent(MotionEvent e){int a=e.getActionMasked(),i=e.getActionIndex();switch(a){case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_POINTER_DOWN:send(0,i,e);break;case MotionEvent.ACTION_MOVE:for(int p=0;p<e.getPointerCount();p++)send(1,p,e);break;case MotionEvent.ACTION_POINTER_UP:case MotionEvent.ACTION_UP:send(2,i,e);break;case MotionEvent.ACTION_CANCEL:queueEvent(renderer::releaseAllTouches);break;default:break;}return true;}
   void releaseTouches(){queueEvent(renderer::releaseAllTouches);}
   void control(int id,boolean down){queueEvent(()->renderer.control(id,down));}
+  void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
   private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();
@@ -56,43 +57,57 @@ public final class MainActivity extends Activity {
    return 0;
   }
   private float dist(float x,float y,float cx,float cy){float dx=x-cx,dy=y-cy;return (float)Math.sqrt(dx*dx+dy*dy);}
-  private void button(Canvas c,float x,float y,float r,String label,boolean large){
+  private void icon(Canvas c,float x,float y,float r,int type){
+   p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2.4f,r*.105f));p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+   float u=r*.48f;
+   if(type==1){c.drawCircle(x,y,u*.72f,p);c.drawCircle(x,y,u*.22f,p);c.drawLine(x-u,y,x-u*.55f,y,p);c.drawLine(x+u*.55f,y,x+u,y,p);c.drawLine(x,y-u,x,y-u*.55f,p);c.drawLine(x,y+u*.55f,x,y+u,p);}
+   else if(type==2){c.drawCircle(x,y,u*.68f,p);c.drawLine(x-u,y,x-u*.3f,y,p);c.drawLine(x+u*.3f,y,x+u,y,p);c.drawLine(x,y-u,x,y-u*.3f,p);c.drawLine(x,y+u*.3f,x,y+u,p);c.drawCircle(x,y,u*.16f,p);}
+   else if(type==3){c.drawLine(x,y+u*.9f,x,y-u*.35f,p);c.drawLine(x,y-u*.35f,x-u*.38f,y+u*.05f,p);c.drawLine(x,y-u*.35f,x+u*.38f,y+u*.05f,p);c.drawCircle(x,y+u*.55f,u*.15f,p);}
+   else if(type==4){c.drawCircle(x-u*.2f,y-u*.48f,u*.17f,p);c.drawLine(x-u*.1f,y-u*.25f,x+u*.25f,y+u*.12f,p);c.drawLine(x+u*.25f,y+u*.12f,x+u*.68f,y+u*.12f,p);c.drawLine(x+u*.05f,y-u*.02f,x-u*.45f,y+u*.48f,p);c.drawLine(x+u*.25f,y+u*.12f,x+u*.5f,y+u*.55f,p);}
+   else if(type==5){android.graphics.RectF a=new android.graphics.RectF(x-u,y-u,x+u,y+u);c.drawArc(a,35,285,false,p);c.drawLine(x+u*.83f,y-u*.1f,x+u*.35f,y-u*.12f,p);c.drawLine(x+u*.83f,y-u*.1f,x+u*.72f,y-u*.58f,p);}
+   else if(type==6){c.drawLine(x-u,y-u*.35f,x+u*.75f,y-u*.35f,p);c.drawLine(x+u*.75f,y-u*.35f,x+u*.4f,y-u*.68f,p);c.drawLine(x+u*.75f,y-u*.35f,x+u*.4f,y-u*.02f,p);c.drawLine(x+u,y+u*.35f,x-u*.75f,y+u*.35f,p);c.drawLine(x-u*.75f,y+u*.35f,x-u*.4f,y+u*.02f,p);c.drawLine(x-u*.75f,y+u*.35f,x-u*.4f,y+u*.68f,p);}
+  }
+  private void button(Canvas c,float x,float y,float r,int type,boolean large){
    p.setStyle(Paint.Style.FILL);p.setColor(0x55202b30);c.drawCircle(x,y,r,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,r*.055f));p.setColor(0xbbe2ece9);c.drawCircle(x,y,r,p);
-   p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);p.setTextSize(large?r*.37f:r*.32f);p.setColor(Color.WHITE);c.drawText(label,x,y+p.getTextSize()*.35f,p);
+   icon(c,x,y,r*.78f,type);
   }
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);float w=getWidth(),h=getHeight(),r=radius();
    p.setStyle(Paint.Style.FILL);p.setColor(0x38202b30);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0x88d6e4df);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.FILL);p.setColor(0x665f7773);c.drawCircle(w*.16f,h*.77f,r*.82f,p);
-   button(c,w*.875f,h*.58f,r*1.35f,"FIRE",true);
-   button(c,w*.745f,h*.75f,r,"ADS",false);
-   button(c,w*.895f,h*.82f,r,"JUMP",false);
-   button(c,w*.785f,h*.90f,r,"C",false);
-   button(c,w*.615f,h*.89f,r,"R",false);
-   button(c,w*.60f,h*.70f,r,"SWAP",false);
+   button(c,w*.875f,h*.58f,r*1.35f,1,true);
+   button(c,w*.745f,h*.75f,r,2,false);
+   button(c,w*.895f,h*.82f,r,3,false);
+   button(c,w*.785f,h*.90f,r,4,false);
+   button(c,w*.615f,h*.89f,r,5,false);
+   button(c,w*.60f,h*.70f,r,6,false);
    p.setStyle(Paint.Style.FILL);p.setColor(0x990d171b);c.drawRoundRect(w*.39f,h*.035f,w*.61f,h*.095f,12,12,p);
    p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.max(12,h*.022f));p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));c.drawText("REACTOR   /   SECURE ZONE",w*.5f,h*.075f,p);
    p.setColor(0x990d171b);c.drawRoundRect(w*.78f,h*.035f,w*.97f,h*.10f,10,10,p);
-   p.setColor(Color.WHITE);p.setTextAlign(Paint.Align.CENTER);c.drawText("TACTICAL HUD",w*.875f,h*.077f,p);
+   p.setColor(Color.WHITE);p.setTextAlign(Paint.Align.CENTER);c.drawCircle(w*.875f,h*.067f,h*.012f,p);c.drawLine(w*.855f,h*.067f,w*.895f,h*.067f,p);c.drawLine(w*.875f,h*.047f,w*.875f,h*.087f,p);
   }
-  void releaseControls(){for(int i=0;i<active.size();i++)game.control(active.valueAt(i),false);active.clear();invalidate();}
+  void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();invalidate();}
   @Override public boolean onTouchEvent(MotionEvent e){
    int a=e.getActionMasked(),idx=e.getActionIndex();
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
-    if(control==0)return false;
-    active.put(id,control);game.control(control,true);invalidate();return true;
+    active.put(id,control);
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else game.control(control,true);
+    invalidate();return true;
    }
-   if(a==MotionEvent.ACTION_MOVE){return active.size()>0;}
+   if(a==MotionEvent.ACTION_MOVE){
+    for(int i=0;i<e.getPointerCount();i++){int at=active.indexOfKey(e.getPointerId(i));if(at>=0&&active.valueAt(at)==0)game.touchExternal(e.getPointerId(i),1,e.getX(i),e.getY(i));}
+    return true;
+   }
    if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
     int id=e.getPointerId(idx),at=active.indexOfKey(id);
-    if(at>=0){int control=active.valueAt(at);active.removeAt(at);game.control(control,false);invalidate();return true;}
-    return active.size()>0;
+    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else game.control(control,false);invalidate();}
+    return true;
    }
    if(a==MotionEvent.ACTION_CANCEL){releaseControls();return true;}
-   return active.size()>0;
+   return true;
   }
  }
  private static final class GameRenderer implements GLSurfaceView.Renderer {
