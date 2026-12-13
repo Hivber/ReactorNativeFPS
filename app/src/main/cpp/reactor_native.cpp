@@ -23,13 +23,13 @@ static V3 sub(V3 a,V3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 static V3 cross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(s,f);M4 m=ident();m.v[0]=s.x;m.v[1]=u.x;m.v[2]=-f.x;m.v[4]=s.y;m.v[5]=u.y;m.v[6]=-f.y;m.v[8]=s.z;m.v[9]=u.z;m.v[10]=-f.z;m.v[12]=-(s.x*e.x+s.y*e.y+s.z*e.z);m.v[13]=-(u.x*e.x+u.y*e.y+u.z*e.z);m.v[14]=f.x*e.x+f.y*e.y+f.z*e.z;return m;}
 static GLuint program=0,vao=0,vbo=0;static GLint lm,lo,lc;static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static int ammo=30,reserveAmmo=120,kills=0;static bool moving=false,lookActive=false,fireHeld=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;
-struct TouchState{bool active=false;int mode=0;float lastX=0,lastY=0;};static TouchState touches[32];
+struct TouchState{bool active=false;int mode=0;float originX=0,originY=0,lastX=0,lastY=0;};static TouchState touches[32];
 static void clearTouches(){for(auto &t:touches)t=TouchState{};moving=lookActive=fireHeld=false;joyX=joyY=0;}
 static void updateTouch(int id,int action,float x,float y,int w,int h){
  if(id<0||id>=32)return;float nx=x/(float)std::max(1,w),ny=y/(float)std::max(1,h);TouchState &t=touches[id];
- if(action==0){t=TouchState{};t.active=true;t.lastX=x;t.lastY=y;if(nx<.42f){t.mode=1;moving=true;joyX=std::max(-1.f,std::min(1.f,(nx-.20f)*5));joyY=std::max(-1.f,std::min(1.f,(.78f-ny)*4));}else if(nx>.78f&&ny>.62f){t.mode=3;fireHeld=true;}else{t.mode=2;lookActive=true;}}
- else if(action==1&&t.active){if(t.mode==1){joyX=std::max(-1.f,std::min(1.f,(nx-.20f)*5));joyY=std::max(-1.f,std::min(1.f,(.78f-ny)*4));}else if(t.mode==2){float dx=x-t.lastX,dy=y-t.lastY;yaw-=dx*.006f;pitch=std::max(-1.25f,std::min(1.25f,pitch-dy*.005f));}t.lastX=x;t.lastY=y;}
- else if(action==2){t=TouchState{};moving=lookActive=fireHeld=false;joyX=joyY=0;for(const auto &p:touches)if(p.active){if(p.mode==1)moving=true;if(p.mode==2)lookActive=true;if(p.mode==3)fireHeld=true;}for(const auto &p:touches)if(p.active&&p.mode==1){float ax=p.lastX/(float)std::max(1,w),ay=p.lastY/(float)std::max(1,h);joyX=std::max(-1.f,std::min(1.f,(ax-.20f)*5));joyY=std::max(-1.f,std::min(1.f,(.78f-ay)*4));break;}}
+ if(action==0){t=TouchState{};t.active=true;t.originX=t.lastX=x;t.originY=t.lastY=y;if(nx<.42f){t.mode=1;moving=true;joyX=0;joyY=0;}else if(nx>.78f&&ny>.62f){t.mode=3;fireHeld=true;}else{t.mode=2;lookActive=true;}}
+ else if(action==1&&t.active){if(t.mode==1){joyX=std::max(-1.f,std::min(1.f,(x-t.originX)/std::max(1.f,w*.13f)));joyY=std::max(-1.f,std::min(1.f,(t.originY-y)/std::max(1.f,h*.22f)));}else if(t.mode==2){float dx=x-t.lastX,dy=y-t.lastY;yaw-=dx*.006f;pitch=std::max(-1.25f,std::min(1.25f,pitch-dy*.005f));}t.lastX=x;t.lastY=y;}
+ else if(action==2){t=TouchState{};moving=lookActive=fireHeld=false;joyX=joyY=0;for(const auto &p:touches)if(p.active){if(p.mode==1)moving=true;if(p.mode==2)lookActive=true;if(p.mode==3)fireHeld=true;}for(const auto &p:touches)if(p.active&&p.mode==1){joyX=std::max(-1.f,std::min(1.f,(p.lastX-p.originX)/std::max(1.f,w*.13f)));joyY=std::max(-1.f,std::min(1.f,(p.originY-p.lastY)/std::max(1.f,h*.22f)));break;}}
 }
 struct Enemy{float x,z,y,phase;int hp;bool alive;};static Enemy enemies[5]={{-7,-8,1.4f,0,3,true},{7,-15,1.4f,1,3,true},{-5,-23,1.4f,2,3,true},{9,-29,1.4f,3,3,true},{0,2,1.4f,4,3,true}};
 static float verts[]={
