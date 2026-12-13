@@ -44,7 +44,7 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;
   HudView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
@@ -68,16 +68,17 @@ public final class MainActivity extends Activity {
    else if(type==5){android.graphics.RectF a=new android.graphics.RectF(x-u,y-u,x+u,y+u);c.drawArc(a,35,285,false,p);c.drawLine(x+u*.83f,y-u*.1f,x+u*.35f,y-u*.12f,p);c.drawLine(x+u*.83f,y-u*.1f,x+u*.72f,y-u*.58f,p);}
    else if(type==6){c.drawLine(x-u,y-u*.35f,x+u*.75f,y-u*.35f,p);c.drawLine(x+u*.75f,y-u*.35f,x+u*.4f,y-u*.68f,p);c.drawLine(x+u*.75f,y-u*.35f,x+u*.4f,y-u*.02f,p);c.drawLine(x+u,y+u*.35f,x-u*.75f,y+u*.35f,p);c.drawLine(x-u*.75f,y+u*.35f,x-u*.4f,y+u*.02f,p);c.drawLine(x-u*.75f,y+u*.35f,x-u*.4f,y+u*.68f,p);}
   }
+  private boolean isPressed(int type){for(int i=0;i<active.size();i++)if(active.valueAt(i)==type)return true;return false;}
   private void button(Canvas c,float x,float y,float r,int type,boolean large){
-   p.setStyle(Paint.Style.FILL);p.setColor(0x55202b30);c.drawCircle(x,y,r,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,r*.055f));p.setColor(0xbbe2ece9);c.drawCircle(x,y,r,p);
+   boolean down=isPressed(type);p.setStyle(Paint.Style.FILL);p.setColor(down?0x997d9e8e:0x55202b30);c.drawCircle(x,y,r,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,r*.055f));p.setColor(down?0xffffd27a:0xbbe2ece9);c.drawCircle(x,y,r,p);
    icon(c,x,y,r*.78f,type);
   }
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);float w=getWidth(),h=getHeight(),r=radius();
    p.setStyle(Paint.Style.FILL);p.setColor(0x38202b30);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0x88d6e4df);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
-   p.setStyle(Paint.Style.FILL);p.setColor(0x665f7773);c.drawCircle(w*.16f,h*.77f,r*.82f,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(0x665f7773);float sx=stickPointer>=0?stickX:w*.16f,sy=stickPointer>=0?stickY:h*.77f;c.drawCircle(sx,sy,r*.82f,p);
    button(c,w*.875f,h*.58f,r*1.35f,1,true);
    button(c,w*.745f,h*.75f,r,2,false);
    button(c,w*.895f,h*.82f,r,3,false);
@@ -90,28 +91,27 @@ public final class MainActivity extends Activity {
    p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);c.drawCircle(w*.875f,h*.067f,h*.012f,p);c.drawLine(w*.855f,h*.067f,w*.895f,h*.067f,p);c.drawLine(w*.875f,h*.047f,w*.875f,h*.087f,p);
    int[] stats=game.hudStats();int magazine=stats.length>0?stats[0]:0,reserve=stats.length>1?stats[1]:0,kills=stats.length>2?stats[2]:0;
    p.setStyle(Paint.Style.FILL);p.setColor(0xcc0d171b);c.drawRoundRect(w*.80f,h*.78f,w*.975f,h*.91f,12,12,p);
-   p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.052f);c.drawText(String.format(java.util.Locale.US,"%02d",magazine),w*.94f,h*.845f,p);
+   p.setColor(magazine<=5?0xffff705e:0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.052f);c.drawText(String.format(java.util.Locale.US,"%02d",magazine),w*.94f,h*.845f,p);
    p.setColor(0xffaabbb4);p.setTextSize(h*.022f);c.drawText("/ "+reserve+"   |   "+kills+" KILLS",w*.94f,h*.885f,p);
    p.setColor(0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.018f);c.drawText("AMMO",w*.815f,h*.845f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
    postInvalidateDelayed(120);
   }
-  void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();invalidate();}
+  void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();stickPointer=-1;invalidate();}
   @Override public boolean onTouchEvent(MotionEvent e){
    int a=e.getActionMasked(),idx=e.getActionIndex();
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
-    active.put(id,control);
+    active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
     if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else game.control(control,true);
     invalidate();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
-    for(int i=0;i<e.getPointerCount();i++){int at=active.indexOfKey(e.getPointerId(i));if(at>=0&&active.valueAt(at)==0)game.touchExternal(e.getPointerId(i),1,e.getX(i),e.getY(i));}
-    return true;
+    for(int i=0;i<e.getPointerCount();i++){int id=e.getPointerId(i),at=active.indexOfKey(id);if(at>=0&&active.valueAt(at)==0){game.touchExternal(id,1,e.getX(i),e.getY(i));if(id==stickPointer){float dx=e.getX(i)-getWidth()*.16f,dy=e.getY(i)-getHeight()*.77f,max=radius()*1.2f,len=(float)Math.sqrt(dx*dx+dy*dy);if(len>max){dx*=max/len;dy*=max/len;}stickX=getWidth()*.16f+dx;stickY=getHeight()*.77f+dy;}}}invalidate();return true;
    }
    if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
     int id=e.getPointerId(idx),at=active.indexOfKey(id);
-    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else game.control(control,false);invalidate();}
+    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else game.control(control,false);if(id==stickPointer)stickPointer=-1;invalidate();}
     return true;
    }
    if(a==MotionEvent.ACTION_CANCEL){releaseControls();return true;}
