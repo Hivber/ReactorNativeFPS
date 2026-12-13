@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <climits>
+#include <atomic>
 #include "glb_models.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static const char* VS=R"(#version 300 es
@@ -25,7 +26,7 @@ static V3 norm(V3 a){float l=sqrtf(a.x*a.x+a.y*a.y+a.z*a.z);return {a.x/l,a.y/l,
 static V3 sub(V3 a,V3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 static V3 cross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(s,f);M4 m=ident();m.v[0]=s.x;m.v[1]=u.x;m.v[2]=-f.x;m.v[4]=s.y;m.v[5]=u.y;m.v[6]=-f.y;m.v[8]=s.z;m.v[9]=u.z;m.v[10]=-f.z;m.v[12]=-(s.x*e.x+s.y*e.y+s.z*e.z);m.v[13]=-(u.x*e.x+u.y*e.y+u.z*e.z);m.v[14]=f.x*e.x+f.y*e.y+f.z*e.z;return m;}
-static GLuint program=0,vao=0,vbo=0;static GLint lm,lo,lc;static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static int ammo=30,reserveAmmo=120,kills=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static bool pistolSelected=false;static float jumpOffset=0,jumpVelocity=0;
+static GLuint program=0,vao=0,vbo=0;static GLint lm,lo,lc;static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0};static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static bool pistolSelected=false;static float jumpOffset=0,jumpVelocity=0;
 struct TouchState{bool active=false;int mode=0;float originX=0,originY=0,lastX=0,lastY=0;};static TouchState touches[32];
 static void clearTouches(){for(auto &t:touches)t=TouchState{};moving=lookActive=false;fireHeld=hudFireHeld;aimHeld=false;joyX=joyY=0;}
 static void updateTouch(int id,int action,float x,float y,int w,int h){
@@ -40,7 +41,7 @@ static void hudControl(int control,bool down){
  case 2: aimHeld=down;break;
  case 3: if(down&&jumpOffset<=0.001f)jumpVelocity=.13f;break;
  case 4: if(down)crouched=!crouched;break;
- case 5: if(down&&ammo<30&&reserveAmmo>0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;}break;
+ case 5: if(down&&ammo<30&&reserveAmmo>0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}break;
  case 6: if(down)pistolSelected=!pistolSelected;break;
  default:break;
  }
@@ -55,8 +56,8 @@ static float verts[]={
 -.5f,-.5f,.5f,0,-1,0,.5f,-.5f,.5f,0,-1,0,.5f,-.5f,-.5f,0,-1,0,-.5f,-.5f,.5f,0,-1,0,.5f,-.5f,-.5f,0,-1,0,-.5f,-.5f,-.5f,0,-1,0};
 static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSource(x,1,&s,nullptr);glCompileShader(x);GLint ok=0;glGetShaderiv(x,GL_COMPILE_STATUS,&ok);if(!ok){char b[1024];glGetShaderInfoLog(x,1024,nullptr,b);LOGI("shader %s",b);}return x;}
 static void draw(M4 vp,float x,float y,float z,float sx,float sy,float sz,float r,float g,float b){glUseProgram(program);M4 model=mul(trans(x,y,z),scale(sx,sy,sz)),mvp=mul(vp,model);glUniformMatrix4fv(lm,1,GL_FALSE,mvp.v);glUniformMatrix4fv(lo,1,GL_FALSE,model.v);glUniform4f(lc,r,g,b,1);glDrawArrays(GL_TRIANGLES,0,36);}
-static void shoot(){if(ammo<=0||cooldown>0)return;ammo--;cooldown=8;float dx=-sinf(yaw)*cosf(pitch),dy=sinf(pitch),dz=-cosf(yaw)*cosf(pitch);for(auto&e:enemies){if(!e.alive)continue;float vx=e.x-px,vy=e.y-1.55f,vz=e.z-pz,t=vx*dx+vy*dy+vz*dz;if(t<0||t>38)continue;float qx=vx-dx*t,qy=vy-dy*t,qz=vz-dz*t;if(qx*qx+qy*qy+qz*qz<1.15f&&--e.hp<=0){e.alive=false;kills++;} }}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();GLuint a=sh(GL_VERTEX_SHADER,VS),b=sh(GL_FRAGMENT_SHADER,FS);program=glCreateProgram();glAttachShader(program,a);glAttachShader(program,b);glLinkProgram(program);glDeleteShader(a);glDeleteShader(b);GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok)LOGI("program link failed");lm=glGetUniformLocation(program,"uMVP");lo=glGetUniformLocation(program,"uModel");lc=glGetUniformLocation(program,"uColor");glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,sizeof(verts),verts,GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
+static void shoot(){if(ammo<=0||cooldown>0)return;ammo--;hudAmmo.store(ammo);cooldown=8;float dx=-sinf(yaw)*cosf(pitch),dy=sinf(pitch),dz=-cosf(yaw)*cosf(pitch);for(auto&e:enemies){if(!e.alive)continue;float vx=e.x-px,vy=e.y-1.55f,vz=e.z-pz,t=vx*dx+vy*dy+vz*dz;if(t<0||t>38)continue;float qx=vx-dx*t,qy=vy-dy*t,qz=vz-dz*t;if(qx*qx+qy*qy+qz*qz<1.15f&&--e.hp<=0){e.alive=false;kills++;hudKills.store(kills);} }}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);GLuint a=sh(GL_VERTEX_SHADER,VS),b=sh(GL_FRAGMENT_SHADER,FS);program=glCreateProgram();glAttachShader(program,a);glAttachShader(program,b);glLinkProgram(program);glDeleteShader(a);glDeleteShader(b);GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok)LOGI("program link failed");lm=glGetUniformLocation(program,"uMVP");lo=glGetUniformLocation(program,"uModel");lc=glGetUniformLocation(program,"uColor");glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,sizeof(verts),verts,GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeResize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);glViewport(0,0,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);if(!program)return;if(moving){float sp=crouched?.055f:.105f,fx=-sinf(yaw),fz=-cosf(yaw),rx=cosf(yaw),rz=-sinf(yaw);px+=(joyY*fx+joyX*rx)*sp;pz+=(joyY*fz+joyX*rz)*sp;px=std::max(-14.5f,std::min(14.5f,px));pz=std::max(-36.f,std::min(22.f,pz));}if(cooldown>0)cooldown--;if(fireHeld&&cooldown==0)shoot();if(jumpOffset>0||jumpVelocity>0){jumpOffset+=jumpVelocity;jumpVelocity-=.012f;if(jumpOffset<=0){jumpOffset=0;jumpVelocity=0;}}M4 proj=perspective(aimHeld?.78f:1.18f,aspect,.08f,100);V3 eye{px,crouched?1.12f:1.65f,pz};eye.y+=jumpOffset;V3 dir{-sinf(yaw)*cosf(pitch),sinf(pitch),-cosf(yaw)*cosf(pitch)};M4 vp=mul(proj,look(eye,{eye.x+dir.x,eye.y+dir.y,eye.z+dir.z},{0,1,0}));glUseProgram(program);glBindVertexArray(vao);
@@ -72,3 +73,5 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeReleaseTouches(JNIEnv*,jclass){clearTouches();}
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeControl(JNIEnv*,jclass,jint control,jboolean down){hudControl(control,down==JNI_TRUE);}
+
+extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[3]={hudAmmo.load(),hudReserve.load(),hudKills.load()};jintArray out=env->NewIntArray(3);if(out)env->SetIntArrayRegion(out,0,3,values);return out;}
