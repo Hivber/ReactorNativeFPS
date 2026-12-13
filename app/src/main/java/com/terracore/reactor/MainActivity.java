@@ -40,7 +40,7 @@ public final class MainActivity extends Activity {
   @Override public boolean onTouchEvent(MotionEvent e){int a=e.getActionMasked(),i=e.getActionIndex();switch(a){case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_POINTER_DOWN:send(0,i,e);break;case MotionEvent.ACTION_MOVE:for(int p=0;p<e.getPointerCount();p++)send(1,p,e);break;case MotionEvent.ACTION_POINTER_UP:case MotionEvent.ACTION_UP:send(2,i,e);break;case MotionEvent.ACTION_CANCEL:queueEvent(renderer::releaseAllTouches);break;default:break;}return true;}
   void releaseTouches(){queueEvent(renderer::releaseAllTouches);}
   void control(int id,boolean down){queueEvent(()->renderer.control(id,down));}
-  int[] hudStats(){return nativeGetHudStats();}
+  int[] hudStats(){return renderer.hudStats();}
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
@@ -131,6 +131,7 @@ public final class MainActivity extends Activity {
   @Override public void onDrawFrame(GL10 gl){nativeFrame();}
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
+  int[] hudStats(){return nativeGetHudStats();}
   void releaseAllTouches(){nativeReleaseTouches();}
   private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
