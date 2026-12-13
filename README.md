@@ -2,7 +2,7 @@
 Android 原生第一人称动作射击原型，C++17 + OpenGL ES 3.0 + Java Activity / GLSurfaceView。无 WebView、无 Unity / Unreal 等第三方游戏引擎。
 
 ## 当前原型
-- 横屏全屏触控：左侧移动、右侧视角、右下区域持续射击，支持多点触控。
+- 横屏全屏触控：左侧移动摇杆、右侧视角、独立图标按钮；射击/瞄准/移动可同时多点触控。
 - 程序化核电站设备大厅、反应堆、管线和控制柜。
 - 基础命中检测、弹药消耗和巡逻目标生命值。
 - ARM64 Android APK（minSdk 23，targetSdk 28）。
@@ -20,7 +20,7 @@ Android 原生第一人称动作射击原型，C++17 + OpenGL ES 3.0 + Java Acti
 GitHub Actions 在 main 分支构建 ARM64 Debug APK，产物名为 `ReactorNativeFPS-Android-ARM64-Debug`。构建时先运行 `tools/fetch_game_assets.sh` 下载并验证 CC0 武器模型，再构建 APK。本地需 Android SDK、NDK 27.2.12479018、CMake 3.22.1、JDK 17 和 Gradle 8.9。
 
 ## 控制
-左侧拖动移动；右侧拖动转向；右下区域按住射击；左上角轻触切换步枪 / 手枪。
+左侧虚拟摇杆移动；右侧空白区域滑动转向；图标按钮支持按住射击与瞄准，并可同时移动或转向。HUD 实时显示弹匣余弹、备用弹药和击杀数，并提供中心准星。
 
 ## 资产生成
 旧占位资产生成脚本为 `tools/generate_models.py`。来源、许可、模型规格和渲染限制见 `docs/GLB_ASSETS.md`。
