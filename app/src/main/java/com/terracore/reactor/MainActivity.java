@@ -77,6 +77,7 @@ public final class MainActivity extends Activity {
    p.setColor(0x990d171b);c.drawRoundRect(w*.78f,h*.035f,w*.97f,h*.10f,10,10,p);
    p.setColor(Color.WHITE);p.setTextAlign(Paint.Align.CENTER);c.drawText("TACTICAL HUD",w*.875f,h*.077f,p);
   }
+  void releaseControls(){for(int i=0;i<active.size();i++)game.control(active.valueAt(i),false);active.clear();invalidate();}
   @Override public boolean onTouchEvent(MotionEvent e){
    int a=e.getActionMasked(),idx=e.getActionIndex();
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
@@ -103,7 +104,7 @@ public final class MainActivity extends Activity {
    String[][] files={{"rifle","tactical_rifle.glb"},{"pistol","service_pistol.glb"},{"operator","tactical_operator.glb"},{"crate","industrial_supply_crate.glb"}};
    for(String[] item:files){try(InputStream in=context.getAssets().open("models/"+item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadModel(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","GLB rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","GLB load failed: "+item[1],ex);}}
   }
-  @Override public void onSurfaceChanged(GL10 gl,EGLConfig c,int w,int h){nativeResize(w,h);}
+  @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
   @Override public void onDrawFrame(GL10 gl){nativeFrame();}
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
