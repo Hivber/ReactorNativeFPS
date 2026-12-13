@@ -26,3 +26,6 @@ GitHub Actions 在 main 分支构建 ARM64 Debug APK，产物名为 `ReactorNati
 旧占位资产生成脚本为 `tools/generate_models.py`。来源、许可、模型规格和渲染限制见 `docs/GLB_ASSETS.md`。
 
 Asset pipeline note: run `bash tools/fetch_game_assets.sh` to download the pinned CC0 weapon assets before local Android builds.
+
+
+当前触控布局说明：左下固定虚拟摇杆；右侧空白区域控制视角；右侧独立按钮控制开火、ADS、跳跃、蹲下、换弹和武器切换。蹲伏会降低视角与移动速度，跳跃使用简单重力模拟，ADS 会缩小视野角。武器 GLB 的 +Z 前向轴已修正映射到相机前方。
