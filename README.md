@@ -8,19 +8,19 @@ Android 原生第一人称动作射击原型，C++17 + OpenGL ES 3.0 + Java Acti
 - ARM64 Android APK（minSdk 23，targetSdk 28）。
 - 原生 GLB 运行时：通过 cgltf 解析 GLB 2.0 二进制资源，上传顶点 / 法线 / 索引缓冲到 OpenGL ES 3.0。
 
-## GLB 资产运行状态
-- `tactical_rifle.glb`：第一人称主武器模型。
-- `service_pistol.glb`：第一人称副武器模型，可通过屏幕左上角轻触切换。
-- `tactical_operator.glb`：巡逻目标模型。
-- `industrial_supply_crate.glb`：场景补给箱。
+## 游戏资产
+- 主武器：高密度 Assault Carbine，约 11.3k 三角面，来自 3DAssets.dev FPS Guns and Shooting Range。
+- 副武器：高密度 Service Pistol，约 10k 三角面，来自同一资产包。
+- 两个武器模型采用 CC0 1.0 Universal，可修改并随游戏分发；模型在 CI 构建时从固定 CDN 版本下载并校验 GLB 文件头及文件大小。
+- 战术人员和补给箱目前仍为原有程序生成的占位模型，后续资产阶段再替换。
 
-当前渲染支持 GLB 节点变换、POSITION / NORMAL 顶点属性、索引网格和 PBR 基础颜色因子。现有模型没有贴图、骨骼或动画；当前光照为实时简单方向光，不是完整金属度 / 粗糙度 PBR 管线。
+武器模型具有明显高于旧占位模型的几何细节和多个独立网格 / 材质组。当前原生渲染器读取节点变换、POSITION / NORMAL、索引网格和 PBR 基础颜色因子；尚未实现贴图采样、完整金属度 / 粗糙度光照、骨骼蒙皮或动画播放。因此当前升级属于高精度静态武器模型接入，不代表完整商业级 PBR 渲染已经完成。
 
 ## 构建
-GitHub Actions 在 main 分支构建 ARM64 Debug APK，产物名为 `ReactorNativeFPS-Android-ARM64-Debug`。本地需 Android SDK、NDK 27.2.12479018、CMake 3.22.1、JDK 17 和 Gradle 8.9。
+GitHub Actions 在 main 分支构建 ARM64 Debug APK，产物名为 `ReactorNativeFPS-Android-ARM64-Debug`。构建时先运行 `tools/fetch_game_assets.sh` 下载并验证 CC0 武器模型，再构建 APK。本地需 Android SDK、NDK 27.2.12479018、CMake 3.22.1、JDK 17 和 Gradle 8.9。
 
 ## 控制
 左侧拖动移动；右侧拖动转向；右下区域按住射击；左上角轻触切换步枪 / 手枪。
 
-## 资产说明
-仓库 GLB 为原创低多边形占位模型。模型由 `tools/generate_models.py` 生成，详细限制见 `docs/GLB_ASSETS.md`。
+## 资产生成
+旧占位资产生成脚本为 `tools/generate_models.py`。来源、许可、模型规格和渲染限制见 `docs/GLB_ASSETS.md`。
