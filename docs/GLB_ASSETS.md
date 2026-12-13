@@ -35,3 +35,9 @@ The model geometry is intended for visual game use and is not a real-world weapo
 ## Fetch assets locally
 
 Run `bash tools/fetch_game_assets.sh` before building locally. GitHub Actions runs this automatically. The fetched files are placed in `app/src/main/assets/models/` and are not committed as opaque binary blobs.
+
+## PUBG-style mobile HUD and first-person weapon axis
+
+The Android overlay draws a left virtual-stick area and independent FIRE, ADS, JUMP, CROUCH, RELOAD, and SWAP controls. HUD pointer IDs are tracked independently and routed to native state, while unclaimed touches pass through to the GL view for camera look. The native movement / look / firing input remains multi-touch capable.
+
+The weapon assets in this pack specify +Z as their front / muzzle axis. The first-person transform must map that local +Z axis to the camera forward vector. The previous transform mapped +Z to camera backward, which caused the muzzle to point at the player; this is corrected with a 180-degree local-Y orientation while preserving a right-handed basis.
