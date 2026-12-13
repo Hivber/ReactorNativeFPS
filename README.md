@@ -1,34 +1,18 @@
 # ReactorNativeFPS
+Android 原生第一人称动作射击原型，C++17 + OpenGL ES 3.0 + Java Activity / GLSurfaceView。无 WebView、无第三方游戏引擎。
 
-Native Android first-person shooter prototype set inside a fictional nuclear power plant.
+## 当前原型
+- 横屏、全屏触控操作：左侧移动，右侧视角，右下区域射击。
+- 程序化核电站设备大厅、反应堆、管线、控制柜和巡逻无人机目标。
+- 基础命中检测、弹药消耗和目标生命值。
+- ARM64 Android APK（minSdk 23，targetSdk 28）。
+- GLB 美术资产位于 assets/models；现阶段为独立资源，尚未接入运行时渲染管线。
 
-## Technology
+## 构建
+GitHub Actions 在 main 分支构建 ARM64 Debug APK，产物名为 `ReactorNativeFPS-Android-ARM64-Debug`。本地需 Android SDK、NDK 27.2.12479018、CMake 3.22.1、JDK 17 和 Gradle 8.9。
 
-- Android native Activity + `GLSurfaceView`
-- C++17 gameplay/rendering layer
-- OpenGL ES 3.0
-- JNI bridge between Java and C++
-- Initial target ABI: `arm64-v8a`
+## 控制
+左下区域拖动移动；右侧拖动转向；右下区域点击射击。
 
-## Visual and gameplay direction
-
-The target is a grounded, tactical extraction-shooter presentation: readable weapon silhouettes, equipped operators, military equipment, industrial interiors, loot containers, restrained colors, and deliberate first-person combat pacing. PUBG and Arena Breakout are visual/gameplay references only. All project models and textures must be original; do not copy, rip, or redistribute their proprietary assets, maps, UI, audio, or branding.
-
-## Original GLB blockout assets
-
-The procedural model source is `tools/generate_models.py`. GitHub Actions generates and validates these glTF 2.0 binary assets:
-
-- `tactical_rifle.glb` — modular generic rifle blockout (receiver, barrel, handguard, stock, magazine, optic and rails)
-- `service_pistol.glb` — sidearm blockout
-- `tactical_operator.glb` — full-body operator with helmet, plate carrier, backpack, gloves, knee pads and pouches
-- `industrial_supply_crate.glb` — industrial loot/supply crate
-
-These are first-pass low-poly blockout meshes with PBR material definitions, not final photorealistic production assets. They are generated as a downloadable Actions artifact and committed under `assets/models/` by the workflow. The renderer still needs a GLB asset-loading path before these files appear in-game; their presence in the repository does not imply runtime integration.
-
-## Build and testing status
-
-Repository initialization and the first asset source are in progress. The Android/NDK CI build is not yet verified. Do not treat this repository as a release APK until an Actions build succeeds and the APK is smoke-tested on an ARM64 device.
-
-## Planned build flow
-
-GitHub Actions is the cloud build environment for Android SDK/NDK compilation and asset generation. Termux is used to download, install, and test generated APKs on-device.
+## 资产说明
+仓库 GLB 为原创低多边形占位模型，不是 PUBG / 暗区突围的提取或复刻资源。当前 APK 尚未解析或绘制这些 GLB；后续需要实现 glTF 2.0/GLB 加载、材质贴图和动画系统。

@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(reactor_native LANGUAGES CXX)
+add_library(reactor_native SHARED reactor_native.cpp)
+target_compile_features(reactor_native PRIVATE cxx_std_17)
+target_compile_options(reactor_native PRIVATE -Wall -Wextra -Wno-unused-parameter)
+find_library(log-lib log)
+find_library(gles-lib GLESv3)
+target_link_libraries(reactor_native PRIVATE ${log-lib} ${gles-lib})
