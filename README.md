@@ -1,18 +1,26 @@
 # ReactorNativeFPS
-Android 原生第一人称动作射击原型，C++17 + OpenGL ES 3.0 + Java Activity / GLSurfaceView。无 WebView、无第三方游戏引擎。
+Android 原生第一人称动作射击原型，C++17 + OpenGL ES 3.0 + Java Activity / GLSurfaceView。无 WebView、无 Unity / Unreal 等第三方游戏引擎。
 
 ## 当前原型
-- 横屏、全屏触控操作：左侧移动，右侧视角，右下区域射击。
-- 程序化核电站设备大厅、反应堆、管线、控制柜和巡逻无人机目标。
-- 基础命中检测、弹药消耗和目标生命值。
+- 横屏全屏触控：左侧移动、右侧视角、右下区域持续射击，支持多点触控。
+- 程序化核电站设备大厅、反应堆、管线和控制柜。
+- 基础命中检测、弹药消耗和巡逻目标生命值。
 - ARM64 Android APK（minSdk 23，targetSdk 28）。
-- GLB 美术资产位于 assets/models；现阶段为独立资源，尚未接入运行时渲染管线。
+- 原生 GLB 运行时：通过 cgltf 解析 GLB 2.0 二进制资源，上传顶点 / 法线 / 索引缓冲到 OpenGL ES 3.0。
+
+## GLB 资产运行状态
+- `tactical_rifle.glb`：第一人称持枪模型。
+- `tactical_operator.glb`：巡逻目标模型。
+- `industrial_supply_crate.glb`：场景补给箱。
+- `service_pistol.glb`：已加载到模型资源表，尚未加入武器切换 UI。
+
+当前渲染支持 GLB 节点变换、POSITION / NORMAL 顶点属性、索引网格和 PBR 基础颜色因子。现有模型没有贴图、骨骼或动画；当前光照为实时简单方向光，不是完整金属度 / 粗糙度 PBR 管线。
 
 ## 构建
 GitHub Actions 在 main 分支构建 ARM64 Debug APK，产物名为 `ReactorNativeFPS-Android-ARM64-Debug`。本地需 Android SDK、NDK 27.2.12479018、CMake 3.22.1、JDK 17 和 Gradle 8.9。
 
 ## 控制
-左下区域拖动移动；右侧拖动转向；右下区域点击射击。
+左侧拖动移动；右侧拖动转向；右下区域按住射击。
 
 ## 资产说明
-仓库 GLB 为原创低多边形占位模型，不是 PUBG / 暗区突围的提取或复刻资源。当前 APK 尚未解析或绘制这些 GLB；后续需要实现 glTF 2.0/GLB 加载、材质贴图和动画系统。
+仓库 GLB 为原创低多边形占位模型。模型由 `tools/generate_models.py` 生成，详细限制见 `docs/GLB_ASSETS.md`。

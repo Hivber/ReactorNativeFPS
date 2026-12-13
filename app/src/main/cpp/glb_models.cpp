@@ -7,6 +7,8 @@
 #include <unordered_map>
 #include <cstring>
 #include <algorithm>
+#include <cstddef>
+#include <climits>
 #define GLBLOG(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS-GLB",__VA_ARGS__)
 struct GLBVertex{float p[3];float n[3];};
 struct GLBPrimitive{GLuint vao=0,vbo=0,ebo=0;GLsizei count=0;float node[16]{};float color[4]={1,1,1,1};};
