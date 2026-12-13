@@ -28,7 +28,7 @@ Source pack: [FPS Guns and Shooting Range](https://3dassets.dev/packs/fps-weapon
 
 ## Current renderer limitations
 
-The imported weapons are materially higher-density static models, but the native renderer is still a simplified forward shader. It does not yet sample embedded image textures, implement the full glTF metallic-roughness BRDF, process skinning / skeletal animation, play glTF animation clips, or support material alpha modes. The source pistol contains rigid animation clips, but this renderer currently does not play them. The operator has no rig or animation.
+The imported weapons are materially higher-density static models. The native renderer now reads metallic and roughness factors and applies a camera-aware specular lighting approximation with inverse-transpose normal transforms. It is not a full GGX glTF metallic-roughness BRDF and does not yet sample embedded image textures, process skinning / skeletal animation, play glTF animation clips, or support material alpha modes. The source pistol contains rigid animation clips, but this renderer currently does not play them. The operator has no rig or animation.
 
 The model geometry is intended for visual game use and is not a real-world weapon construction specification.
 
