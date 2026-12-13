@@ -20,8 +20,25 @@ layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNormal;
 uniform mat4 uMVP;uniform mat4 uModel;out vec3 vNormal;
 out vec3 vWorld;void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;vNormal=transpose(inverse(mat3(uModel)))*aNormal;gl_Position=uMVP*vec4(aPos,1.0);})";
 static const char* GFS=R"(#version 300 es
-precision mediump float;in vec3 vNormal;uniform vec4 uColor;out vec4 fragColor;
-void main(){vec3 n=normalize(vNormal);vec3 l=normalize(vec3(-.35,.82,.42));float d=max(dot(n,l),0.0);float light=.28+.72*d;fragColor=vec4(uColor.rgb*light,uColor.a);})";
+precision mediump float;
+in vec3 vNormal;in vec3 vWorld;
+uniform vec4 uColor;uniform float uMetallic;uniform float uRoughness;uniform vec3 uViewPos;
+out vec4 fragColor;
+void main(){
+ vec3 N=normalize(vNormal);
+ vec3 L=normalize(vec3(-.35,.82,.42));
+ vec3 V=normalize(uViewPos-vWorld);
+ vec3 H=normalize(L+V);
+ float ndotl=max(dot(N,L),0.0);
+ float metal=clamp(uMetallic,0.0,1.0);
+ float rough=clamp(uRoughness,.08,1.0);
+ float specPower=mix(128.0,4.0,rough*rough);
+ float spec=pow(max(dot(N,H),0.0),specPower);
+ vec3 f0=mix(vec3(.04),uColor.rgb,metal);
+ vec3 diffuse=uColor.rgb*(1.0-metal)*(.18+.82*ndotl);
+ vec3 specular=f0*spec*(.12+.88*ndotl);
+ fragColor=vec4(diffuse+specular,uColor.a);
+})";
 static GLuint compile(GLenum type,const char* source){GLuint s=glCreateShader(type);glShaderSource(s,1,&source,nullptr);glCompileShader(s);GLint ok=0;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);if(!ok){char log[1024];glGetShaderInfoLog(s,sizeof(log),nullptr,log);GLBLOG("shader compile: %s",log);glDeleteShader(s);return 0;}return s;}
 static bool ensureProgram(){if(gProgram)return true;GLuint vs=compile(GL_VERTEX_SHADER,GVS),fs=compile(GL_FRAGMENT_SHADER,GFS);if(!vs||!fs)return false;gProgram=glCreateProgram();glAttachShader(gProgram,vs);glAttachShader(gProgram,fs);glLinkProgram(gProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(gProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(gProgram,sizeof(log),nullptr,log);GLBLOG("program link: %s",log);glDeleteProgram(gProgram);gProgram=0;return false;}gMvp=glGetUniformLocation(gProgram,"uMVP");gModel=glGetUniformLocation(gProgram,"uModel");gColor=glGetUniformLocation(gProgram,"uColor");gMetallic=glGetUniformLocation(gProgram,"uMetallic");gRoughness=glGetUniformLocation(gProgram,"uRoughness");gViewPos=glGetUniformLocation(gProgram,"uViewPos");return true;}
 static void multiply(const float* a,const float* b,float* out){float r[16]{};for(int c=0;c<4;c++)for(int row=0;row<4;row++)for(int k=0;k<4;k++)r[c*4+row]+=a[k*4+row]*b[c*4+k];std::memcpy(out,r,sizeof(r));}
