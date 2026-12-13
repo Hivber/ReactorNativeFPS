@@ -24,3 +24,5 @@ GitHub Actions 在 main 分支构建 ARM64 Debug APK，产物名为 `ReactorNati
 
 ## 资产生成
 旧占位资产生成脚本为 `tools/generate_models.py`。来源、许可、模型规格和渲染限制见 `docs/GLB_ASSETS.md`。
+
+Asset pipeline note: run `bash tools/fetch_game_assets.sh` to download the pinned CC0 weapon assets before local Android builds.
