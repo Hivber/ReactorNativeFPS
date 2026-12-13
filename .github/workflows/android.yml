@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch and verify CC0 game-ready weapon models
+        run: bash tools/fetch_game_assets.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -30,6 +32,7 @@ jobs:
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
           $ANDROID_HOME/build-tools/35.0.0/aapt dump badging app/build/outputs/apk/debug/app-debug.apk
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'assets/models/(tactical_rifle|service_pistol)\.glb'
       - uses: actions/upload-artifact@v4
         with:
           name: ReactorNativeFPS-Android-ARM64-Debug
