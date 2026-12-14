@@ -128,7 +128,7 @@ void main(){
     float haze=pow(1.0-abs(rd.y),5.0);
     sky=mix(sky,vec3(0.82,0.82,0.77),haze*0.16);
     fragColor=vec4(sky,1.0);
-})"
+})";
 static void createSkybox();
 static void drawSkybox();
 static GLuint surfaceBaseTex=0,surfaceNormalTex=0,surfaceOrmTex=0;
