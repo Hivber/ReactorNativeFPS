@@ -18,7 +18,8 @@ struct GLBPrimitive{GLuint vao=0,vbo=0,ebo=0;GLsizei count=0;int node=-1,skin=-1
 struct GLBNode{int parent=-1;float t[3]={0,0,0},q[4]={0,0,0,1},s[3]={1,1,1};bool hasMatrix=false;float matrix[16]{};};
 struct GLBAnimChannel{int node=-1,path=0,interpolation=0,components=3;bool cubic=false;std::vector<float> times,values;};
 struct GLBClip{std::string name;float duration=0;std::vector<GLBAnimChannel> channels;};
-struct GLBSkin{std::vector<int> joints;std::vector<float> inverseBind;};\nstruct GLBModel{std::vector<GLBPrimitive> parts;std::vector<GLBNode> nodes;std::vector<GLBSkin> skins;std::vector<GLBClip> clips;};
+struct GLBSkin{std::vector<int> joints;std::vector<float> inverseBind;};
+struct GLBModel{std::vector<GLBPrimitive> parts;std::vector<GLBNode> nodes;std::vector<GLBSkin> skins;std::vector<GLBClip> clips;};
 static std::unordered_map<std::string,GLBModel> gModels;
 static GLuint gProgram=0;static GLint gMvp=-1,gModel=-1,gColor=-1,gMetallic=-1,gRoughness=-1,gViewPos=-1,gBaseTex=-1,gMrTex=-1,gNormalTex=-1,gHasBase=-1,gHasMr=-1,gHasNormal=-1;
 static const char* GVS=R"(#version 300 es
