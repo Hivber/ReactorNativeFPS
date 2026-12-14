@@ -53,7 +53,7 @@ void main(){
  color=pow(max(color,vec3(0.0)),vec3(1.0/2.2));
  fragColor=vec4(color,uColor.a);
 })";
-static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1;
+static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
 static const char* SKY_VS=R"(#version 300 es
 precision highp float;
 out vec2 vUV;
@@ -65,6 +65,8 @@ uniform float uPitch;
 uniform float uYaw;
 uniform float uAspect;
 uniform float uFov;
+uniform sampler2D uHdri;
+uniform int uUseHdri;
 out vec4 fragColor;
 
 float hash3(vec3 p){
@@ -111,6 +113,7 @@ void main(){
     vec3 horizon=vec3(0.70,0.79,0.84);
     vec3 zenith=vec3(0.105,0.255,0.39);
     vec3 sky=mix(horizon,zenith,pow(h,0.78));
+    if(uUseHdri==1){vec2 hdriUV=vec2(atan(rd.z,rd.x)*0.15915494+0.5,asin(clamp(rd.y,-1.0,1.0))*0.31830989+0.5);sky=texture(uHdri,hdriUV).rgb;}
 
     // 3D directional cloud field avoids the stretched 2D projection at the horizon.
     vec3 cloudCoord=rd*vec3(5.2,3.15,5.2)+vec3(13.0,7.0,19.0);
@@ -203,8 +206,8 @@ static float verts[]={
 -.5f,.5f,-.5f,0,1,0,.5f,.5f,-.5f,0,1,0,.5f,.5f,.5f,0,1,0,-.5f,.5f,-.5f,0,1,0,.5f,.5f,.5f,0,1,0,-.5f,.5f,.5f,0,1,0,
 -.5f,-.5f,.5f,0,-1,0,.5f,-.5f,.5f,0,-1,0,.5f,-.5f,-.5f,0,-1,0,-.5f,-.5f,.5f,0,-1,0,.5f,-.5f,-.5f,0,-1,0,-.5f,-.5f,-.5f,0,-1,0};
 static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSource(x,1,&s,nullptr);glCompileShader(x);GLint ok=0;glGetShaderiv(x,GL_COMPILE_STATUS,&ok);if(!ok){char b[1024];glGetShaderInfoLog(x,1024,nullptr,b);LOGI("shader %s",b);}return x;}
-static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");}
-static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,pitch);glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
+static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
+static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,pitch);glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 static void draw(M4 vp,float x,float y,float z,float sx,float sy,float sz,float r,float g,float b){glUseProgram(program);M4 model=mul(trans(x,y,z),scale(sx,sy,sz)),mvp=mul(vp,model);glUniformMatrix4fv(lm,1,GL_FALSE,mvp.v);glUniformMatrix4fv(lo,1,GL_FALSE,model.v);glUniform4f(lc,r,g,b,1);glBindVertexArray(vao);glDrawArrays(GL_TRIANGLES,0,36);}
 static GLuint pipeVao=0,pipeVbo=0,pipeEbo=0;static GLsizei pipeIndexCount=0;
 static void createCylinderMesh(){const int seg=32;std::vector<float> v;std::vector<unsigned short> ix;for(int i=0;i<=seg;i++){float a=6.2831853f*i/seg,x=cosf(a)*.5f,z=sinf(a)*.5f;v.insert(v.end(),{x,-.5f,z,x*2.f,0,z*2.f,x,.5f,z,x*2.f,0,z*2.f});}for(int i=0;i<seg;i++){unsigned short b=(unsigned short)(i*2),t=(unsigned short)(b+1),bn=(unsigned short)(b+2),tn=(unsigned short)(b+3);ix.insert(ix.end(),{b,t,tn,b,tn,bn});}unsigned short bottomCenter=(unsigned short)(v.size()/6);v.insert(v.end(),{0,-.5f,0,0,-1,0});unsigned short topCenter=(unsigned short)(bottomCenter+1);v.insert(v.end(),{0,.5f,0,0,1,0});unsigned short bottomRing=(unsigned short)(v.size()/6);for(int i=0;i<seg;i++){float a=6.2831853f*i/seg,x=cosf(a)*.5f,z=sinf(a)*.5f;v.insert(v.end(),{x,-.5f,z,0,-1,0});}unsigned short topRing=(unsigned short)(v.size()/6);for(int i=0;i<seg;i++){float a=6.2831853f*i/seg,x=cosf(a)*.5f,z=sinf(a)*.5f;v.insert(v.end(),{x,.5f,z,0,1,0});}for(int i=0;i<seg;i++){unsigned short n=(unsigned short)((i+1)%seg);ix.insert(ix.end(),{bottomCenter,(unsigned short)(bottomRing+i),(unsigned short)(bottomRing+n),topCenter,(unsigned short)(topRing+n),(unsigned short)(topRing+i)});}pipeIndexCount=(GLsizei)ix.size();glGenVertexArrays(1,&pipeVao);glBindVertexArray(pipeVao);glGenBuffers(1,&pipeVbo);glBindBuffer(GL_ARRAY_BUFFER,pipeVbo);glBufferData(GL_ARRAY_BUFFER,v.size()*sizeof(float),v.data(),GL_STATIC_DRAW);glGenBuffers(1,&pipeEbo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,pipeEbo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,ix.size()*sizeof(unsigned short),ix.data(),GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));}
