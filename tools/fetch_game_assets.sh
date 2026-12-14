@@ -35,7 +35,7 @@ for name in ("industrial_pipe_segment.glb", "industrial_pipe_valve.glb"):
     if json_type != 0x4E4F534A:
         raise SystemExit(f"{name}: missing GLB JSON chunk")
     import json
-    doc = json.loads(data[20:20 + json_len].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+    doc = json.loads(data[20:20 + json_len].decode("utf-8").rstrip())
     if not doc.get("images") or not doc.get("materials"):
         raise SystemExit(f"{name}: missing embedded image or PBR material")
     if not any(m.get("normalTexture") and m.get("pbrMetallicRoughness", {}).get("baseColorTexture") for m in doc["materials"]):
