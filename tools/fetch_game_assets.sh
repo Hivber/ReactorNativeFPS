@@ -4,18 +4,18 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$ROOT/app/src/main/assets/models"
 mkdir -p "$OUT"
 # CC0 weapon models from fixed 3DAssets.dev CDN versions.
-curl --fail --location --retry 3 --connect-timeout 20 "https://cdn.3dassets.dev/assets/19436/v1/model.glb" --output "$OUT/tactical_rifle.glb"
-curl --fail --location --retry 3 --connect-timeout 20 "https://cdn.3dassets.dev/assets/19434/v1/model.glb" --output "$OUT/service_pistol.glb"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://cdn.3dassets.dev/assets/19436/v1/model.glb" --output "$OUT/tactical_rifle.glb"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://cdn.3dassets.dev/assets/19434/v1/model.glb" --output "$OUT/service_pistol.glb"
 # CC0 1.0 rigged operator with Idle/Walk/Run/Death/Hit/Attack/Special clips.
-curl --fail --location --retry 3 --connect-timeout 20 "https://gobkit.com/freebies/human022/BlackOpsOperator.glb" --output "$OUT/black_ops_operator.glb"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://gobkit.com/freebies/human022/BlackOpsOperator.glb" --output "$OUT/black_ops_operator.glb"
 # CC0 industrial pipe kit props with embedded 2K PBR maps.
-curl --fail --location --retry 3 --connect-timeout 20 "https://grab3d.com/dl/pipe-segment/pipe-segment.glb" --output "$OUT/industrial_pipe_segment.glb"
-curl --fail --location --retry 3 --connect-timeout 20 "https://grab3d.com/dl/pipe-valve/pipe-valve.glb" --output "$OUT/industrial_pipe_valve.glb"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://grab3d.com/dl/pipe-segment/pipe-segment.glb" --output "$OUT/industrial_pipe_segment.glb"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://grab3d.com/dl/pipe-valve/pipe-valve.glb" --output "$OUT/industrial_pipe_valve.glb"
 # CC0 PWR primary-loop cutaway assembly: reactor vessel, steam generators, pumps and coolant loops.
-curl --fail --location --retry 3 --connect-timeout 20 "https://www.innerscene.com/api/library/pwr-primary-loop-inside-a-containment-building-cutaway-39f1c0da/download" --output "$OUT/reactor_primary_loop.glb"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://www.innerscene.com/api/library/pwr-primary-loop-inside-a-containment-building-cutaway-39f1c0da/download" --output "$OUT/reactor_primary_loop.glb"
 # CC0 cutaway steam generator / pressuriser and populated control cabinet.
-curl --fail --location --retry 3 --connect-timeout 20 "https://www.innerscene.com/api/library/steam-generator-u-tube-and-pressuriser-cutaways-dcac9379/download" --output "$OUT/steam_pressuriser_cutaway.glb"
-curl --fail --location --retry 3 --connect-timeout 20 "https://www.innerscene.com/api/library/control-cabinet-800-x-1000-x-300-populated-door-open-7ecc0a35/download" --output "$OUT/control_cabinet_open.glb"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://www.innerscene.com/api/library/steam-generator-u-tube-and-pressuriser-cutaways-dcac9379/download" --output "$OUT/steam_pressuriser_cutaway.glb"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://www.innerscene.com/api/library/control-cabinet-800-x-1000-x-300-populated-door-open-7ecc0a35/download" --output "$OUT/control_cabinet_open.glb"
 python3 - "$OUT" <<'PY'
 import pathlib, struct, sys
 root = pathlib.Path(sys.argv[1])
