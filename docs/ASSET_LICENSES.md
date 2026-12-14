@@ -19,6 +19,13 @@
 - License: Public domain (CC0), as stated on the source page.
 - Runtime file: reactor_primary_loop.glb; fetched from the source's download endpoint by tools/fetch_game_assets.sh.
 
+## Additional nuclear and electrical plant assets
+
+- Publisher/source: Innerscene, original models.
+- Sources: [Steam generator and pressuriser cutaways](https://www.innerscene.com/tools/library/3d-parts/steam-generator-u-tube-and-pressuriser-cutaways-dcac9379) and [Populated control cabinet, door open](https://www.innerscene.com/tools/library/3d-parts/control-cabinet-800-x-1000-x-300-populated-door-open-7ecc0a35).
+- License: Public domain (CC0), as stated on the source pages.
+- Runtime files: steam_pressuriser_cutaway.glb and control_cabinet_open.glb; fetched from the source download endpoints by tools/fetch_game_assets.sh.
+
 ## Cozy Industrial & Factory Kit
 
 - Publisher: Grab3D
