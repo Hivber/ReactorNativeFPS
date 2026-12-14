@@ -86,14 +86,14 @@ static GLuint surfaceBaseTex=0,surfaceNormalTex=0,surfaceOrmTex=0;
 static GLint surfaceBaseLoc=-1,surfaceNormalLoc=-1,surfaceOrmLoc=-1,cameraLoc=-1;
 static void createIndustrialSurfaceTextures(){
  if(surfaceBaseTex)glDeleteTextures(1,&surfaceBaseTex);if(surfaceNormalTex)glDeleteTextures(1,&surfaceNormalTex);if(surfaceOrmTex)glDeleteTextures(1,&surfaceOrmTex);
- const int size=512;std::vector<unsigned char> base(size*size*4),normal(size*size*4),orm(size*size*4);std::vector<float> height(size*size);
+ const int size=1024;std::vector<unsigned char> base(size*size*4),normal(size*size*4),orm(size*size*4);std::vector<float> height(size*size);
  auto idx=[&](int x,int y){return (y&(size-1))*size+(x&(size-1));};
  for(int y=0;y<size;y++)for(int x=0;x<size;x++){
   float seam=((x%128)<3||(y%128)<3)?-.24f:0.f;
   float groove=((x%128)<7||(y%128)<7)?-.075f:0.f;
-  float grain=.026f*sinf(x*1.73f+y*.31f)+.018f*cosf(y*2.31f-x*.17f)+.010f*sinf((x+y)*4.7f)+.008f*cosf(x*.071f-y*.093f);
+  float micro=.5f+.25f*sinf(x*1.91f+y*2.37f)+.15f*cosf(y*3.73f-x*2.11f)+.10f*sinf((x-y)*6.17f);float grain=.030f*sinf(x*.173f+y*.031f)+.022f*cosf(y*.231f-x*.017f)+.014f*sinf((x+y)*.47f)+.012f*cosf(x*.071f-y*.093f)+.018f*(micro-.5f);
   float bolt=0.f;int bx=x%128,by=y%128;if((bx-14)*(bx-14)+(by-14)*(by-14)<15)bolt=.13f;
-  float h=.075f*sinf(x*.055f)+.045f*cosf(y*.08f)+.025f*sinf((x+y)*.21f)+seam*.8f+bolt;
+  float h=.075f*sinf(x*.055f)+.045f*cosf(y*.08f)+.025f*sinf((x+y)*.21f)+.012f*sinf(x*.83f+y*.67f)+.008f*cosf(x*1.31f-y*.91f)+seam*.8f+bolt;
   height[idx(x,y)]=h;
   float v=std::max(.18f,std::min(.82f,.47f+grain+seam+groove+bolt));
   size_t o=(size_t)idx(x,y)*4;base[o]=(unsigned char)(v*255);base[o+1]=(unsigned char)(std::max(.0f,std::min(1.f,v*1.035f))*255);base[o+2]=(unsigned char)(std::max(.0f,std::min(1.f,v*1.02f))*255);base[o+3]=255;
@@ -107,7 +107,7 @@ static void createIndustrialSurfaceTextures(){
  glGenTextures(1,&surfaceBaseTex);glBindTexture(GL_TEXTURE_2D,surfaceBaseTex);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexImage2D(GL_TEXTURE_2D,0,GL_SRGB8_ALPHA8,size,size,0,GL_RGBA,GL_UNSIGNED_BYTE,base.data());glGenerateMipmap(GL_TEXTURE_2D);
  glGenTextures(1,&surfaceNormalTex);glBindTexture(GL_TEXTURE_2D,surfaceNormalTex);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,size,size,0,GL_RGBA,GL_UNSIGNED_BYTE,normal.data());glGenerateMipmap(GL_TEXTURE_2D);
  glGenTextures(1,&surfaceOrmTex);glBindTexture(GL_TEXTURE_2D,surfaceOrmTex);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,size,size,0,GL_RGBA,GL_UNSIGNED_BYTE,orm.data());glGenerateMipmap(GL_TEXTURE_2D);
- LOGI("generated 512x512 industrial albedo, normal and packed AO-roughness-metallic maps");
+ LOGI("generated 1024x1024 detailed industrial albedo, tangent-space normal and packed AO-roughness-metallic maps");
 }
 struct M4{float v[16];}; struct V3{float x,y,z;};
 static M4 ident(){M4 m{};m.v[0]=m.v[5]=m.v[10]=m.v[15]=1;return m;}
