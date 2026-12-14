@@ -99,4 +99,22 @@ bool glbDrawModel(const char* name,const float* vp,const float* world,const floa
  for(const auto& p:model.parts){float nodeWorld[16],m[16],mvp[16];if(p.node>=0&&!nodes.empty())std::memcpy(nodeWorld,&worlds[p.node*16],sizeof(nodeWorld));else{for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;}if(p.skin>=0&&p.skin<(int)model.skins.size()&&p.node>=0){float invMesh[16];if(invert4(nodeWorld,invMesh)){const auto& skin=model.skins[p.skin];std::vector<GLBVertex> deformed=p.sourceVertices;for(size_t vi=0;vi<deformed.size();vi++){float pos[4]={0,0,0,0},normal[4]={0,0,0,0};for(int k=0;k<4;k++){float w=p.sourceVertices[vi].weights[k];int ji=p.sourceVertices[vi].joints[k];if(w<=0||ji<0||ji>=(int)skin.joints.size())continue;int jointNode=skin.joints[ji];if(jointNode<0||jointNode>=(int)nodes.size())continue;float temp[16],sm[16];multiply(&worlds[jointNode*16],&skin.inverseBind[ji*16],temp);multiply(invMesh,temp,sm);float v[4]={p.sourceVertices[vi].p[0],p.sourceVertices[vi].p[1],p.sourceVertices[vi].p[2],1},n[4]={p.sourceVertices[vi].n[0],p.sourceVertices[vi].n[1],p.sourceVertices[vi].n[2],0},tv[4],tn[4];transform4(sm,v,tv);transform4(sm,n,tn);for(int q=0;q<3;q++){pos[q]+=tv[q]*w;normal[q]+=tn[q]*w;}}float nl=sqrtf(normal[0]*normal[0]+normal[1]*normal[1]+normal[2]*normal[2]);for(int q=0;q<3;q++){deformed[vi].p[q]=pos[q];deformed[vi].n[q]=nl>1e-6f?normal[q]/nl:p.sourceVertices[vi].n[q];}}glBindBuffer(GL_ARRAY_BUFFER,p.vbo);glBufferSubData(GL_ARRAY_BUFFER,0,deformed.size()*sizeof(GLBVertex),deformed.data());}}multiply(world,nodeWorld,m);multiply(vp,m,mvp);glUniformMatrix4fv(gMvp,1,GL_FALSE,mvp);glUniformMatrix4fv(gModel,1,GL_FALSE,m);glUniform4fv(gColor,1,p.color);glUniform1f(gMetallic,p.metallic);glUniform1f(gRoughness,p.roughness);glUniform1f(gNormalScale,p.normalScale);glUniform3fv(gViewPos,1,viewPos);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,p.baseTex);glUniform1i(gHasBase,p.baseTex?1:0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,p.mrTex);glUniform1i(gHasMr,p.mrTex?1:0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,p.normalTex);glUniform1i(gHasNormal,p.normalTex?1:0);glBindVertexArray(p.vao);glDrawElements(GL_TRIANGLES,p.count,GL_UNSIGNED_INT,0);}
  glActiveTexture(GL_TEXTURE0);return true;
 }
+int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity){
+ auto it=gModels.find(name?name:"");if(it==gModels.end())return 0;
+ const auto& model=it->second;std::vector<GLBNode> nodes=model.nodes;
+ std::vector<float> worlds(nodes.size()*16);std::vector<unsigned char> done(nodes.size(),0);
+ for(size_t i=0;i<nodes.size();i++)worldNode((int)i,nodes,worlds,done);
+ int count=0;
+ for(const auto& part:model.parts){
+  if(part.sourceVertices.empty())continue;
+  float nodeWorld[16];if(part.node>=0&&!nodes.empty())std::memcpy(nodeWorld,&worlds[part.node*16],sizeof(nodeWorld));else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
+  GLBColliderBox b{1e30f,-1e30f,1e30f,-1e30f,1e30f,-1e30f};
+  for(const auto& vertex:part.sourceVertices){float v[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,v,t);b.minX=std::min(b.minX,t[0]);b.maxX=std::max(b.maxX,t[0]);b.minY=std::min(b.minY,t[1]);b.maxY=std::max(b.maxY,t[1]);b.minZ=std::min(b.minZ,t[2]);b.maxZ=std::max(b.maxZ,t[2]);}
+  float sx=b.maxX-b.minX,sy=b.maxY-b.minY,sz=b.maxZ-b.minZ;
+  // Ignore ground planes and paper-thin decorative surfaces; retain solid mesh bounds.
+  if((sx>80.f&&sz>80.f)||sy<.12f||sx<.18f||sz<.18f)continue;
+  if(out&&count<capacity)out[count]=b;count++;
+ }
+ return count;
+}
 void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}}
