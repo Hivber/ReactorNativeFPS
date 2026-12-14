@@ -149,34 +149,30 @@ public final class MainActivity extends Activity {
   private void setupAudio(){
    try{
     AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
-    soundPool=new SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attrs).build();
-    final int rate=22050,count=4096;File wav=new File(context.getCacheDir(),"reactor_shot.wav");
-    try(FileOutputStream out=new FileOutputStream(wav)){
-     int dataBytes=count*2;byte[] header=new byte[44];byte[] riff={'R','I','F','F'};System.arraycopy(riff,0,header,0,4);put32(header,4,36+dataBytes);header[8]='W';header[9]='A';header[10]='V';header[11]='E';header[12]='f';header[13]='m';header[14]='t';header[15]=' ';put32(header,16,16);put16(header,20,1);put16(header,22,1);put32(header,24,rate);put32(header,28,rate*2);put16(header,32,2);put16(header,34,16);header[36]='d';header[37]='a';header[38]='t';header[39]='a';put32(header,40,dataBytes);out.write(header);
-     for(int i=0;i<count;i++){double t=i/(double)rate;double env=Math.exp(-t*27.0);double noise=((Math.random()*2.0)-1.0)*.72;double low=Math.sin(2.0*Math.PI*(72.0-28.0*t)*t)*.55;double sample=Math.max(-1.0,Math.min(1.0,(noise+low)*env));int v=(int)(sample*24500);out.write(v&255);out.write((v>>8)&255);}
-    }
-    shotSound=soundPool.load(wav.getAbsolutePath(),1);
+    soundPool=new SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attrs).build();
+    soundPool.setOnLoadCompleteListener((pool,id,status)->{if(status!=0)android.util.Log.e("ReactorFPS","SFX load failed: "+id);});
+    shotSound=loadSfx("gunshot.mp3");reloadSound=loadSfx("reload.mp3");drySound=loadSfx("dry_fire.mp3");footstepSound=loadSfx("footsteps.mp3");
    }catch(Exception e){android.util.Log.e("ReactorFPS","Audio initialization failed",e);}
   }
-  private void put16(byte[] b,int o,int v){b[o]=(byte)v;b[o+1]=(byte)(v>>8);}
-  private void put32(byte[] b,int o,int v){put16(b,o,v);put16(b,o+2,v>>16);}
+  private int reloadSound=0,drySound=0,footstepSound=0,lastReloadEvent=0;
+  private int loadSfx(String file){try(android.content.res.AssetFileDescriptor fd=context.getAssets().openFd("audio/"+file)){return soundPool.load(fd,1);}catch(Exception e){android.util.Log.e("ReactorFPS","SFX missing: "+file,e);return 0;}}
   static{System.loadLibrary("reactor_native");}
   @Override public void onSurfaceCreated(GL10 gl,EGLConfig c){publishLoading(2,"正在初始化图形环境");nativeInit();loadModels();}
   private void publishLoading(int progress,String message){activity.runOnUiThread(()->{if(activity.loading!=null)activity.loading.setProgress(progress,message);});}
   private void loadModels(){
    publishLoading(5,"正在加载武器与角色");
-   String[][] files={{"rifle","tactical_rifle.glb"},{"crate","industrial_supply_crate.glb"},{"pipe_segment","industrial_pipe_segment.glb"},{"pipe_valve","industrial_pipe_valve.glb"},{"reactor_primary_loop","reactor_primary_loop.glb"},{"steam_pressuriser","steam_pressuriser_cutaway.glb"},{"control_cabinet","control_cabinet_open.glb"}};
+   String[][] files={{"nuclear_site","nuclear_power_plant_site.glb"},{"rifle","tactical_rifle.glb"},{"crate","industrial_supply_crate.glb"},{"pipe_segment","industrial_pipe_segment.glb"},{"pipe_valve","industrial_pipe_valve.glb"},{"reactor_primary_loop","reactor_primary_loop.glb"},{"steam_pressuriser","steam_pressuriser_cutaway.glb"},{"control_cabinet","control_cabinet_open.glb"}};
    int completed=0;for(String[] item:files){try(InputStream in=context.getAssets().open("models/"+item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadModel(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","GLB rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","GLB load failed: "+item[1],ex);}completed++;publishLoading(5+(completed*90/files.length),"正在加载资源  "+completed+" / "+files.length);}
    String[][] terrainMaps={{"forest_ground_basecolor","forest_ground_basecolor.jpg"},{"forest_ground_normal","forest_ground_normal.jpg"},{"forest_ground_roughness","forest_ground_roughness.jpg"},{"forest_ground_ao","forest_ground_ao.jpg"},{"cloud_layers_hdri","cloud_layers_hdri.jpg"}};
    int mapDone=0;for(String[] item:terrainMaps){try(InputStream in=context.getAssets().open("environment/polyhaven/"+item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadLandscapeTexture(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","PBR map rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","PBR map load failed: "+item[1],ex);}mapDone++;publishLoading(95+(mapDone*5/terrainMaps.length),"正在加载地表 PBR 贴图  "+mapDone+" / "+terrainMaps.length);}
    publishLoading(100,"部署完成");
   }
   @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
-  @Override public void onDrawFrame(GL10 gl){nativeFrame();int events=nativeGetShotEventCount();if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}}
+  @Override public void onDrawFrame(GL10 gl){nativeFrame();int events=nativeGetShotEventCount();if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}int reloads=nativeGetReloadEventCount();if(reloads!=lastReloadEvent){lastReloadEvent=reloads;if(soundPool!=null&&reloadSound!=0)soundPool.play(reloadSound,.9f,.9f,1,0,1f);}}
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
   int[] hudStats(){return nativeGetHudStats();}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native int nativeGetShotEventCount();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native int nativeGetShotEventCount();private static native int nativeGetReloadEventCount();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }
