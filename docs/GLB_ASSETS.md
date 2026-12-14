@@ -19,6 +19,14 @@ Source pack: [FPS Guns and Shooting Range](https://3dassets.dev/packs/fps-weapon
 - The 2.3 MB GLB depicts a pressurized-water-reactor primary system, including the reactor vessel, two steam generators, coolant pumps, pressurizer, hot/cold legs, containment cutaway and polar crane. The source declares real-world dimensions of approximately 44.4 × 44.4 × 66.2 m.
 - The runtime uses this as the central reactor assembly, with the previous procedural cylinder retained as a fallback if GLB loading fails. Final scale, pivot alignment and visual quality still require in-game review on Android.
 
+## Steam generator and electrical control cabinet
+
+- Runtime files: steam_pressuriser_cutaway.glb and control_cabinet_open.glb.
+- Sources: [Steam generator (U-tube) and pressuriser, cutaways](https://www.innerscene.com/tools/library/3d-parts/steam-generator-u-tube-and-pressuriser-cutaways-dcac9379) and [Populated control cabinet, door open](https://www.innerscene.com/tools/library/3d-parts/control-cabinet-800-x-1000-x-300-populated-door-open-7ecc0a35).
+- License: CC0 public domain, as stated on the source pages.
+- The steam-generator set includes cutaway internals, tube bundle, separators, feedwater/steam nozzles and a pressuriser with heaters and relief valves. The cabinet exposes a populated industrial control panel with PLC, power supplies, contactors, relays, breakers and terminal runs.
+- Both are loaded as static GLB scene assets. Scale and placement are initial blockout values and require in-game visual QA.
+
 ## Industrial environment props
 
 - Runtime files: industrial_pipe_segment.glb and industrial_pipe_valve.glb.
