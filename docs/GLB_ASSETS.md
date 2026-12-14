@@ -37,7 +37,7 @@ Source pack: [FPS Guns and Shooting Range](https://3dassets.dev/packs/fps-weapon
 - No morph-target animation, GPU skinning, KHR_texture_basisu / WebP decoding, alpha blend / mask material handling, or full glTF texture-transform extension support.
 - CPU skinning cost and sustained frame rate still require physical-device measurement. The current five-enemy scene can make high-poly skinned characters expensive; any replacement soldier asset must be tested with an appropriate LOD or baked normal workflow before runtime integration.
 - Weapon GLB clips are played using the first imported clip as a looping presentation animation; dedicated fire / reload clip selection and weapon-part gameplay synchronization remain to be implemented.
-- Enemy gameplay selects Idle / Walk during pursuit, Hit after non-lethal damage, Attack during melee contact, and Death after defeat. These transitions are selected by clip index; clip-name lookup and automatic asset-specific clip mapping remain outstanding.
+- Enemy gameplay selects Idle / Walk during pursuit, Hit after non-lethal damage, Attack during melee contact, and Death after defeat. These transitions resolve the named clips (Idle / Walk / Hit / Attack / Death) at model load time instead of assuming fixed source ordering; fallback indices preserve compatibility if a legacy asset omits names.
 
 ## Fetch assets
 
