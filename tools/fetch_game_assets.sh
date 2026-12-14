@@ -146,3 +146,31 @@ texture("sparse_grass", ("nor_gl", "normal"), "sparse_grass_normal")
 texture("sparse_grass", ("rough", "roughness"), "sparse_grass_roughness")
 texture("sparse_grass", ("ao", "ambient_occlusion"), "sparse_grass_ao")
 PY
+
+# Cloud Layers HDRI, converted to a mobile-friendly 2K equirectangular JPEG.
+python3 - "$ENV" <<'PY'
+import io, json, pathlib, sys, urllib.request
+from PIL import Image
+out=pathlib.Path(sys.argv[1])
+req=urllib.request.Request("https://api.polyhaven.com/files/cloud_layers",headers={"User-Agent":"ReactorNativeFPS/1.0"})
+with urllib.request.urlopen(req,timeout=45) as r: tree=json.loads(r.read().decode())
+def walk(node,path=()):
+    if isinstance(node,dict):
+        if isinstance(node.get("url"),str): yield path,node
+        for k,v in node.items(): yield from walk(v,path+(str(k).lower(),))
+    elif isinstance(node,list):
+        for i,v in enumerate(node): yield from walk(v,path+(str(i),))
+matches=[(p,f) for p,f in walk(tree) if "tonemapped" in "/".join(p)]
+if not matches: raise SystemExit("Poly Haven cloud_layers: tonemapped image not found")
+matches.sort(key=lambda x: (0 if "2k" in "/".join(x[0]) else 1, int(x[1].get("size",0))))
+f=matches[0][1]
+req=urllib.request.Request(f["url"],headers={"User-Agent":"ReactorNativeFPS/1.0"})
+with urllib.request.urlopen(req,timeout=120) as r: raw=r.read()
+if len(raw)<1024: raise SystemExit("Poly Haven cloud_layers HDRI download too small")
+with Image.open(io.BytesIO(raw)) as im:
+    im.load(); im=im.convert("RGB")
+    im.thumbnail((2048,1024),Image.Resampling.LANCZOS)
+    target=out/"cloud_layers_hdri.jpg"
+    im.save(target,"JPEG",quality=94,optimize=True)
+print("Poly Haven cloud_layers HDRI:",len(raw),"bytes ->",target.stat().st_size,"bytes",im.size)
+PY
