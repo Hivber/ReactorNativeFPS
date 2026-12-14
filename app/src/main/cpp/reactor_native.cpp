@@ -12,10 +12,59 @@
 static const char* VS=R"(#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal;
 uniform mat4 uMVP; uniform mat4 uModel; out vec3 vNormal; out vec3 vWorld;
-void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;vNormal=mat3(uModel)*aNormal;gl_Position=uMVP*vec4(aPos,1.0);})";
+void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;vNormal=normalize(transpose(inverse(mat3(uModel)))*aNormal);gl_Position=uMVP*vec4(aPos,1.0);})";
 static const char* FS=R"(#version 300 es
-precision mediump float; in vec3 vNormal; in vec3 vWorld; uniform vec4 uColor; out vec4 fragColor;
-void main(){vec3 n=normalize(vNormal);vec3 l=normalize(vec3(-.4,.8,.3));float d=max(dot(n,l),0.0);float fog=clamp((length(vWorld.xz)-12.0)/48.0,0.0,.72);vec3 c=uColor.rgb*(.30+.72*d);c=mix(c,vec3(.055,.085,.085),fog);fragColor=vec4(c,uColor.a);})";
+precision highp float;
+in vec3 vNormal; in vec3 vWorld;
+uniform vec4 uColor; uniform sampler2D uSurfaceBase; uniform sampler2D uSurfaceNormal;
+out vec4 fragColor;
+vec3 mappedNormal(vec3 n,vec3 p,vec2 uv){
+ vec3 q1=dFdx(p),q2=dFdy(p);vec2 st1=dFdx(uv),st2=dFdy(uv);
+ vec3 T=normalize(q1*st2.y-q2*st1.y);vec3 B=normalize(-q1*st2.x+q2*st1.x);
+ vec3 m=texture(uSurfaceNormal,uv).xyz*2.0-1.0;
+ return normalize(mat3(T,B,n)*normalize(vec3(m.xy*.48,m.z)));
+}
+void main(){
+ vec3 n=normalize(vNormal);vec3 w=vWorld*.62;
+ vec3 blend=pow(abs(n),vec3(4.0));blend/=max(blend.x+blend.y+blend.z,.0001);
+ vec2 uvX=w.zy,uvY=w.xz,uvZ=w.xy;
+ vec3 base=texture(uSurfaceBase,uvX).rgb*blend.x+texture(uSurfaceBase,uvY).rgb*blend.y+texture(uSurfaceBase,uvZ).rgb*blend.z;
+ vec3 nx=mappedNormal(n,vWorld,uvX),ny=mappedNormal(n,vWorld,uvY),nz=mappedNormal(n,vWorld,uvZ);
+ n=normalize(nx*blend.x+ny*blend.y+nz*blend.z);
+ vec3 l=normalize(vec3(-.4,.8,.3)),v=normalize(vec3(0.0,3.0,10.0)-vWorld),h=normalize(l+v);
+ float ndl=max(dot(n,l),0.0),ndv=max(dot(n,v),.05);
+ float rough=.48,metal=.62;
+ float spec=pow(max(dot(n,h),0.0),mix(72.0,8.0,rough))*(.12+.28*metal);
+ vec3 albedo=uColor.rgb*mix(vec3(.72),base, .72);
+ vec3 c=albedo*(.24+.92*ndl)+vec3(spec);
+ float fog=clamp((length(vWorld.xz)-12.0)/48.0,0.0,.72);
+ c=mix(c,vec3(.055,.085,.085),fog);
+ fragColor=vec4(c,uColor.a);
+})";
+static GLuint surfaceBaseTex=0,surfaceNormalTex=0;
+static GLint surfaceBaseLoc=-1,surfaceNormalLoc=-1;
+static void createIndustrialSurfaceTextures(){
+ const int size=256;std::vector<unsigned char> base(size*size*4),normal(size*size*4);std::vector<float> height(size*size);
+ auto idx=[&](int x,int y){return (y&255)*size+(x&255);};
+ for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+  float seam=((x%64)<2||(y%64)<2)?-.22f:0.f;
+  float groove=((x%64)<4||(y%64)<4)?-.08f:0.f;
+  float grain=.035f*sinf(x*1.73f+y*.31f)+.022f*cosf(y*2.31f-x*.17f)+.012f*sinf((x+y)*4.7f);
+  float bolt=0.f;int bx=x%64,by=y%64;if((bx-8)*(bx-8)+(by-8)*(by-8)<7)bolt=.11f;
+  float h=.10f*sinf(x*.11f)+.06f*cosf(y*.16f)+.035f*sinf((x+y)*.43f)+seam*.8f+bolt;
+  height[idx(x,y)]=h;
+  float v=std::max(.22f,std::min(.78f,.49f+grain+seam+groove+bolt));
+  size_t o=(size_t)idx(x,y)*4;base[o]=(unsigned char)(v*255);base[o+1]=(unsigned char)(std::max(.0f,std::min(1.f,v*1.035f))*255);base[o+2]=(unsigned char)(std::max(.0f,std::min(1.f,v*1.02f))*255);base[o+3]=255;
+ }
+ for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+  float dx=(height[idx(x+1,y)]-height[idx(x-1,y)])*2.8f,dy=(height[idx(x,y+1)]-height[idx(x,y-1)])*2.8f;
+  float nx=-dx,ny=-dy,nz=1.f,inv=1.f/sqrtf(nx*nx+ny*ny+nz*nz);nx*=inv;ny*=inv;nz*=inv;
+  size_t o=(size_t)idx(x,y)*4;normal[o]=(unsigned char)((nx*.5f+.5f)*255);normal[o+1]=(unsigned char)((ny*.5f+.5f)*255);normal[o+2]=(unsigned char)((nz*.5f+.5f)*255);normal[o+3]=255;
+ }
+ glGenTextures(1,&surfaceBaseTex);glBindTexture(GL_TEXTURE_2D,surfaceBaseTex);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexImage2D(GL_TEXTURE_2D,0,GL_SRGB8_ALPHA8,size,size,0,GL_RGBA,GL_UNSIGNED_BYTE,base.data());glGenerateMipmap(GL_TEXTURE_2D);
+ glGenTextures(1,&surfaceNormalTex);glBindTexture(GL_TEXTURE_2D,surfaceNormalTex);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,size,size,0,GL_RGBA,GL_UNSIGNED_BYTE,normal.data());glGenerateMipmap(GL_TEXTURE_2D);
+ LOGI("generated 256x256 industrial albedo + tangent normal maps");
+}
 struct M4{float v[16];}; struct V3{float x,y,z;};
 static M4 ident(){M4 m{};m.v[0]=m.v[5]=m.v[10]=m.v[15]=1;return m;}
 static M4 mul(M4 a,M4 b){M4 r{};for(int c=0;c<4;c++)for(int y=0;y<4;y++)for(int k=0;k<4;k++)r.v[c*4+y]+=a.v[k*4+y]*b.v[c*4+k];return r;}
@@ -62,8 +111,9 @@ static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSourc
 static void draw(M4 vp,float x,float y,float z,float sx,float sy,float sz,float r,float g,float b){glUseProgram(program);M4 model=mul(trans(x,y,z),scale(sx,sy,sz)),mvp=mul(vp,model);glUniformMatrix4fv(lm,1,GL_FALSE,mvp.v);glUniformMatrix4fv(lo,1,GL_FALSE,model.v);glUniform4f(lc,r,g,b,1);glBindVertexArray(vao);glDrawArrays(GL_TRIANGLES,0,36);}
 static GLuint pipeVao=0,pipeVbo=0,pipeEbo=0;static GLsizei pipeIndexCount=0;
 static void createCylinderMesh(){const int seg=32;std::vector<float> v;std::vector<unsigned short> ix;for(int i=0;i<=seg;i++){float a=6.2831853f*i/seg,x=cosf(a)*.5f,z=sinf(a)*.5f;v.insert(v.end(),{x,-.5f,z,x*2.f,0,z*2.f,x,.5f,z,x*2.f,0,z*2.f});}for(int i=0;i<seg;i++){unsigned short b=(unsigned short)(i*2),t=(unsigned short)(b+1),bn=(unsigned short)(b+2),tn=(unsigned short)(b+3);ix.insert(ix.end(),{b,t,tn,b,tn,bn});}unsigned short bottomCenter=(unsigned short)(v.size()/6);v.insert(v.end(),{0,-.5f,0,0,-1,0});unsigned short topCenter=(unsigned short)(bottomCenter+1);v.insert(v.end(),{0,.5f,0,0,1,0});unsigned short bottomRing=(unsigned short)(v.size()/6);for(int i=0;i<seg;i++){float a=6.2831853f*i/seg,x=cosf(a)*.5f,z=sinf(a)*.5f;v.insert(v.end(),{x,-.5f,z,0,-1,0});}unsigned short topRing=(unsigned short)(v.size()/6);for(int i=0;i<seg;i++){float a=6.2831853f*i/seg,x=cosf(a)*.5f,z=sinf(a)*.5f;v.insert(v.end(),{x,.5f,z,0,1,0});}for(int i=0;i<seg;i++){unsigned short n=(unsigned short)((i+1)%seg);ix.insert(ix.end(),{bottomCenter,(unsigned short)(bottomRing+i),(unsigned short)(bottomRing+n),topCenter,(unsigned short)(topRing+n),(unsigned short)(topRing+i)});}pipeIndexCount=(GLsizei)ix.size();glGenVertexArrays(1,&pipeVao);glBindVertexArray(pipeVao);glGenBuffers(1,&pipeVbo);glBindBuffer(GL_ARRAY_BUFFER,pipeVbo);glBufferData(GL_ARRAY_BUFFER,v.size()*sizeof(float),v.data(),GL_STATIC_DRAW);glGenBuffers(1,&pipeEbo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,pipeEbo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,ix.size()*sizeof(unsigned short),ix.data(),GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));}
-static void drawCylinder(M4 vp,M4 model,float r,float g,float b){M4 mvp=mul(vp,model);glUseProgram(program);glUniformMatrix4fv(lm,1,GL_FALSE,mvp.v);glUniformMatrix4fv(lo,1,GL_FALSE,model.v);glUniform4f(lc,r,g,b,1);glBindVertexArray(pipeVao);glDrawElements(GL_TRIANGLES,pipeIndexCount,GL_UNSIGNED_SHORT,0);}
-static void drawPart(M4 vp,M4 world,float r,float g,float b){glUseProgram(program);M4 mvp=mul(vp,world);glUniformMatrix4fv(lm,1,GL_FALSE,mvp.v);glUniformMatrix4fv(lo,1,GL_FALSE,world.v);glUniform4f(lc,r,g,b,1);glBindVertexArray(vao);glDrawArrays(GL_TRIANGLES,0,36);}
+static void bindIndustrialMaterial(){glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,surfaceBaseTex);glUniform1i(surfaceBaseLoc,0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,surfaceNormalTex);glUniform1i(surfaceNormalLoc,1);}
+static void drawCylinder(M4 vp,M4 model,float r,float g,float b){M4 mvp=mul(vp,model);glUseProgram(program);glUniformMatrix4fv(lm,1,GL_FALSE,mvp.v);glUniformMatrix4fv(lo,1,GL_FALSE,model.v);glUniform4f(lc,r,g,b,1);bindIndustrialMaterial();glBindVertexArray(pipeVao);glDrawElements(GL_TRIANGLES,pipeIndexCount,GL_UNSIGNED_SHORT,0);}
+static void drawPart(M4 vp,M4 world,float r,float g,float b){glUseProgram(program);M4 mvp=mul(vp,world);glUniformMatrix4fv(lm,1,GL_FALSE,mvp.v);glUniformMatrix4fv(lo,1,GL_FALSE,world.v);glUniform4f(lc,r,g,b,1);bindIndustrialMaterial();glBindVertexArray(vao);glDrawArrays(GL_TRIANGLES,0,36);}
 static M4 limb(M4 root,float px,float py,float pz,float angle,float length,float width,float depth){return mul(root,mul(trans(px,py,pz),mul(rotX(angle),mul(trans(0,-length*.5f,0),scale(width,length,depth)))));}
 static void drawOperator(M4 vp,float x,float z,float phase,float facing,bool walking,float attack){
  M4 root=mul(trans(x,0,z),rotY(facing));float gait=walking?sinf(phase)*.62f:0.f,armSwing=-gait*.72f;
@@ -97,7 +147,7 @@ static void drawOperator(M4 vp,float x,float z,float phase,float facing,bool wal
  drawPart(vp,mul(root,trs(.205f,2.15f,0,0,0,0,.07f,.14f,.16f)),.09f,.10f,.09f);
 }
 static void shoot(){if(ammo<=0||cooldown>0)return;ammo--;hudAmmo.store(ammo);cooldown=8;recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));weaponKick=std::min(.22f,weaponKick+.075f);float shotPitch=pitch+recoilKick;float dx=-sinf(yaw)*cosf(shotPitch),dy=sinf(shotPitch),dz=-cosf(yaw)*cosf(shotPitch);for(auto&e:enemies){if(!e.alive||e.dying)continue;float vx=e.x-px,vy=e.y-1.55f,vz=e.z-pz,t=vx*dx+vy*dy+vz*dz;if(t<0||t>38)continue;float qx=vx-dx*t,qy=vy-dy*t,qz=vz-dz*t;if(qx*qx+qy*qy+qz*qz<1.15f){e.hitTime=0.f;if(--e.hp<=0){e.dying=true;e.deathTime=0.f;kills++;hudKills.store(kills);}}}}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);GLuint a=sh(GL_VERTEX_SHADER,VS),b=sh(GL_FRAGMENT_SHADER,FS);program=glCreateProgram();glAttachShader(program,a);glAttachShader(program,b);glLinkProgram(program);glDeleteShader(a);glDeleteShader(b);GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok)LOGI("program link failed");lm=glGetUniformLocation(program,"uMVP");lo=glGetUniformLocation(program,"uModel");lc=glGetUniformLocation(program,"uColor");glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,sizeof(verts),verts,GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));createCylinderMesh();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);GLuint a=sh(GL_VERTEX_SHADER,VS),b=sh(GL_FRAGMENT_SHADER,FS);program=glCreateProgram();glAttachShader(program,a);glAttachShader(program,b);glLinkProgram(program);glDeleteShader(a);glDeleteShader(b);GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok)LOGI("program link failed");lm=glGetUniformLocation(program,"uMVP");lo=glGetUniformLocation(program,"uModel");lc=glGetUniformLocation(program,"uColor");surfaceBaseLoc=glGetUniformLocation(program,"uSurfaceBase");surfaceNormalLoc=glGetUniformLocation(program,"uSurfaceNormal");createIndustrialSurfaceTextures();glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,sizeof(verts),verts,GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));createCylinderMesh();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeResize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);glViewport(0,0,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);if(!program)return;if(moving){float sp=crouched?.055f:.105f,fx=-sinf(yaw),fz=-cosf(yaw),rx=cosf(yaw),rz=-sinf(yaw);px+=(joyY*fx+joyX*rx)*sp;pz+=(joyY*fz+joyX*rz)*sp;px=std::max(-14.5f,std::min(14.5f,px));pz=std::max(-36.f,std::min(22.f,pz));}if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;else if(playerHealth<100&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;if(jumpOffset>0||jumpVelocity>0){jumpOffset+=jumpVelocity;jumpVelocity-=.012f;if(jumpOffset<=0){jumpOffset=0;jumpVelocity=0;}}M4 proj=perspective(aimHeld?.78f:1.18f,aspect,.08f,100);V3 eye{px,crouched?1.12f:1.65f,pz};eye.y+=jumpOffset;float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));recoilKick*=.82f;V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};M4 vp=mul(proj,look(eye,{eye.x+dir.x,eye.y+dir.y,eye.z+dir.z},{0,1,0}));glUseProgram(program);glBindVertexArray(vao);
