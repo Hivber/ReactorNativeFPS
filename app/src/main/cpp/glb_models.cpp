@@ -83,6 +83,12 @@ bool glbLoadModel(const char* name,const unsigned char* bytes,size_t size){
  if(model.parts.empty()){float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};for(cgltf_size m=0;m<data->meshes_count;m++)for(cgltf_size p=0;p<data->meshes[m].primitives_count;p++){GLBPrimitive part;if(buildPrimitive(&data->meshes[m].primitives[p],-1,-1,part)){part.node=-1;model.parts.push_back(part);}}(void)identity;}
  cgltf_free(data);if(model.parts.empty()){GLBLOG("no drawable mesh in %s",name);return false;}auto old=gModels.find(name);if(old!=gModels.end()){for(auto& p:old->second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.erase(old);}GLBLOG("loaded %s: %zu primitives, %zu nodes, %zu animation clips",name,model.parts.size(),model.nodes.size(),model.clips.size());gModels.emplace(name,std::move(model));return true;
 }
+int glbFindAnimation(const char* modelName,const char* clipName){
+ if(!modelName||!clipName)return -1;
+ auto it=gModels.find(modelName);if(it==gModels.end())return -1;
+ for(size_t i=0;i<it->second.clips.size();i++)if(it->second.clips[i].name==clipName)return (int)i;
+ return -1;
+}
 bool glbDrawModel(const char* name,const float* vp,const float* world,const float* viewPos,float animTime,int clipIndex,bool loop){
  auto it=gModels.find(name?name:"");if(it==gModels.end()||!vp||!world||!viewPos||!ensureProgram())return false;const auto& model=it->second;std::vector<GLBNode> nodes;sampleClip(model,clipIndex,animTime,loop,nodes);std::vector<float> worlds(nodes.size()*16);std::vector<unsigned char> done(nodes.size(),0);for(size_t i=0;i<nodes.size();i++)worldNode((int)i,nodes,worlds,done);
  glUseProgram(gProgram);glUniform1i(gBaseTex,0);glUniform1i(gMrTex,1);glUniform1i(gNormalTex,2);
