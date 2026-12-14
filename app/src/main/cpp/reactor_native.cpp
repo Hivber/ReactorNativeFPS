@@ -282,23 +282,11 @@ static void drawOperator(M4 vp,float x,float z,float phase,float facing,bool wal
  drawPart(vp,mul(root,trs(-.205f,2.15f,0,0,0,0,.07f,.14f,.16f)),.09f,.10f,.09f);
  drawPart(vp,mul(root,trs(.205f,2.15f,0,0,0,0,.07f,.14f,.16f)),.09f,.10f,.09f);
 }
-struct CollisionBox{float minX,maxX,minZ,maxZ;};
-static const CollisionBox worldSolids[]={
- {-9.35f,9.35f,-14.25f,-3.75f},
- {-13.0f,-8.0f,-10.65f,-9.35f},{8.0f,13.0f,-10.65f,-9.35f},
- {-11.7f,-10.3f,-11.0f,-9.0f},{10.3f,11.7f,-11.0f,-9.0f},
- {-13.2f,-8.8f,-10.0f,-9.0f},{8.8f,13.2f,-10.0f,-9.0f},
- {-11.7f,-10.3f,-21.0f,-19.0f},{-6.4f,-5.0f,-21.0f,-19.0f},
- {-1.1f,.3f,-21.0f,-19.0f},{4.2f,5.6f,-21.0f,-19.0f},
- {9.5f,10.9f,-21.0f,-19.0f},
- {-12.0f,-10.0f,-11.0f,-9.0f},{10.0f,12.0f,-22.0f,-20.0f},
- {10.0f,12.0f,-10.8f,-9.2f},{10.0f,12.0f,-7.8f,-6.2f},
- {10.0f,12.0f,-4.8f,-3.2f}
-};
+static std::vector<GLBColliderBox> siteColliders;
 static bool collidesAt(float x,float z){
  const float radius=.42f;
- if(x < -99.f+radius || x > 99.f-radius || z < -99.f+radius || z > 99.f-radius)return true;
- for(const auto& b:worldSolids)if(x+radius>b.minX&&x-radius<b.maxX&&z+radius>b.minZ&&z-radius<b.maxZ)return true;
+ if(x < -244.f+radius || x > 244.f-radius || z < -149.f+radius || z > 149.f-radius)return true;
+ for(const auto& b:siteColliders)if(x+radius>b.minX&&x-radius<b.maxX&&z+radius>b.minZ&&z-radius<b.maxZ)return true;
  return false;
 }
 static void movePlayer(float dx,float dz){
@@ -309,7 +297,7 @@ static void movePlayer(float dx,float dz){
 static void shoot(){if(ammo<=0||cooldown>0)return;ammo--;hudAmmo.store(ammo);cooldown=8;recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));weaponKick=std::min(.22f,weaponKick+.075f);shotEvents.fetch_add(1);float shotPitch=pitch+recoilKick;float dx=-sinf(yaw)*cosf(shotPitch),dy=sinf(shotPitch),dz=-cosf(yaw)*cosf(shotPitch);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);GLuint a=sh(GL_VERTEX_SHADER,VS),b=sh(GL_FRAGMENT_SHADER,FS);program=glCreateProgram();glAttachShader(program,a);glAttachShader(program,b);glLinkProgram(program);glDeleteShader(a);glDeleteShader(b);GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok)LOGI("program link failed");lm=glGetUniformLocation(program,"uMVP");lo=glGetUniformLocation(program,"uModel");lc=glGetUniformLocation(program,"uColor");surfaceBaseLoc=glGetUniformLocation(program,"uSurfaceBase");surfaceNormalLoc=glGetUniformLocation(program,"uSurfaceNormal");surfaceOrmLoc=glGetUniformLocation(program,"uSurfaceOrm");cameraLoc=glGetUniformLocation(program,"uCameraPos");createIndustrialSurfaceTextures();createSkybox();glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(1,&vbo);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,sizeof(verts),verts,GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));createCylinderMesh();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
-extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());if(ok&&std::strcmp(name,"nuclear_site")==0){int n=glbGetModelColliderBoxes(name,nullptr,0);siteColliders.resize(std::max(0,n));if(n>0)glbGetModelColliderBoxes(name,siteColliders.data(),n);LOGI("nuclear site mesh colliders: %d",n);}env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeResize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);glViewport(0,0,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);if(!program)return;drawSkybox();if(moving){float sp=crouched?.055f:.105f,fx=-sinf(yaw),fz=-cosf(yaw),rx=cosf(yaw),rz=-sinf(yaw);movePlayer((joyY*fx+joyX*rx)*sp,(joyY*fz+joyX*rz)*sp);}if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;else if(playerHealth<100&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;if(jumpOffset>0||jumpVelocity>0){jumpOffset+=jumpVelocity;jumpVelocity-=.012f;if(jumpOffset<=0){jumpOffset=0;jumpVelocity=0;}}M4 proj=perspective(aimHeld?.78f:1.18f,aspect,.08f,700);V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f),pz};eye.y+=jumpOffset;float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));recoilKick*=.82f;V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};M4 vp=mul(proj,look(eye,{eye.x+dir.x,eye.y+dir.y,eye.z+dir.z},{0,1,0}));glUseProgram(program);glUniform3f(cameraLoc,eye.x,eye.y,eye.z);glBindVertexArray(vao);
 float viewPos[3]={eye.x,eye.y,eye.z};M4 siteWorld=ident();glbDrawModel("nuclear_site",vp.v,siteWorld.v,viewPos,0.f,-1,true);
