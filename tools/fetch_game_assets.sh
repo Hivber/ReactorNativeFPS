@@ -16,6 +16,18 @@ curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-t
 # CC0 cutaway steam generator / pressuriser and populated control cabinet.
 curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://www.innerscene.com/api/library/steam-generator-u-tube-and-pressuriser-cutaways-dcac9379/download" --output "$OUT/steam_pressuriser_cutaway.glb"
 curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://www.innerscene.com/api/library/control-cabinet-800-x-1000-x-300-populated-door-open-7ecc0a35/download" --output "$OUT/control_cabinet_open.glb"
+# Full-scale nuclear power station campus (CC0).
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 300 "https://www.innerscene.com/api/library/nuclear-power-plant-site-with-two-cooling-towers-a866e863/download" --output "$OUT/nuclear_power_plant_site.glb"
+
+AUDIO="$ROOT/app/src/main/assets/audio"
+mkdir -p "$AUDIO"
+# SFXMint FPS Shooter set: CC0-1.0 individual MP3 files.
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 45 --max-time 180 "https://sfxmint.com/dl/impact-gunshot-08.mp3" --output "$AUDIO/gunshot.mp3"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 45 --max-time 180 "https://sfxmint.com/dl/mechanical-reload-08.mp3" --output "$AUDIO/reload.mp3"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 45 --max-time 180 "https://sfxmint.com/dl/gun-dry-fire-01.mp3" --output "$AUDIO/dry_fire.mp3"
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 45 --max-time 180 "https://sfxmint.com/dl/footsteps-concrete-20.mp3" --output "$AUDIO/footsteps.mp3"
+for f in "$AUDIO"/*.mp3; do test "$(wc -c < "$f")" -gt 1024 || { echo "Invalid audio asset: $f"; exit 1; }; done
+
 python3 - "$OUT" <<'PY'
 import pathlib, struct, sys
 root = pathlib.Path(sys.argv[1])
@@ -24,10 +36,13 @@ for name, size in expected.items():
     data = (root / name).read_bytes()
     if len(data) != size or data[:4] != b"glTF":
         raise SystemExit(f"{name}: invalid download ({len(data)} bytes)")
+site = (root / "nuclear_power_plant_site.glb").read_bytes()
+if len(site) < 100_000 or site[:4] != b"glTF":
+    raise SystemExit("nuclear_power_plant_site.glb: invalid download")
 operator = (root / "black_ops_operator.glb").read_bytes()
 if len(operator) < 100_000 or len(operator) > 20_000_000 or operator[:4] != b"glTF":
     raise SystemExit(f"black_ops_operator.glb: invalid download ({len(operator)} bytes)")
-for name in (*expected, "black_ops_operator.glb", "industrial_pipe_segment.glb", "industrial_pipe_valve.glb", "reactor_primary_loop.glb", "steam_pressuriser_cutaway.glb", "control_cabinet_open.glb"):
+for name in (*expected, "black_ops_operator.glb", "industrial_pipe_segment.glb", "industrial_pipe_valve.glb", "reactor_primary_loop.glb", "steam_pressuriser_cutaway.glb", "control_cabinet_open.glb", "nuclear_power_plant_site.glb"):
     data = (root / name).read_bytes()
     version, declared = struct.unpack_from("<II", data, 4)
     if version != 2 or declared != len(data):
