@@ -155,7 +155,7 @@ public final class MainActivity extends Activity {
    }catch(Exception e){android.util.Log.e("ReactorFPS","Audio initialization failed",e);}
   }
   private int reloadSound=0,drySound=0,footstepSound=0,lastReloadEvent=0;
-  private int loadSfx(String file){try(android.content.res.AssetFileDescriptor fd=context.getAssets().openFd("audio/"+file)){return soundPool.load(fd,1);}catch(Exception e){android.util.Log.e("ReactorFPS","SFX missing: "+file,e);return 0;}}
+  private int loadSfx(String file){try(InputStream in=context.getAssets().open("audio/"+file)){File target=new File(context.getCacheDir(),file);try(FileOutputStream out=new FileOutputStream(target)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}return soundPool.load(target.getAbsolutePath(),1);}catch(Exception e){android.util.Log.e("ReactorFPS","SFX missing: "+file,e);return 0;}}
   static{System.loadLibrary("reactor_native");}
   @Override public void onSurfaceCreated(GL10 gl,EGLConfig c){publishLoading(2,"正在初始化图形环境");nativeInit();loadModels();}
   private void publishLoading(int progress,String message){activity.runOnUiThread(()->{if(activity.loading!=null)activity.loading.setProgress(progress,message);});}
