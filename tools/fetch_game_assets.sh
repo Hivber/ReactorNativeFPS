@@ -136,15 +136,11 @@ def texture(asset, aliases, filename):
     print(f"Poly Haven {asset} {filename}: {size} bytes source -> {target.stat().st_size} bytes, {im.width}x{im.height}")
 
 # Ground material uses real albedo, tangent-space normal, roughness and AO.
-texture("forrest_ground_03", ("diffuse", "albedo", "basecolor", "base_color"), "forest_ground_basecolor")
-texture("forrest_ground_03", ("nor_gl", "normal"), "forest_ground_normal")
-texture("forrest_ground_03", ("rough", "roughness"), "forest_ground_roughness")
-texture("forrest_ground_03", ("ao", "ambient_occlusion"), "forest_ground_ao")
-# A second grass material is bundled for the upcoming terrain biome blend.
-texture("sparse_grass", ("diffuse", "albedo", "basecolor", "base_color"), "sparse_grass_basecolor")
-texture("sparse_grass", ("nor_gl", "normal"), "sparse_grass_normal")
-texture("sparse_grass", ("rough", "roughness"), "sparse_grass_roughness")
-texture("sparse_grass", ("ao", "ambient_occlusion"), "sparse_grass_ao")
+texture("forrest_ground_01", ("diffuse", "albedo", "basecolor", "base_color"), "forest_ground_basecolor")
+texture("forrest_ground_01", ("nor_gl", "normal"), "forest_ground_normal")
+texture("forrest_ground_01", ("rough", "roughness"), "forest_ground_roughness")
+texture("forrest_ground_01", ("ao", "ambient_occlusion"), "forest_ground_ao")
+# Forest Ground 01 is the selected terrain material for the playable map.
 PY
 
 # Cloud Layers HDRI, converted to a mobile-friendly 2K equirectangular JPEG.
