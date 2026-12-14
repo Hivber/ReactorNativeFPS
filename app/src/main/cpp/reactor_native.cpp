@@ -44,6 +44,7 @@ void main(){
 static GLuint surfaceBaseTex=0,surfaceNormalTex=0;
 static GLint surfaceBaseLoc=-1,surfaceNormalLoc=-1;
 static void createIndustrialSurfaceTextures(){
+ if(surfaceBaseTex)glDeleteTextures(1,&surfaceBaseTex);if(surfaceNormalTex)glDeleteTextures(1,&surfaceNormalTex);
  const int size=256;std::vector<unsigned char> base(size*size*4),normal(size*size*4);std::vector<float> height(size*size);
  auto idx=[&](int x,int y){return (y&255)*size+(x&255);};
  for(int y=0;y<size;y++)for(int x=0;x<size;x++){
