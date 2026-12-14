@@ -139,11 +139,11 @@ public final class MainActivity extends Activity {
   }
  }
  private static final class GameRenderer implements GLSurfaceView.Renderer {
-  private final Context context;
-  GameRenderer(Context context){this.context=context.getApplicationContext();}
+  private final Context context;private final MainActivity activity;
+  GameRenderer(MainActivity activity){this.activity=activity;this.context=activity.getApplicationContext();}
   static{System.loadLibrary("reactor_native");}
   @Override public void onSurfaceCreated(GL10 gl,EGLConfig c){publishLoading(2,"正在初始化图形环境");nativeInit();loadModels();}
-  private void publishLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
+  private void publishLoading(int progress,String message){activity.runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
   private void loadModels(){
    publishLoading(5,"正在加载武器与角色");
    String[][] files={{"rifle","tactical_rifle.glb"},{"pistol","service_pistol.glb"},{"enemy","black_ops_operator.glb"},{"crate","industrial_supply_crate.glb"},{"pipe_segment","industrial_pipe_segment.glb"},{"pipe_valve","industrial_pipe_valve.glb"},{"reactor_primary_loop","reactor_primary_loop.glb"},{"steam_pressuriser","steam_pressuriser_cutaway.glb"},{"control_cabinet","control_cabinet_open.glb"}};
