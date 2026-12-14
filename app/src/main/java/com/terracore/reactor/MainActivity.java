@@ -18,6 +18,11 @@ import android.view.Gravity;
 import android.widget.FrameLayout;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import android.media.AudioAttributes;
+import android.media.SoundPool;
 
 public final class MainActivity extends Activity {
  private GameView game;private HudView hud;private LoadingView loading;
@@ -139,8 +144,22 @@ public final class MainActivity extends Activity {
   }
  }
  private static final class GameRenderer implements GLSurfaceView.Renderer {
-  private final Context context;private final MainActivity activity;
-  GameRenderer(MainActivity activity){this.activity=activity;this.context=activity.getApplicationContext();}
+  private final Context context;private final MainActivity activity;private SoundPool soundPool;private int shotSound=0,lastShotEvent=0;
+  GameRenderer(MainActivity activity){this.activity=activity;this.context=activity.getApplicationContext();setupAudio();}
+  private void setupAudio(){
+   try{
+    AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+    soundPool=new SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attrs).build();
+    final int rate=22050,count=4096;File wav=new File(context.getCacheDir(),"reactor_shot.wav");
+    try(FileOutputStream out=new FileOutputStream(wav)){
+     int dataBytes=count*2;byte[] header=new byte[44];byte[] riff={'R','I','F','F'};System.arraycopy(riff,0,header,0,4);put32(header,4,36+dataBytes);header[8]='W';header[9]='A';header[10]='V';header[11]='E';header[12]='f';header[13]='m';header[14]='t';header[15]=' ';put32(header,16,16);put16(header,20,1);put16(header,22,1);put32(header,24,rate);put32(header,28,rate*2);put16(header,32,2);put16(header,34,16);header[36]='d';header[37]='a';header[38]='t';header[39]='a';put32(header,40,dataBytes);out.write(header);
+     for(int i=0;i<count;i++){double t=i/(double)rate;double env=Math.exp(-t*27.0);double noise=((Math.random()*2.0)-1.0)*.72;double low=Math.sin(2.0*Math.PI*(72.0-28.0*t)*t)*.55;double sample=Math.max(-1.0,Math.min(1.0,(noise+low)*env));int v=(int)(sample*24500);out.write(v&255);out.write((v>>8)&255);}
+    }
+    shotSound=soundPool.load(wav.getAbsolutePath(),1);
+   }catch(Exception e){android.util.Log.e("ReactorFPS","Audio initialization failed",e);}
+  }
+  private void put16(byte[] b,int o,int v){b[o]=(byte)v;b[o+1]=(byte)(v>>8);}
+  private void put32(byte[] b,int o,int v){put16(b,o,v);put16(b,o+2,v>>16);}
   static{System.loadLibrary("reactor_native");}
   @Override public void onSurfaceCreated(GL10 gl,EGLConfig c){publishLoading(2,"正在初始化图形环境");nativeInit();loadModels();}
   private void publishLoading(int progress,String message){activity.runOnUiThread(()->{if(activity.loading!=null)activity.loading.setProgress(progress,message);});}
@@ -153,11 +172,11 @@ public final class MainActivity extends Activity {
    publishLoading(100,"部署完成");
   }
   @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
-  @Override public void onDrawFrame(GL10 gl){nativeFrame();}
+  @Override public void onDrawFrame(GL10 gl){nativeFrame();int events=nativeGetShotEventCount();if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}}
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
   int[] hudStats(){return nativeGetHudStats();}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native int nativeGetShotEventCount();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }
