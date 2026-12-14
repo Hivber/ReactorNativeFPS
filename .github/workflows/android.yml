@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch and verify CC0 game-ready weapon models
+      - name: Fetch and verify CC0 weapon and rigged operator models
         run: bash tools/fetch_game_assets.sh
       - uses: actions/setup-java@v4
         with:
