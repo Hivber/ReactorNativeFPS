@@ -125,7 +125,7 @@ public final class MainActivity extends Activity {
   static{System.loadLibrary("reactor_native");}
   @Override public void onSurfaceCreated(GL10 gl,EGLConfig c){nativeInit();loadModels();}
   private void loadModels(){
-   String[][] files={{"rifle","tactical_rifle.glb"},{"pistol","service_pistol.glb"},{"enemy","black_ops_operator.glb"},{"crate","industrial_supply_crate.glb"},{"pipe_segment","industrial_pipe_segment.glb"},{"pipe_valve","industrial_pipe_valve.glb"},{"reactor_primary_loop","reactor_primary_loop.glb"}};
+   String[][] files={{"rifle","tactical_rifle.glb"},{"pistol","service_pistol.glb"},{"enemy","black_ops_operator.glb"},{"crate","industrial_supply_crate.glb"},{"pipe_segment","industrial_pipe_segment.glb"},{"pipe_valve","industrial_pipe_valve.glb"},{"reactor_primary_loop","reactor_primary_loop.glb"},{"steam_pressuriser","steam_pressuriser_cutaway.glb"},{"control_cabinet","control_cabinet_open.glb"}};
    for(String[] item:files){try(InputStream in=context.getAssets().open("models/"+item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadModel(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","GLB rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","GLB load failed: "+item[1],ex);}}
   }
   @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
