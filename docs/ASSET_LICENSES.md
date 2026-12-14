@@ -12,6 +12,13 @@
 - The source pack describes these assets as CC0, allowing modification and redistribution, including in commercial projects, without attribution.
 - Files are downloaded by `tools/fetch_game_assets.sh` during local or CI builds. The script checks expected byte counts and GLB 2.0 headers before packaging.
 
+## PWR primary-loop cutaway
+
+- Publisher/source: Innerscene, original model.
+- Source page: [PWR primary loop inside a containment building, cutaway](https://www.innerscene.com/tools/library/3d-parts/pwr-primary-loop-inside-a-containment-building-cutaway-39f1c0da).
+- License: Public domain (CC0), as stated on the source page.
+- Runtime file: reactor_primary_loop.glb; fetched from the source's download endpoint by tools/fetch_game_assets.sh.
+
 ## Cozy Industrial & Factory Kit
 
 - Publisher: Grab3D
