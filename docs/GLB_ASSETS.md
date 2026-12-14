@@ -25,19 +25,19 @@ Source pack: [FPS Guns and Shooting Range](https://3dassets.dev/packs/fps-weapon
 - `stb_image.h` (public domain / MIT dual license) decodes embedded raster textures.
 - Vertex attributes: POSITION, NORMAL and TEXCOORD_0. JOINTS_0 / WEIGHTS_0 are read for skinned primitives.
 - PBR materials: base-color factor and embedded base-color texture, metallic-roughness factor and texture, and linear tangent-space normal texture. Base-color textures use sRGB sampling; metallic/roughness and normal data remain linear.
-- Reactor environment geometry now receives generated 256×256 industrial albedo and tangent-space normal maps. The maps are generated once per GL context, mipmapped, tiled in world space with triplanar projection, and applied to the floor, walls, pipes, structural details and primitive props. The normal map perturbs lighting without changing mesh silhouettes.
-- Shader: GGX microfacet BRDF with Schlick Fresnel and Smith-Schlick geometry approximation.
+- Reactor environment geometry receives procedurally generated 512×512 industrial albedo, tangent-space normal, and packed AO/roughness/metallic (ORM) maps. These are generated in memory per GL context, mipmapped, tiled in world space with triplanar projection, and applied to the floor, walls, pipes, structural details and primitive props. This is a procedural material, not a hand-authored or scanned high-resolution texture set; it adds surface breakup but does not add geometric silhouette detail.
+- Environment shader: GGX microfacet BRDF with Schlick Fresnel and Smith-Schlick geometry approximation, sampled per-pixel roughness / metalness, and ambient-occlusion modulation. Camera position is supplied per frame for view-dependent specular response.
 - Node animation: LINEAR, STEP and CUBIC_SPLINE translation / scale channels; quaternion rotations use slerp for LINEAR / STEP.
 - Skinned characters: CPU linear-blend skinning (four influences per vertex) updates the dynamic vertex buffer before draw.
 - Primitive fallback remains for the enemy if the external GLB fails to load.
 
 ## Known rendering limits
 
-- The procedural reactor material is a single shared industrial finish; per-surface material authoring, baked AO/lightmaps and physically based shadowing are still outstanding.
+- The procedural reactor material is a single shared industrial finish; per-surface material authoring, baked AO/lightmaps, shadow maps, reflection probes / screen-space reflections, and physically based shadowing are still outstanding.
 - No morph-target animation, GPU skinning, KHR_texture_basisu / WebP decoding, alpha blend / mask material handling, or full glTF texture-transform extension support.
-- CPU skinning cost and sustained frame rate still require physical-device measurement.
+- CPU skinning cost and sustained frame rate still require physical-device measurement. The current five-enemy scene can make high-poly skinned characters expensive; any replacement soldier asset must be tested with an appropriate LOD or baked normal workflow before runtime integration.
 - Weapon GLB clips are played using the first imported clip as a looping presentation animation; dedicated fire / reload clip selection and weapon-part gameplay synchronization remain to be implemented.
-- Enemy gameplay currently selects Idle and Walk. Attack / Hit / Death animation transitions are not yet connected to AI state.
+- Enemy gameplay selects Idle / Walk during pursuit, Hit after non-lethal damage, Attack during melee contact, and Death after defeat. These transitions are selected by clip index; clip-name lookup and automatic asset-specific clip mapping remain outstanding.
 
 ## Fetch assets
 
