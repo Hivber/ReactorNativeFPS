@@ -24,7 +24,8 @@ Source pack: [FPS Guns and Shooting Range](https://3dassets.dev/packs/fps-weapon
 - `cgltf.h` (MIT) parses GLB 2.0 data.
 - `stb_image.h` (public domain / MIT dual license) decodes embedded raster textures.
 - Vertex attributes: POSITION, NORMAL and TEXCOORD_0. JOINTS_0 / WEIGHTS_0 are read for skinned primitives.
-- PBR materials: base-color factor and texture, metallic-roughness factor and texture, normal texture.
+- PBR materials: base-color factor and embedded base-color texture, metallic-roughness factor and texture, and linear tangent-space normal texture. Base-color textures use sRGB sampling; metallic/roughness and normal data remain linear.
+- Reactor environment geometry now receives generated 256×256 industrial albedo and tangent-space normal maps. The maps are generated once per GL context, mipmapped, tiled in world space with triplanar projection, and applied to the floor, walls, pipes, structural details and primitive props. The normal map perturbs lighting without changing mesh silhouettes.
 - Shader: GGX microfacet BRDF with Schlick Fresnel and Smith-Schlick geometry approximation.
 - Node animation: LINEAR, STEP and CUBIC_SPLINE translation / scale channels; quaternion rotations use slerp for LINEAR / STEP.
 - Skinned characters: CPU linear-blend skinning (four influences per vertex) updates the dynamic vertex buffer before draw.
@@ -32,6 +33,7 @@ Source pack: [FPS Guns and Shooting Range](https://3dassets.dev/packs/fps-weapon
 
 ## Known rendering limits
 
+- The procedural reactor material is a single shared industrial finish; per-surface material authoring, baked AO/lightmaps and physically based shadowing are still outstanding.
 - No morph-target animation, GPU skinning, KHR_texture_basisu / WebP decoding, alpha blend / mask material handling, or full glTF texture-transform extension support.
 - CPU skinning cost and sustained frame rate still require physical-device measurement.
 - Weapon GLB clips are played using the first imported clip as a looping presentation animation; dedicated fire / reload clip selection and weapon-part gameplay synchronization remain to be implemented.
