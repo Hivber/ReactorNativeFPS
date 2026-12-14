@@ -20,7 +20,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
 public final class MainActivity extends Activity {
- private GameView game;private HudView hud;
+ private GameView game;private HudView hud;private LoadingView loading;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -29,10 +29,29 @@ public final class MainActivity extends Activity {
   FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
   game=new GameView();root.addView(game,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
+  loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
  @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
+
+ private final class LoadingView extends View {
+  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int progress=0;private String message="正在准备战场";private long finishAt=0;
+  LoadingView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
+  void setProgress(int value,String text){progress=Math.max(0,Math.min(100,value));message=text;if(progress>=100)finishAt=System.currentTimeMillis();invalidate();}
+  @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight();
+   c.drawColor(Color.rgb(8,15,17));p.setStyle(Paint.Style.FILL);p.setColor(0xff142326);c.drawRect(0,h*.12f,w,h*.88f,p);
+   p.setColor(0xff243b3b);c.drawRect(0,h*.12f,w,h*.125f,p);c.drawRect(0,h*.875f,w,h*.88f,p);
+   p.setColor(0xffd5b36b);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.035f);c.drawText("REACTOR  /  CONTAINMENT ZONE",w*.075f,h*.22f,p);
+   p.setColor(0xffe8eee8);p.setTextSize(h*.065f);c.drawText("正在部署",w*.075f,h*.43f,p);
+   p.setColor(0xff9eafa9);p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(h*.025f);c.drawText(message,w*.075f,h*.51f,p);
+   float x=w*.075f,y=h*.61f,bw=w*.85f,bh=Math.max(8,h*.014f);p.setColor(0xff304343);c.drawRoundRect(x,y,x+bw,y+bh,bh,bh,p);
+   p.setColor(0xffd5b36b);c.drawRoundRect(x,y,x+bw*progress/100f,y+bh,bh,bh,p);
+   p.setColor(0xffe8eee8);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.03f);p.setTextAlign(Paint.Align.RIGHT);c.drawText(progress+"%",x+bw,y+h*.68f,p);
+   p.setTextAlign(Paint.Align.LEFT);p.setColor(0xff788d86);p.setTextSize(h*.018f);p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));c.drawText("TACTICAL RESPONSE  /  SYSTEM INITIALIZATION",w*.075f,h*.80f,p);
+   if(progress>=100){if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);return;}postInvalidateDelayed(80);}
+  }
+ }
  private final class GameView extends GLSurfaceView {
   private final GameRenderer renderer;
   GameView(){super(MainActivity.this);setEGLContextClientVersion(3);setPreserveEGLContextOnPause(true);renderer=new GameRenderer(MainActivity.this);setRenderer(renderer);setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);}
@@ -123,10 +142,13 @@ public final class MainActivity extends Activity {
   private final Context context;
   GameRenderer(Context context){this.context=context.getApplicationContext();}
   static{System.loadLibrary("reactor_native");}
-  @Override public void onSurfaceCreated(GL10 gl,EGLConfig c){nativeInit();loadModels();}
+  @Override public void onSurfaceCreated(GL10 gl,EGLConfig c){publishLoading(2,"正在初始化图形环境");nativeInit();loadModels();}
+  private void publishLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
   private void loadModels(){
+   publishLoading(5,"正在加载武器与角色");
    String[][] files={{"rifle","tactical_rifle.glb"},{"pistol","service_pistol.glb"},{"enemy","black_ops_operator.glb"},{"crate","industrial_supply_crate.glb"},{"pipe_segment","industrial_pipe_segment.glb"},{"pipe_valve","industrial_pipe_valve.glb"},{"reactor_primary_loop","reactor_primary_loop.glb"},{"steam_pressuriser","steam_pressuriser_cutaway.glb"},{"control_cabinet","control_cabinet_open.glb"}};
-   for(String[] item:files){try(InputStream in=context.getAssets().open("models/"+item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadModel(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","GLB rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","GLB load failed: "+item[1],ex);}}
+   int completed=0;for(String[] item:files){try(InputStream in=context.getAssets().open("models/"+item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadModel(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","GLB rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","GLB load failed: "+item[1],ex);}completed++;publishLoading(5+(completed*90/files.length),"正在加载资源  "+completed+" / "+files.length);}
+   publishLoading(100,"部署完成");
   }
   @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
   @Override public void onDrawFrame(GL10 gl){nativeFrame();}
