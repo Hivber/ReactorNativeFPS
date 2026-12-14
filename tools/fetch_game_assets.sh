@@ -18,6 +18,9 @@ curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-t
 curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://www.innerscene.com/api/library/control-cabinet-800-x-1000-x-300-populated-door-open-7ecc0a35/download" --output "$OUT/control_cabinet_open.glb"
 # Full-scale nuclear power station campus (CC0).
 curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 300 "https://www.innerscene.com/api/library/nuclear-power-plant-site-with-two-cooling-towers-a866e863/download" --output "$OUT/nuclear_power_plant_site.glb"
+# Realistic CC0 pine tree model with embedded PBR textures (Mint).
+curl --fail --location --retry 5 --retry-all-errors --connect-timeout 60 --max-time 240 "https://cdn.mint.gg/owned-artifacts/5f06200f17281ac0475fd60fbad5f6baab6b8351a1c314726103f5cf27a1a034" --output "$OUT/pine_tree.glb"
+
 
 AUDIO="$ROOT/app/src/main/assets/audio"
 mkdir -p "$AUDIO"
@@ -37,12 +40,15 @@ for name, size in expected.items():
     if len(data) != size or data[:4] != b"glTF":
         raise SystemExit(f"{name}: invalid download ({len(data)} bytes)")
 site = (root / "nuclear_power_plant_site.glb").read_bytes()
+pine = (root / "pine_tree.glb").read_bytes()
+if len(pine) < 100_000 or pine[:4] != b"glTF":
+    raise SystemExit("pine_tree.glb: invalid download")
 if len(site) < 100_000 or site[:4] != b"glTF":
     raise SystemExit("nuclear_power_plant_site.glb: invalid download")
 operator = (root / "black_ops_operator.glb").read_bytes()
 if len(operator) < 100_000 or len(operator) > 20_000_000 or operator[:4] != b"glTF":
     raise SystemExit(f"black_ops_operator.glb: invalid download ({len(operator)} bytes)")
-for name in (*expected, "black_ops_operator.glb", "industrial_pipe_segment.glb", "industrial_pipe_valve.glb", "reactor_primary_loop.glb", "steam_pressuriser_cutaway.glb", "control_cabinet_open.glb", "nuclear_power_plant_site.glb"):
+for name in (*expected, "black_ops_operator.glb", "industrial_pipe_segment.glb", "industrial_pipe_valve.glb", "reactor_primary_loop.glb", "steam_pressuriser_cutaway.glb", "control_cabinet_open.glb", "nuclear_power_plant_site.glb", "pine_tree.glb"):
     data = (root / name).read_bytes()
     version, declared = struct.unpack_from("<II", data, 4)
     if version != 2 or declared != len(data):
