@@ -213,6 +213,43 @@ static void createCylinderMesh(){const int seg=32;std::vector<float> v;std::vect
 static void bindIndustrialMaterial(){glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,surfaceBaseTex);glUniform1i(surfaceBaseLoc,0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,surfaceNormalTex);glUniform1i(surfaceNormalLoc,1);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,surfaceOrmTex);glUniform1i(surfaceOrmLoc,2);}
 static void drawCylinder(M4 vp,M4 model,float r,float g,float b){M4 mvp=mul(vp,model);glUseProgram(program);glUniformMatrix4fv(lm,1,GL_FALSE,mvp.v);glUniformMatrix4fv(lo,1,GL_FALSE,model.v);glUniform4f(lc,r,g,b,1);bindIndustrialMaterial();glBindVertexArray(pipeVao);glDrawElements(GL_TRIANGLES,pipeIndexCount,GL_UNSIGNED_SHORT,0);}
 static void drawPart(M4 vp,M4 world,float r,float g,float b){glUseProgram(program);M4 mvp=mul(vp,world);glUniformMatrix4fv(lm,1,GL_FALSE,mvp.v);glUniformMatrix4fv(lo,1,GL_FALSE,world.v);glUniform4f(lc,r,g,b,1);bindIndustrialMaterial();glBindVertexArray(vao);glDrawArrays(GL_TRIANGLES,0,36);}
+
+// Detailed first-person handgun and animated arms. All pieces share the camera-aligned viewmodel basis.
+static void drawFirstPersonHands(M4 vp,M4 gun,float sway,float walkBob,float reloadDip,float kick){
+ auto part=[&](float x,float y,float z,float sx,float sy,float sz,float r,float g,float b,float rz=0.f,float rx=0.f){drawPart(vp,mul(gun,trs(x,y,z,rx,0,rz,sx,sy,sz)),r,g,b);};
+ // Slide, dust cover, frame, barrel, front/rear sights and accessory rail.
+ part(0,.105f,.10f,.34f,.19f,.88f,.105f,.12f,.115f,-kick*.20f);
+ part(0,.205f,.08f,.30f,.055f,.72f,.19f,.20f,.19f);
+ part(0,.105f,.48f,.105f,.105f,.28f,.055f,.06f,.058f);
+ part(0,.215f,.39f,.055f,.045f,.075f,.025f,.028f,.026f);
+ part(0,.215f,-.22f,.065f,.05f,.08f,.025f,.028f,.026f);
+ part(0,-.035f,-.02f,.28f,.13f,.48f,.075f,.085f,.08f);
+ // Textured grip panels, front strap grooves, trigger guard and trigger.
+ part(0,-.245f,-.12f,.235f,.47f,.29f,.105f,.095f,.078f,-.20f);
+ part(0,-.46f,-.12f,.19f,.055f,.24f,.045f,.05f,.047f,-.20f);
+ part(0,-.13f,.16f,.18f,.12f,.12f,.035f,.038f,.035f);
+ part(0,-.18f,.18f,.045f,.17f,.055f,.17f,.18f,.16f);
+ // Muzzle opening and inner bore.
+ M4 muzzle=mul(gun,trs(0,.105f,.555f,1.5707963f,0,0,.105f,.105f,.035f));
+ drawCylinder(vp,muzzle,.045f,.048f,.047f);
+ // Handgun frame screws and slide serrations.
+ for(int side=-1;side<=1;side+=2){
+  for(int q=0;q<3;q++)part(side*.173f,.105f,-.08f+q*.105f,.018f,.145f,.025f,.30f,.31f,.28f);
+  part(side*.145f,-.04f,-.12f,.018f,.035f,.035f,.42f,.43f,.38f);
+ }
+ // Forearms, gloves and support hand; subtle gait and a pronounced reload wrist dip.
+ float armBob=walkBob*1.6f, wrist=reloadDip*.42f-kick*.22f;
+ part(-.40f,-.18f,-.43f,.27f,.28f,.68f,.18f,.205f,.18f, sway*.8f,wrist);
+ part(.38f,-.19f,-.38f,.27f,.28f,.62f,.18f,.205f,.18f,-sway*.6f,-wrist*.6f);
+ part(-.25f,-.035f,.015f,.27f,.17f,.30f,.16f,.17f,.145f,sway*.6f,wrist);
+ part(.20f,-.02f,.04f,.25f,.17f,.29f,.16f,.17f,.145f,-sway*.5f,-wrist*.6f);
+ part(-.20f,-.02f,.12f,.16f,.12f,.22f,.11f,.12f,.105f);
+ part(.16f,-.01f,.16f,.16f,.12f,.22f,.11f,.12f,.105f);
+ // Reload motion visibly pulls the support hand down and away from the magazine.
+ if(reloadDip>.02f){
+  part(-.43f,-.30f,-.02f-reloadDip*.22f,.22f,.16f,.23f,.15f,.16f,.14f,-.22f);
+ }
+}
 static M4 limb(M4 root,float px,float py,float pz,float angle,float length,float width,float depth){return mul(root,mul(trans(px,py,pz),mul(rotX(angle),mul(trans(0,-length*.5f,0),scale(width,length,depth)))));}
 static void drawOperator(M4 vp,float x,float z,float phase,float facing,bool walking,float attack){
  M4 root=mul(trans(x,0,z),rotY(facing));float gait=walking?sinf(phase)*.62f:0.f,armSwing=-gait*.72f;
@@ -252,7 +289,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeResize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);glViewport(0,0,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);if(!program)return;drawSkybox();if(moving){float sp=crouched?.055f:.105f,fx=-sinf(yaw),fz=-cosf(yaw),rx=cosf(yaw),rz=-sinf(yaw);px+=(joyY*fx+joyX*rx)*sp;pz+=(joyY*fz+joyX*rz)*sp;px=std::max(-92.f,std::min(92.f,px));pz=std::max(-92.f,std::min(92.f,pz));}if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;else if(playerHealth<100&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;if(jumpOffset>0||jumpVelocity>0){jumpOffset+=jumpVelocity;jumpVelocity-=.012f;if(jumpOffset<=0){jumpOffset=0;jumpVelocity=0;}}M4 proj=perspective(aimHeld?.78f:1.18f,aspect,.08f,100);V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f),pz};eye.y+=jumpOffset;float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));recoilKick*=.82f;V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};M4 vp=mul(proj,look(eye,{eye.x+dir.x,eye.y+dir.y,eye.z+dir.z},{0,1,0}));glUseProgram(program);glUniform3f(cameraLoc,eye.x,eye.y,eye.z);glBindVertexArray(vao);
 float viewPos[3]={eye.x,eye.y,eye.z};landscapeDraw(vp.v);M4 reactorAssembly=mul(trans(0,landscapeHeight(0,-27)+4.64f,-27),scale(.14f,.14f,.14f));glbDrawModel("reactor_primary_loop",vp.v,reactorAssembly.v,viewPos,0.f,-1,true);M4 steamSet=mul(trans(-8.5f,landscapeHeight(-8.5f,-18.5f)+3.85f,-18.5f),scale(.35f,.35f,.35f));M4 controlCabinet=mul(trans(9.f,landscapeHeight(9.f,-17.f)+.54f,-17.f),scale(1.f,1.f,1.f));glbDrawModel("steam_pressuriser",vp.v,steamSet.v,viewPos,0.f,-1,true);glbDrawModel("control_cabinet",vp.v,controlCabinet.v,viewPos,0.f,-1,true);M4 crateA=mul(trans(-11.f,landscapeHeight(-11.f,-10.f),-10.f),scale(1.25f,1.25f,1.25f));M4 crateB=mul(trans(11.f,landscapeHeight(11.f,-21.f),-21.f),scale(1.25f,1.25f,1.25f));glbDrawModel("crate",vp.v,crateA.v,viewPos,0.f,-1,true);glbDrawModel("crate",vp.v,crateB.v,viewPos,0.f,-1,true);M4 pipeA=mul(trans(11.f,landscapeHeight(11.f,-10.f)+.39f,-10.f),scale(.85f,.85f,.85f));M4 pipeB=mul(trans(11.f,landscapeHeight(11.f,-7.f)+.39f,-7.f),scale(.85f,.85f,.85f));M4 pipeC=mul(trans(11.f,landscapeHeight(11.f,-4.f)+.39f,-4.f),scale(.85f,.85f,.85f));M4 valve=mul(trans(11.f,landscapeHeight(11.f,-1.f)+.72f,-1.f),scale(.85f,.85f,.85f));glbDrawModel("pipe_segment",vp.v,pipeA.v,viewPos,0.f,-1,true);glbDrawModel("pipe_segment",vp.v,pipeB.v,viewPos,0.f,-1,true);glbDrawModel("pipe_segment",vp.v,pipeC.v,viewPos,0.f,-1,true);glbDrawModel("pipe_valve",vp.v,valve.v,viewPos,0.f,-1,true);
-float walkBob=moving?sinf(animClock*12.f)*.025f:sinf(animClock*1.8f)*.006f;float sway=moving?sinf(animClock*6.f)*.014f:sinf(animClock*1.4f)*.003f;float reloadPhase=reloadTicks>0?1.f-(float)reloadTicks/72.f:0.f;float reloadDip=reloadTicks>0?sinf(reloadPhase*3.1415926f):0.f;V3 right{cosf(yaw),0,-sinf(yaw)},back{-dir.x,-dir.y,-dir.z},up=norm(cross(back,right));V3 gunPos{eye.x+dir.x*(.82f+weaponKick*.65f)+right.x*(.34f+sway)+up.x*(-.26f-walkBob-.13f*reloadDip),eye.y+dir.y*(.82f+weaponKick*.65f)+right.y*(.34f+sway)+up.y*(-.26f-walkBob-.13f*reloadDip),eye.z+dir.z*(.82f+weaponKick*.65f)+right.z*(.34f+sway)+up.z*(-.26f-walkBob-.13f*reloadDip)};M4 basis=ident();float gs=pistolSelected?.82f:.86f;/* GLB +Z is muzzle/front; map it to camera forward. */basis.v[0]=-right.x*gs;basis.v[1]=-right.y*gs;basis.v[2]=-right.z*gs;basis.v[4]=up.x*gs;basis.v[5]=up.y*gs;basis.v[6]=up.z*gs;basis.v[8]=dir.x*gs;basis.v[9]=dir.y*gs;basis.v[10]=dir.z*gs;M4 gun=mul(trans(gunPos.x,gunPos.y,gunPos.z),mul(basis,mul(rotZ(sway*1.8f),rotX(-weaponKick*1.8f+reloadDip*.42f))));if(!glbDrawModel(pistolSelected?"pistol":"rifle",vp.v,gun.v,viewPos,animClock,0,true)){float wx=gunPos.x,wy=gunPos.y,wz=gunPos.z;draw(vp,wx,wy,wz,.22f,.20f,.72f,.10f,.13f,.14f);draw(vp,wx,wy-.17f,wz+.13f,.14f,.27f,.20f,.04f,.055f,.055f);}}
+float walkBob=moving?sinf(animClock*12.f)*.025f:sinf(animClock*1.8f)*.006f;float sway=moving?sinf(animClock*6.f)*.014f:sinf(animClock*1.4f)*.003f;float reloadPhase=reloadTicks>0?1.f-(float)reloadTicks/72.f:0.f;float reloadDip=reloadTicks>0?sinf(reloadPhase*3.1415926f):0.f;V3 right{cosf(yaw),0,-sinf(yaw)},back{-dir.x,-dir.y,-dir.z},up=norm(cross(back,right));V3 gunPos{eye.x+dir.x*(.82f+weaponKick*.65f)+right.x*(.34f+sway)+up.x*(-.26f-walkBob-.13f*reloadDip),eye.y+dir.y*(.82f+weaponKick*.65f)+right.y*(.34f+sway)+up.y*(-.26f-walkBob-.13f*reloadDip),eye.z+dir.z*(.82f+weaponKick*.65f)+right.z*(.34f+sway)+up.z*(-.26f-walkBob-.13f*reloadDip)};M4 basis=ident();float gs=pistolSelected?.82f:.86f;/* GLB +Z is muzzle/front; map it to camera forward. */basis.v[0]=-right.x*gs;basis.v[1]=-right.y*gs;basis.v[2]=-right.z*gs;basis.v[4]=up.x*gs;basis.v[5]=up.y*gs;basis.v[6]=up.z*gs;basis.v[8]=dir.x*gs;basis.v[9]=dir.y*gs;basis.v[10]=dir.z*gs;M4 gun=mul(trans(gunPos.x,gunPos.y,gunPos.z),mul(basis,mul(rotZ(sway*1.8f),rotX(-weaponKick*1.8f+reloadDip*.42f))));if(pistolSelected){drawFirstPersonHands(vp,gun,sway,walkBob,reloadDip,weaponKick);}else{glbDrawModel("rifle",vp.v,gun.v,viewPos,animClock,0,true);drawFirstPersonHands(vp,gun,sway,walkBob,reloadDip,weaponKick);}}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeTouch(JNIEnv*,jclass,jint id,jint action,jfloat x,jfloat y,jint w,jint h){updateTouch(id,action,x,y,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeReleaseTouches(JNIEnv*,jclass){clearTouches();}
 
