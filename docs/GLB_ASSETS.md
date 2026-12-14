@@ -11,6 +11,14 @@ The first-person weapons are fetched at build time from fixed GLB 2.0 URLs. Both
 
 Source pack: [FPS Guns and Shooting Range](https://3dassets.dev/packs/fps-weapon-set-and-firing-range). License: [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). The CDN URLs and expected byte sizes are pinned in `tools/fetch_game_assets.sh`; CI validates GLB magic, version, declared length and exact size.
 
+## Reactor primary-loop assembly
+
+- Runtime file: reactor_primary_loop.glb.
+- Source: [PWR primary loop inside a containment building, cutaway](https://www.innerscene.com/tools/library/3d-parts/pwr-primary-loop-inside-a-containment-building-cutaway-39f1c0da).
+- License: CC0 public domain, according to the source listing.
+- The 2.3 MB GLB depicts a pressurized-water-reactor primary system, including the reactor vessel, two steam generators, coolant pumps, pressurizer, hot/cold legs, containment cutaway and polar crane. The source declares real-world dimensions of approximately 44.4 × 44.4 × 66.2 m.
+- The runtime uses this as the central reactor assembly, with the previous procedural cylinder retained as a fallback if GLB loading fails. Final scale, pivot alignment and visual quality still require in-game review on Android.
+
 ## Industrial environment props
 
 - Runtime files: industrial_pipe_segment.glb and industrial_pipe_valve.glb.
