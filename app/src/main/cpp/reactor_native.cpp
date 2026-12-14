@@ -286,7 +286,7 @@ static std::vector<GLBColliderBox> siteColliders;
 static bool collidesAt(float x,float z){
  const float radius=.42f;
  if(x < -244.f+radius || x > 244.f-radius || z < -149.f+radius || z > 149.f-radius)return true;
- for(const auto& b:siteColliders)if(x+radius>b.minX&&x-radius<b.maxX&&z+radius>b.minZ&&z-radius<b.maxZ)return true;
+ for(const auto& b:siteColliders){if(b.minY>1.75f||b.maxY<.05f)continue;if(x+radius>b.minX&&x-radius<b.maxX&&z+radius>b.minZ&&z-radius<b.maxZ)return true;}
  return false;
 }
 static void movePlayer(float dx,float dz){
