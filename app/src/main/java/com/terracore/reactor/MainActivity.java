@@ -148,6 +148,8 @@ public final class MainActivity extends Activity {
    publishLoading(5,"正在加载武器与角色");
    String[][] files={{"rifle","tactical_rifle.glb"},{"pistol","service_pistol.glb"},{"enemy","black_ops_operator.glb"},{"crate","industrial_supply_crate.glb"},{"pipe_segment","industrial_pipe_segment.glb"},{"pipe_valve","industrial_pipe_valve.glb"},{"reactor_primary_loop","reactor_primary_loop.glb"},{"steam_pressuriser","steam_pressuriser_cutaway.glb"},{"control_cabinet","control_cabinet_open.glb"}};
    int completed=0;for(String[] item:files){try(InputStream in=context.getAssets().open("models/"+item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadModel(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","GLB rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","GLB load failed: "+item[1],ex);}completed++;publishLoading(5+(completed*90/files.length),"正在加载资源  "+completed+" / "+files.length);}
+   String[][] terrainMaps={{"forest_ground_basecolor","forest_ground_basecolor.jpg"},{"forest_ground_normal","forest_ground_normal.jpg"},{"forest_ground_roughness","forest_ground_roughness.jpg"},{"forest_ground_ao","forest_ground_ao.jpg"}};
+   int mapDone=0;for(String[] item:terrainMaps){try(InputStream in=context.getAssets().open("environment/polyhaven/"+item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadLandscapeTexture(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","PBR map rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","PBR map load failed: "+item[1],ex);}mapDone++;publishLoading(95+(mapDone*5/terrainMaps.length),"正在加载地表 PBR 贴图  "+mapDone+" / "+terrainMaps.length);}
    publishLoading(100,"部署完成");
   }
   @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
@@ -156,6 +158,6 @@ public final class MainActivity extends Activity {
   void control(int id,boolean down){nativeControl(id,down);}
   int[] hudStats(){return nativeGetHudStats();}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }
