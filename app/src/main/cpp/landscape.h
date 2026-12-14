@@ -2,5 +2,6 @@
 #include <cstddef>
 void landscapeInit();
 bool landscapeLoadTexture(const char* name,const unsigned char* bytes,size_t size);
+GLuint landscapeSkyTexture();
 void landscapeDraw(const float* viewProjection);
 float landscapeHeight(float x,float z);
