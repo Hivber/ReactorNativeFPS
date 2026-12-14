@@ -70,3 +70,79 @@ for name in ("industrial_pipe_segment.glb", "industrial_pipe_valve.glb"):
     print(f"Verified embedded PBR maps in {name}")
 
 PY
+
+
+# Poly Haven CC0 environment textures. Resolve download URLs from the official
+# API so asset file names / CDN paths are not hard-coded.
+ENV="$ROOT/app/src/main/assets/environment/polyhaven"
+mkdir -p "$ENV"
+python3 - "$ENV" <<'PY'
+import io, json, pathlib, sys, urllib.request
+from PIL import Image
+
+out = pathlib.Path(sys.argv[1])
+headers = {"User-Agent": "ReactorNativeFPS/1.0 (Poly Haven CC0 asset integration)"}
+
+def get_json(url):
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=45) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+def walk(node, path=()):
+    if isinstance(node, dict):
+        if isinstance(node.get("url"), str):
+            yield path, node
+        for k, v in node.items():
+            yield from walk(v, path + (str(k).lower(),))
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from walk(v, path + (str(i),))
+
+def choose_file(tree, aliases, preferred=("2k", "1k", "4k")):
+    matches = [(p, f) for p, f in walk(tree)
+               if any(a in "/".join(p) for a in aliases)]
+    if not matches:
+        raise RuntimeError("No API file found for map aliases: " + repr(aliases))
+    def rank(item):
+        p, f = item
+        path = "/".join(p)
+        resolution = next((i for i, r in enumerate(preferred) if r in path), 99)
+        fmt = 0 if any(x in path for x in (".png", "png", ".jpg", "jpeg")) else 2
+        return (resolution, fmt, int(f.get("size", 0)))
+    matches.sort(key=rank)
+    return matches[0][1]
+
+def download(url, path):
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=120) as r:
+        data = r.read()
+    if len(data) < 128:
+        raise RuntimeError(f"download too small: {path}")
+    path.write_bytes(data)
+    return len(data)
+
+def texture(asset, aliases, filename):
+    tree = get_json("https://api.polyhaven.com/files/" + asset)
+    f = choose_file(tree, aliases)
+    raw = out / (filename + ".source")
+    size = download(f["url"], raw)
+    with Image.open(raw) as im:
+        im.load()
+        im = im.convert("RGB")
+        im.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
+        target = out / (filename + ".jpg")
+        im.save(target, "JPEG", quality=92, optimize=True)
+    raw.unlink()
+    print(f"Poly Haven {asset} {filename}: {size} bytes source -> {target.stat().st_size} bytes, {im.width}x{im.height}")
+
+# Ground material uses real albedo, tangent-space normal, roughness and AO.
+texture("forrest_ground_03", ("diffuse", "albedo", "basecolor", "base_color"), "forest_ground_basecolor")
+texture("forrest_ground_03", ("nor_gl", "normal"), "forest_ground_normal")
+texture("forrest_ground_03", ("rough", "roughness"), "forest_ground_roughness")
+texture("forrest_ground_03", ("ao", "ambient_occlusion"), "forest_ground_ao")
+# A second grass material is bundled for the upcoming terrain biome blend.
+texture("sparse_grass", ("diffuse", "albedo", "basecolor", "base_color"), "sparse_grass_basecolor")
+texture("sparse_grass", ("nor_gl", "normal"), "sparse_grass_normal")
+texture("sparse_grass", ("rough", "roughness"), "sparse_grass_roughness")
+texture("sparse_grass", ("ao", "ambient_occlusion"), "sparse_grass_ao")
+PY
