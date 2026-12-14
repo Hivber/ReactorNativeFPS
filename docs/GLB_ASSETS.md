@@ -17,7 +17,7 @@ Source pack: [FPS Guns and Shooting Range](https://3dassets.dev/packs/fps-weapon
 - Source: [Gobkit Free Character Pack Vol.22 — BlackOpsOperator](https://gobkit.com/freebies/human022/BlackOpsOperator.glb)
 - License: CC0 1.0 (public domain; commercial use and redistribution permitted).
 - Source metadata declares a rigged, low-poly character with 30 FPS clips: Idle, Walk, Run, Death, Hit, Attack and Special.
-- The runtime currently plays Idle and Walk. The remaining clips are parsed and available by clip index, but gameplay transitions for hit / attack / death have not yet been wired.
+- The runtime plays Idle / Walk during pursuit, Hit after taking a non-lethal shot, Attack during melee contact, and Death after the enemy is defeated. Hit / Attack / Death use non-looping playback.
 
 ## Runtime implementation
 
