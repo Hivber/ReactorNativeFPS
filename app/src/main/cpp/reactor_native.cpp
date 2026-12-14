@@ -60,27 +60,75 @@ out vec2 vUV;
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUV=p;gl_Position=vec4(p*2.0-1.0,1.0,1.0);})";
 static const char* SKY_FS=R"(#version 300 es
 precision highp float;
-in vec2 vUV;uniform float uPitch;uniform float uYaw;uniform float uAspect;out vec4 fragColor;
-float hash21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){float v=0.0,a=.5;for(int i=0;i<5;i++){v+=noise2(p)*a;p=p*2.03+vec2(17.1,9.2);a*=.5;}return v;}
+in vec2 vUV;
+uniform float uPitch;
+uniform float uYaw;
+uniform float uAspect;
+out vec4 fragColor;
+
+float hash3(vec3 p){
+    p=fract(p*0.1031);
+    p+=dot(p,p.yxz+33.33);
+    return fract((p.x+p.y)*p.z);
+}
+float noise3(vec3 p){
+    vec3 i=floor(p),f=fract(p);
+    f=f*f*(3.0-2.0*f);
+    float n000=hash3(i+vec3(0,0,0));
+    float n100=hash3(i+vec3(1,0,0));
+    float n010=hash3(i+vec3(0,1,0));
+    float n110=hash3(i+vec3(1,1,0));
+    float n001=hash3(i+vec3(0,0,1));
+    float n101=hash3(i+vec3(1,0,1));
+    float n011=hash3(i+vec3(0,1,1));
+    float n111=hash3(i+vec3(1,1,1));
+    return mix(mix(mix(n000,n100,f.x),mix(n010,n110,f.x),f.y),
+               mix(mix(n001,n101,f.x),mix(n011,n111,f.x),f.y),f.z);
+}
+float cloudFbm(vec3 p){
+    float value=0.0,amp=0.5;
+    for(int i=0;i<4;i++){
+        value+=noise3(p)*amp;
+        p=p*2.02+vec3(17.1,9.2,13.7);
+        amp*=0.5;
+    }
+    return value/0.9375;
+}
 void main(){
- vec2 q=vUV*2.0-1.0;float fov=tan(1.18*.5);vec3 rd=normalize(vec3(q.x*uAspect*fov,q.y*fov,-1.0));
- float cp=cos(uPitch),sp=sin(uPitch),cy=cos(uYaw),sy=sin(uYaw);
- rd=vec3(rd.x*cy-rd.z*sy,rd.y,rd.x*sy+rd.z*cy);
- rd=vec3(rd.x,rd.y*cp-rd.z*sp,rd.y*sp+rd.z*cp);
- float h=clamp(rd.y*.5+.5,0.0,1.0);
- vec3 horizon=vec3(.72,.79,.81),zenith=vec3(.12,.27,.39);
- vec3 sky=mix(horizon,zenith,pow(h,.72));
- float cloudBand=smoothstep(.43,.78,rd.y);
- float clouds=fbm(rd.xz/(max(.16,rd.y+.32))*3.4+vec2(.013,.0));
- float cloudMask=smoothstep(.53,.76,clouds)*cloudBand*.72;
- sky=mix(sky,vec3(.88,.91,.90),cloudMask);
- vec3 sunDir=normalize(vec3(-.38,.58,-.72));float sun=max(dot(rd,sunDir),0.0);
- sky+=vec3(1.0,.78,.52)*pow(sun,420.0)*2.2+vec3(1.0,.69,.42)*pow(sun,18.0)*.18;
- float haze=pow(1.0-abs(rd.y),5.0);sky=mix(sky,vec3(.82,.78,.68),haze*.18);
- fragColor=vec4(sky,1.0);
-})";
+    vec2 q=vUV*2.0-1.0;
+    float fov=tan(1.18*0.5);
+    vec3 cameraRay=normalize(vec3(q.x*uAspect*fov,q.y*fov,-1.0));
+
+    // Build the same camera basis used by look(): sky directions remain world-anchored.
+    float cp=cos(uPitch),sp=sin(uPitch),cy=cos(uYaw),sy=sin(uYaw);
+    vec3 right=vec3(cy,0.0,-sy);
+    vec3 up=vec3(sy*sp,cp,cy*sp);
+    vec3 forward=vec3(-sy*cp,sp,-cy*cp);
+    vec3 rd=normalize(right*cameraRay.x+up*cameraRay.y-forward*cameraRay.z);
+
+    float h=clamp(rd.y*0.5+0.5,0.0,1.0);
+    vec3 horizon=vec3(0.70,0.79,0.84);
+    vec3 zenith=vec3(0.105,0.255,0.39);
+    vec3 sky=mix(horizon,zenith,pow(h,0.78));
+
+    // 3D directional cloud field avoids the stretched 2D projection at the horizon.
+    vec3 cloudCoord=rd*vec3(5.2,3.15,5.2)+vec3(13.0,7.0,19.0);
+    float broad=cloudFbm(cloudCoord);
+    float detail=cloudFbm(cloudCoord*1.85+vec3(4.1,11.3,2.7));
+    float cloudDensity=smoothstep(0.505,0.69,broad*0.78+detail*0.22);
+    float cloudBand=smoothstep(-0.04,0.28,rd.y)*(1.0-smoothstep(0.88,0.99,rd.y));
+    float cloudMask=cloudDensity*cloudBand*0.72;
+    float cloudShade=0.90+0.10*clamp(rd.y,0.0,1.0);
+    sky=mix(sky,vec3(0.91,0.94,0.95)*cloudShade,cloudMask);
+
+    vec3 sunDir=normalize(vec3(-0.38,0.58,-0.72));
+    float sun=max(dot(rd,sunDir),0.0);
+    sky+=vec3(1.0,0.79,0.56)*pow(sun,420.0)*2.0;
+    sky+=vec3(1.0,0.70,0.48)*pow(sun,20.0)*0.16;
+    float haze=pow(1.0-abs(rd.y),5.0);
+    sky=mix(sky,vec3(0.82,0.82,0.77),haze*0.16);
+    fragColor=vec4(sky,1.0);
+})"
 static void createSkybox();
 static void drawSkybox();
 static GLuint surfaceBaseTex=0,surfaceNormalTex=0,surfaceOrmTex=0;
