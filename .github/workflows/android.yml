@@ -32,7 +32,7 @@ jobs:
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
           $ANDROID_HOME/build-tools/35.0.0/aapt dump badging app/build/outputs/apk/debug/app-debug.apk
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'assets/models/(tactical_rifle|service_pistol|black_ops_operator|industrial_pipe_segment|industrial_pipe_valve|reactor_primary_loop)\.glb'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'assets/models/(tactical_rifle|service_pistol|black_ops_operator|industrial_pipe_segment|industrial_pipe_valve|reactor_primary_loop|steam_pressuriser_cutaway|control_cabinet_open)\.glb'
       - uses: actions/upload-artifact@v4
         with:
           name: ReactorNativeFPS-Android-ARM64-Debug
