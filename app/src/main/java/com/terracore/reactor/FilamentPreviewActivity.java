@@ -18,6 +18,7 @@ import android.util.Log;
 import com.google.android.filament.Engine;
 import com.google.android.filament.android.UiHelper;
 import com.google.android.filament.utils.ModelViewer;
+import com.google.android.filament.utils.Manipulator;
 import com.google.android.filament.utils.Utils;
 
 import java.io.ByteArrayOutputStream;
@@ -117,7 +118,11 @@ public final class FilamentPreviewActivity extends Activity {
         try {
             Engine engine = Engine.create();
             UiHelper uiHelper = new UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK);
-            viewer = new ModelViewer(surfaceView, engine, uiHelper, null);
+            Manipulator camera = new Manipulator.Builder()
+                    .targetPosition(0.0f, 0.0f, -4.0f)
+                    .viewport(Math.max(1, surfaceView.getWidth()), Math.max(1, surfaceView.getHeight()))
+                    .build(Manipulator.Mode.ORBIT);
+            viewer = new ModelViewer(surfaceView, engine, uiHelper, camera);
             surfaceView.setOnTouchListener((view, event) -> {
                 if (viewer != null) viewer.onTouchEvent(event);
                 return true;
