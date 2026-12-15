@@ -23,13 +23,13 @@
 - https://github.com/google/filament
 - https://google.github.io/filament/
 
-能力：Android 实时 PBR renderer、glTF 2.0 loader（gltfio）、IBL、材质系统、动画与阴影等。官方文档提供 Maven Central Android 依赖，当前官方文档示例版本为 1.82.0。Filament 的 Android SwapChain 原生窗口类型为 `ANativeWindow*`。
+能力：Android 实时 PBR renderer、glTF 2.0 loader（gltfio）、IBL、材质系统、动画与阴影等。官方文档提供 Maven Central Android 依赖，当前稳定 Release 为 1.82.0（2026-12-14 发布），并提供 Android AAR 与 native tgz。官方 Android samples 中的 gltf-viewer 使用 ModelViewer 加载 GLB，可作为 Java 层独立 PoC 的起点。Filament 的 Android SwapChain 原生窗口类型为 `ANativeWindow*`。
 
 兼容性判断：
 - ABI：本项目 arm64-v8a 是合理目标；Filament 有 Android ARM64 发行物。
 - Gradle：当前 AGP 8.7.3 / Gradle 8.9 可以先用独立 PoC 验证 Maven AAR 解析和 Java API。
 - NDK：本项目 NDK 27.2。Filament 当前源码构建文档要求 Android NDK 29 或更高，因此不能假定从源码构建的 Filament 能直接在现有 NDK 配置中无改动通过。应先使用固定版本预编译发行物做验证，避免未经测试升级 NDK。
-- C++ API：Maven AAR 便于 Java API 接入；原生 C++ API 还需要与同版本匹配的 Filament headers / native libraries / gltfio。不能只加 `filament-android` Maven 依赖就假设 CMake 能找到所有 C++ 头文件和链接库。
+- C++ API：Filament v1.82.0 官方 Release 同时提供 `filament-v1.82.0-android-native.tgz`（约 99.6 MB），可作为原生 headers / native libraries 的候选来源；Android AAR 则用于 Java API。不能只加 `filament-android` Maven 依赖就假设 CMake 能找到所有 C++ 头文件和链接库。需要检查 native 压缩包的目录布局、ABI、依赖库和 CMake 导入方式。
 - Surface：正式集成需要把渲染 Surface 生命周期交给 Filament，或建立独立测试 Activity/Surface。优先做隔离 PoC，不动主游戏循环。
 
 建议：先做独立 Android Filament PoC，确认 arm64 APK 能构建、Surface 创建/销毁可重复、GLB 贴图正常、帧循环稳定后，再评估迁移主渲染器。保留旧 renderer 作为回退，不能一次性重写游戏主循环。
