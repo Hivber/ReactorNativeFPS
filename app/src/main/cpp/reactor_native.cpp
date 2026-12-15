@@ -8,6 +8,7 @@
 #include <climits>
 #include <atomic>
 #include <cstring>
+#include <cstdint>
 #include "glb_models.h"
 #include "landscape.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
