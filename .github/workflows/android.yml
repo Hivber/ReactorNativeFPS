@@ -30,6 +30,20 @@ jobs:
             echo "Verified $file ($(wc -c < "$file") bytes)"
           done
 
+      - name: Enforce asset-only scene geometry and no fog
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -En 'static void (tri|cone|rock|box|createFoliage|drawFirstPersonHands|drawOperator|createCylinderMesh|drawPart)\\(' app/src/main/cpp/reactor_native.cpp app/src/main/cpp/landscape.cpp; then
+            echo "::error::Procedural scene-object geometry is forbidden; use approved model assets."
+            exit 1
+          fi
+          if grep -En 'cameraDistance|float fog=|haze=' app/src/main/cpp/reactor_native.cpp app/src/main/cpp/landscape.cpp; then
+            echo "::error::Fog/haze code is forbidden."
+            exit 1
+          fi
+          echo "Asset-only scene geometry and no-fog policy passed."
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
