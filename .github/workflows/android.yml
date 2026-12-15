@@ -53,7 +53,11 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
-          unzip -l "$APK" | grep -E 'assets/models/(m1911|tactical_rifle|service_pistol|industrial_supply_crate|tactical_operator)\.glb'
+          unzip -l "$APK" | grep -E 'assets/models/m1911\\.glb'
+          if unzip -l "$APK" | grep -E 'assets/models/(tactical_rifle|service_pistol|industrial_supply_crate|tactical_operator)\\.glb'; then
+            echo "::error::An unapproved model was packaged"
+            exit 1
+          fi
           unzip -p "$APK" assets/models/m1911.glb | head -c 4 | grep -q 'glTF'
           echo "APK packaging verification passed."
 
