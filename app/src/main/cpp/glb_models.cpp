@@ -50,8 +50,12 @@ void main(){
  vec3 f0=mix(vec3(.04),base.rgb,metal);vec3 F=f0+(1.0-f0)*pow(1.0-vdoth,5.0);
  vec3 spec=(D*Gv*Gl*F)/(4.0*ndotv*max(ndotl,.001)+.001);
  vec3 diffuse=(1.0-F)*(1.0-metal)*base.rgb/3.14159265;
- vec3 ambient=base.rgb*(.10+.12*max(N.y,0.0));
- vec3 color=ambient+(diffuse+spec)*ndotl*2.0;
+ vec3 ambient=base.rgb*(.28+.12*max(N.y,0.0));
+ vec3 environmentSpec=mix(vec3(.10),base.rgb*.22,metal);
+ vec3 color=ambient+environmentSpec+(diffuse+spec)*ndotl*1.8;
+ // The Android default framebuffer is not guaranteed to perform sRGB conversion.
+ color=color/(color+vec3(1.0));
+ color=pow(max(color,vec3(0.0)),vec3(1.0/2.2));
  fragColor=vec4(color,base.a);
 })";
 static GLuint compile(GLenum type,const char* source){GLuint s=glCreateShader(type);glShaderSource(s,1,&source,nullptr);glCompileShader(s);GLint ok=0;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);if(!ok){char log[1024];glGetShaderInfoLog(s,sizeof(log),nullptr,log);GLBLOG("shader compile: %s",log);glDeleteShader(s);return 0;}return s;}
