@@ -29,6 +29,10 @@ jobs:
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified $file ($(wc -c < "$file") bytes)"
           done
+          test -s app/src/main/cpp/third_party/vrm/VRMC/VRM.h
+          test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
+          test -s app/src/main/cpp/vrm_loader.cpp
+          echo "Vendored native VRM parser sources verified."
 
       - name: Enforce asset-only scene geometry and no fog
         shell: bash
@@ -75,6 +79,7 @@ jobs:
             unzip -l "$APK" | grep -E "lib/arm64-v8a/lib${lib}[.]so"
           done
           echo "Filament preview activity and ARM64 native libraries verified."
+          unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
           for model in m1911 barrel ammo_box treasure_chest; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'

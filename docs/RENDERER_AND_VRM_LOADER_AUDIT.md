@@ -111,3 +111,24 @@ README 声明支持：
 - 从游戏 HUD 右上方的“3D模型预览”入口打开；预览页可切换 M1911 与油桶，支持单指环绕和双指缩放。
 - 预览页使用 Filament 的 gltfio 加载仓库现有 GLB，并启用 ModelViewer 内置方向光/阴影；当前尚未添加 IBL 环境贴图，金属反射效果需后续补齐。
 - 生产游戏仍使用原有 GLES renderer；PoC 不会在未验证前替换正式渲染路径。
+
+
+## 7. Native VRM parser implementation
+
+The repository now vendors the MIT-licensed `VRM.h` parser and its nlohmann JSON single header under `app/src/main/cpp/third_party/vrm/`. It reuses the existing cgltf 1.15 parser instead of adding a second GLB parser.
+
+Added:
+- `vrm_loader.h/.cpp`: reads cgltf's preserved top-level extension JSON and material/node extension payloads.
+- VRM 0.x: reads metadata, Humanoid bone count, legacy secondary-animation spring groups, blend-shape group count and legacy MToon material count.
+- VRM 1.0: reads metadata, Humanoid bone count, expressions, VRMC_springBone joint/chain counts, VRMC_node_constraint presence, VRMC_materials_mtoon parameters and VRMC_vrm_animation data.
+- A schema smoke test covers VRM 0.x, VRM 1.0, Spring Bone, MToon and VRMA deserialization. It runs on first GLB model load and logs its result.
+
+This is a native extension parser/inspection layer, not yet a complete avatar runtime. Humanoid retargeting, Spring Bone simulation/colliders, MToon rendering, expression/morph application and VRMA playback remain to be implemented and tested with real avatar files.
+
+## 8. Verified build snapshot
+
+- Filament preview + VRM parser compile: Build #239.
+- Commit: `a5987eb964069a58bb19a3023cd2929512916ddd`.
+- Actions: https://github.com/Hivber/ReactorNativeFPS/actions/runs/49635646746
+- Artifact: `ReactorNativeFPS-Android-ARM64-Debug` (artifact ID `16925655630`).
+- Build #239 completed successfully; this proves compilation and packaging, not on-device visual correctness or frame-rate performance.
