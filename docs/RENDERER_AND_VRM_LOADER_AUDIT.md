@@ -28,7 +28,7 @@
 兼容性判断：
 - ABI：本项目 arm64-v8a 是合理目标；Filament 有 Android ARM64 发行物。
 - Gradle：当前 AGP 8.7.3 / Gradle 8.9 可以先用独立 PoC 验证 Maven AAR 解析和 Java API。
-- NDK：本项目 NDK 27.2。Filament 当前源码构建文档要求 Android NDK 29 或更高，因此不能假定从源码构建的 Filament 能直接在现有 NDK 配置中无改动通过。应先使用固定版本预编译发行物做验证，避免未经测试升级 NDK。
+- NDK：本项目 NDK 27.2；Filament v1.75.0 自身源码构建配置要求 NDK 29，但当前 PoC 使用已编译的 Maven AAR，不在本项目 NDK 27.2 下重编 Filament。若未来要链接 Filament 原生 C++ API，仍需单独验证 NDK/headers/native libraries 一致性。
 - C++ API：Filament v1.82.0 官方 Release 同时提供 `filament-v1.82.0-android-native.tgz`（约 99.6 MB），可作为原生 headers / native libraries 的候选来源；Android AAR 则用于 Java API。不能只加 `filament-android` Maven 依赖就假设 CMake 能找到所有 C++ 头文件和链接库。需要检查 native 压缩包的目录布局、ABI、依赖库和 CMake 导入方式。
 - Surface：正式集成需要把渲染 Surface 生命周期交给 Filament，或建立独立测试 Activity/Surface。优先做隔离 PoC，不动主游戏循环。
 
@@ -103,3 +103,11 @@ README 声明支持：
 - M1911 与 barrel 在 Filament 下的材质/朝向对照测试。
 
 在上述验证通过前，不宣称 Filament 或 VRM 已集成，也不更改当前生产 renderer。
+
+
+## 6. Filament PoC 当前实现（进行中）
+
+- 增加独立 `FilamentPreviewActivity`，使用独立 `SurfaceView`、`Engine`、`ModelViewer`，不与游戏的 `GLSurfaceView` 共用 EGL context。
+- 从游戏 HUD 右上方的“3D模型预览”入口打开；预览页可切换 M1911 与油桶，支持单指环绕和双指缩放。
+- 预览页使用 Filament 的 gltfio 加载仓库现有 GLB，并启用 ModelViewer 内置方向光/阴影；当前尚未添加 IBL 环境贴图，金属反射效果需后续补齐。
+- 生产游戏仍使用原有 GLES renderer；PoC 不会在未验证前替换正式渲染路径。
