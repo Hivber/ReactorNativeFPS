@@ -1,5 +1,6 @@
 #include "landscape.h"
 #include <GLES3/gl3.h>
+#include <android/log.h>
 #include <vector>
 #include <cmath>
 #include <algorithm>
