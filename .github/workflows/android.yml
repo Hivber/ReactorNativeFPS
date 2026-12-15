@@ -79,6 +79,7 @@ jobs:
             unzip -l "$APK" | grep -E "lib/arm64-v8a/lib${lib}[.]so"
           done
           echo "Filament preview activity and ARM64 native libraries verified."
+          unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
           for model in m1911 barrel ammo_box treasure_chest; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
