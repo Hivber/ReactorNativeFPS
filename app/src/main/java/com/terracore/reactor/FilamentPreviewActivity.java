@@ -106,7 +106,7 @@ public final class FilamentPreviewActivity extends Activity {
         status.setTypeface(Typeface.MONOSPACE);
         status.setPadding(12, 7, 12, 7);
         status.setBackgroundColor(0xAA10191D);
-        status.setText("Filament 1.75.0 / 正在初始化");
+        status.setText("Filament 1.82.0 / 正在初始化");
         FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
