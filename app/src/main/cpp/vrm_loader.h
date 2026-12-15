@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cgltf.h"
+struct cgltf_data;
 #include <cstddef>
 #include <cstdint>
 #include <string>

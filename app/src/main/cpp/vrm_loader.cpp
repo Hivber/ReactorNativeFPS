@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include <VRMC/VRM.h>
 #include "vrm_loader.h"
+#include "cgltf.h"
 
 #include <android/log.h>
 #include <cstring>
