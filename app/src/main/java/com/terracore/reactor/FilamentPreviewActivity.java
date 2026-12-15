@@ -19,6 +19,7 @@ import com.google.android.filament.Engine;
 import com.google.android.filament.android.UiHelper;
 import com.google.android.filament.utils.ModelViewer;
 import com.google.android.filament.utils.Manipulator;
+import com.google.android.filament.utils.Float3;
 import com.google.android.filament.utils.Utils;
 
 import java.io.ByteArrayOutputStream;
@@ -105,7 +106,7 @@ public final class FilamentPreviewActivity extends Activity {
         status.setTypeface(Typeface.MONOSPACE);
         status.setPadding(12, 7, 12, 7);
         status.setBackgroundColor(0xAA10191D);
-        status.setText("Filament 1.82.0 / 正在初始化");
+        status.setText("Filament 1.75.0 / 正在初始化");
         FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -144,7 +145,7 @@ public final class FilamentPreviewActivity extends Activity {
             while ((count = input.read(chunk)) != -1) output.write(chunk, 0, count);
             byte[] bytes = output.toByteArray();
             viewer.loadModelGlb(ByteBuffer.wrap(bytes));
-            viewer.transformToUnitCube();
+            viewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
             status.setText("Filament 1.82.0 | " + MODEL_IDS[selectedModel] +
                     " | GLB " + bytes.length / 1024 + " KB");
             Log.i(TAG, "Loaded " + MODEL_FILES[selectedModel] + " (" + bytes.length + " bytes)");
