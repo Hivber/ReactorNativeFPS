@@ -19,6 +19,9 @@ jobs:
           set -euo pipefail
           required=(
             app/src/main/assets/models/m1911.glb
+            app/src/main/assets/models/barrel.glb
+            app/src/main/assets/models/ammo_box.glb
+            app/src/main/assets/models/treasure_chest.glb
           )
           for file in "${required[@]}"; do
             test -s "$file" || { echo "::error::Missing committed asset: $file"; exit 1; }
@@ -46,20 +49,22 @@ jobs:
       - name: Build ARM64 debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Verify APK and packaged M1911
+      - name: Verify APK and packaged approved models
         shell: bash
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
-          unzip -l "$APK" | grep -E 'assets/models/m1911[.]glb'
+          for model in m1911 barrel ammo_box treasure_chest; do
+            unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
+            unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
+          done
           if unzip -l "$APK" | grep -E 'assets/models/(tactical_rifle|service_pistol|industrial_supply_crate|tactical_operator)[.]glb'; then
             echo "::error::An unapproved model was packaged"
             exit 1
           fi
-          unzip -p "$APK" assets/models/m1911.glb | head -c 4 | grep -q 'glTF'
-          echo "APK packaging verification passed."
+          echo "APK packaging verification passed for all approved models."
 
       - uses: actions/upload-artifact@v4
         with:
