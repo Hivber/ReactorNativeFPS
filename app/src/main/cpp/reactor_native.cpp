@@ -217,26 +217,7 @@ static void drawPart(M4 vp,M4 world,float r,float g,float b){glUseProgram(progra
 // Detailed first-person handgun and animated arms. All pieces share the camera-aligned viewmodel basis.
 static void drawFirstPersonHands(M4 vp,M4 gun,float sway,float walkBob,float reloadDip,float kick){
  auto part=[&](float x,float y,float z,float sx,float sy,float sz,float r,float g,float b,float rz=0.f,float rx=0.f){drawPart(vp,mul(gun,trs(x,y,z,rx,0,rz,sx,sy,sz)),r,g,b);};
- // Slide, dust cover, frame, barrel, front/rear sights and accessory rail.
- part(0,.105f,.10f,.34f,.19f,.88f,.105f,.12f,.115f,-kick*.20f);
- part(0,.205f,.08f,.30f,.055f,.72f,.19f,.20f,.19f);
- part(0,.105f,.48f,.105f,.105f,.28f,.055f,.06f,.058f);
- part(0,.215f,.39f,.055f,.045f,.075f,.025f,.028f,.026f);
- part(0,.215f,-.22f,.065f,.05f,.08f,.025f,.028f,.026f);
- part(0,-.035f,-.02f,.28f,.13f,.48f,.075f,.085f,.08f);
- // Textured grip panels, front strap grooves, trigger guard and trigger.
- part(0,-.245f,-.12f,.235f,.47f,.29f,.105f,.095f,.078f,-.20f);
- part(0,-.46f,-.12f,.19f,.055f,.24f,.045f,.05f,.047f,-.20f);
- part(0,-.13f,.16f,.18f,.12f,.12f,.035f,.038f,.035f);
- part(0,-.18f,.18f,.045f,.17f,.055f,.17f,.18f,.16f);
- // Muzzle opening and inner bore.
- M4 muzzle=mul(gun,trs(0,.105f,.555f,1.5707963f,0,0,.105f,.105f,.035f));
- drawCylinder(vp,muzzle,.045f,.048f,.047f);
- // Handgun frame screws and slide serrations.
- for(int side=-1;side<=1;side+=2){
-  for(int q=0;q<3;q++)part(side*.173f,.105f,-.08f+q*.105f,.018f,.145f,.025f,.30f,.31f,.28f);
-  part(side*.145f,-.04f,-.12f,.018f,.035f,.035f,.42f,.43f,.38f);
- }
+ // Arms and gloves only; firearm geometry comes exclusively from the supplied M1911 GLB.
  // Forearms, gloves and support hand; subtle gait and a pronounced reload wrist dip.
  float armBob=walkBob*1.6f, wrist=reloadDip*.42f-kick*.22f;
  part(-.40f,-.18f,-.43f,.27f,.28f,.68f,.18f,.205f,.18f, sway*.8f,wrist);
