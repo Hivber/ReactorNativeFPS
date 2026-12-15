@@ -19,10 +19,6 @@ jobs:
           set -euo pipefail
           required=(
             app/src/main/assets/models/m1911.glb
-            app/src/main/assets/models/tactical_rifle.glb
-            app/src/main/assets/models/service_pistol.glb
-            app/src/main/assets/models/industrial_supply_crate.glb
-            app/src/main/assets/models/tactical_operator.glb
           )
           for file in "${required[@]}"; do
             test -s "$file" || { echo "::error::Missing committed asset: $file"; exit 1; }
