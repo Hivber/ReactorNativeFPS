@@ -6,6 +6,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.opengl.GLSurfaceView;
 import android.content.pm.ActivityInfo;
+import android.content.Intent;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 import android.content.Context;
@@ -16,6 +17,7 @@ import android.graphics.Color;
 import android.util.SparseIntArray;
 import android.view.Gravity;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.File;
@@ -35,6 +37,7 @@ public final class MainActivity extends Activity {
   FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
   game=new GameView();root.addView(game,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
+  TextView preview=new TextView(this);preview.setText("3D模型预览");preview.setTextColor(Color.WHITE);preview.setTextSize(12);preview.setPadding(16,10,16,10);preview.setBackgroundColor(0xCC203234);preview.setClickable(true);preview.setOnClickListener(v->startActivity(new Intent(MainActivity.this,FilamentPreviewActivity.class)));FrameLayout.LayoutParams previewParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);previewParams.topMargin=18;previewParams.rightMargin=22;root.addView(preview,previewParams);
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
