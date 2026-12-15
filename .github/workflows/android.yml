@@ -13,6 +13,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify Filament version and single-header implementation wiring
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q "filament-android:1.82.0" app/build.gradle
+          grep -q "gltfio-android:1.82.0" app/build.gradle
+          grep -q "filament-utils-android:1.82.0" app/build.gradle
+          grep -q "Filament 1.82.0" app/src/main/java/com/terracore/reactor/FilamentPreviewActivity.java
+          test "$(grep -c '^#define CGLTF_IMPLEMENTATION' app/src/main/cpp/glb_models.cpp)" -eq 1
+          echo "Filament runtime version and cgltf implementation wiring verified."
+
       - name: Verify committed game assets (no network downloads)
         shell: bash
         run: |
