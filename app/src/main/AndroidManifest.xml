@@ -5,6 +5,7 @@
     <application android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
         android:label="反应堆：隔离区" android:hasCode="true"
         android:allowBackup="false" android:supportsRtl="true">
+        <activity android:name=".FilamentPreviewActivity" android:screenOrientation="landscape" android:exported="false" />
         <activity android:name=".MainActivity" android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true">
