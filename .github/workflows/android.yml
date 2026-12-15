@@ -70,6 +70,11 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -q 'FilamentPreviewActivity'
+          for lib in filament-jni filament-utils-jni gltfio-jni; do
+            unzip -l "$APK" | grep -E "lib/arm64-v8a/lib${lib}[.]so"
+          done
+          echo "Filament preview activity and ARM64 native libraries verified."
           for model in m1911 barrel ammo_box treasure_chest; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
