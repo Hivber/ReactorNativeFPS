@@ -1,9 +1,10 @@
 #define CGLTF_IMPLEMENTATION
 #define STB_IMAGE_IMPLEMENTATION
-#include "cgltf.h"
+// vrm_loader.h includes cgltf.h. Include it exactly once in this translation
+// unit so cgltf's single-header implementation is not emitted twice.
+#include "vrm_loader.h"
 #include "stb_image.h"
 #include "glb_models.h"
-#include "vrm_loader.h"
 #include <android/log.h>
 #include <vector>
 #include <string>
