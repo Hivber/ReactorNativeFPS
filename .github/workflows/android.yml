@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main]
+    branches: [main, filament-native-renderer-migration]
   workflow_dispatch:
 permissions:
   contents: read
