@@ -2,7 +2,6 @@ name: Android APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['assets/models/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,33 +9,58 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - name: Install asset pipeline image dependency
-        run: python3 -m pip install --quiet Pillow
-      - name: Fetch and verify CC0 weapon, operator and Poly Haven environment assets
-        run: bash tools/fetch_game_assets.sh
+
+      - name: Verify committed game assets (no network downloads)
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            app/src/main/assets/models/m1911.glb
+            app/src/main/assets/models/tactical_rifle.glb
+            app/src/main/assets/models/service_pistol.glb
+            app/src/main/assets/models/industrial_supply_crate.glb
+            app/src/main/assets/models/tactical_operator.glb
+          )
+          for file in "${required[@]}"; do
+            test -s "$file" || { echo "::error::Missing committed asset: $file"; exit 1; }
+            magic="$(head -c 4 "$file")"
+            test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
+            echo "Verified $file ($(wc -c < "$file") bytes)"
+          done
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: android-actions/setup-android@v3
         with:
           packages: ''
+
       - name: Install Android SDK components
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
       - name: Build ARM64 debug APK
         run: gradle --no-daemon :app:assembleDebug
-      - name: Verify APK
+
+      - name: Verify APK and packaged M1911
+        shell: bash
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging app/build/outputs/apk/debug/app-debug.apk
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'assets/models/(tactical_rifle|service_pistol|black_ops_operator|m1911|industrial_pipe_segment|industrial_pipe_valve|reactor_primary_loop|steam_pressuriser_cutaway|control_cabinet_open)\.glb'
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'assets/environment/polyhaven/forest_ground_(basecolor|normal|roughness|ao)\.jpg'
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'assets/environment/polyhaven/cloud_layers_hdri\.jpg'
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
+          unzip -l "$APK" | grep -E 'assets/models/(m1911|tactical_rifle|service_pistol|industrial_supply_crate|tactical_operator)\.glb'
+          unzip -p "$APK" assets/models/m1911.glb | head -c 4 | grep -q 'glTF'
+          echo "APK packaging verification passed."
+
       - uses: actions/upload-artifact@v4
         with:
           name: ReactorNativeFPS-Android-ARM64-Debug
