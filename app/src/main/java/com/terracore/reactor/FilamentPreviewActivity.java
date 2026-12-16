@@ -54,11 +54,23 @@ public final class FilamentPreviewActivity extends Activity {
     private boolean resumed = false;
     private int[] previewLights = new int[0];
     private com.google.android.filament.Skybox previewSkybox;
+    private VRMSpringBoneRuntime springRuntime;
+    private long previousFrameNanos = 0L;
+    private long animationStartNanos = 0L;
+    private Button physicsButton;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
             if (!resumed || viewer == null) return;
             try {
+                float dt = previousFrameNanos == 0L ? 0f : (frameTimeNanos - previousFrameNanos) / 1_000_000_000f;
+                previousFrameNanos = frameTimeNanos;
+                if (viewer.animator != null && viewer.animator.animationCount > 0) {
+                    if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
+                    viewer.animator.applyAnimation(0, (frameTimeNanos - animationStartNanos) / 1_000_000_000f);
+                    viewer.animator.updateBoneMatrices();
+                }
+                if (springRuntime != null) springRuntime.update(dt);
                 viewer.render(frameTimeNanos);
             } catch (Throwable error) {
                 Log.e(TAG, "Filament frame failed", error);
@@ -103,6 +115,20 @@ public final class FilamentPreviewActivity extends Activity {
         importModel.setOnClickListener(v -> openModelPicker());
         panel.addView(importModel);
 
+        physicsButton = new Button(this);
+        physicsButton.setText("物理：开");
+        physicsButton.setOnClickListener(v -> {
+            if (springRuntime == null || springRuntime.getJointCount() == 0) {
+                status.setText("当前模型没有可用的 Spring Bone 骨骼");
+                return;
+            }
+            boolean enabled = !springRuntime.isEnabled();
+            springRuntime.setEnabled(enabled);
+            physicsButton.setText(enabled ? "物理：开" : "物理：关");
+            status.setText("Spring Bone " + (enabled ? "已启用" : "已暂停") + " | 链 " + springRuntime.getChainCount() + " | 关节 " + springRuntime.getJointCount());
+        });
+        panel.addView(physicsButton);
+
         Button back = new Button(this);
         back.setText("返回游戏");
         back.setOnClickListener(v -> finish());
@@ -139,6 +165,7 @@ public final class FilamentPreviewActivity extends Activity {
                     .viewport(Math.max(1, surfaceView.getWidth()), Math.max(1, surfaceView.getHeight()))
                     .build(Manipulator.Mode.ORBIT);
             viewer = new ModelViewer(surfaceView, engine, uiHelper, camera);
+            viewer.autoPlayAnimations = false;
             configurePreviewStudioLights(engine);
             surfaceView.setOnTouchListener((view, event) -> {
                 if (viewer != null) viewer.onTouchEvent(event);
@@ -213,6 +240,7 @@ public final class FilamentPreviewActivity extends Activity {
                 throw new IllegalArgumentException("GLB 版本或文件长度无效");
             viewer.loadModelGlb(ByteBuffer.wrap(bytes));
             viewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
+            attachSpringRuntime(bytes);
             String lower = name.toLowerCase(Locale.ROOT);
             String kind = lower.endsWith(".vrm") ? "VRM 网格预览" : "GLB 模型预览";
             status.setText("导入成功 | " + name + " | " + kind + " | " + bytes.length / 1024 + " KB");
@@ -220,6 +248,26 @@ public final class FilamentPreviewActivity extends Activity {
         } catch (Throwable error) {
             Log.e(TAG, "External model import failed: " + name, error);
             status.setText("导入失败 | " + name + " | " + error.getMessage());
+        }
+    }
+
+    private void attachSpringRuntime(byte[] bytes) {
+        springRuntime = null;
+        previousFrameNanos = 0L;
+        animationStartNanos = 0L;
+        try {
+            if (viewer.asset != null) springRuntime = new VRMSpringBoneRuntime(viewer.getEngine(), viewer.asset, bytes);
+            int chains = springRuntime == null ? 0 : springRuntime.getChainCount();
+            int joints = springRuntime == null ? 0 : springRuntime.getJointCount();
+            physicsButton.setEnabled(joints > 0);
+            physicsButton.setText("物理：开");
+            Log.i(TAG, "VRM Spring Bone runtime: chains=" + chains + " joints=" + joints);
+            if (joints == 0) status.setText("模型已加载 | 未发现 Spring Bone");
+            else status.setText("Spring Bone 已连接 | 链 " + chains + " | 关节 " + joints);
+        } catch (Throwable error) {
+            physicsButton.setEnabled(false);
+            Log.e(TAG, "Spring Bone initialization failed", error);
+            status.setText("模型已显示 | Spring Bone 初始化失败：" + error.getClass().getSimpleName());
         }
     }
 
@@ -234,6 +282,7 @@ public final class FilamentPreviewActivity extends Activity {
             byte[] bytes = output.toByteArray();
             viewer.loadModelGlb(ByteBuffer.wrap(bytes));
             viewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
+            attachSpringRuntime(bytes);
             status.setText("Filament 1.75.0 | " + MODEL_IDS[selectedModel] +
                     " | GLB " + bytes.length / 1024 + " KB");
             Log.i(TAG, "Loaded " + MODEL_FILES[selectedModel] + " (" + bytes.length + " bytes)");
