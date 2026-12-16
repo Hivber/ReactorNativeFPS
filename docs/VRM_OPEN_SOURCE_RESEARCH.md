@@ -171,3 +171,26 @@
 8. 最后加入 VRMA 动画映射、crossfade 和角色状态机集成。
 
 第一阶段验收要求：真实 VRM 0.x 与 1.0 文件均能解析出标准骨骼映射；静态角色模型能正确绘制；无表情、无 Spring Bone 时也不会崩溃；不影响现有 M1911 和普通 GLB 模型。
+
+
+## 9. 第三轮：新增跨平台参考与运行时数据层
+
+### 9.1 新增研究对象：flutter_vrm
+
+- 项目：https://pub.dev/packages/flutter_vrm
+- 源码：https://github.com/justin-tan/flutter_vrm
+- 研究价值：一个较新的 VRM 1.0 运行时实现，明确覆盖 Humanoid normalized pose、Expressions、LookAt、MToon、SpringBone（sphere/capsule collider）、Node Constraint 与 VRMA retarget。
+- 限制：Dart / Flutter Scene，不作为 Android C++ 运行时依赖；用于建立功能行为和执行顺序对照。当前版本仍处于早期开发阶段，不能当作成熟稳定库。
+- 官方 VRM 1.0 规范规定运行顺序为 Humanoid → LookAt → Expression → Apply Expression → Constraint → Spring Bone。后续角色更新循环必须遵守该顺序。
+
+### 9.2 当前代码实施进度
+
+本轮开始将 vrmInspectExtensions 从“统计扩展数量”升级为拥有数据的 VRM runtime descriptor：
+- VRM 0.x / 1.0 Humanoid bone 名称与 glTF node index。
+- VRM 0.x BlendShapeGroup / VRM 1.0 Expression 的 morph target binds；VRM 0.x 百分比权重归一化到 0..1。
+- VRM 0.x SecondaryAnimation / VRM 1.0 SpringBone chain、joint 参数。
+- VRM 1.0 Node Constraint 的节点、类型、source 与 weight。
+- MToon 的关键 shading、shade color、rim 和 outline 参数。
+- 所有 extension 数据在 cgltf_data 释放前复制到自有结构，避免悬空指针。
+
+注意：上述为运行时数据层，不等于 Morph GPU/CPU 变形、Spring Bone 物理或 MToon shader 已经完成。后续阶段必须把这些描述数据连接到角色实例和实际绘制流程。
