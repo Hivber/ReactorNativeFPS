@@ -65,11 +65,11 @@ jobs:
           packages: ''
 
       - name: Install Android SDK components
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+        run: sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.3.1'
 
       - name: Build ARM64 debug APK
         run: gradle --no-daemon :app:assembleDebug
@@ -80,8 +80,8 @@ jobs:
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -q 'FilamentPreviewActivity'
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -q 'FilamentPreviewActivity'
           for lib in filament-jni filament-utils-jni gltfio-jni; do
             unzip -l "$APK" | grep -E "lib/arm64-v8a/lib${lib}[.]so"
           done
