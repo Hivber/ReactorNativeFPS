@@ -126,20 +126,22 @@ final class VRMSpringBoneRuntime {
         if (rawColliders != null) {
             for (int i = 0; i < rawColliders.length(); i++) {
                 JSONObject raw = rawColliders.optJSONObject(i);
-                if (raw == null) continue;
-                JSONObject shape = raw.optJSONObject("shape");
-                if (shape == null) continue;
-                JSONObject sphere = shape.optJSONObject("sphere");
-                JSONObject capsule = shape.optJSONObject("capsule");
-                JSONObject data = sphere != null ? sphere : capsule;
-                if (data == null) continue;
                 Collider c = new Collider();
-                c.node = raw.optInt("node", -1);
-                c.capsule = capsule != null;
-                c.radius = (float) data.optDouble("radius", 0.0);
-                readVec3(data.optJSONArray("offset"), c.offset);
-                readVec3(data.optJSONArray("tail"), c.tail);
-                if (validNode(c.node) && c.radius > 0) colliders.add(c);
+                if (raw != null) {
+                    JSONObject shape = raw.optJSONObject("shape");
+                    JSONObject sphere = shape == null ? null : shape.optJSONObject("sphere");
+                    JSONObject capsule = shape == null ? null : shape.optJSONObject("capsule");
+                    JSONObject data = sphere != null ? sphere : capsule;
+                    if (data != null) {
+                        c.node = raw.optInt("node", -1);
+                        c.capsule = capsule != null;
+                        c.radius = (float) data.optDouble("radius", 0.0);
+                        readVec3(data.optJSONArray("offset"), c.offset);
+                        readVec3(data.optJSONArray("tail"), c.tail);
+                    }
+                }
+                // Keep one slot per source collider so colliderGroups retain their glTF indices.
+                colliders.add(c);
             }
         }
         JSONArray rawGroups = ext.optJSONArray("colliderGroups");
@@ -356,7 +358,7 @@ final class VRMSpringBoneRuntime {
             for (int colliderIndex : colliderGroups.get(groupIndex).colliders) {
                 if (colliderIndex < 0 || colliderIndex >= colliders.size()) continue;
                 Collider collider = colliders.get(colliderIndex);
-                if (!validNode(collider.node)) continue;
+                if (!validNode(collider.node) || collider.radius <= 0f) continue;
                 float[] world = tm.getWorldTransform(instances[collider.node], new float[16]);
                 float[] center = transformPoint(world, collider.offset);
                 float[] closest = center;
