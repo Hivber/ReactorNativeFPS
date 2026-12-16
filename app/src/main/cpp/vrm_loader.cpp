@@ -114,21 +114,22 @@ static void parseSpring0(const json& source,const cgltf_data* data,VRMInfo& out)
  const auto& sec=source["secondaryAnimation"];
  if(sec.contains("colliderGroups")&&sec["colliderGroups"].is_array()){
   for(const auto& raw:sec["colliderGroups"]){
-   if(!raw.is_object())continue;
    VRMSpringColliderGroup group;
    group.name="legacy_collider_"+std::to_string(out.springColliderGroups.size());
-   int node=jsonInt(raw,"node");
-   if(raw.contains("colliders")&&raw["colliders"].is_array()){
-    for(const auto& item:raw["colliders"]){
-     if(!item.is_object())continue;
-     VRMSpringCollider col;
-     col.node=node;
-     col.radius=jsonFloat(item,"radius",0.f);
-     if(item.contains("offset")&&item["offset"].is_array()&&item["offset"].size()==3)
-      for(int k=0;k<3;k++)if(item["offset"][k].is_number())col.offset[k]=item["offset"][k].get<float>();
-     if(node>=0&&col.radius>0.f){
-      group.colliders.push_back((int)out.springColliders.size());
-      out.springColliders.push_back(col);
+   if(raw.is_object()){
+    int node=jsonInt(raw,"node");
+    if(raw.contains("colliders")&&raw["colliders"].is_array()){
+     for(const auto& item:raw["colliders"]){
+      if(!item.is_object())continue;
+      VRMSpringCollider col;
+      col.node=node;
+      col.radius=jsonFloat(item,"radius",0.f);
+      if(item.contains("offset")&&item["offset"].is_array()&&item["offset"].size()==3)
+       for(int k=0;k<3;k++)if(item["offset"][k].is_number())col.offset[k]=item["offset"][k].get<float>();
+      if(node>=0&&col.radius>0.f){
+       group.colliders.push_back((int)out.springColliders.size());
+       out.springColliders.push_back(col);
+      }
      }
     }
    }
