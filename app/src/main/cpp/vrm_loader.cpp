@@ -84,6 +84,12 @@ static void parseVrm0Mtoon(const json& source,VRMInfo& out){if(!source.contains(
   }catch(const std::exception& e){VRMLOG("MToon material %u parse failed: %s",(unsigned)i,e.what());}
  }
 }
+static void validateRuntimeIndices(const cgltf_data* data,VRMInfo& out){if(!data)return;
+ out.humanoidBones.erase(std::remove_if(out.humanoidBones.begin(),out.humanoidBones.end(),[&](const VRMHumanoidBone& b){return b.node<0||(cgltf_size)b.node>=data->nodes_count;}),out.humanoidBones.end());
+ for(auto& ex:out.expressions)ex.morphBinds.erase(std::remove_if(ex.morphBinds.begin(),ex.morphBinds.end(),[&](const VRMMorphBind& b){if(b.node<0||(cgltf_size)b.node>=data->nodes_count||b.targetIndex<0)return true;const auto* node=&data->nodes[b.node];if(!node->mesh)return true;for(cgltf_size p=0;p<node->mesh->primitives_count;p++)if((cgltf_size)b.targetIndex<node->mesh->primitives[p].targets_count)return false;return true;}),ex.morphBinds.end());
+ out.springChains.erase(std::remove_if(out.springChains.begin(),out.springChains.end(),[&](VRMSpringChain& s){s.joints.erase(std::remove_if(s.joints.begin(),s.joints.end(),[&](const VRMSpringJoint& j){return j.node<0||(cgltf_size)j.node>=data->nodes_count;}),s.joints.end());return s.joints.empty();}),out.springChains.end());
+ out.nodeConstraints.erase(std::remove_if(out.nodeConstraints.begin(),out.nodeConstraints.end(),[&](const VRMNodeConstraint& c){return c.node<0||(cgltf_size)c.node>=data->nodes_count||c.source<0||(cgltf_size)c.source>=data->nodes_count;}),out.nodeConstraints.end());
+}
 bool vrmInspectExtensions(const cgltf_data* data,VRMInfo* out){
  if(!data||!out)return false;*out=VRMInfo{};auto* v0=findExtension(data->data_extensions,data->data_extensions_count,"VRM");auto* v1=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_vrm");
  try{
