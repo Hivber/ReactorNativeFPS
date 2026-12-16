@@ -47,6 +47,7 @@ public final class FilamentPreviewActivity extends Activity {
     private int selectedModel = 0;
     private boolean resumed = false;
     private int[] previewLights = new int[0];
+    private com.google.android.filament.Skybox previewSkybox;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
@@ -141,24 +142,26 @@ public final class FilamentPreviewActivity extends Activity {
 
     /** Adds explicit studio lighting so models remain readable without an external IBL. */
     private void configurePreviewStudioLights(Engine engine) {
+        previewSkybox = new com.google.android.filament.Skybox.Builder()
+                .color(0.20f, 0.23f, 0.25f, 1.0f)
+                .build(engine);
+        viewer.getScene().setSkybox(previewSkybox);
         int key = EntityManager.get().create();
         new LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                .color(1.0f, 0.96f, 0.90f)
-                .intensity(90000.0f)
-                .direction(-0.45f, -0.72f, -0.52f)
-                .castShadows(false)
-                .build(engine, key);
+                .color(1.0f, 0.97f, 0.92f).intensity(125000.0f)
+                .direction(-0.35f, -0.82f, -0.44f).castShadows(false).build(engine, key);
         viewer.getScene().addEntity(key);
-
         int fill = EntityManager.get().create();
-        new LightManager.Builder(LightManager.Type.POINT)
-                .color(0.72f, 0.82f, 1.0f)
-                .intensity(12000.0f)
-                .position(2.0f, 2.5f, -1.0f)
-                .falloff(12.0f)
-                .build(engine, fill);
+        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(0.72f, 0.82f, 1.0f).intensity(52000.0f)
+                .direction(0.65f, -0.22f, 0.70f).castShadows(false).build(engine, fill);
         viewer.getScene().addEntity(fill);
-        previewLights = new int[] { key, fill };
+        int rim = EntityManager.get().create();
+        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(1.0f, 0.72f, 0.48f).intensity(38000.0f)
+                .direction(0.1f, -0.25f, -0.96f).castShadows(false).build(engine, rim);
+        viewer.getScene().addEntity(rim);
+        previewLights = new int[] { key, fill, rim };
     }
 
     private void loadModel(int index) {
@@ -209,6 +212,7 @@ public final class FilamentPreviewActivity extends Activity {
                     EntityManager.get().destroy(entity);
                 }
                 previewLights = new int[0];
+                if (previewSkybox != null) { engine.destroySkybox(previewSkybox); previewSkybox = null; }
                 viewer.destroy();
             }
             catch (Throwable error) { Log.w(TAG, "Filament cleanup failed", error); }

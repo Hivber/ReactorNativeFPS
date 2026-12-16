@@ -155,7 +155,7 @@ public final class MainActivity extends Activity {
     AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
     soundPool=new SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attrs).build();
     soundPool.setOnLoadCompleteListener((pool,id,status)->{if(status!=0)android.util.Log.e("ReactorFPS","SFX load failed: "+id);});
-    shotSound=loadSfx("gunshot.mp3");reloadSound=loadSfx("reload.mp3");drySound=loadSfx("dry_fire.mp3");footstepSound=loadSfx("footsteps.mp3");
+    shotSound=loadSfx("gunshot.wav");reloadSound=loadSfx("reload.mp3");drySound=loadSfx("dry_fire.mp3");footstepSound=loadSfx("footsteps.mp3");
    }catch(Exception e){android.util.Log.e("ReactorFPS","Audio initialization failed",e);}
   }
   private int reloadSound=0,drySound=0,footstepSound=0,lastReloadEvent=0;
