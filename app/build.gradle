@@ -1,7 +1,7 @@
 plugins { id 'com.android.application' }
 android {
  namespace 'com.terracore.reactor'
- compileSdk 35
+ compileSdk 37
  ndkVersion '27.2.12479018'
  defaultConfig {
   applicationId 'com.terracore.reactor'
