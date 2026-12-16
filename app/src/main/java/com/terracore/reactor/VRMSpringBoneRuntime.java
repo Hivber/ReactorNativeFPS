@@ -89,7 +89,6 @@ final class VRMSpringBoneRuntime {
 
     /** Restore only simulated nodes to the immutable imported pose, before animation sampling. */
     void restorePose() {
-        if (!enabled) return;
         for (Chain chain : chains) {
             for (int i = 0; i + 1 < chain.joints.size(); i++) {
                 int node = chain.joints.get(i).node;
@@ -170,7 +169,6 @@ final class VRMSpringBoneRuntime {
                 j.gravityPower = Math.max(0f, (float) value.optDouble("gravityPower", 0.0));
                 j.drag = clamp((float) value.optDouble("dragForce", 0.4), 0f, 1f);
                 j.hitRadius = Math.max(0f, (float) value.optDouble("hitRadius", 0.0));
-                readVec3(value.optJSONArray("gravityDir"), new float[]{j.gx, j.gy, j.gz});
                 JSONArray gravity = value.optJSONArray("gravityDir");
                 if (gravity != null && gravity.length() >= 3) {
                     j.gx = (float) gravity.optDouble(0, 0);
@@ -261,7 +259,7 @@ final class VRMSpringBoneRuntime {
                 float[] restVector = {tailWorld[12] - origin[0], tailWorld[13] - origin[1], tailWorld[14] - origin[2]};
                 float boneLength = length(restVector);
                 if (boneLength < EPS) continue;
-                normalize(restVector);
+                restVector = normalize(restVector);
 
                 float[] jointWorldQ = quatFromMatrix(jointWorld);
                 if (!joint.initialized) {
@@ -287,7 +285,7 @@ final class VRMSpringBoneRuntime {
                     float[] next = new float[3];
                     float drag = clamp(joint.drag, 0f, 1f);
                     float[] gravity = {joint.gx, joint.gy, joint.gz};
-                    normalize(gravity);
+                    gravity = normalize(gravity);
                     for (int k = 0; k < 3; k++) {
                         float inertia = (joint.current[k] - joint.previous[k]) * (1f - drag);
                         float acceleration = restVector[k] * joint.stiffness + gravity[k] * joint.gravityPower;
