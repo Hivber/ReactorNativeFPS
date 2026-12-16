@@ -86,11 +86,15 @@ static void parseMtoon(const cgltf_data* data,VRMInfo& out){
  }
 }
 static void validateRuntimeIndices(const cgltf_data* data,VRMInfo& out){if(!data)return;
+ out.animationHumanoidBones.erase(std::remove_if(out.animationHumanoidBones.begin(),out.animationHumanoidBones.end(),[&](const VRMHumanoidBone& b){return b.node<0||(cgltf_size)b.node>=data->nodes_count;}),out.animationHumanoidBones.end());
+ out.animationExpressions.erase(std::remove_if(out.animationExpressions.begin(),out.animationExpressions.end(),[&](const VRMExpressionNode& e){return e.node<0||(cgltf_size)e.node>=data->nodes_count;}),out.animationExpressions.end());
+ if(out.lookAtNode<0||(cgltf_size)out.lookAtNode>=data->nodes_count)out.lookAtNode=-1;
  out.humanoidBones.erase(std::remove_if(out.humanoidBones.begin(),out.humanoidBones.end(),[&](const VRMHumanoidBone& b){return b.node<0||(cgltf_size)b.node>=data->nodes_count;}),out.humanoidBones.end());
  for(auto& ex:out.expressions)ex.morphBinds.erase(std::remove_if(ex.morphBinds.begin(),ex.morphBinds.end(),[&](const VRMMorphBind& b){if(b.node<0||(cgltf_size)b.node>=data->nodes_count||b.targetIndex<0)return true;const auto* node=&data->nodes[b.node];if(!node->mesh)return true;for(cgltf_size p=0;p<node->mesh->primitives_count;p++)if((cgltf_size)b.targetIndex<node->mesh->primitives[p].targets_count)return false;return true;}),ex.morphBinds.end());
  out.springChains.erase(std::remove_if(out.springChains.begin(),out.springChains.end(),[&](VRMSpringChain& s){s.joints.erase(std::remove_if(s.joints.begin(),s.joints.end(),[&](const VRMSpringJoint& j){return j.node<0||(cgltf_size)j.node>=data->nodes_count;}),s.joints.end());return s.joints.empty();}),out.springChains.end());
  out.nodeConstraints.erase(std::remove_if(out.nodeConstraints.begin(),out.nodeConstraints.end(),[&](const VRMNodeConstraint& c){return c.node<0||(cgltf_size)c.node>=data->nodes_count||c.source<0||(cgltf_size)c.source>=data->nodes_count;}),out.nodeConstraints.end());
 }
+static void parseVrmAnimation(const json& source,VRMInfo& out){out.hasVrmAnimation=true;out.isVrmAnimationAsset=true;if(source.contains("humanoid")&&source["humanoid"].is_object()){const auto& h=source["humanoid"];if(h.contains("humanBones")&&h["humanBones"].is_object())for(auto it=h["humanBones"].begin();it!=h["humanBones"].end();++it){int n=jsonInt(it.value(),"node");if(n>=0)out.animationHumanoidBones.push_back({it.key(),n});}}if(source.contains("expressions")&&source["expressions"].is_object()){const auto& e=source["expressions"];for(const char* group:{"preset","custom"})if(e.contains(group)&&e[group].is_object())for(auto it=e[group].begin();it!=e[group].end();++it){int n=jsonInt(it.value(),"node");if(n>=0)out.animationExpressions.push_back({std::string(group)+"."+it.key(),n});}}if(source.contains("lookAt")&&source["lookAt"].is_object()){const auto& look=source["lookAt"];out.lookAtNode=jsonInt(look,"node");if(look.contains("offsetFromHeadBone")&&look["offsetFromHeadBone"].is_array()&&look["offsetFromHeadBone"].size()==3)for(int i=0;i<3;i++)if(look["offsetFromHeadBone"][i].is_number())out.lookAtOffset[i]=look["offsetFromHeadBone"][i].get<float>();}}
 bool vrmInspectExtensions(const cgltf_data* data,VRMInfo* out){
  if(!data||!out)return false;*out=VRMInfo{};auto* v0=findExtension(data->data_extensions,data->data_extensions_count,"VRM");auto* v1=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_vrm");
  try{
@@ -99,9 +103,9 @@ bool vrmInspectExtensions(const cgltf_data* data,VRMInfo* out){
    parseVrm1Humanoid(j,*out);parseVrm1Expressions(j,*out,data);
   }else if(v0&&v0->data){json j=json::parse(v0->data);out->valid=true;out->version=0;out->specVersion=jsonString(j,"specVersion");if(j.contains("meta")&&j["meta"].is_object()){out->title=jsonString(j["meta"],"title");out->author=jsonString(j["meta"],"author");}
    parseVrm0Humanoid(j,*out);parseVrm0Expressions(j,*out,data);parseSpring0(j,*out);parseVrm0Mtoon(j,*out);
-  }else return false;
+  }else {auto* onlyAnim=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_vrm_animation");if(!onlyAnim||!onlyAnim->data)return false;out->valid=true;out->version=1;out->specVersion="1.0";}
   auto* spring=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_springBone");if(spring&&spring->data&&out->version==1)parseSpring1(json::parse(spring->data),*out);
-  auto* anim=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_vrm_animation");if(anim&&anim->data){json a=json::parse(anim->data);out->hasVrmAnimation=a.is_object()&&a.contains("specVersion");}
+  auto* anim=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_vrm_animation");if(anim&&anim->data)parseVrmAnimation(json::parse(anim->data),*out);
   for(cgltf_size i=0;i<data->nodes_count;i++){auto* c=findExtension(data->nodes[i].extensions,data->nodes[i].extensions_count,"VRMC_node_constraint");if(c&&c->data){json j=json::parse(c->data);VRMNodeConstraint x;x.node=(int)i;x.type=j.contains("roll")?"roll":j.contains("aim")?"aim":j.contains("rotation")?"rotation":"";const json* spec=x.type.empty()?nullptr:&j[x.type];if(spec){x.source=jsonInt(*spec,"source");x.weight=jsonFloat(*spec,"weight",1.f);}out->nodeConstraints.push_back(x);}}
   if(out->version==1)parseMtoon(data,*out);
   validateRuntimeIndices(data,*out);
@@ -116,6 +120,7 @@ bool vrmParserSelfTest(){
   json j0=json::parse(R"({"specVersion":"0.0","humanoid":{"humanBones":[{"bone":"hips","node":0}]},"blendShapeMaster":{"blendShapeGroups":[{"name":"Joy","binds":[{"mesh":0,"index":1,"weight":75}]}]}})");
   VRMInfo b;parseVrm0Humanoid(j0,b);parseVrm0Expressions(j0,b,nullptr);if(b.humanoidBones.size()!=1||b.expressions.size()!=1||b.expressions[0].morphBinds[0].weight<.749f||b.expressions[0].morphBinds[0].weight>.751f)return false;
   json s=json::parse(R"({"specVersion":"1.0","springs":[{"name":"hair","joints":[{"node":2,"stiffness":1.2,"gravityPower":0.3}]}]})");VRMInfo c;parseSpring1(s,c);if(c.springChains.size()!=1||c.springChains[0].joints.size()!=1||std::fabs(c.springChains[0].joints[0].gravityPower-.3f)>.001f)return false;
+  json va=json::parse(R"({"specVersion":"1.0","humanoid":{"humanBones":{"hips":{"node":0}}},"expressions":{"preset":{"happy":{"node":3}}},"lookAt":{"node":4,"offsetFromHeadBone":[0,0.06,0]}})");VRMInfo d;parseVrmAnimation(va,d);if(!d.hasVrmAnimation||d.animationHumanoidBones.size()!=1||d.animationExpressions.size()!=1||d.lookAtNode!=4)return false;
   return true;
  }catch(...){return false;}
 }

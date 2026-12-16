@@ -203,3 +203,16 @@
 - VRM 0.x 的旧式 mesh-index 绑定按 glTF mesh 索引匹配 primitive，兼容同一 mesh 被多个 node 实例化。
 - MToon 1.0 参数已接入 GLES 3 shader 的 toon 阴影分段与基础 rim 项；VRM 0.x MaterialProperties 的常用 MToon 参数也纳入同一材质数据结构。
 - 当前 MToon 仍是基础实现：尚未完成 outline geometry、matcap、UV animation、完整 alpha/emission/normal map 细节与规范逐项验证。
+
+
+### 9.4 VRMA-only 文件识别与映射
+
+VRMA 是独立 glTF 文件，根级扩展是 `VRMC_vrm_animation`，不要求同时包含 `VRMC_vrm`。此前 parser 的入口只接受 VRM avatar extension，会错误拒绝纯 VRMA 文件。本轮修正为独立识别 VRMA 资源，并提取：
+- animation humanoid bone → glTF node 映射；
+- preset/custom expression → glTF node 映射；
+- LookAt node 与 offsetFromHeadBone；
+- 节点索引在运行时使用前进行边界检查。
+
+规范要求 VRMA humanoid 节点处于 VRM T-pose rest pose；hips 可含 translation，其他 humanoid bones 只使用 rotation。跨模型 retarget 必须根据源/目标 T-pose rest rotation 做归一化转换，而不能简单把源 quaternion 直接赋给目标骨骼。参考：
+- https://github.com/vrm-c/vrm-specification/tree/master/specification/VRMC_vrm_animation-1.0
+- https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm_animation-1.0/how_to_transform_human_pose.md
