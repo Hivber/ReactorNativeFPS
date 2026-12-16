@@ -336,10 +336,14 @@ final class VRMSpringBoneRuntime {
                     float drag = clamp(joint.drag, 0f, 1f);
                     float[] gravity = {joint.gx, joint.gy, joint.gz};
                     gravity = normalize(gravity);
+                    // Verlet integration: acceleration contributes over dt squared.
+                    // Exponential damping keeps the response stable when frame pacing varies.
+                    float damping = (float) Math.pow(1f - drag, subDt * 60f);
+                    float dtSquared = subDt * subDt;
                     for (int k = 0; k < 3; k++) {
-                        float inertia = (joint.current[k] - joint.previous[k]) * (1f - drag);
+                        float velocity = (joint.current[k] - joint.previous[k]) * damping;
                         float acceleration = restVector[k] * joint.stiffness + gravity[k] * joint.gravityPower;
-                        next[k] = joint.current[k] + inertia + acceleration * subDt;
+                        next[k] = joint.current[k] + velocity + acceleration * dtSquared;
                     }
                     constrainLength(next, origin, boneLength);
                     resolveCollisions(chain, joint, next, origin, boneLength);
