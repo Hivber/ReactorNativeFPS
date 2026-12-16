@@ -63,7 +63,26 @@ static void parseVrm0Expressions(const json& source,VRMInfo& out,const cgltf_dat
 }
 static void parseSpring1(const json& source,VRMInfo& out){
  if(!source.is_object())return;
- if(source.contains("colliders")&&source["colliders"].is_array())for(const auto& raw:source["colliders"]){if(!raw.is_object()||!raw.contains("shape")||!raw["shape"].is_object())continue;VRMSpringCollider col;col.node=jsonInt(raw,"node");const auto& shape=raw["shape"];const json* data=nullptr;if(shape.contains("sphere")&&shape["sphere"].is_object())data=&shape["sphere"];else if(shape.contains("capsule")&&shape["capsule"].is_object()){data=&shape["capsule"];col.capsule=true;}if(!data)continue;col.radius=jsonFloat(*data,"radius",0.f);auto readVec=[&](const char* key,float* dst){if(data->contains(key)&&(*data)[key].is_array()&&(*data)[key].size()==3)for(int k=0;k<3;k++)if((*data)[key][k].is_number())dst[k]=(*data)[key][k].get<float>();};readVec("offset",col.offset);readVec("tail",col.tail);if(col.node>=0&&col.radius>0.f)out.springColliders.push_back(col);}
+ if(source.contains("colliders")&&source["colliders"].is_array()){
+  for(const auto& raw:source["colliders"]){
+   VRMSpringCollider col;
+   if(raw.is_object()&&raw.contains("shape")&&raw["shape"].is_object()){
+    col.node=jsonInt(raw,"node");
+    const auto& shape=raw["shape"];
+    const json* data=nullptr;
+    if(shape.contains("sphere")&&shape["sphere"].is_object())data=&shape["sphere"];
+    else if(shape.contains("capsule")&&shape["capsule"].is_object()){data=&shape["capsule"];col.capsule=true;}
+    if(data){
+     col.radius=jsonFloat(*data,"radius",0.f);
+     auto readVec=[&](const char* key,float* dst){if(data->contains(key)&&(*data)[key].is_array()&&(*data)[key].size()==3)for(int k=0;k<3;k++)if((*data)[key][k].is_number())dst[k]=(*data)[key][k].get<float>();};
+     readVec("offset",col.offset);
+     readVec("tail",col.tail);
+    }
+   }
+   // Keep source indices stable; invalid colliders remain inert placeholders.
+   out.springColliders.push_back(col);
+  }
+ }
  if(source.contains("colliderGroups")&&source["colliderGroups"].is_array())for(const auto& raw:source["colliderGroups"]){if(!raw.is_object())continue;VRMSpringColliderGroup group;group.name=jsonString(raw,"name");if(raw.contains("colliders")&&raw["colliders"].is_array())for(const auto& x:raw["colliders"])if(x.is_number_integer())group.colliders.push_back(x.get<int>());out.springColliderGroups.push_back(std::move(group));}
  if(!source.contains("springs")||!source["springs"].is_array())return;
  for(const auto& s:source["springs"]){if(!s.is_object())continue;VRMSpringChain chain;chain.name=jsonString(s,"name");
