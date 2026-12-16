@@ -32,7 +32,9 @@ struct VRMInfo {
     bool hasVrmAnimation=false;
     bool isVrmAnimationAsset=false;
     int lookAtNode=-1;
+    std::string lookAtType;
     float lookAtOffset[3]={0.f,0.f,0.f};
+    VRMLookAtRange lookAtHorizontalInner,lookAtHorizontalOuter,lookAtVerticalDown,lookAtVerticalUp;
     std::vector<VRMHumanoidBone> animationHumanoidBones;
     std::vector<VRMExpressionNode> animationExpressions;
     std::vector<VRMHumanoidBone> humanoidBones;
