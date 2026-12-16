@@ -217,7 +217,10 @@ static void fillRenderState(float* out){
  V3 right{cosf(yaw),0,-sinf(yaw)},back{-dir.x,-dir.y,-dir.z},up=norm(cross(back,right));
  V3 gunPos{eye.x+dir.x*(.36f+weaponKick*.20f)+right.x*(.20f+sway)+up.x*(-.14f-walkBob-.07f*reloadDip),eye.y+dir.y*(.36f+weaponKick*.20f)+right.y*(.20f+sway)+up.y*(-.14f-walkBob-.07f*reloadDip),eye.z+dir.z*(.36f+weaponKick*.20f)+right.z*(.20f+sway)+up.z*(-.14f-walkBob-.07f*reloadDip)};
  float gs=.22f;M4 weaponPose=mul(rotZ(sway*1.8f),rotX(-weaponKick*1.8f+reloadDip*.42f));
- M4 pistolBasis=ident();pistolBasis.v[0]=-dir.x*gs;pistolBasis.v[1]=-dir.y*gs;pistolBasis.v[2]=-dir.z*gs;pistolBasis.v[4]=-up.x*gs;pistolBasis.v[5]=-up.y*gs;pistolBasis.v[6]=-up.z*gs;pistolBasis.v[8]=right.x*gs;pistolBasis.v[9]=right.y*gs;pistolBasis.v[10]=right.z*gs;
+ M4 pistolBasis=ident();// M1911 GLB inspection: its slide/barrel axis is local +X (the positive-X
+ // end is the muzzle). Map local +X forward into the world, local -Y upward,
+ // and local -Z to screen-right; the previous basis aimed the muzzle at camera.
+ pistolBasis.v[0]=dir.x*gs;pistolBasis.v[1]=dir.y*gs;pistolBasis.v[2]=dir.z*gs;pistolBasis.v[4]=-up.x*gs;pistolBasis.v[5]=-up.y*gs;pistolBasis.v[6]=-up.z*gs;pistolBasis.v[8]=-right.x*gs;pistolBasis.v[9]=-right.y*gs;pistolBasis.v[10]=-right.z*gs;
  M4 gun=mul(trans(gunPos.x,gunPos.y,gunPos.z),mul(pistolBasis,weaponPose));
  out[0]=eye.x;out[1]=eye.y;out[2]=eye.z;out[3]=dir.x;out[4]=dir.y;out[5]=dir.z;
  for(int i=0;i<16;i++)out[6+i]=gun.v[i];
