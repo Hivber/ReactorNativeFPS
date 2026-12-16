@@ -216,3 +216,13 @@ VRMA 是独立 glTF 文件，根级扩展是 `VRMC_vrm_animation`，不要求同
 规范要求 VRMA humanoid 节点处于 VRM T-pose rest pose；hips 可含 translation，其他 humanoid bones 只使用 rotation。跨模型 retarget 必须根据源/目标 T-pose rest rotation 做归一化转换，而不能简单把源 quaternion 直接赋给目标骨骼。参考：
 - https://github.com/vrm-c/vrm-specification/tree/master/specification/VRMC_vrm_animation-1.0
 - https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_vrm_animation-1.0/how_to_transform_human_pose.md
+
+
+### 9.5 VRMA Humanoid retargeting runtime
+
+- Added `glbApplyVRMA(targetModel, animationModel, clipIndex, time, loop)` to sample a standalone VRMA asset and retarget humanoid rotations by matching VRM bone names.
+- Retarget conversion follows the VRM 1.0 normalized-local-rotation transform: source rest local/world rotations are converted to normalized pose space, then converted into target rest local/world space. This avoids directly copying quaternions between models with different T-poses.
+- Hips translation is applied separately and scaled by the source/target hips world-height ratio (clamped to a conservative range); other humanoid bone translations are not transferred.
+- Preset/custom expression animation nodes are mapped by name to the target VRM expression and their translation X channel is clamped to [0,1].
+- The target model's normal GLB pose path is unchanged unless `glbApplyVRMA` activates an external pose; `glbClearVRMA` restores the model's original animation path.
+- Current limits: VRMA LookAt node conversion, missing target-bone chain folding, animation crossfade, and full VRM 0.x normalized-rest compatibility remain to be completed and tested with real VRM/VRMA fixtures.

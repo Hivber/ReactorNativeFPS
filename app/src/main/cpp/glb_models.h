@@ -9,6 +9,8 @@ void glbReleaseModels();
 bool glbSetExpression(const char* modelName,const char* expression,float weight);
 bool glbGetVRMInfo(const char* modelName,VRMInfo* out);
 void glbClearExpressions(const char* modelName);
+bool glbApplyVRMA(const char* targetModelName,const char* animationModelName,int clipIndex,float time,bool loop=true);
+void glbClearVRMA(const char* targetModelName);
 
 struct GLBColliderBox{float minX,maxX,minY,maxY,minZ,maxZ;};
 int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity);
