@@ -9,208 +9,450 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
-/** Runtime VRM Spring Bone simulation applied to Filament's glTF node transforms. */
+/**
+ * VRM 0.x / 1.0 secondary-motion runtime for the isolated Filament preview.
+ * Animation is evaluated first; this runtime then adds spring motion to the
+ * animated pose. The immutable rest pose is never recaptured from simulated
+ * transforms, preventing frame-to-frame pose drift.
+ */
 final class VRMSpringBoneRuntime {
+    private static final float EPS = 1.0e-6f;
+    private static final float FIXED_STEP = 1.0f / 60.0f;
+
     private static final class Joint {
         int node;
-        float stiffness=1f, gravityPower=0f, drag=.4f, hitRadius=0f;
-        float gx=0f, gy=-1f, gz=0f;
-        float[] current=new float[3], previous=new float[3];
-        boolean initialized=false;
+        float stiffness = 1.0f, gravityPower, drag = 0.4f, hitRadius;
+        float gx, gy = -1.0f, gz;
+        final float[] current = new float[3], previous = new float[3];
+        final float[] lastOrigin = new float[3], lastWorldRotation = {0, 0, 0, 1};
+        boolean initialized;
+    }
+    private static final class Collider {
+        int node;
+        boolean capsule;
+        float radius;
+        final float[] offset = new float[3], tail = new float[3];
     }
     private static final class Chain {
-        final List<Joint> joints=new ArrayList<>();
+        final List<Joint> joints = new ArrayList<>();
+        final List<Integer> colliderGroups = new ArrayList<>();
     }
+    private static final class ColliderGroup {
+        final List<Integer> colliders = new ArrayList<>();
+    }
+
     private final TransformManager tm;
-    private final int[] entities;
     private final int[] instances;
     private final JSONArray nodes;
-    private final List<Chain> chains=new ArrayList<>();
-    private final float[][] basePose;
-    private boolean enabled=true;
-    private int jointCount=0;
+    private final List<Chain> chains = new ArrayList<>();
+    private final List<Collider> colliders = new ArrayList<>();
+    private final List<ColliderGroup> colliderGroups = new ArrayList<>();
+    private final float[][] restPose;
+    private boolean enabled = true;
+    private int jointCount;
 
     VRMSpringBoneRuntime(Engine engine, FilamentAsset asset, byte[] glb) throws Exception {
-        tm=engine.getTransformManager();
-        entities=asset.getEntities();
-        instances=new int[entities.length];
-        for(int i=0;i<entities.length;i++) instances[i]=tm.getInstance(entities[i]);
-        basePose=new float[entities.length][];
-        for(int i=0;i<entities.length;i++) basePose[i]=tm.getTransform(instances[i],new float[16]);
-        JSONObject root=new JSONObject(readJsonChunk(glb));
-        nodes=root.optJSONArray("nodes");
-        if(nodes==null) throw new IllegalArgumentException("GLB 缺少 nodes");
-        JSONObject extensions=root.optJSONObject("extensions");
-        if(extensions==null) return;
-        JSONObject spring=extensions.optJSONObject("VRMC_springBone");
-        if(spring!=null) parseV1(spring);
+        tm = engine.getTransformManager();
+        int[] entities = asset.getEntities();
+        instances = new int[entities.length];
+        for (int i = 0; i < entities.length; i++) {
+            instances[i] = tm.hasComponent(entities[i]) ? tm.getInstance(entities[i]) : 0;
+        }
+        JSONObject root = new JSONObject(readJsonChunk(glb));
+        nodes = root.optJSONArray("nodes");
+        if (nodes == null) throw new IllegalArgumentException("GLB 缺少 nodes");
+        restPose = new float[nodes.length()][];
+        for (int i = 0; i < restPose.length; i++) {
+            if (validNode(i)) restPose[i] = tm.getTransform(instances[i], new float[16]);
+        }
+        JSONObject extensions = root.optJSONObject("extensions");
+        if (extensions == null) return;
+        JSONObject springV1 = extensions.optJSONObject("VRMC_springBone");
+        if (springV1 != null) parseV1(springV1);
         else {
-            JSONObject vrm=extensions.optJSONObject("VRM");
-            if(vrm!=null) parseV0(vrm);
+            JSONObject vrmV0 = extensions.optJSONObject("VRM");
+            if (vrmV0 != null) parseV0(vrmV0);
         }
     }
-    int getJointCount(){return jointCount;}
-    int getChainCount(){return chains.size();}
-    void setEnabled(boolean value){enabled=value;if(value)reset();else restorePose();}
-    void restorePose(){for(Chain chain:chains)for(Joint j:chain.joints)if(validNode(j.node))tm.setTransform(instances[j.node],basePose[j.node]);}
-    void captureBasePose(){for(Chain chain:chains)for(Joint j:chain.joints)if(validNode(j.node))basePose[j.node]=tm.getTransform(instances[j.node],new float[16]);}
-    boolean isEnabled(){return enabled;}
-    void reset(){for(Chain c:chains)for(Joint j:c.joints)j.initialized=false;}
+
+    int getJointCount() { return jointCount; }
+    int getChainCount() { return chains.size(); }
+    boolean isEnabled() { return enabled; }
+
+    void setEnabled(boolean value) {
+        enabled = value;
+        reset();
+        if (!value) restorePose();
+    }
+
+    /** Restore only simulated nodes to the immutable imported pose, before animation sampling. */
+    void restorePose() {
+        if (!enabled) return;
+        for (Chain chain : chains) {
+            for (int i = 0; i + 1 < chain.joints.size(); i++) {
+                int node = chain.joints.get(i).node;
+                if (validNode(node) && restPose[node] != null) {
+                    tm.setTransform(instances[node], restPose[node]);
+                }
+            }
+        }
+    }
+
+    void reset() {
+        for (Chain chain : chains) for (Joint joint : chain.joints) joint.initialized = false;
+    }
 
     private static String readJsonChunk(byte[] bytes) {
-        ByteBuffer b=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        if(bytes.length<20||b.getInt(0)!=0x46546c67||b.getInt(4)!=2) throw new IllegalArgumentException("无效 GLB");
-        int declared=b.getInt(8),off=12;
-        while(off+8<=Math.min(declared,bytes.length)){
-            int len=b.getInt(off),type=b.getInt(off+4);off+=8;
-            if(len<0||off+len>bytes.length) throw new IllegalArgumentException("GLB chunk 长度错误");
-            if(type==0x4e4f534a) return new String(bytes,off,len,StandardCharsets.UTF_8).trim();
-            off+=len;
+        ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        if (bytes.length < 20 || b.getInt(0) != 0x46546c67 || b.getInt(4) != 2) {
+            throw new IllegalArgumentException("无效 GLB");
+        }
+        int declared = b.getInt(8), off = 12;
+        while (off + 8 <= Math.min(declared, bytes.length)) {
+            int len = b.getInt(off), type = b.getInt(off + 4);
+            off += 8;
+            if (len < 0 || off + len > bytes.length) throw new IllegalArgumentException("GLB chunk 长度错误");
+            if (type == 0x4e4f534a) return new String(bytes, off, len, StandardCharsets.UTF_8).trim();
+            off += len;
         }
         throw new IllegalArgumentException("GLB 中没有 JSON chunk");
     }
-    private void parseV1(JSONObject ext) throws Exception {
-        JSONArray springs=ext.optJSONArray("springs");if(springs==null)return;
-        for(int i=0;i<springs.length();i++){
-            JSONObject s=springs.optJSONObject(i);if(s==null)continue;
-            JSONArray joints=s.optJSONArray("joints");if(joints==null||joints.length()==0)continue;
-            Chain chain=new Chain();
-            for(int k=0;k<joints.length();k++){
-                JSONObject raw=joints.optJSONObject(k);if(raw==null)continue;
-                Joint j=new Joint();j.node=raw.optInt("node",-1);
-                j.stiffness=raw.optDouble("stiffness",1.0)>100?1f:(float)raw.optDouble("stiffness",1.0);
-                j.gravityPower=(float)raw.optDouble("gravityPower",0.0);
-                j.drag=(float)raw.optDouble("dragForce",.4);
-                j.hitRadius=(float)raw.optDouble("hitRadius",0.0);
-                JSONArray gd=raw.optJSONArray("gravityDir");
-                if(gd!=null&&gd.length()>=3){j.gx=(float)gd.optDouble(0,0);j.gy=(float)gd.optDouble(1,-1);j.gz=(float)gd.optDouble(2,0);}
-                if(validNode(j.node)){chain.joints.add(j);jointCount++;}
+
+    private void parseV1(JSONObject ext) {
+        JSONArray rawColliders = ext.optJSONArray("colliders");
+        if (rawColliders != null) {
+            for (int i = 0; i < rawColliders.length(); i++) {
+                JSONObject raw = rawColliders.optJSONObject(i);
+                if (raw == null) continue;
+                JSONObject shape = raw.optJSONObject("shape");
+                if (shape == null) continue;
+                JSONObject sphere = shape.optJSONObject("sphere");
+                JSONObject capsule = shape.optJSONObject("capsule");
+                JSONObject data = sphere != null ? sphere : capsule;
+                if (data == null) continue;
+                Collider c = new Collider();
+                c.node = raw.optInt("node", -1);
+                c.capsule = capsule != null;
+                c.radius = (float) data.optDouble("radius", 0.0);
+                readVec3(data.optJSONArray("offset"), c.offset);
+                readVec3(data.optJSONArray("tail"), c.tail);
+                if (validNode(c.node) && c.radius > 0) colliders.add(c);
             }
-            if(!chain.joints.isEmpty())chains.add(chain);
+        }
+        JSONArray rawGroups = ext.optJSONArray("colliderGroups");
+        if (rawGroups != null) {
+            for (int i = 0; i < rawGroups.length(); i++) {
+                JSONObject raw = rawGroups.optJSONObject(i);
+                ColliderGroup group = new ColliderGroup();
+                JSONArray refs = raw == null ? null : raw.optJSONArray("colliders");
+                if (refs != null) for (int k = 0; k < refs.length(); k++) {
+                    int index = refs.optInt(k, -1);
+                    if (index >= 0 && index < colliders.size()) group.colliders.add(index);
+                }
+                colliderGroups.add(group);
+            }
+        }
+        JSONArray springs = ext.optJSONArray("springs");
+        if (springs == null) return;
+        for (int i = 0; i < springs.length(); i++) {
+            JSONObject raw = springs.optJSONObject(i);
+            if (raw == null) continue;
+            Chain chain = new Chain();
+            JSONArray joints = raw.optJSONArray("joints");
+            if (joints != null) for (int k = 0; k < joints.length(); k++) {
+                JSONObject value = joints.optJSONObject(k);
+                if (value == null) continue;
+                Joint j = new Joint();
+                j.node = value.optInt("node", -1);
+                j.stiffness = Math.max(0f, (float) value.optDouble("stiffness", 1.0));
+                j.gravityPower = Math.max(0f, (float) value.optDouble("gravityPower", 0.0));
+                j.drag = clamp((float) value.optDouble("dragForce", 0.4), 0f, 1f);
+                j.hitRadius = Math.max(0f, (float) value.optDouble("hitRadius", 0.0));
+                readVec3(value.optJSONArray("gravityDir"), new float[]{j.gx, j.gy, j.gz});
+                JSONArray gravity = value.optJSONArray("gravityDir");
+                if (gravity != null && gravity.length() >= 3) {
+                    j.gx = (float) gravity.optDouble(0, 0);
+                    j.gy = (float) gravity.optDouble(1, -1);
+                    j.gz = (float) gravity.optDouble(2, 0);
+                }
+                if (validNode(j.node)) { chain.joints.add(j); jointCount++; }
+            }
+            JSONArray groups = raw.optJSONArray("colliderGroups");
+            if (groups != null) for (int k = 0; k < groups.length(); k++) {
+                int index = groups.optInt(k, -1);
+                if (index >= 0 && index < colliderGroups.size()) chain.colliderGroups.add(index);
+            }
+            if (chain.joints.size() >= 2) chains.add(chain);
         }
     }
-    private void parseV0(JSONObject ext) throws Exception {
-        JSONObject secondary=ext.optJSONObject("secondaryAnimation");if(secondary==null)return;
-        JSONArray groups=secondary.optJSONArray("boneGroups");if(groups==null)return;
-        for(int i=0;i<groups.length();i++){
-            JSONObject raw=groups.optJSONObject(i);if(raw==null)continue;
-            JSONArray bones=raw.optJSONArray("bones");if(bones==null)continue;
-            Chain chain=new Chain();
-            for(int k=0;k<bones.length();k++){
-                Joint j=new Joint();j.node=bones.optInt(k,-1);
-                j.stiffness=(float)raw.optDouble("stiffiness",1.0);
-                j.gravityPower=(float)raw.optDouble("gravityPower",0.0);
-                j.drag=(float)raw.optDouble("dragForce",.4);
-                j.gx=(float)raw.optDouble("gravityDirX",0.0);
-                j.gy=(float)raw.optDouble("gravityDirY",-1.0);
-                j.gz=(float)raw.optDouble("gravityDirZ",0.0);
-                if(validNode(j.node)){chain.joints.add(j);jointCount++;}
+
+    private void parseV0(JSONObject ext) {
+        JSONObject secondary = ext.optJSONObject("secondaryAnimation");
+        if (secondary == null) return;
+        JSONArray rawGroups = secondary.optJSONArray("colliderGroups");
+        if (rawGroups != null) {
+            for (int i = 0; i < rawGroups.length(); i++) {
+                JSONObject raw = rawGroups.optJSONObject(i);
+                if (raw == null) continue;
+                int node = raw.optInt("node", -1);
+                ColliderGroup group = new ColliderGroup();
+                JSONArray entries = raw.optJSONArray("colliders");
+                if (entries != null) for (int k = 0; k < entries.length(); k++) {
+                    JSONObject entry = entries.optJSONObject(k);
+                    if (entry == null) continue;
+                    Collider c = new Collider();
+                    c.node = node;
+                    c.radius = Math.max(0f, (float) entry.optDouble("radius", 0));
+                    readVec3(entry.optJSONArray("offset"), c.offset);
+                    if (validNode(node) && c.radius > 0) {
+                        group.colliders.add(colliders.size());
+                        colliders.add(c);
+                    }
+                }
+                colliderGroups.add(group);
             }
-            if(!chain.joints.isEmpty())chains.add(chain);
+        }
+        JSONArray groups = secondary.optJSONArray("boneGroups");
+        if (groups == null) return;
+        for (int i = 0; i < groups.length(); i++) {
+            JSONObject raw = groups.optJSONObject(i);
+            if (raw == null) continue;
+            Chain chain = new Chain();
+            JSONArray bones = raw.optJSONArray("bones");
+            if (bones != null) for (int k = 0; k < bones.length(); k++) {
+                Joint j = new Joint();
+                j.node = bones.optInt(k, -1);
+                j.stiffness = Math.max(0f, (float) raw.optDouble("stiffiness", 1.0));
+                j.gravityPower = Math.max(0f, (float) raw.optDouble("gravityPower", 0.0));
+                j.drag = clamp((float) raw.optDouble("dragForce", 0.4), 0f, 1f);
+                j.gx = (float) raw.optDouble("gravityDirX", 0.0);
+                j.gy = (float) raw.optDouble("gravityDirY", -1.0);
+                j.gz = (float) raw.optDouble("gravityDirZ", 0.0);
+                if (validNode(j.node)) { chain.joints.add(j); jointCount++; }
+            }
+            JSONArray refs = raw.optJSONArray("colliderGroups");
+            if (refs != null) for (int k = 0; k < refs.length(); k++) {
+                int index = refs.optInt(k, -1);
+                if (index >= 0 && index < colliderGroups.size()) chain.colliderGroups.add(index);
+            }
+            if (chain.joints.size() >= 2) chains.add(chain);
         }
     }
-    private boolean validNode(int n){return n>=0&&n<nodes.length()&&n<instances.length;}
 
     void update(float frameDt) {
-        if(!enabled||chains.isEmpty())return;
-        float dt=Math.max(0f,Math.min(.05f,frameDt));
-        int steps=Math.max(1,Math.min(3,(int)Math.ceil(dt/(1f/60f))));
-        float sub=dt/steps;
-        for(Chain chain:chains) for(int ji=0;ji<chain.joints.size();ji++){
-            Joint j=chain.joints.get(ji);int child=-1;
-            if(ji+1<chain.joints.size()){
-                int candidate=chain.joints.get(ji+1).node;
-                if(parentOf(candidate)==j.node)child=candidate;
-            }
-            if(child<0)child=firstChild(j.node);
-            if(child<0||!validNode(child))continue;
-            float[] jointWorld=tm.getWorldTransform(instances[j.node],new float[16]);
-            float[] childWorld=tm.getWorldTransform(instances[child],new float[16]);
-            float[] childLocal=tm.getTransform(instances[child],new float[16]);
-            float[] origin={jointWorld[12],jointWorld[13],jointWorld[14]};
-            float[] tail={childWorld[12],childWorld[13],childWorld[14]};
-            float[] rest={tail[0]-origin[0],tail[1]-origin[1],tail[2]-origin[2]};
-            float length=len(rest);if(length<1e-5f)continue;normalize(rest);
-            if(!j.initialized){System.arraycopy(tail,0,j.current,0,3);System.arraycopy(tail,0,j.previous,0,3);j.initialized=true;}
-            for(int step=0;step<steps;step++){
-                if(sub<=0f)break;
-                float drag=clamp(j.drag,0f,.99f),next[]=new float[3];
-                for(int a=0;a<3;a++){
-                    float gravity=a==0?j.gx:(a==1?j.gy:j.gz);
-                    next[a]=j.current[a]+(j.current[a]-j.previous[a])*(1f-drag)
-                            +(rest[a]*j.stiffness+gravity*j.gravityPower)*sub;
+        if (!enabled || chains.isEmpty()) return;
+        float dt = clamp(frameDt, 0f, 0.1f);
+        if (dt <= 0f) return;
+        int steps = Math.max(1, Math.min(6, (int) Math.ceil(dt / FIXED_STEP)));
+        float subDt = dt / steps;
+
+        for (Chain chain : chains) {
+            // The last entry is the tail node; it has no SpringBone parameters.
+            for (int ji = 0; ji + 1 < chain.joints.size(); ji++) {
+                Joint joint = chain.joints.get(ji);
+                int tailNode = chain.joints.get(ji + 1).node;
+                if (!validNode(joint.node) || !validNode(tailNode)) continue;
+
+                float[] jointWorld = tm.getWorldTransform(instances[joint.node], new float[16]);
+                float[] tailWorld = tm.getWorldTransform(instances[tailNode], new float[16]);
+                float[] origin = {jointWorld[12], jointWorld[13], jointWorld[14]};
+                float[] restVector = {tailWorld[12] - origin[0], tailWorld[13] - origin[1], tailWorld[14] - origin[2]};
+                float boneLength = length(restVector);
+                if (boneLength < EPS) continue;
+                normalize(restVector);
+
+                float[] jointWorldQ = quatFromMatrix(jointWorld);
+                if (!joint.initialized) {
+                    System.arraycopy(tailWorld, 12, joint.current, 0, 3);
+                    System.arraycopy(tailWorld, 12, joint.previous, 0, 3);
+                    System.arraycopy(origin, 0, joint.lastOrigin, 0, 3);
+                    System.arraycopy(jointWorldQ, 0, joint.lastWorldRotation, 0, 4);
+                    joint.initialized = true;
+                } else {
+                    // Rebase the Verlet state by the animated joint's translation and rotation.
+                    float[] deltaQ = multiplyQ(jointWorldQ, inverseQ(joint.lastWorldRotation));
+                    float[] currentOffset = rotate(deltaQ, subtract(joint.current, joint.lastOrigin));
+                    float[] previousOffset = rotate(deltaQ, subtract(joint.previous, joint.lastOrigin));
+                    for (int k = 0; k < 3; k++) {
+                        joint.current[k] = origin[k] + currentOffset[k];
+                        joint.previous[k] = origin[k] + previousOffset[k];
+                    }
+                    System.arraycopy(origin, 0, joint.lastOrigin, 0, 3);
+                    System.arraycopy(jointWorldQ, 0, joint.lastWorldRotation, 0, 4);
                 }
-                float radial[]={next[0]-origin[0],next[1]-origin[1],next[2]-origin[2]};
-                float n=len(radial);if(n>1e-6f)for(int a=0;a<3;a++)next[a]=origin[a]+radial[a]*(length/n);
-                System.arraycopy(j.current,0,j.previous,0,3);
-                System.arraycopy(next,0,j.current,0,3);
+
+                for (int step = 0; step < steps; step++) {
+                    float[] next = new float[3];
+                    float drag = clamp(joint.drag, 0f, 1f);
+                    float[] gravity = {joint.gx, joint.gy, joint.gz};
+                    normalize(gravity);
+                    for (int k = 0; k < 3; k++) {
+                        float inertia = (joint.current[k] - joint.previous[k]) * (1f - drag);
+                        float acceleration = restVector[k] * joint.stiffness + gravity[k] * joint.gravityPower;
+                        next[k] = joint.current[k] + inertia + acceleration * subDt;
+                    }
+                    constrainLength(next, origin, boneLength);
+                    resolveCollisions(chain, joint, next, origin, boneLength);
+                    System.arraycopy(joint.current, 0, joint.previous, 0, 3);
+                    System.arraycopy(next, 0, joint.current, 0, 3);
+                }
+                applyJointRotation(joint.node, tailNode, jointWorld, tailWorld, origin, joint.current);
             }
-            applyJointRotation(j.node,child,origin,j.current);
         }
     }
-    private int parentOf(int node){
-        int p=tm.getParent(instances[node]);
-        for(int i=0;i<entities.length;i++)if(entities[i]==p)return i;
-        return -1;
+
+    private void resolveCollisions(Chain chain, Joint joint, float[] tail, float[] origin, float boneLength) {
+        for (int groupIndex : chain.colliderGroups) {
+            if (groupIndex < 0 || groupIndex >= colliderGroups.size()) continue;
+            for (int colliderIndex : colliderGroups.get(groupIndex).colliders) {
+                if (colliderIndex < 0 || colliderIndex >= colliders.size()) continue;
+                Collider collider = colliders.get(colliderIndex);
+                if (!validNode(collider.node)) continue;
+                float[] world = tm.getWorldTransform(instances[collider.node], new float[16]);
+                float[] center = transformPoint(world, collider.offset);
+                float[] closest = center;
+                if (collider.capsule) {
+                    float[] end = transformPoint(world, collider.tail);
+                    float[] axis = subtract(end, center);
+                    float denom = dot(axis, axis);
+                    float t = denom > EPS ? clamp(dot(subtract(tail, center), axis) / denom, 0f, 1f) : 0f;
+                    closest = new float[]{center[0] + axis[0] * t, center[1] + axis[1] * t, center[2] + axis[2] * t};
+                }
+                float[] delta = subtract(tail, closest);
+                float distance = length(delta);
+                float scale = Math.max(length(new float[]{world[0], world[1], world[2]}),
+                        Math.max(length(new float[]{world[4], world[5], world[6]}), length(new float[]{world[8], world[9], world[10]})));
+                float minimum = collider.radius * scale + joint.hitRadius;
+                if (distance < minimum) {
+                    if (distance < EPS) { delta[0] = 0; delta[1] = 1; delta[2] = 0; distance = 1; }
+                    float push = (minimum - distance) / distance;
+                    for (int k = 0; k < 3; k++) tail[k] += delta[k] * push;
+                    constrainLength(tail, origin, boneLength);
+                }
+            }
+        }
     }
-    private int firstChild(int node){
-        JSONArray children=nodes.optJSONObject(node).optJSONArray("children");
-        if(children==null||children.length()==0)return -1;
-        int child=children.optInt(0,-1);return validNode(child)?child:-1;
+
+    private void applyJointRotation(int node, int tailNode, float[] jointWorld, float[] tailWorld,
+                                    float[] origin, float[] targetPosition) {
+        int parentInstance = tm.getParent(instances[node]);
+        float[] parentWorld = parentInstance != 0 ? tm.getWorldTransform(parentInstance, new float[16]) : identity();
+        float[] parentQ = quatFromMatrix(parentWorld);
+        float[] desiredWorld = normalize(subtract(targetPosition, origin));
+        float[] desiredParent = rotate(inverseQ(parentQ), desiredWorld);
+
+        float[] inverseJoint = inverseMatrix(jointWorld);
+        float[] tailLocal = transformPoint(inverseJoint,
+                new float[]{tailWorld[12], tailWorld[13], tailWorld[14]});
+        float[] local = tm.getTransform(instances[node], new float[16]);
+        float[] baseQ = quatFromMatrix(local);
+        float[] baseDirection = normalize(rotate(baseQ, tailLocal));
+        float[] delta = fromTo(baseDirection, desiredParent);
+        float[] updatedQ = multiplyQ(delta, baseQ);
+        tm.setTransform(instances[node], compose(local, updatedQ));
     }
-    private void applyJointRotation(int node,int child,float[] jointPos,float[] targetPos){
-        float[] parentWorld=parentOf(node)>=0?tm.getWorldTransform(instances[parentOf(node)],new float[16]):identity();
-        float[] parentQ=quatFromMatrix(parentWorld),invParent={-parentQ[0],-parentQ[1],-parentQ[2],parentQ[3]};
-        float[] desired={targetPos[0]-jointPos[0],targetPos[1]-jointPos[1],targetPos[2]-jointPos[2]};normalize(desired);
-        float[] desiredLocal=rotate(invParent,desired);
-        float[] local=tm.getTransform(instances[node],new float[16]);
-        float[] baseQ=quatFromMatrix(local);
-        float[] childLocal=tm.getTransform(instances[child],new float[16]);
-        float[] localTail={childLocal[12],childLocal[13],childLocal[14]};
-        float[] baseDir=rotate(baseQ,localTail);normalize(baseDir);
-        float[] delta=fromTo(baseDir,desiredLocal),q=multiply(delta,baseQ);
-        float[] updated=compose(local,q);
-        tm.setTransform(instances[node],updated);
+
+    private boolean validNode(int node) {
+        return node >= 0 && node < nodes.length() && node < instances.length && instances[node] != 0;
     }
-    private static float[] compose(float[] original,float[] q){
-        float[] m=identity();float x=q[0],y=q[1],z=q[2],w=q[3];
+
+    private static void readVec3(JSONArray src, float[] dst) {
+        if (src != null && src.length() >= 3) for (int i = 0; i < 3; i++) dst[i] = (float) src.optDouble(i, dst[i]);
+    }
+    private static float[] identity() {
+        return new float[]{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    }
+    private static float[] transformPoint(float[] m, float[] p) {
+        return new float[]{m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],
+                m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13],
+                m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14]};
+    }
+    private static float[] inverseMatrix(float[] m) {
+        float[] inv = new float[16];
+        inv[0] = m[5]*m[10]*m[15]-m[5]*m[11]*m[14]-m[9]*m[6]*m[15]+m[9]*m[7]*m[14]+m[13]*m[6]*m[11]-m[13]*m[7]*m[10];
+        inv[4] = -m[4]*m[10]*m[15]+m[4]*m[11]*m[14]+m[8]*m[6]*m[15]-m[8]*m[7]*m[14]-m[12]*m[6]*m[11]+m[12]*m[7]*m[10];
+        inv[8] = m[4]*m[9]*m[15]-m[4]*m[11]*m[13]-m[8]*m[5]*m[15]+m[8]*m[7]*m[13]+m[12]*m[5]*m[11]-m[12]*m[7]*m[9];
+        inv[12] = -m[4]*m[9]*m[14]+m[4]*m[10]*m[13]+m[8]*m[5]*m[14]-m[8]*m[6]*m[13]-m[12]*m[5]*m[10]+m[12]*m[6]*m[9];
+        inv[1] = -m[1]*m[10]*m[15]+m[1]*m[11]*m[14]+m[9]*m[2]*m[15]-m[9]*m[3]*m[14]-m[13]*m[2]*m[11]+m[13]*m[3]*m[10];
+        inv[5] = m[0]*m[10]*m[15]-m[0]*m[11]*m[14]-m[8]*m[2]*m[15]+m[8]*m[3]*m[14]+m[12]*m[2]*m[11]-m[12]*m[3]*m[10];
+        inv[9] = -m[0]*m[9]*m[15]+m[0]*m[11]*m[13]+m[8]*m[1]*m[15]-m[8]*m[3]*m[13]-m[12]*m[1]*m[11]+m[12]*m[3]*m[9];
+        inv[13] = m[0]*m[9]*m[14]-m[0]*m[10]*m[13]-m[8]*m[1]*m[14]+m[8]*m[2]*m[13]+m[12]*m[1]*m[10]-m[12]*m[2]*m[9];
+        inv[2] = m[1]*m[6]*m[15]-m[1]*m[7]*m[14]-m[5]*m[2]*m[15]+m[5]*m[3]*m[14]+m[13]*m[2]*m[7]-m[13]*m[3]*m[6];
+        inv[6] = -m[0]*m[6]*m[15]+m[0]*m[7]*m[14]+m[4]*m[2]*m[15]-m[4]*m[3]*m[14]-m[12]*m[2]*m[7]+m[12]*m[3]*m[6];
+        inv[10] = m[0]*m[5]*m[15]-m[0]*m[7]*m[13]-m[4]*m[1]*m[15]+m[4]*m[3]*m[13]+m[12]*m[1]*m[7]-m[12]*m[3]*m[5];
+        inv[14] = -m[0]*m[5]*m[14]+m[0]*m[6]*m[13]+m[4]*m[1]*m[14]-m[4]*m[2]*m[13]-m[12]*m[1]*m[6]+m[12]*m[2]*m[5];
+        inv[3] = -m[1]*m[6]*m[10]+m[1]*m[7]*m[9]+m[5]*m[2]*m[10]-m[5]*m[3]*m[9]-m[9]*m[2]*m[7]+m[9]*m[3]*m[6];
+        inv[7] = m[0]*m[6]*m[10]-m[0]*m[7]*m[9]-m[4]*m[2]*m[10]+m[4]*m[3]*m[9]+m[8]*m[2]*m[7]-m[8]*m[3]*m[6];
+        inv[11] = -m[0]*m[5]*m[10]+m[0]*m[6]*m[9]+m[4]*m[1]*m[10]-m[4]*m[2]*m[9]-m[8]*m[1]*m[6]+m[8]*m[2]*m[5];
+        inv[15] = m[0]*m[5]*m[10]-m[0]*m[6]*m[9]-m[4]*m[1]*m[10]+m[4]*m[2]*m[9]+m[8]*m[1]*m[6]-m[8]*m[2]*m[5];
+        float det = m[0]*inv[0]+m[1]*inv[4]+m[2]*inv[8]+m[3]*inv[12];
+        if (Math.abs(det) < 1.0e-8f) return identity();
+        for (int i=0;i<16;i++) inv[i] /= det;
+        return inv;
+    }
+    private static float[] compose(float[] original, float[] q) {
+        float[] m = identity();
+        float x=q[0], y=q[1], z=q[2], w=q[3];
         float[] r={1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w),0,
-                   2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w),0,
-                   2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y),0,0,0,0,1};
-        for(int c=0;c<3;c++){float scale=(float)Math.sqrt(original[c*4]*original[c*4]+original[c*4+1]*original[c*4+1]+original[c*4+2]*original[c*4+2]);for(int a=0;a<3;a++)m[c*4+a]=r[c*4+a]*scale;}
-        m[12]=original[12];m[13]=original[13];m[14]=original[14];return m;
+                2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w),0,
+                2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y),0,0,0,0,1};
+        for(int c=0;c<3;c++){
+            float scale=(float)Math.sqrt(original[c*4]*original[c*4]+original[c*4+1]*original[c*4+1]+original[c*4+2]*original[c*4+2]);
+            for(int a=0;a<3;a++) m[c*4+a]=r[c*4+a]*scale;
+        }
+        m[12]=original[12]; m[13]=original[13]; m[14]=original[14];
+        return m;
     }
-    private static float[] quatFromMatrix(float[] m){
-        float sx=(float)Math.sqrt(m[0]*m[0]+m[1]*m[1]+m[2]*m[2]),sy=(float)Math.sqrt(m[4]*m[4]+m[5]*m[5]+m[6]*m[6]),sz=(float)Math.sqrt(m[8]*m[8]+m[9]*m[9]+m[10]*m[10]);
-        float a=sx>1e-6f?m[0]/sx:m[0],b=sx>1e-6f?m[1]/sx:m[1],c=sx>1e-6f?m[2]/sx:m[2];
-        float d=sy>1e-6f?m[4]/sy:m[4],e=sy>1e-6f?m[5]/sy:m[5],f=sy>1e-6f?m[6]/sy:m[6];
-        float g=sz>1e-6f?m[8]/sz:m[8],h=sz>1e-6f?m[9]/sz:m[9],i=sz>1e-6f?m[10]/sz:m[10];
-        float trace=a+e+i,x,y,z,w;
+    private static float[] quatFromMatrix(float[] m) {
+        float sx=(float)Math.sqrt(m[0]*m[0]+m[1]*m[1]+m[2]*m[2]);
+        float sy=(float)Math.sqrt(m[4]*m[4]+m[5]*m[5]+m[6]*m[6]);
+        float sz=(float)Math.sqrt(m[8]*m[8]+m[9]*m[9]+m[10]*m[10]);
+        float a=m[0]/Math.max(sx,EPS), b=m[4]/Math.max(sy,EPS), c=m[8]/Math.max(sz,EPS);
+        float d=m[1]/Math.max(sx,EPS), e=m[5]/Math.max(sy,EPS), f=m[9]/Math.max(sz,EPS);
+        float g=m[2]/Math.max(sx,EPS), h=m[6]/Math.max(sy,EPS), i=m[10]/Math.max(sz,EPS);
+        float trace=a+e+i, x,y,z,w;
         if(trace>0){float s=(float)Math.sqrt(trace+1)*2;w=.25f*s;x=(h-f)/s;y=(c-g)/s;z=(d-b)/s;}
         else if(a>e&&a>i){float s=(float)Math.sqrt(1+a-e-i)*2;w=(h-f)/s;x=.25f*s;y=(b+d)/s;z=(c+g)/s;}
         else if(e>i){float s=(float)Math.sqrt(1+e-a-i)*2;w=(c-g)/s;x=(b+d)/s;y=.25f*s;z=(f+h)/s;}
         else{float s=(float)Math.sqrt(1+i-a-e)*2;w=(d-b)/s;x=(c+g)/s;y=(f+h)/s;z=.25f*s;}
         return normalizeQ(new float[]{x,y,z,w});
     }
-    private static float[] fromTo(float[] a,float[] b){
-        float dot=clamp(a[0]*b[0]+a[1]*b[1]+a[2]*b[2],-1f,1f);
-        if(dot<-.9999f){float[] axis=Math.abs(a[0])<.8f?new float[]{0,-a[2],a[1]}:new float[]{-a[1],a[0],0};normalize(axis);return new float[]{axis[0],axis[1],axis[2],0};}
+    private static float[] fromTo(float[] a,float[] b) {
+        float d=clamp(dot(a,b),-1f,1f);
+        if(d<-.9999f){float[] axis=Math.abs(a[0])<.8f?new float[]{0,-a[2],a[1]}:new float[]{-a[1],a[0],0};return normalizeQ(new float[]{axis[0],axis[1],axis[2],0});}
         float[] c={a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};
-        return normalizeQ(new float[]{c[0],c[1],c[2],1f+dot});
+        return normalizeQ(new float[]{c[0],c[1],c[2],1f+d});
     }
-    private static float[] rotate(float[] q,float[] v){
-        float[] u={q[0],q[1],q[2]};float dot=u[0]*v[0]+u[1]*v[1]+u[2]*v[2],uu=u[0]*u[0]+u[1]*u[1]+u[2]*u[2];
+    private static float[] rotate(float[] q,float[] v) {
+        float[] u={q[0],q[1],q[2]};
+        float uv=dot(u,v), uu=dot(u,u);
         float[] cross={u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]};
-        return new float[]{2*dot*u[0]+(q[3]*q[3]-uu)*v[0]+2*q[3]*cross[0],2*dot*u[1]+(q[3]*q[3]-uu)*v[1]+2*q[3]*cross[1],2*dot*u[2]+(q[3]*q[3]-uu)*v[2]+2*q[3]*cross[2]};
+        return new float[]{2*uv*u[0]+(q[3]*q[3]-uu)*v[0]+2*q[3]*cross[0],
+                2*uv*u[1]+(q[3]*q[3]-uu)*v[1]+2*q[3]*cross[1],
+                2*uv*u[2]+(q[3]*q[3]-uu)*v[2]+2*q[3]*cross[2]};
     }
-    private static float[] multiply(float[] a,float[] b){return normalizeQ(new float[]{a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]});}
-    private static float[] normalizeQ(float[] q){float n=(float)Math.sqrt(q[0]*q[0]+q[1]*q[1]+q[2]*q[2]+q[3]*q[3]);if(n<1e-8f)return new float[]{0,0,0,1};for(int i=0;i<4;i++)q[i]/=n;return q;}
-    private static float[] identity(){return new float[]{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};}
-    private static float len(float[] v){return (float)Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);}
-    private static void normalize(float[] v){float n=len(v);if(n>1e-8f)for(int i=0;i<3;i++)v[i]/=n;}
-    private static float clamp(float v,float lo,float hi){return Math.max(lo,Math.min(hi,v));}
+    private static float[] multiplyQ(float[] a,float[] b) {
+        return normalizeQ(new float[]{a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],
+                a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
+                a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],
+                a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]});
+    }
+    private static float[] inverseQ(float[] q) { return new float[]{-q[0],-q[1],-q[2],q[3]}; }
+    private static float[] normalizeQ(float[] q) {
+        float n=(float)Math.sqrt(q[0]*q[0]+q[1]*q[1]+q[2]*q[2]+q[3]*q[3]);
+        if(n<EPS)return new float[]{0,0,0,1};
+        for(int i=0;i<4;i++)q[i]/=n;
+        return q;
+    }
+    private static float[] subtract(float[] a,float[] b) { return new float[]{a[0]-b[0],a[1]-b[1],a[2]-b[2]}; }
+    private static float[] normalize(float[] v) { float[] o=v.clone();float n=length(o);if(n>EPS)for(int i=0;i<3;i++)o[i]/=n;return o; }
+    private static float dot(float[] a,float[] b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+    private static float length(float[] v) { return (float)Math.sqrt(dot(v,v)); }
+    private static void normalizeInPlace(float[] v) { float n=length(v);if(n>EPS)for(int i=0;i<3;i++)v[i]/=n; }
+    private static void constrainLength(float[] tail,float[] origin,float length) {
+        float[] delta=subtract(tail,origin);float n=length(delta);if(n>EPS)for(int k=0;k<3;k++)tail[k]=origin[k]+delta[k]*(length/n);
+    }
+    private static float clamp(float v,float lo,float hi) { return Math.max(lo,Math.min(hi,v)); }
 }
