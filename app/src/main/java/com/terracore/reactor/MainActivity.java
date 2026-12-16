@@ -147,7 +147,7 @@ public final class MainActivity extends Activity {
    return true;
   }
  }
- private static final class GameRenderer implements GLSurfaceView.Renderer {
+ static final class GameRenderer implements GLSurfaceView.Renderer {
   private final Context context;private final MainActivity activity;private SoundPool soundPool;private int shotSound=0,lastShotEvent=0;
   GameRenderer(MainActivity activity){this.activity=activity;this.context=activity.getApplicationContext();setupAudio();}
   private void setupAudio(){
@@ -178,6 +178,6 @@ public final class MainActivity extends Activity {
   void control(int id,boolean down){nativeControl(id,down);}
   int[] hudStats(){return nativeGetHudStats();}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native int nativeGetShotEventCount();private static native int nativeGetReloadEventCount();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  static native int nativeGetShotEventCount();static native int nativeGetReloadEventCount();static native boolean nativeLoadLandscapeTexture(String name,byte[] data);static native int[] nativeGetHudStats();static native void nativeInit();static native boolean nativeLoadModel(String name,byte[] data);static native void nativeSetWorldSeed(long seed);static native void nativeResize(int w,int h);static native void nativeFrame();static native void nativeTick();static native float[] nativeGetRenderState();static native float[] nativeGetWorldProps();static native void nativeTouch(int id,int action,float x,float y,int w,int h);static native void nativeControl(int control,boolean down);static native void nativeReleaseTouches();
  }
 }
