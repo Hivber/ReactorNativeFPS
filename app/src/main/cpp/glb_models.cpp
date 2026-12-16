@@ -51,9 +51,10 @@ void main(){
  vec3 f0=mix(vec3(.04),base.rgb,metal);vec3 F=f0+(1.0-f0)*pow(1.0-vdoth,5.0);
  vec3 spec=(D*Gv*Gl*F)/(4.0*ndotv*max(ndotl,.001)+.001);
  vec3 diffuse=(1.0-F)*(1.0-metal)*base.rgb/3.14159265;
- vec3 ambient=base.rgb*(.10+.08*max(N.y,0.0));
- vec3 environmentSpec=mix(vec3(.025),base.rgb*.08,metal);
- vec3 color=ambient+environmentSpec+(diffuse+spec)*ndotl*1.35;
+ // Metallic-roughness workflow: metals contribute no diffuse ambient; keep fill light restrained.
+ vec3 ambient=base.rgb*(1.0-metal)*(.10+.04*max(N.y,0.0));
+ vec3 environmentSpec=mix(vec3(.025),base.rgb*.10,metal);
+ vec3 color=ambient+environmentSpec+(diffuse+spec)*ndotl*1.25;
  // ACES fitted tone mapping keeps bright albedo and metal highlights from washing out.
  color=clamp((color*(2.51*color+0.03))/(color*(2.43*color+0.59)+0.14),0.0,1.0);
  // Android's default SurfaceView framebuffer is linear unless an sRGB EGL colorspace is requested.
