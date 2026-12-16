@@ -14,6 +14,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -38,6 +40,7 @@ final class VRMAPlaybackRuntime {
     private final Map<String, float[]> sourceRestWorld = new HashMap<>();
     private final Map<String, float[]> targetRestWorld = new HashMap<>();
     private final Map<String, float[]> targetRestLocal = new HashMap<>();
+    private final List<String> orderedHumanoidBones = new ArrayList<>();
     private final float translationScale;
     private final float duration;
     private boolean destroyed;
@@ -102,6 +105,12 @@ final class VRMAPlaybackRuntime {
             targetRestLocal.put(bone, tm.getTransform(targetInstances[targetNode], new float[16]));
         }
         if (sourceBones.isEmpty()) throw new IllegalArgumentException("VRMA 与当前 VRM 没有可匹配的 Humanoid 骨骼");
+        orderedHumanoidBones.addAll(sourceBones.keySet());
+        // Retarget parents before children. HashMap iteration order is undefined,
+        // and reading a child parent matrix before updating its animated ancestor
+        // produces incorrect local rotations and visible skeleton twisting.
+        orderedHumanoidBones.sort((a, b) ->
+                Integer.compare(nodeDepth(targetBones.get(a)), nodeDepth(targetBones.get(b))));
         translationScale = calculateHeightScale();
     }
 
@@ -125,9 +134,8 @@ final class VRMAPlaybackRuntime {
             }
         }
 
-        for (Map.Entry<String, Integer> entry : sourceBones.entrySet()) {
-            String bone = entry.getKey();
-            int sourceNode = entry.getValue();
+        for (String bone : orderedHumanoidBones) {
+            int sourceNode = sourceBones.get(bone);
             Integer targetNodeValue = targetBones.get(bone);
             if (targetNodeValue == null) continue;
             int targetNode = targetNodeValue;
@@ -168,6 +176,28 @@ final class VRMAPlaybackRuntime {
     }
 
     private float[][] sourceRestLocals;
+
+    private int nodeDepth(int node) {
+        int depth = 0;
+        int current = node;
+        boolean[] seen = new boolean[targetNodes.length()];
+        while (current >= 0 && current < targetNodes.length() && !seen[current]) {
+            seen[current] = true;
+            int parent = -1;
+            for (int i = 0; i < targetNodes.length() && parent < 0; i++) {
+                JSONObject candidate = targetNodes.optJSONObject(i);
+                JSONArray children = candidate == null ? null : candidate.optJSONArray("children");
+                if (children == null) continue;
+                for (int j = 0; j < children.length(); j++) {
+                    if (children.optInt(j, -1) == current) { parent = i; break; }
+                }
+            }
+            if (parent < 0) break;
+            depth++;
+            current = parent;
+        }
+        return depth;
+    }
 
     private float calculateHeightScale() {
         float sourceHeight = boneHeight(sourceBones, sourceInstances, sourceRestWorld, "hips", "head");
