@@ -65,12 +65,13 @@ public final class FilamentPreviewActivity extends Activity {
             try {
                 float dt = previousFrameNanos == 0L ? 0f : (frameTimeNanos - previousFrameNanos) / 1_000_000_000f;
                 previousFrameNanos = frameTimeNanos;
-                if (viewer.animator != null && viewer.animator.animationCount > 0) {
+                if (springRuntime != null) springRuntime.restorePose();
+                if (viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
                     if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
-                    viewer.animator.applyAnimation(0, (frameTimeNanos - animationStartNanos) / 1_000_000_000f);
-                    viewer.animator.updateBoneMatrices();
+                    viewer.getAnimator().applyAnimation(0, (frameTimeNanos - animationStartNanos) / 1_000_000_000f);
+                    viewer.getAnimator().updateBoneMatrices();
                 }
-                if (springRuntime != null) springRuntime.update(dt);
+                if (springRuntime != null) { springRuntime.captureBasePose(); springRuntime.update(dt); }
                 viewer.render(frameTimeNanos);
             } catch (Throwable error) {
                 Log.e(TAG, "Filament frame failed", error);
@@ -256,7 +257,7 @@ public final class FilamentPreviewActivity extends Activity {
         previousFrameNanos = 0L;
         animationStartNanos = 0L;
         try {
-            if (viewer.asset != null) springRuntime = new VRMSpringBoneRuntime(viewer.getEngine(), viewer.asset, bytes);
+            if (viewer.getAsset() != null) springRuntime = new VRMSpringBoneRuntime(viewer.getEngine(), viewer.getAsset(), bytes);
             int chains = springRuntime == null ? 0 : springRuntime.getChainCount();
             int joints = springRuntime == null ? 0 : springRuntime.getJointCount();
             physicsButton.setEnabled(joints > 0);
