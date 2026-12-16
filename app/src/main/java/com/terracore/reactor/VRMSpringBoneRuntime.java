@@ -30,6 +30,7 @@ final class VRMSpringBoneRuntime {
     private final int[] instances;
     private final JSONArray nodes;
     private final List<Chain> chains=new ArrayList<>();
+    private final float[][] basePose;
     private boolean enabled=true;
     private int jointCount=0;
 
@@ -38,6 +39,8 @@ final class VRMSpringBoneRuntime {
         entities=asset.getEntities();
         instances=new int[entities.length];
         for(int i=0;i<entities.length;i++) instances[i]=tm.getInstance(entities[i]);
+        basePose=new float[entities.length][];
+        for(int i=0;i<entities.length;i++) basePose[i]=tm.getTransform(instances[i],new float[16]);
         JSONObject root=new JSONObject(readJsonChunk(glb));
         nodes=root.optJSONArray("nodes");
         if(nodes==null) throw new IllegalArgumentException("GLB 缺少 nodes");
@@ -52,7 +55,9 @@ final class VRMSpringBoneRuntime {
     }
     int getJointCount(){return jointCount;}
     int getChainCount(){return chains.size();}
-    void setEnabled(boolean value){enabled=value;if(value)reset();}
+    void setEnabled(boolean value){enabled=value;if(value)reset();else restorePose();}
+    void restorePose(){for(Chain chain:chains)for(Joint j:chain.joints)if(validNode(j.node))tm.setTransform(instances[j.node],basePose[j.node]);}
+    void captureBasePose(){for(Chain chain:chains)for(Joint j:chain.joints)if(validNode(j.node))basePose[j.node]=tm.getTransform(instances[j.node],new float[16]);}
     boolean isEnabled(){return enabled;}
     void reset(){for(Chain c:chains)for(Joint j:c.joints)j.initialized=false;}
 
