@@ -19,6 +19,7 @@ static int nodeIndex(const cgltf_data* d,int raw){return raw>=0&&d&&(cgltf_size)
 static int jsonInt(const json& j,const char* k,int fallback=-1){return j.is_object()&&j.contains(k)&&j[k].is_number_integer()?j[k].get<int>():fallback;}
 static float jsonFloat(const json& j,const char* k,float fallback){return j.is_object()&&j.contains(k)&&j[k].is_number()?j[k].get<float>():fallback;}
 static std::string jsonString(const json& j,const char* k){return j.is_object()&&j.contains(k)&&j[k].is_string()?j[k].get<std::string>():std::string();}
+static VRMLookAtRange parseLookAtRange(const json& source,const char* key){VRMLookAtRange r;if(source.is_object()&&source.contains(key)&&source[key].is_object()){r.inputMaxValue=jsonFloat(source[key],"inputMaxValue",90.f);r.outputScale=jsonFloat(source[key],"outputScale",10.f);}return r;}
 static void parseVrm1Humanoid(const json& source,VRMInfo& out){
  if(!source.contains("humanoid")||!source["humanoid"].is_object())return;
  const auto& h=source["humanoid"];if(!h.contains("humanBones")||!h["humanBones"].is_object())return;
@@ -106,7 +107,7 @@ bool vrmInspectExtensions(const cgltf_data* data,VRMInfo* out){
  try{
   if(v1&&v1->data){json j=json::parse(v1->data);out->valid=true;out->version=1;out->specVersion=jsonString(j,"specVersion");
    if(j.contains("meta")&&j["meta"].is_object()){out->title=jsonString(j["meta"],"name");if(j["meta"].contains("authors")&&j["meta"]["authors"].is_array())for(const auto& a:j["meta"]["authors"])if(a.is_string()){if(!out->author.empty())out->author+=", ";out->author+=a.get<std::string>();}}
-   parseVrm1Humanoid(j,*out);parseVrm1Expressions(j,*out,data);
+   parseVrm1Humanoid(j,*out);parseVrm1Expressions(j,*out,data);if(j.contains("lookAt")&&j["lookAt"].is_object()){const auto& look=j["lookAt"];out->lookAtType=jsonString(look,"type");if(look.contains("offsetFromHeadBone")&&look["offsetFromHeadBone"].is_array()&&look["offsetFromHeadBone"].size()==3)for(int k=0;k<3;k++)if(look["offsetFromHeadBone"][k].is_number())out->lookAtOffset[k]=look["offsetFromHeadBone"][k].get<float>();out->lookAtHorizontalInner=parseLookAtRange(look,"rangeMapHorizontalInner");out->lookAtHorizontalOuter=parseLookAtRange(look,"rangeMapHorizontalOuter");out->lookAtVerticalDown=parseLookAtRange(look,"rangeMapVerticalDown");out->lookAtVerticalUp=parseLookAtRange(look,"rangeMapVerticalUp");}
   }else if(v0&&v0->data){json j=json::parse(v0->data);out->valid=true;out->version=0;out->specVersion=jsonString(j,"specVersion");if(j.contains("meta")&&j["meta"].is_object()){out->title=jsonString(j["meta"],"title");out->author=jsonString(j["meta"],"author");}
    parseVrm0Humanoid(j,*out);parseVrm0Expressions(j,*out,data);parseSpring0(j,*out);parseVrm0Mtoon(j,*out);
   }else {auto* onlyAnim=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_vrm_animation");if(!onlyAnim||!onlyAnim->data)return false;out->valid=true;out->version=1;out->specVersion="1.0";}

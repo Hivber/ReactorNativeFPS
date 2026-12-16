@@ -14,6 +14,7 @@ struct VRMSpringCollider { int node=-1; bool capsule=false; float offset[3]={0.f
 struct VRMSpringColliderGroup { std::string name; std::vector<int> colliders; };
 struct VRMSpringChain { std::string name; std::vector<VRMSpringJoint> joints; std::vector<int> colliderGroups; };
 struct VRMNodeConstraint { int node=-1; int source=-1; std::string type; float weight=1.f; };
+struct VRMLookAtRange { float inputMaxValue=90.f; float outputScale=10.f; };
 struct VRMMtoonMaterialInfo {
     uint32_t materialIndex=0;
     float shadingToonyFactor=.9f, shadingShiftFactor=0.f, giEqualizationFactor=.9f;

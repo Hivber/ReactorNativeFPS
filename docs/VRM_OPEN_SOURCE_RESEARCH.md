@@ -243,3 +243,11 @@ VRMA 是独立 glTF 文件，根级扩展是 `VRMC_vrm_animation`，不要求同
 - Sphere and capsule collider groups are applied in model-node world space; collision response includes each joint's hitRadius and re-applies the bone-length constraint.
 - Simulation delta is clamped and sub-stepped to avoid large jumps after pauses. The normal GLB pose is sampled first, then Spring Bone is applied, so the verified static GLB path remains unchanged when no spring chains are present.
 - Current limits: center-space inertia, inside colliders from the extended-collider extension, plane colliders, deterministic offline stepping, and device-side hair/cloth validation remain to be completed.
+
+
+### 9.8 VRMA LookAt transfer
+
+- VRM 1.0 avatar parsing now retains LookAt type, offset, and the four range maps (horizontal inner/outer, vertical up/down).
+- VRMA playback reads the animation LookAt node quaternion and converts it to yaw/pitch. Expression-mode avatars receive lookLeft/lookRight/lookUp/lookDown weights; bone-mode avatars receive leftEye/rightEye local rotations with the correct inner/outer range-map selection.
+- The range mapping follows the VRM specification's clamp-and-scale rule, including the zero-input-range edge case.
+- Remaining validation: compare Euler extraction and YXZ quaternion construction against official VRM sample assets, and account for the source/target LookAt-space offset when driving from a world-space target.
