@@ -74,13 +74,97 @@ static void parseSpring1(const json& source,VRMInfo& out){
   }if(!chain.joints.empty())out.springChains.push_back(std::move(chain));
  }
 }
-static void parseSpring0(const json& source,VRMInfo& out){
- if(!source.contains("secondaryAnimation")||!source["secondaryAnimation"].is_object())return;const auto& sec=source["secondaryAnimation"];
- if(sec.contains("colliderGroups")&&sec["colliderGroups"].is_array())for(const auto& raw:sec["colliderGroups"]){if(!raw.is_object())continue;VRMSpringColliderGroup group;group.name="legacy_collider_"+std::to_string(out.springColliderGroups.size());int node=jsonInt(raw,"node");if(raw.contains("colliders")&&raw["colliders"].is_array())for(const auto& item:raw["colliders"]){if(!item.is_object())continue;VRMSpringCollider col;col.node=node;col.radius=jsonFloat(item,"radius",0.f);if(item.contains("offset")&&item["offset"].is_array()&&item["offset"].size()==3)for(int k=0;k<3;k++)if(item["offset"][k].is_number())col.offset[k]=item["offset"][k].get<float>();if(node>=0&&col.radius>0.f){group.colliders.push_back((int)out.springColliders.size());out.springColliders.push_back(col);}}if(!group.colliders.empty())out.springColliderGroups.push_back(std::move(group));}
- if(!sec.contains("boneGroups")||!sec["boneGroups"].is_array())return;
- for(const auto& s:sec["boneGroups"]){if(!s.is_object())continue;VRMSpringChain chain;chain.name="legacy_"+std::to_string(out.springChains.size());if(s.contains("colliderGroups")&&s["colliderGroups"].is_array())for(const auto& g:s["colliderGroups"])if(g.is_number_integer())chain.colliderGroups.push_back(g.get<int>());float stiffness=jsonFloat(s,"stiffiness",1.f);float gravity=jsonFloat(s,"gravityPower",0.f);float drag=jsonFloat(s,"dragForce",.4f);int center=jsonInt(s,"center",-1);
-  if(s.contains("bones")&&s["bones"].is_array())for(const auto& b:s["bones"])if(b.is_number_integer()){VRMSpringJoint j;j.node=b.get<int>();j.stiffness=stiffness;j.gravityPower=gravity;j.dragForce=drag;j.gravityDir[0]=jsonFloat(s,"gravityDirX",0.f);j.gravityDir[1]=jsonFloat(s,"gravityDirY",-1.f);j.gravityDir[2]=jsonFloat(s,"gravityDirZ",0.f);if(j.node>=0)chain.joints.push_back(j);}
-  (void)center;if(!chain.joints.empty())out.springChains.push_back(std::move(chain));
+static void collectLegacySpringPaths(const cgltf_data* data,int node,std::vector<int>& path,std::vector<unsigned char>& visiting,std::vector<std::vector<int>>& paths){
+ if(!data||node<0||(cgltf_size)node>=data->nodes_count||visiting[(size_t)node])return;
+ visiting[(size_t)node]=1;
+ path.push_back(node);
+ const auto& current=data->nodes[(size_t)node];
+ bool extended=false;
+ for(cgltf_size i=0;i<current.children_count;i++){
+  int child=(int)(current.children[i]-data->nodes);
+  if(child<0||(cgltf_size)child>=data->nodes_count)continue;
+  extended=true;
+  collectLegacySpringPaths(data,child,path,visiting,paths);
+ }
+ if(!extended&&path.size()>=2)paths.push_back(path);
+ path.pop_back();
+ visiting[(size_t)node]=0;
+}
+static void parseSpring0(const json& source,const cgltf_data* data,VRMInfo& out){
+ if(!source.contains("secondaryAnimation")||!source["secondaryAnimation"].is_object())return;
+ const auto& sec=source["secondaryAnimation"];
+ if(sec.contains("colliderGroups")&&sec["colliderGroups"].is_array()){
+  for(const auto& raw:sec["colliderGroups"]){
+   if(!raw.is_object())continue;
+   VRMSpringColliderGroup group;
+   group.name="legacy_collider_"+std::to_string(out.springColliderGroups.size());
+   int node=jsonInt(raw,"node");
+   if(raw.contains("colliders")&&raw["colliders"].is_array()){
+    for(const auto& item:raw["colliders"]){
+     if(!item.is_object())continue;
+     VRMSpringCollider col;
+     col.node=node;
+     col.radius=jsonFloat(item,"radius",0.f);
+     if(item.contains("offset")&&item["offset"].is_array()&&item["offset"].size()==3)
+      for(int k=0;k<3;k++)if(item["offset"][k].is_number())col.offset[k]=item["offset"][k].get<float>();
+     if(node>=0&&col.radius>0.f){
+      group.colliders.push_back((int)out.springColliders.size());
+      out.springColliders.push_back(col);
+     }
+    }
+   }
+   // Preserve empty entries because VRM 0.x colliderGroups are index-addressed.
+   out.springColliderGroups.push_back(std::move(group));
+  }
+ }
+ if(!sec.contains("boneGroups")||!sec["boneGroups"].is_array()||!data)return;
+ for(const auto& s:sec["boneGroups"]){
+  if(!s.is_object())continue;
+  const float stiffness=std::max(0.f,jsonFloat(s,"stiffiness",1.f));
+  const float gravity=jsonFloat(s,"gravityPower",0.f);
+  const float drag=std::max(0.f,std::min(1.f,jsonFloat(s,"dragForce",.4f)));
+  const float hitRadius=std::max(0.f,jsonFloat(s,"hitRadius",.02f));
+  float gravityDir[3]={0.f,-1.f,0.f};
+  if(s.contains("gravityDir")&&s["gravityDir"].is_array()&&s["gravityDir"].size()==3)
+   for(int k=0;k<3;k++)if(s["gravityDir"][k].is_number())gravityDir[k]=s["gravityDir"][k].get<float>();
+  else{
+   gravityDir[0]=jsonFloat(s,"gravityDirX",0.f);
+   gravityDir[1]=jsonFloat(s,"gravityDirY",-1.f);
+   gravityDir[2]=jsonFloat(s,"gravityDirZ",0.f);
+  }
+  std::vector<int> colliderRefs;
+  if(s.contains("colliderGroups")&&s["colliderGroups"].is_array())
+   for(const auto& g:s["colliderGroups"])if(g.is_number_integer()){
+    int index=g.get<int>();
+    if(index>=0&&(size_t)index<out.springColliderGroups.size())colliderRefs.push_back(index);
+   }
+  if(!s.contains("bones")||!s["bones"].is_array())continue;
+  for(const auto& rootValue:s["bones"]){
+   if(!rootValue.is_number_integer())continue;
+   int root=rootValue.get<int>();
+   if(root<0||(cgltf_size)root>=data->nodes_count)continue;
+   std::vector<std::vector<int>> paths;
+   std::vector<int> path;
+   std::vector<unsigned char> visiting(data->nodes_count,0);
+   collectLegacySpringPaths(data,root,path,visiting,paths);
+   for(const auto& nodes:paths){
+    if(nodes.size()<2)continue;
+    VRMSpringChain chain;
+    chain.name="legacy_"+std::to_string(out.springChains.size());
+    chain.colliderGroups=colliderRefs;
+    for(int node:nodes){
+     VRMSpringJoint joint;
+     joint.node=node;
+     joint.stiffness=stiffness;
+     joint.gravityPower=gravity;
+     joint.dragForce=drag;
+     joint.hitRadius=hitRadius;
+     std::memcpy(joint.gravityDir,gravityDir,sizeof(gravityDir));
+     chain.joints.push_back(joint);
+    }
+    out.springChains.push_back(std::move(chain));
+   }
+  }
  }
 }
 static void parseVrm0Mtoon(const json& source,VRMInfo& out){if(!source.contains("materialProperties")||!source["materialProperties"].is_array())return;for(size_t i=0;i<source["materialProperties"].size();i++){const auto& m=source["materialProperties"][i];if(!m.is_object()||jsonString(m,"shader").find("MToon")==std::string::npos)continue;VRMMtoonMaterialInfo x;x.materialIndex=(uint32_t)i;if(m.contains("floatProperties")&&m["floatProperties"].is_object()){const auto& f=m["floatProperties"];x.shadingToonyFactor=f.value("_ToonyFactor",.9f);x.shadingShiftFactor=f.value("_ShadeShift",0.f);x.parametricRimFresnelPower=f.value("_RimFresnelPower",5.f);x.parametricRimLift=f.value("_RimLift",0.f);x.outlineWidthFactor=f.value("_OutlineWidth",0.f);}if(m.contains("vectorProperties")&&m["vectorProperties"].is_object()){const auto& v=m["vectorProperties"];if(v.contains("_ShadeColor")&&v["_ShadeColor"].is_array()&&v["_ShadeColor"].size()>=3)for(int k=0;k<3;k++)if(v["_ShadeColor"][k].is_number())x.shadeColor[k]=v["_ShadeColor"][k].get<float>();}out.mtoonMaterials.push_back(x);}}
@@ -112,7 +196,7 @@ bool vrmInspectExtensions(const cgltf_data* data,VRMInfo* out){
    if(j.contains("meta")&&j["meta"].is_object()){out->title=jsonString(j["meta"],"name");if(j["meta"].contains("authors")&&j["meta"]["authors"].is_array())for(const auto& a:j["meta"]["authors"])if(a.is_string()){if(!out->author.empty())out->author+=", ";out->author+=a.get<std::string>();}}
    parseVrm1Humanoid(j,*out);parseVrm1Expressions(j,*out,data);if(j.contains("lookAt")&&j["lookAt"].is_object()){const auto& look=j["lookAt"];out->lookAtType=jsonString(look,"type");if(look.contains("offsetFromHeadBone")&&look["offsetFromHeadBone"].is_array()&&look["offsetFromHeadBone"].size()==3)for(int k=0;k<3;k++)if(look["offsetFromHeadBone"][k].is_number())out->lookAtOffset[k]=look["offsetFromHeadBone"][k].get<float>();out->lookAtHorizontalInner=parseLookAtRange(look,"rangeMapHorizontalInner");out->lookAtHorizontalOuter=parseLookAtRange(look,"rangeMapHorizontalOuter");out->lookAtVerticalDown=parseLookAtRange(look,"rangeMapVerticalDown");out->lookAtVerticalUp=parseLookAtRange(look,"rangeMapVerticalUp");}
   }else if(v0&&v0->data){json j=json::parse(v0->data);out->valid=true;out->version=0;out->specVersion=jsonString(j,"specVersion");if(j.contains("meta")&&j["meta"].is_object()){out->title=jsonString(j["meta"],"title");out->author=jsonString(j["meta"],"author");}
-   parseVrm0Humanoid(j,*out);parseVrm0Expressions(j,*out,data);parseSpring0(j,*out);parseVrm0Mtoon(j,*out);
+   parseVrm0Humanoid(j,*out);parseVrm0Expressions(j,*out,data);parseSpring0(j,data,*out);parseVrm0Mtoon(j,*out);
   }else {auto* onlyAnim=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_vrm_animation");if(!onlyAnim||!onlyAnim->data)return false;out->valid=true;out->version=1;out->specVersion="1.0";}
   auto* spring=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_springBone");if(spring&&spring->data&&out->version==1)parseSpring1(json::parse(spring->data),*out);
   auto* anim=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_vrm_animation");if(anim&&anim->data)parseVrmAnimation(json::parse(anim->data),*out);
