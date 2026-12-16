@@ -103,11 +103,11 @@ bool vrmInspectExtensions(const cgltf_data* data,VRMInfo* out){
 }
 bool vrmParserSelfTest(){
  try{
-  json j1={{"specVersion","1.0"},{"humanoid",{{"humanBones",{{"hips",{{"node",0}}},{"head",{{"node",1}}}}}}},{"expressions",{{"preset",{{"happy",{{"morphTargetBinds",json::array({{{"node",1},{"index",0},{"weight",.8}}})}}}}}}};
+  json j1=json::parse(R"({"specVersion":"1.0","humanoid":{"humanBones":{"hips":{"node":0},"head":{"node":1}}},"expressions":{"preset":{"happy":{"morphTargetBinds":[{"node":1,"index":0,"weight":0.8}]}}}})");
   VRMInfo a;parseVrm1Humanoid(j1,a);parseVrm1Expressions(j1,a,nullptr);if(a.humanoidBones.size()!=2||a.expressions.size()!=1||a.expressions[0].morphBinds.size()!=1||std::fabs(a.expressions[0].morphBinds[0].weight-.8f)>.001f)return false;
-  json j0={{"specVersion","0.0"},{"humanoid",{{"humanBones",json::array({{{"bone","hips"},{"node",0}}})}}},{"blendShapeMaster",{{"blendShapeGroups",json::array({{{"name","Joy"},{"binds",json::array({{{"mesh",0},{"index",1},{"weight",75}}})}}})}}}};
+  json j0=json::parse(R"({"specVersion":"0.0","humanoid":{"humanBones":[{"bone":"hips","node":0}]},"blendShapeMaster":{"blendShapeGroups":[{"name":"Joy","binds":[{"mesh":0,"index":1,"weight":75}]}]}})");
   VRMInfo b;parseVrm0Humanoid(j0,b);parseVrm0Expressions(j0,b,nullptr);if(b.humanoidBones.size()!=1||b.expressions.size()!=1||b.expressions[0].morphBinds[0].weight<.749f||b.expressions[0].morphBinds[0].weight>.751f)return false;
-  json s={{"specVersion","1.0"},{"springs",json::array({{{"name","hair"},{"joints",json::array({{{"node",2},{"stiffness",1.2},{"gravityPower",.3}}})}}})}};VRMInfo c;parseSpring1(s,c);if(c.springChains.size()!=1||c.springChains[0].joints.size()!=1||std::fabs(c.springChains[0].joints[0].gravityPower-.3f)>.001f)return false;
+  json s=json::parse(R"({"specVersion":"1.0","springs":[{"name":"hair","joints":[{"node":2,"stiffness":1.2,"gravityPower":0.3}]}]})");VRMInfo c;parseSpring1(s,c);if(c.springChains.size()!=1||c.springChains[0].joints.size()!=1||std::fabs(c.springChains[0].joints[0].gravityPower-.3f)>.001f)return false;
   return true;
  }catch(...){return false;}
 }
