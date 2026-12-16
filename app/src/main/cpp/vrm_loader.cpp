@@ -105,7 +105,7 @@ static void collectLegacySpringPaths(const cgltf_data* data,int node,std::vector
   extended=true;
   collectLegacySpringPaths(data,child,path,visiting,paths);
  }
- if(!extended&&path.size()>=2)paths.push_back(path);
+ if(!extended&&!path.empty())paths.push_back(path);
  path.pop_back();
  visiting[(size_t)node]=0;
 }
@@ -168,7 +168,7 @@ static void parseSpring0(const json& source,const cgltf_data* data,VRMInfo& out)
    std::vector<unsigned char> visiting(data->nodes_count,0);
    collectLegacySpringPaths(data,root,path,visiting,paths);
    for(const auto& nodes:paths){
-    if(nodes.size()<2)continue;
+    if(nodes.empty())continue;
     VRMSpringChain chain;
     chain.name="legacy_"+std::to_string(out.springChains.size());
     chain.colliderGroups=colliderRefs;
