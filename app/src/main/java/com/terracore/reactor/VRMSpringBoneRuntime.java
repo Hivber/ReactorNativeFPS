@@ -10,6 +10,8 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * VRM 0.x / 1.0 secondary-motion runtime for the isolated Filament preview.
@@ -209,6 +211,7 @@ final class VRMSpringBoneRuntime {
                         colliders.add(c);
                     }
                 }
+                // Keep empty groups: VRM 0.x boneGroups reference their original indices.
                 colliderGroups.add(group);
             }
         }
@@ -217,26 +220,72 @@ final class VRMSpringBoneRuntime {
         for (int i = 0; i < groups.length(); i++) {
             JSONObject raw = groups.optJSONObject(i);
             if (raw == null) continue;
-            Chain chain = new Chain();
-            JSONArray bones = raw.optJSONArray("bones");
-            if (bones != null) for (int k = 0; k < bones.length(); k++) {
-                Joint j = new Joint();
-                j.node = bones.optInt(k, -1);
-                j.stiffness = Math.max(0f, (float) raw.optDouble("stiffiness", 1.0));
-                j.gravityPower = Math.max(0f, (float) raw.optDouble("gravityPower", 0.0));
-                j.drag = clamp((float) raw.optDouble("dragForce", 0.4), 0f, 1f);
-                j.gx = (float) raw.optDouble("gravityDirX", 0.0);
-                j.gy = (float) raw.optDouble("gravityDirY", -1.0);
-                j.gz = (float) raw.optDouble("gravityDirZ", 0.0);
-                if (validNode(j.node)) { chain.joints.add(j); jointCount++; }
+            float stiffness = Math.max(0f, (float) raw.optDouble("stiffiness", 1.0));
+            float gravityPower = Math.max(0f, (float) raw.optDouble("gravityPower", 0.0));
+            float drag = clamp((float) raw.optDouble("dragForce", 0.4), 0f, 1f);
+            float hitRadius = Math.max(0f, (float) raw.optDouble("hitRadius", 0.02));
+            float gx = (float) raw.optDouble("gravityDirX", 0.0);
+            float gy = (float) raw.optDouble("gravityDirY", -1.0);
+            float gz = (float) raw.optDouble("gravityDirZ", 0.0);
+            JSONArray gravity = raw.optJSONArray("gravityDir");
+            if (gravity != null && gravity.length() >= 3) {
+                gx = (float) gravity.optDouble(0, gx);
+                gy = (float) gravity.optDouble(1, gy);
+                gz = (float) gravity.optDouble(2, gz);
             }
+            List<Integer> colliderRefs = new ArrayList<>();
             JSONArray refs = raw.optJSONArray("colliderGroups");
             if (refs != null) for (int k = 0; k < refs.length(); k++) {
                 int index = refs.optInt(k, -1);
-                if (index >= 0 && index < colliderGroups.size()) chain.colliderGroups.add(index);
+                if (index >= 0 && index < colliderGroups.size()) colliderRefs.add(index);
             }
-            if (chain.joints.size() >= 2) chains.add(chain);
+            JSONArray roots = raw.optJSONArray("bones");
+            if (roots == null) continue;
+            for (int k = 0; k < roots.length(); k++) {
+                int root = roots.optInt(k, -1);
+                if (!validNode(root)) continue;
+                List<List<Integer>> paths = new ArrayList<>();
+                appendLegacySpringPaths(root, new ArrayList<>(), new HashSet<>(), paths);
+                for (List<Integer> path : paths) {
+                    if (path.size() < 2) continue;
+                    Chain chain = new Chain();
+                    chain.colliderGroups.addAll(colliderRefs);
+                    for (int node : path) {
+                        Joint joint = new Joint();
+                        joint.node = node;
+                        joint.stiffness = stiffness;
+                        joint.gravityPower = gravityPower;
+                        joint.drag = drag;
+                        joint.hitRadius = hitRadius;
+                        joint.gx = gx;
+                        joint.gy = gy;
+                        joint.gz = gz;
+                        chain.joints.add(joint);
+                    }
+                    jointCount += path.size() - 1;
+                    chains.add(chain);
+                }
+            }
         }
+    }
+
+    /** VRM 0.x lists spring roots; the actual chains are their descendant bone paths. */
+    private void appendLegacySpringPaths(int node, List<Integer> path, Set<Integer> stack,
+                                         List<List<Integer>> output) {
+        if (!validNode(node) || !stack.add(node)) return;
+        path.add(node);
+        JSONObject value = nodes.optJSONObject(node);
+        JSONArray children = value == null ? null : value.optJSONArray("children");
+        boolean extended = false;
+        if (children != null) for (int i = 0; i < children.length(); i++) {
+            int child = children.optInt(i, -1);
+            if (!validNode(child)) continue;
+            extended = true;
+            appendLegacySpringPaths(child, path, stack, output);
+        }
+        if (!extended && path.size() >= 2) output.add(new ArrayList<>(path));
+        path.remove(path.size() - 1);
+        stack.remove(node);
     }
 
     void update(float frameDt) {
