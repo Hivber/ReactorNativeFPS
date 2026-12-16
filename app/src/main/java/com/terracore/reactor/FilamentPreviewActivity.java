@@ -295,6 +295,7 @@ public final class FilamentPreviewActivity extends Activity {
                 throw new IllegalArgumentException("文件不是有效的 VRMA/GLB");
             clearVrmaRuntime();
             vrmaRuntime = new VRMAPlaybackRuntime(viewer.getEngine(), viewer.getAsset(), currentModelBytes, bytes);
+            if (springRuntime != null) springRuntime.reset();
             animationStartNanos = 0L;
             status.setText("VRMA 已加载 | " + (name == null ? "动画" : name) +
                     " | 时长 " + String.format(Locale.ROOT, "%.2f", vrmaRuntime.getDuration()) +
