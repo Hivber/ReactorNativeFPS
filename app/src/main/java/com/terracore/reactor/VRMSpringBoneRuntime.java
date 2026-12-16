@@ -383,7 +383,17 @@ final class VRMSpringBoneRuntime {
                         Math.max(length(new float[]{jointWorld[4], jointWorld[5], jointWorld[6]}), length(new float[]{jointWorld[8], jointWorld[9], jointWorld[10]})));
                 float minimum = collider.radius * colliderScale + joint.hitRadius * jointScale;
                 if (distance < minimum) {
-                    if (distance < EPS) { delta[0] = 0; delta[1] = 1; delta[2] = 0; distance = 1; }
+                    if (distance < EPS) {
+                        // A coincident tail/center has no usable separation vector.
+                        // Prefer the bone's radial direction instead of an arbitrary
+                        // world-up impulse that can visibly snap hair sideways.
+                        delta = subtract(tail, origin);
+                        distance = length(delta);
+                        if (distance < EPS) {
+                            delta = new float[]{0f, 0f, 1f};
+                            distance = 1f;
+                        }
+                    }
                     float push = (minimum - distance) / distance;
                     for (int k = 0; k < 3; k++) tail[k] += delta[k] * push;
                     constrainLength(tail, origin, boneLength);
