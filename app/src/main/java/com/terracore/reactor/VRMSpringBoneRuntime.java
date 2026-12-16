@@ -142,7 +142,7 @@ final class VRMSpringBoneRuntime {
                 for(int a=0;a<3;a++){
                     float gravity=a==0?j.gx:(a==1?j.gy:j.gz);
                     next[a]=j.current[a]+(j.current[a]-j.previous[a])*(1f-drag)
-                            +(rest[a]*j.stiffness+gravity*j.gravityPower)*sub*sub;
+                            +(rest[a]*j.stiffness+gravity*j.gravityPower)*sub;
                 }
                 float radial[]={next[0]-origin[0],next[1]-origin[1],next[2]-origin[2]};
                 float n=len(radial);if(n>1e-6f)for(int a=0;a<3;a++)next[a]=origin[a]+radial[a]*(length/n);
