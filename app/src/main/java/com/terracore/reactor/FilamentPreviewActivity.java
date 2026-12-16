@@ -60,7 +60,11 @@ public final class FilamentPreviewActivity extends Activity {
     private byte[] currentModelBytes;
     private long previousFrameNanos = 0L;
     private long animationStartNanos = 0L;
+    private long lastFrameNanos = 0L;
+    private float playbackElapsedSeconds = 0f;
+    private boolean animationPaused = false;
     private Button physicsButton;
+    private Button playbackButton;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
@@ -68,10 +72,13 @@ public final class FilamentPreviewActivity extends Activity {
             try {
                 float dt = previousFrameNanos == 0L ? 0f : (frameTimeNanos - previousFrameNanos) / 1_000_000_000f;
                 previousFrameNanos = frameTimeNanos;
+                lastFrameNanos = frameTimeNanos;
                 if (springRuntime != null) springRuntime.restorePose();
                 if (vrmaRuntime != null) {
                     if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
-                    vrmaRuntime.update((frameTimeNanos - animationStartNanos) / 1_000_000_000f, true);
+                    if (!animationPaused) playbackElapsedSeconds =
+                            Math.max(0f, (frameTimeNanos - animationStartNanos) / 1_000_000_000f);
+                    vrmaRuntime.update(playbackElapsedSeconds, true);
                 } else if (viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
                     if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
                     viewer.getAnimator().applyAnimation(0, (frameTimeNanos - animationStartNanos) / 1_000_000_000f);
@@ -152,6 +159,32 @@ public final class FilamentPreviewActivity extends Activity {
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         panelParams.topMargin = 12;
         root.addView(panel, panelParams);
+
+        playbackButton = new Button(this);
+        playbackButton.setText("动画未加载");
+        playbackButton.setEnabled(false);
+        playbackButton.setOnClickListener(v -> {
+            if (vrmaRuntime == null) return;
+            if (!animationPaused) {
+                if (animationStartNanos != 0L && lastFrameNanos >= animationStartNanos) {
+                    playbackElapsedSeconds = (lastFrameNanos - animationStartNanos) / 1_000_000_000f;
+                }
+                animationPaused = true;
+                playbackButton.setText("继续动画");
+            } else {
+                animationPaused = false;
+                animationStartNanos = lastFrameNanos -
+                        (long) (playbackElapsedSeconds * 1_000_000_000L);
+                playbackButton.setText("暂停动画");
+            }
+        });
+        FrameLayout.LayoutParams playbackParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        playbackParams.topMargin = 76;
+        playbackParams.rightMargin = 12;
+        root.addView(playbackButton, playbackParams);
 
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
@@ -297,6 +330,10 @@ public final class FilamentPreviewActivity extends Activity {
             vrmaRuntime = new VRMAPlaybackRuntime(viewer.getEngine(), viewer.getAsset(), currentModelBytes, bytes);
             if (springRuntime != null) springRuntime.reset();
             animationStartNanos = 0L;
+            playbackElapsedSeconds = 0f;
+            animationPaused = false;
+            playbackButton.setEnabled(true);
+            playbackButton.setText("暂停动画");
             status.setText("VRMA 已加载 | " + (name == null ? "动画" : name) +
                     " | 时长 " + String.format(Locale.ROOT, "%.2f", vrmaRuntime.getDuration()) +
                     " 秒 | 匹配骨骼 " + vrmaRuntime.getMappedBoneCount());
@@ -314,6 +351,12 @@ public final class FilamentPreviewActivity extends Activity {
             vrmaRuntime = null;
         }
         animationStartNanos = 0L;
+        playbackElapsedSeconds = 0f;
+        animationPaused = false;
+        if (playbackButton != null) {
+            playbackButton.setEnabled(false);
+            playbackButton.setText("动画未加载");
+        }
     }
 
     private void attachSpringRuntime(byte[] bytes) {
@@ -368,6 +411,13 @@ public final class FilamentPreviewActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        if (vrmaRuntime != null && !animationPaused) {
+            if (animationStartNanos != 0L && lastFrameNanos >= animationStartNanos) {
+                playbackElapsedSeconds = (lastFrameNanos - animationStartNanos) / 1_000_000_000f;
+            }
+            animationPaused = true;
+            if (playbackButton != null) playbackButton.setText("继续动画");
+        }
         previousFrameNanos = 0L;
         if (springRuntime != null) springRuntime.reset();
         Choreographer.getInstance().removeFrameCallback(frameCallback);
