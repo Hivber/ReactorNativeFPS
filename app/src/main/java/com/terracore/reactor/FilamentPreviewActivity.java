@@ -16,6 +16,7 @@ import android.graphics.Typeface;
 import android.util.Log;
 
 import com.google.android.filament.Engine;
+import com.google.android.filament.IndirectLight;
 import com.google.android.filament.android.UiHelper;
 import com.google.android.filament.utils.ModelViewer;
 import com.google.android.filament.utils.Manipulator;
@@ -41,6 +42,7 @@ public final class FilamentPreviewActivity extends Activity {
 
     private SurfaceView surfaceView;
     private ModelViewer viewer;
+    private IndirectLight previewIbl;
     private TextView status;
     private int selectedModel = 0;
     private boolean resumed = false;
@@ -106,7 +108,7 @@ public final class FilamentPreviewActivity extends Activity {
         status.setTypeface(Typeface.MONOSPACE);
         status.setPadding(12, 7, 12, 7);
         status.setBackgroundColor(0xAA10191D);
-        status.setText("Filament 1.75.0 / 正在初始化");
+        status.setText("Filament 1.82.0 / 正在初始化");
         FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -124,6 +126,13 @@ public final class FilamentPreviewActivity extends Activity {
                     .viewport(Math.max(1, surfaceView.getWidth()), Math.max(1, surfaceView.getHeight()))
                     .build(Manipulator.Mode.ORBIT);
             viewer = new ModelViewer(surfaceView, engine, uiHelper, camera);
+            // ModelViewer supplies a sun but intentionally has no default IBL.
+            // A low-frequency SH environment fill keeps all sides of dark GLB assets readable.
+            previewIbl = new IndirectLight.Builder()
+                    .irradiance(1, new float[] {0.72f, 0.76f, 0.82f})
+                    .intensity(18000.0f)
+                    .build(engine);
+            viewer.scene.setIndirectLight(previewIbl);
             surfaceView.setOnTouchListener((view, event) -> {
                 if (viewer != null) viewer.onTouchEvent(event);
                 return true;
@@ -176,8 +185,14 @@ public final class FilamentPreviewActivity extends Activity {
         resumed = false;
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         if (viewer != null) {
-            try { viewer.destroy(); }
-            catch (Throwable error) { Log.w(TAG, "Filament cleanup failed", error); }
+            try {
+                if (previewIbl != null) {
+                    viewer.scene.setIndirectLight(null);
+                    viewer.getEngine().destroyIndirectLight(previewIbl);
+                    previewIbl = null;
+                }
+                viewer.destroy();
+            } catch (Throwable error) { Log.w(TAG, "Filament cleanup failed", error); }
             viewer = null;
         }
         super.onDestroy();

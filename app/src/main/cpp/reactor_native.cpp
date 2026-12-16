@@ -205,9 +205,52 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;generateWorldProps(activeWorldSeed);}
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeResize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);glViewport(0,0,w,h);}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);drawSkybox();if(moving){float sp=crouched?.055f:.105f,fx=-sinf(yaw),fz=-cosf(yaw),rx=cosf(yaw),rz=-sinf(yaw);movePlayer((joyY*fx+joyX*rx)*sp,(joyY*fz+joyX*rz)*sp);}if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;else if(playerHealth<100&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;if(jumpOffset>0||jumpVelocity>0){jumpOffset+=jumpVelocity;jumpVelocity-=.012f;if(jumpOffset<=0){jumpOffset=0;jumpVelocity=0;}}M4 proj=perspective(aimHeld?.78f:1.18f,aspect,.08f,700);V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f),pz};eye.y+=jumpOffset;float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));recoilKick*=.82f;V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};M4 vp=mul(proj,look(eye,{eye.x+dir.x,eye.y+dir.y,eye.z+dir.z},{0,1,0}));landscapeDraw(vp.v);drawWorldProps(vp,eye);float viewPos[3]={eye.x,eye.y,eye.z};
-float walkBob=moving?sinf(animClock*12.f)*.025f:sinf(animClock*1.8f)*.006f;float sway=moving?sinf(animClock*6.f)*.014f:sinf(animClock*1.4f)*.003f;float reloadPhase=reloadTicks>0?1.f-(float)reloadTicks/72.f:0.f;float reloadDip=reloadTicks>0?sinf(reloadPhase*3.1415926f):0.f;V3 right{cosf(yaw),0,-sinf(yaw)},back{-dir.x,-dir.y,-dir.z},up=norm(cross(back,right));V3 gunPos{eye.x+dir.x*(.36f+weaponKick*.20f)+right.x*(.20f+sway)+up.x*(-.14f-walkBob-.07f*reloadDip),eye.y+dir.y*(.36f+weaponKick*.20f)+right.y*(.20f+sway)+up.y*(-.14f-walkBob-.07f*reloadDip),eye.z+dir.z*(.36f+weaponKick*.20f)+right.z*(.20f+sway)+up.z*(-.14f-walkBob-.07f*reloadDip)};float gs=.22f;M4 weaponPose=mul(rotZ(sway*1.8f),rotX(-weaponKick*1.8f+reloadDip*.42f));/* The only equipped firearm is the user-provided M1911 GLB. */// M1911 GLB: barrel axis is local +X; map +X to camera forward and keep the muzzle aligned with the reticle.
-M4 pistolBasis=ident();pistolBasis.v[0]=dir.x*gs;pistolBasis.v[1]=dir.y*gs;pistolBasis.v[2]=dir.z*gs;pistolBasis.v[4]=-up.x*gs;pistolBasis.v[5]=-up.y*gs;pistolBasis.v[6]=-up.z*gs;pistolBasis.v[8]=-right.x*gs;pistolBasis.v[9]=-right.y*gs;pistolBasis.v[10]=-right.z*gs;M4 pistolGun=mul(trans(gunPos.x,gunPos.y,gunPos.z),mul(pistolBasis,weaponPose));glbDrawModel("m1911",vp.v,pistolGun.v,viewPos,0.f,-1,true);
+static void updateGameSimulation(){if(moving){float sp=crouched?.055f:.105f,fx=-sinf(yaw),fz=-cosf(yaw),rx=cosf(yaw),rz=-sinf(yaw);movePlayer((joyY*fx+joyX*rx)*sp,(joyY*fz+joyX*rz)*sp);}if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;else if(playerHealth<100&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;if(jumpOffset>0||jumpVelocity>0){jumpOffset+=jumpVelocity;jumpVelocity-=.012f;if(jumpOffset<=0){jumpOffset=0;jumpVelocity=0;}}}
+static void fillRenderState(float* out){
+ float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
+ V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};
+ float walkBob=moving?sinf(animClock*12.f)*.025f:sinf(animClock*1.8f)*.006f;
+ float sway=moving?sinf(animClock*6.f)*.014f:sinf(animClock*1.4f)*.003f;
+ float reloadPhase=reloadTicks>0?1.f-(float)reloadTicks/72.f:0.f;
+ float reloadDip=reloadTicks>0?sinf(reloadPhase*3.1415926f):0.f;
+ V3 right{cosf(yaw),0,-sinf(yaw)},back{-dir.x,-dir.y,-dir.z},up=norm(cross(back,right));
+ V3 gunPos{eye.x+dir.x*(.36f+weaponKick*.20f)+right.x*(.20f+sway)+up.x*(-.14f-walkBob-.07f*reloadDip),eye.y+dir.y*(.36f+weaponKick*.20f)+right.y*(.20f+sway)+up.y*(-.14f-walkBob-.07f*reloadDip),eye.z+dir.z*(.36f+weaponKick*.20f)+right.z*(.20f+sway)+up.z*(-.14f-walkBob-.07f*reloadDip)};
+ float gs=.22f;M4 weaponPose=mul(rotZ(sway*1.8f),rotX(-weaponKick*1.8f+reloadDip*.42f));
+ M4 pistolBasis=ident();// M1911 GLB inspection: its slide/barrel axis is local +X (the positive-X
+ // end is the muzzle). Map local +X forward into the world, local -Y upward,
+ // and local -Z to screen-right; the previous basis aimed the muzzle at camera.
+ pistolBasis.v[0]=dir.x*gs;pistolBasis.v[1]=dir.y*gs;pistolBasis.v[2]=dir.z*gs;pistolBasis.v[4]=-up.x*gs;pistolBasis.v[5]=-up.y*gs;pistolBasis.v[6]=-up.z*gs;pistolBasis.v[8]=-right.x*gs;pistolBasis.v[9]=-right.y*gs;pistolBasis.v[10]=-right.z*gs;
+ M4 gun=mul(trans(gunPos.x,gunPos.y,gunPos.z),mul(pistolBasis,weaponPose));
+ out[0]=eye.x;out[1]=eye.y;out[2]=eye.z;out[3]=dir.x;out[4]=dir.y;out[5]=dir.z;
+ for(int i=0;i<16;i++)out[6+i]=gun.v[i];
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeTick(JNIEnv*,jclass){updateGameSimulation();}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetRenderState(JNIEnv* env,jclass){jfloat values[22]{};fillRenderState(values);jfloatArray result=env->NewFloatArray(22);if(result)env->SetFloatArrayRegion(result,0,22,values);return result;}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWorldProps(JNIEnv* env,jclass){
+ const jsize count=(jsize)worldProps.size();jfloatArray result=env->NewFloatArray(1+count*6);if(!result)return nullptr;std::vector<jfloat> values((size_t)1+count*6);values[0]=(jfloat)count;
+ for(jsize i=0;i<count;i++){const auto& p=worldProps[(size_t)i];const auto& info=propModelInfo[p.modelIndex];size_t o=1+(size_t)i*6;values[o]=(jfloat)p.modelIndex;values[o+1]=p.x;values[o+2]=landscapeHeight(p.x,p.z);values[o+3]=p.z;values[o+4]=p.yaw;values[o+5]=info.baseScale*p.scale;}
+ env->SetFloatArrayRegion(result,0,(jsize)values.size(),values.data());return result;
+}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){
+ // The legacy GLES renderer and the future Filament renderer consume the same
+ // authoritative snapshot. This prevents camera / weapon transforms drifting
+ // between two independently maintained implementations.
+ float state[22]{};
+ fillRenderState(state);
+ V3 eye{state[0],state[1],state[2]};
+ V3 dir{state[3],state[4],state[5]};
+ M4 weapon{};
+ for(int i=0;i<16;i++)weapon.v[i]=state[6+i];
+ glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ drawSkybox();
+ M4 proj=perspective(aimHeld?.78f:1.18f,aspect,.08f,700);
+ M4 vp=mul(proj,look(eye,{eye.x+dir.x,eye.y+dir.y,eye.z+dir.z},{0,1,0}));
+ landscapeDraw(vp.v);
+ drawWorldProps(vp,eye);
+ float viewPos[3]={eye.x,eye.y,eye.z};
+ glbDrawModel("m1911",vp.v,weapon.v,viewPos,0.f,-1,true);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeTouch(JNIEnv*,jclass,jint id,jint action,jfloat x,jfloat y,jint w,jint h){updateTouch(id,action,x,y,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeReleaseTouches(JNIEnv*,jclass){clearTouches();}
