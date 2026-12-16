@@ -65,7 +65,7 @@ final class VRMAPlaybackRuntime {
         resources = new ResourceLoader(engine, true);
         animationAsset = loader.createAsset(ByteBuffer.wrap(vrmaGlb));
         if (animationAsset == null) throw new IllegalArgumentException("Filament 无法加载 VRMA 动画资源");
-        if (!resources.loadResources(animationAsset)) throw new IllegalStateException("VRMA 资源加载失败");
+        resources.loadResources(animationAsset);
         animationAsset.releaseSourceData();
         animator = animationAsset.getInstance().getAnimator();
         if (animator == null || animator.getAnimationCount() == 0) throw new IllegalArgumentException("VRMA 中没有可播放的 glTF 动画");
@@ -76,7 +76,9 @@ final class VRMAPlaybackRuntime {
         targetInstances = mapNodes(targetAsset, targetNodes);
         sourceRestLocals = new float[sourceInstances.length][];
         for (int i = 0; i < sourceInstances.length; i++) if (sourceInstances[i] != 0) sourceRestLocals[i] = tm.getTransform(sourceInstances[i], new float[16]);
-        for (String bone : sourceHumanBones.keySet()) {
+        JSONArray sourceBoneNames = sourceHumanBones.names();
+        if (sourceBoneNames != null) for (int boneIndex = 0; boneIndex < sourceBoneNames.length(); boneIndex++) {
+            String bone = sourceBoneNames.optString(boneIndex, "");
             JSONObject entry = sourceHumanBones.optJSONObject(bone);
             int sourceNode = entry == null ? -1 : entry.optInt("node", -1);
             Integer targetNode = targetBones.get(bone);
