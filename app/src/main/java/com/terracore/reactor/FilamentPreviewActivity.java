@@ -18,10 +18,6 @@ import android.util.Log;
 import com.google.android.filament.Engine;
 import com.google.android.filament.EntityManager;
 import com.google.android.filament.LightManager;
-import com.google.android.filament.LightManager;
-import com.google.android.filament.EntityManager;
-import com.google.android.filament.EntityManager;
-import com.google.android.filament.LightManager;
 import com.google.android.filament.android.UiHelper;
 import com.google.android.filament.utils.ModelViewer;
 import com.google.android.filament.utils.Manipulator;
@@ -50,11 +46,7 @@ public final class FilamentPreviewActivity extends Activity {
     private TextView status;
     private int selectedModel = 0;
     private boolean resumed = false;
-    private int keyLight = 0;
-    private int fillLight = 0;
     private int[] previewLights = new int[0];
-    private int keyLightEntity = 0;
-    private int fillLightEntity = 0;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
@@ -117,7 +109,7 @@ public final class FilamentPreviewActivity extends Activity {
         status.setTypeface(Typeface.MONOSPACE);
         status.setPadding(12, 7, 12, 7);
         status.setBackgroundColor(0xAA10191D);
-        status.setText("Filament 1.82.0 / 正在初始化");
+        status.setText("Filament 1.75.0 / 正在初始化");
         FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -135,8 +127,6 @@ public final class FilamentPreviewActivity extends Activity {
                     .viewport(Math.max(1, surfaceView.getWidth()), Math.max(1, surfaceView.getHeight()))
                     .build(Manipulator.Mode.ORBIT);
             viewer = new ModelViewer(surfaceView, engine, uiHelper, camera);
-            addPreviewLighting(engine);
-            installPreviewLighting(engine);
             installPreviewLighting(engine);
             surfaceView.setOnTouchListener((view, event) -> {
                 if (viewer != null) viewer.onTouchEvent(event);
@@ -148,27 +138,6 @@ public final class FilamentPreviewActivity extends Activity {
             status.setText("Filament 初始化失败: " + error.getClass().getSimpleName());
         }
     }
-
-    private void installPreviewLighting(Engine engine) {
-        // ModelViewer's default environment can be too dim for assets with no baked lighting.
-        // Add broad, shadow-free key and fill lights so base-color textures remain readable.
-        keyLightEntity = EntityManager.get().create();
-        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                .color(1.0f, 0.96f, 0.90f)
-                .intensity(65000.0f)
-                .direction(-0.35f, -1.0f, -0.45f)
-                .build(engine, keyLightEntity);
-        viewer.getScene().addEntity(keyLightEntity);
-
-        fillLightEntity = EntityManager.get().create();
-        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                .color(0.72f, 0.82f, 1.0f)
-                .intensity(18000.0f)
-                .direction(0.55f, -0.25f, 0.60f)
-                .build(engine, fillLightEntity);
-        viewer.getScene().addEntity(fillLightEntity);
-    }
-
 
     /** Adds explicit studio lighting so models remain readable without an external IBL. */
     private void installPreviewLighting(Engine engine) {
@@ -190,26 +159,6 @@ public final class FilamentPreviewActivity extends Activity {
                 .build(engine, fill);
         viewer.getScene().addEntity(fill);
         previewLights = new int[] { key, fill };
-    }
-
-    private void addPreviewLighting(Engine engine) {
-        // Explicit studio lighting keeps dark and metallic GLB materials readable.
-        keyLight = EntityManager.get().create();
-        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                .color(1.0f, 0.96f, 0.90f)
-                .intensity(65000.0f)
-                .direction(-0.35f, -0.82f, -0.45f)
-                .castShadows(true)
-                .build(engine, keyLight);
-        viewer.getScene().addEntity(keyLight);
-
-        fillLight = EntityManager.get().create();
-        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                .color(0.78f, 0.86f, 1.0f)
-                .intensity(18000.0f)
-                .direction(0.55f, -0.35f, 0.75f)
-                .build(engine, fillLight);
-        viewer.getScene().addEntity(fillLight);
     }
 
     private void loadModel(int index) {
