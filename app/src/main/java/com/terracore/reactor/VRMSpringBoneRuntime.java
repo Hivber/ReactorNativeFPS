@@ -278,10 +278,13 @@ final class VRMSpringBoneRuntime {
                             terminalPosition[0] - previousWorld[12],
                             terminalPosition[1] - previousWorld[13],
                             terminalPosition[2] - previousWorld[14]});
-                    float[] terminalRotation = quatFromMatrix(terminalWorld);
-                    float[] directionLocal = rotate(inverseQ(terminalRotation), directionWorld);
-                    if (length(directionLocal) < EPS) directionLocal = new float[]{0f, 1f, 0f};
-                    for (int axis = 0; axis < 3; axis++) virtualTail.virtualTailOffset[axis] = directionLocal[axis] * 0.07f;
+                    if (length(directionWorld) < EPS) directionWorld = new float[]{0f, 1f, 0f};
+                    float[] inverseTerminal = inverseMatrix(terminalWorld);
+                    float[] virtualEndLocal = transformPoint(inverseTerminal, new float[]{
+                            terminalPosition[0] + directionWorld[0] * 0.07f,
+                            terminalPosition[1] + directionWorld[1] * 0.07f,
+                            terminalPosition[2] + directionWorld[2] * 0.07f});
+                    System.arraycopy(virtualEndLocal, 0, virtualTail.virtualTailOffset, 0, 3);
                     chain.joints.add(virtualTail);
                     jointCount += path.size();
                     chains.add(chain);
