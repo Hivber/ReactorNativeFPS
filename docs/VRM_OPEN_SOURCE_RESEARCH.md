@@ -234,3 +234,12 @@ VRMA 是独立 glTF 文件，根级扩展是 `VRMC_vrm_animation`，不要求同
 - Added VRM 0.x secondaryAnimation collider-group parsing as sphere colliders and linked legacy bone-group references.
 - Collider and node indices are validated without compacting the collider array, preserving the stable indices referenced by collider groups.
 - This is the data stage only; fixed-step Verlet simulation, center-space handling, collision projection, and rotation application are still in progress.
+
+
+### 9.7 Spring Bone fixed-step runtime
+
+- Added per-model Spring Bone simulation state and fixed-step Verlet integration for VRM 0.x / 1.0 chains.
+- Each joint maintains previous/current tail positions, applies inertia, stiffness and gravity, constrains tail length, and updates the corresponding local bone rotation.
+- Sphere and capsule collider groups are applied in model-node world space; collision response includes each joint's hitRadius and re-applies the bone-length constraint.
+- Simulation delta is clamped and sub-stepped to avoid large jumps after pauses. The normal GLB pose is sampled first, then Spring Bone is applied, so the verified static GLB path remains unchanged when no spring chains are present.
+- Current limits: center-space inertia, inside colliders from the extended-collider extension, plane colliders, deterministic offline stepping, and device-side hair/cloth validation remain to be completed.
