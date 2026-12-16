@@ -22,6 +22,10 @@ jobs:
           grep -q "filament-utils-android:1.82.0" app/build.gradle
           grep -q "Filament 1.82.0" app/src/main/java/com/terracore/reactor/FilamentPreviewActivity.java
           test "$(grep -c '^#define CGLTF_IMPLEMENTATION' app/src/main/cpp/glb_models.cpp)" -eq 1
+          grep -q "nativeTick" app/src/main/cpp/reactor_native.cpp
+          grep -q "nativeGetRenderState" app/src/main/cpp/reactor_native.cpp
+          grep -q "nativeGetWorldProps" app/src/main/cpp/reactor_native.cpp
+          grep -q "pistolBasis.v\[0\]=-dir.x" app/src/main/cpp/reactor_native.cpp
           echo "Filament runtime version and cgltf implementation wiring verified."
 
       - name: Verify committed game assets (no network downloads)
