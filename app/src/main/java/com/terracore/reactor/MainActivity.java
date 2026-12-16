@@ -72,11 +72,12 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false;
   HudView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
    float w=getWidth(),h=getHeight(),r=radius();
+   if(x>w*.82f&&x<w*.985f&&y>h*.125f&&y<h*.225f)return 7;
    if(dist(x,y,w*.875f,h*.58f)<r*1.28f)return 1;
    if(dist(x,y,w*.745f,h*.75f)<r*1.12f)return 2;
    if(dist(x,y,w*.895f,h*.82f)<r*1.08f)return 3;
@@ -113,6 +114,7 @@ public final class MainActivity extends Activity {
    button(c,w*.785f,h*.90f,r,4,false);
    button(c,w*.615f,h*.89f,r,5,false);
    button(c,w*.60f,h*.70f,r,6,false);
+   p.setStyle(Paint.Style.FILL);p.setColor(0xcc0d171b);c.drawRoundRect(w*.82f,h*.125f,w*.985f,h*.225f,12,12,p);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(Math.max(12,h*.022f));c.drawText(thirdPersonMode?"第三人称":"第一人称",w*.9025f,h*.185f,p);
    p.setStyle(Paint.Style.FILL);p.setColor(0x990d171b);c.drawRoundRect(w*.39f,h*.035f,w*.61f,h*.095f,12,12,p);
    p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.max(12,h*.022f));p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));c.drawText("反应堆  /  隔离区",w*.5f,h*.075f,p);
    p.setColor(0x990d171b);c.drawRoundRect(w*.78f,h*.035f,w*.97f,h*.10f,10,10,p);
@@ -132,7 +134,7 @@ public final class MainActivity extends Activity {
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
-    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else{game.control(control,true);if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
     invalidate();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){

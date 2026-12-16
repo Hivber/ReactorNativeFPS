@@ -7,6 +7,8 @@ import android.view.Gravity;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.WindowManager;
+import android.net.Uri;
+import android.content.Intent;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -27,6 +29,8 @@ import com.google.android.filament.utils.Utils;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Locale;
 
 /**
  * Isolated Filament GLB preview. It owns a separate SurfaceView and Filament Engine;
@@ -36,6 +40,8 @@ public final class FilamentPreviewActivity extends Activity {
     private static final String TAG = "FilamentPreview";
     private static final String[] MODEL_IDS = {"m1911", "barrel"};
     private static final String[] MODEL_FILES = {"m1911.glb", "barrel.glb"};
+    private static final int REQUEST_IMPORT_MODEL = 4107;
+    private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
 
     static {
         Utils.init();
@@ -91,6 +97,11 @@ public final class FilamentPreviewActivity extends Activity {
         barrel.setText("油桶");
         barrel.setOnClickListener(v -> loadModel(1));
         panel.addView(barrel);
+
+        Button importModel = new Button(this);
+        importModel.setText("导入模型");
+        importModel.setOnClickListener(v -> openModelPicker());
+        panel.addView(importModel);
 
         Button back = new Button(this);
         back.setText("返回游戏");
@@ -162,6 +173,54 @@ public final class FilamentPreviewActivity extends Activity {
                 .direction(0.1f, -0.25f, -0.96f).castShadows(false).build(engine, rim);
         viewer.getScene().addEntity(rim);
         previewLights = new int[] { key, fill, rim };
+    }
+
+    private void openModelPicker() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                "model/gltf-binary", "model/gltf+json", "application/octet-stream"
+        });
+        startActivityForResult(intent, REQUEST_IMPORT_MODEL);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_IMPORT_MODEL || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        importModel(data.getData());
+    }
+
+    private void importModel(Uri uri) {
+        if (viewer == null) return;
+        String name = uri.getLastPathSegment();
+        if (name == null || name.trim().isEmpty()) name = "external-model";
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            if (input == null) throw new IllegalStateException("无法读取所选文件");
+            byte[] chunk = new byte[16384];
+            int count;
+            while ((count = input.read(chunk)) != -1) {
+                if (output.size() + count > MAX_IMPORT_BYTES) throw new IllegalArgumentException("模型超过 128 MB 导入上限");
+                output.write(chunk, 0, count);
+            }
+            byte[] bytes = output.toByteArray();
+            if (bytes.length < 20 || ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt() != 0x46546C67)
+                throw new IllegalArgumentException("文件不是有效的 GLB/VRM（二进制 glTF）");
+            int version = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(4);
+            long declaredLength = Integer.toUnsignedLong(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(8));
+            if (version != 2 || declaredLength > bytes.length || declaredLength < 20)
+                throw new IllegalArgumentException("GLB 版本或文件长度无效");
+            viewer.loadModelGlb(ByteBuffer.wrap(bytes));
+            viewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
+            String lower = name.toLowerCase(Locale.ROOT);
+            String kind = lower.endsWith(".vrm") ? "VRM 网格预览" : "GLB 模型预览";
+            status.setText("导入成功 | " + name + " | " + kind + " | " + bytes.length / 1024 + " KB");
+            Log.i(TAG, "Imported model " + name + " bytes=" + bytes.length + " GLB v" + version);
+        } catch (Throwable error) {
+            Log.e(TAG, "External model import failed: " + name, error);
+            status.setText("导入失败 | " + name + " | " + error.getMessage());
+        }
     }
 
     private void loadModel(int index) {
