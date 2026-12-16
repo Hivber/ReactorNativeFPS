@@ -242,10 +242,10 @@ bool vrmParserSelfTest(){
   legacyNodes[0].children=legacyChildren0;legacyNodes[0].children_count=1;
   legacyNodes[1].children=legacyChildren1;legacyNodes[1].children_count=1;
   legacyData.nodes=legacyNodes;legacyData.nodes_count=3;
-  json legacy=json::parse(R"({"secondaryAnimation":{"colliderGroups":[{"node":0,"colliders":[]}],"boneGroups":[{"bones":[0],"colliderGroups":[0],"stiffiness":1.5,"gravityPower":0.25,"gravityDir":[1,0,0],"dragForce":0.3,"hitRadius":0.04}]}})");
+  json legacy=json::parse(R"({"secondaryAnimation":{"colliderGroups":[null,{"node":0,"colliders":[]}],"boneGroups":[{"bones":[0],"colliderGroups":[1],"stiffiness":1.5,"gravityPower":0.25,"gravityDir":[1,0,0],"dragForce":0.3,"hitRadius":0.04}]}})");
   VRMInfo legacyInfo;parseSpring0(legacy,&legacyData,legacyInfo);
   if(legacyInfo.springChains.size()!=1||legacyInfo.springChains[0].joints.size()!=3||
-     legacyInfo.springColliderGroups.size()!=1||legacyInfo.springChains[0].colliderGroups.size()!=1||
+     legacyInfo.springColliderGroups.size()!=2||legacyInfo.springChains[0].colliderGroups.size()!=1||legacyInfo.springChains[0].colliderGroups[0]!=1||
      std::fabs(legacyInfo.springChains[0].joints[0].hitRadius-.04f)>.001f||
      std::fabs(legacyInfo.springChains[0].joints[0].gravityDir[0]-1.f)>.001f)return false;
   return true;
