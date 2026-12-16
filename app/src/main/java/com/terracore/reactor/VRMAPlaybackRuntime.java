@@ -219,6 +219,15 @@ final class VRMAPlaybackRuntime {
             result[i] = 0;
             JSONObject node = gltfNodes.optJSONObject(i);
             String name = node == null ? "" : node.optString("name", "");
+            // FilamentAsset stores one entity per glTF node. Prefer the indexed
+            // entity when its preserved node name confirms the mapping.
+            if (i < all.length && tm.hasComponent(all[i])) {
+                String indexedName = asset.getName(all[i]);
+                if (name.isEmpty() || name.equals(indexedName)) {
+                    result[i] = all[i];
+                    continue;
+                }
+            }
             if (!name.isEmpty()) {
                 int[] matches = asset.getEntitiesByName(name);
                 int offset = used.containsKey(name) ? used.get(name) : 0;
