@@ -74,6 +74,8 @@ final class VRMAPlaybackRuntime {
 
         sourceInstances = mapNodes(animationAsset, sourceNodes);
         targetInstances = mapNodes(targetAsset, targetNodes);
+        sourceRestLocals = new float[sourceInstances.length][];
+        for (int i = 0; i < sourceInstances.length; i++) if (sourceInstances[i] != 0) sourceRestLocals[i] = tm.getTransform(sourceInstances[i], new float[16]);
         for (String bone : sourceHumanBones.keySet()) {
             JSONObject entry = sourceHumanBones.optJSONObject(bone);
             int sourceNode = entry == null ? -1 : entry.optInt("node", -1);
@@ -152,7 +154,6 @@ final class VRMAPlaybackRuntime {
         return sourceRestLocals[node];
     }
 
-    private final Map<Integer, float[]> sourceRestLocalCache = new HashMap<>();
     private float[][] sourceRestLocals;
 
     private float calculateHeightScale() {
