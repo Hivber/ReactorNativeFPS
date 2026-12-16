@@ -71,7 +71,7 @@ public final class FilamentPreviewActivity extends Activity {
                     viewer.getAnimator().applyAnimation(0, (frameTimeNanos - animationStartNanos) / 1_000_000_000f);
                     viewer.getAnimator().updateBoneMatrices();
                 }
-                if (springRuntime != null) { springRuntime.captureBasePose(); springRuntime.update(dt); }
+                if (springRuntime != null) springRuntime.update(dt);
                 if (springRuntime != null && viewer.getAnimator() != null) viewer.getAnimator().updateBoneMatrices();
                 viewer.render(frameTimeNanos);
             } catch (Throwable error) {
