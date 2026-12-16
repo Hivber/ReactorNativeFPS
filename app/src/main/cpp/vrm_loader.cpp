@@ -215,6 +215,19 @@ bool vrmParserSelfTest(){
   VRMInfo b;parseVrm0Humanoid(j0,b);parseVrm0Expressions(j0,b,nullptr);if(b.humanoidBones.size()!=1||b.expressions.size()!=1||b.expressions[0].morphBinds[0].weight<.749f||b.expressions[0].morphBinds[0].weight>.751f)return false;
   json s=json::parse(R"({"specVersion":"1.0","colliders":[{"node":1,"shape":{"sphere":{"offset":[0,0,0],"radius":0.2}}}],"colliderGroups":[{"colliders":[0]}],"springs":[{"name":"hair","colliderGroups":[0],"joints":[{"node":2,"stiffness":1.2,"gravityPower":0.3}]}]})");VRMInfo c;parseSpring1(s,c);if(c.springChains.size()!=1||c.springChains[0].joints.size()!=1||c.springColliders.size()!=1||c.springColliderGroups.size()!=1||c.springChains[0].colliderGroups.size()!=1||std::fabs(c.springChains[0].joints[0].gravityPower-.3f)>.001f)return false;
   json va=json::parse(R"({"specVersion":"1.0","humanoid":{"humanBones":{"hips":{"node":0}}},"expressions":{"preset":{"happy":{"node":3}}},"lookAt":{"node":4,"offsetFromHeadBone":[0,0.06,0]}})");VRMInfo d;parseVrmAnimation(va,d);if(!d.hasVrmAnimation||d.animationHumanoidBones.size()!=1||d.animationExpressions.size()!=1||d.lookAtNode!=4)return false;
+  cgltf_data legacyData{};
+  cgltf_node legacyNodes[3]{};
+  cgltf_node* legacyChildren0[]={&legacyNodes[1]};
+  cgltf_node* legacyChildren1[]={&legacyNodes[2]};
+  legacyNodes[0].children=legacyChildren0;legacyNodes[0].children_count=1;
+  legacyNodes[1].children=legacyChildren1;legacyNodes[1].children_count=1;
+  legacyData.nodes=legacyNodes;legacyData.nodes_count=3;
+  json legacy=json::parse(R"({"secondaryAnimation":{"colliderGroups":[{"node":0,"colliders":[]}],"boneGroups":[{"bones":[0],"colliderGroups":[0],"stiffiness":1.5,"gravityPower":0.25,"gravityDir":[1,0,0],"dragForce":0.3,"hitRadius":0.04}]}})");
+  VRMInfo legacyInfo;parseSpring0(legacy,&legacyData,legacyInfo);
+  if(legacyInfo.springChains.size()!=1||legacyInfo.springChains[0].joints.size()!=3||
+     legacyInfo.springColliderGroups.size()!=1||legacyInfo.springChains[0].colliderGroups.size()!=1||
+     std::fabs(legacyInfo.springChains[0].joints[0].hitRadius-.04f)>.001f||
+     std::fabs(legacyInfo.springChains[0].joints[0].gravityDir[0]-1.f)>.001f)return false;
   return true;
  }catch(...){return false;}
 }
