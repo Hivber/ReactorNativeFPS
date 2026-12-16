@@ -125,9 +125,9 @@ static void parseSpring0(const json& source,const cgltf_data* data,VRMInfo& out)
   const float drag=std::max(0.f,std::min(1.f,jsonFloat(s,"dragForce",.4f)));
   const float hitRadius=std::max(0.f,jsonFloat(s,"hitRadius",.02f));
   float gravityDir[3]={0.f,-1.f,0.f};
-  if(s.contains("gravityDir")&&s["gravityDir"].is_array()&&s["gravityDir"].size()==3)
+  if(s.contains("gravityDir")&&s["gravityDir"].is_array()&&s["gravityDir"].size()==3){
    for(int k=0;k<3;k++)if(s["gravityDir"][k].is_number())gravityDir[k]=s["gravityDir"][k].get<float>();
-  else{
+  }else{
    gravityDir[0]=jsonFloat(s,"gravityDirX",0.f);
    gravityDir[1]=jsonFloat(s,"gravityDirY",-1.f);
    gravityDir[2]=jsonFloat(s,"gravityDirZ",0.f);
