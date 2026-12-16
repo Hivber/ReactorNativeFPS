@@ -25,6 +25,8 @@ final class VRMSpringBoneRuntime {
 
     private static final class Joint {
         int node;
+        boolean virtualTail;
+        final float[] virtualTailOffset = new float[3];
         float stiffness = 1.0f, gravityPower, drag = 0.4f, hitRadius;
         float gx, gy = -1.0f, gz;
         final float[] current = new float[3], previous = new float[3];
@@ -263,7 +265,25 @@ final class VRMSpringBoneRuntime {
                         joint.gz = gz;
                         chain.joints.add(joint);
                     }
-                    jointCount += path.size() - 1;
+                    // VRM 0.x has no explicit terminal tail node. Append the
+                    // reference 7 cm virtual tail so the final real bone also sways.
+                    Joint virtualTail = new Joint();
+                    virtualTail.node = path.get(path.size() - 1);
+                    virtualTail.virtualTail = true;
+                    float[] terminalWorld = tm.getWorldTransform(instances[virtualTail.node], new float[16]);
+                    float[] terminalPosition = {terminalWorld[12], terminalWorld[13], terminalWorld[14]};
+                    int previousNode = path.get(path.size() - 2);
+                    float[] previousWorld = tm.getWorldTransform(instances[previousNode], new float[16]);
+                    float[] directionWorld = normalize(new float[]{
+                            terminalPosition[0] - previousWorld[12],
+                            terminalPosition[1] - previousWorld[13],
+                            terminalPosition[2] - previousWorld[14]});
+                    float[] terminalRotation = quatFromMatrix(terminalWorld);
+                    float[] directionLocal = rotate(inverseQ(terminalRotation), directionWorld);
+                    if (length(directionLocal) < EPS) directionLocal = new float[]{0f, 1f, 0f};
+                    for (int axis = 0; axis < 3; axis++) virtualTail.virtualTailOffset[axis] = directionLocal[axis] * 0.07f;
+                    chain.joints.add(virtualTail);
+                    jointCount += path.size();
                     chains.add(chain);
                 }
             }
@@ -300,11 +320,14 @@ final class VRMSpringBoneRuntime {
             // The last entry is the tail node; it has no SpringBone parameters.
             for (int ji = 0; ji + 1 < chain.joints.size(); ji++) {
                 Joint joint = chain.joints.get(ji);
-                int tailNode = chain.joints.get(ji + 1).node;
-                if (!validNode(joint.node) || !validNode(tailNode)) continue;
+                Joint tailJoint = chain.joints.get(ji + 1);
+                int tailNode = tailJoint.node;
+                if (!validNode(joint.node) || (!tailJoint.virtualTail && !validNode(tailNode))) continue;
 
                 float[] jointWorld = tm.getWorldTransform(instances[joint.node], new float[16]);
-                float[] tailWorld = tm.getWorldTransform(instances[tailNode], new float[16]);
+                float[] tailWorld = tailJoint.virtualTail
+                        ? virtualTailWorld(jointWorld, tailJoint.virtualTailOffset)
+                        : tm.getWorldTransform(instances[tailNode], new float[16]);
                 float[] origin = {jointWorld[12], jointWorld[13], jointWorld[14]};
                 float[] restVector = {tailWorld[12] - origin[0], tailWorld[13] - origin[1], tailWorld[14] - origin[2]};
                 float boneLength = length(restVector);
@@ -351,7 +374,7 @@ final class VRMSpringBoneRuntime {
                     System.arraycopy(joint.current, 0, joint.previous, 0, 3);
                     System.arraycopy(next, 0, joint.current, 0, 3);
                 }
-                applyJointRotation(joint.node, tailNode, jointWorld, tailWorld, origin, joint.current);
+                applyJointRotation(joint.node, jointWorld, tailWorld, origin, joint.current);
             }
         }
     }
@@ -403,7 +426,16 @@ final class VRMSpringBoneRuntime {
         }
     }
 
-    private void applyJointRotation(int node, int tailNode, float[] jointWorld, float[] tailWorld,
+    private static float[] virtualTailWorld(float[] jointWorld, float[] localOffset) {
+        float[] point = transformPoint(jointWorld, localOffset);
+        float[] result = identity();
+        result[12] = point[0];
+        result[13] = point[1];
+        result[14] = point[2];
+        return result;
+    }
+
+    private void applyJointRotation(int node, float[] jointWorld, float[] tailWorld,
                                     float[] origin, float[] targetPosition) {
         int parentInstance = tm.getParent(instances[node]);
         float[] parentWorld = parentInstance != 0 ? tm.getWorldTransform(parentInstance, new float[16]) : identity();
