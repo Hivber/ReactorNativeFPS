@@ -182,11 +182,11 @@ public final class FilamentPreviewActivity extends Activity {
         viewer.getScene().addEntity(key);
 
         int fill = EntityManager.get().create();
-        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
+        new LightManager.Builder(LightManager.Type.POINT)
                 .color(0.72f, 0.82f, 1.0f)
-                .intensity(30000.0f)
-                .direction(0.65f, -0.35f, 0.68f)
-                .castShadows(false)
+                .intensity(12000.0f)
+                .position(2.0f, 2.5f, -1.0f)
+                .falloff(12.0f)
                 .build(engine, fill);
         viewer.getScene().addEntity(fill);
         previewLights = new int[] { key, fill };
