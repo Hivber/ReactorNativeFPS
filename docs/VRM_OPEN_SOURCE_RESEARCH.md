@@ -131,3 +131,43 @@
 - ReactorNativeFPS main：2b4e19a6d04958a08de0f12b4af5e19963dee438
 - 最新已核验 Actions run：49816095470，状态 completed / success。
 - 本次仅建立研究清单，不改变游戏渲染器、枪械方向或 APK 功能。
+
+
+## 8. 第二轮源码审计：关键发现（2026-12-16）
+
+### 8.1 上游原生实现的可移植边界
+
+继续读取 rabfulton/VRM 的 gltf_loader_impl.cpp（约 93 KB）、spring_bones.c（约 40 KB）、pose.c、animator.h、expressions.c：
+- gltf_loader_impl.cpp 使用 tinygltf 将 glTF 数据转为独立运行时结构；它不是单纯调用 OpenGL 绘制。
+- spring_bones.c 有固定步进、向量/矩阵运算、碰撞相关数据结构；这是当前最值得拆分验证的 C 算法模块。
+- pose.c 的层级变换传播与图形 API 无关，适合做独立单元测试后适配到当前项目。
+- expressions.c 的输入合成逻辑可移植，但其 morph 数据布局与 GPU 上传接口需适配。
+- animator.c 的 quaternion 插值、片段采样和 crossfade 可参考；需要先统一现有 GLB 动画数据结构，避免并存两套互不兼容的动画系统。
+- renderer.c 使用桌面 GLSL 330、骨骼 uniform/bone texture 和 morph texture；不能原样用于 OpenGL ES 3。需要重写为 GLSL ES 300，并检查设备 uniform/texture limits。
+
+### 8.2 当前 ReactorNativeFPS GLB 路径实际能力（源码核查）
+
+已逐段检查 glb_models.cpp：
+- 当前 cgltf 路径确实读取 node hierarchy、TRS/matrix、skin joints、inverse bind matrices，以及 translation/rotation/scale 动画通道。
+- 顶点 JOINTS_0 / WEIGHTS_0 会读入 CPU 顶点数据，并对权重归一化。
+- 当前蒙皮不是 GPU skinning：glbDrawModel 每帧在 CPU 侧对每个顶点执行 joint matrix blend，再用 glBufferSubData 更新顶点缓冲。
+- 当前动画采样有 LINEAR、STEP、CUBICSPLINE 分支；rotation 使用 quaternion slerp 或 cubic spline。
+- 当前 GLB primitive shader 只声明 POSITION、NORMAL、TEXCOORD_0；源码没有读取 cgltf morph target，也没有 Morph Target GPU/CPU 应用路径。
+- 当前 GLB renderer 没有 VRM Humanoid bone-name mapping、VRM expression binds、VRM Spring Bone、Node Constraint 或 MToon 渲染路径。
+- VRMInfo 目前在 glbLoadModel 中只调用 vrmInspectExtensions 做统计；随后 cgltf_data 被释放，没有把 VRM extension 数据绑定到角色实例。
+- 当前 GLB skin CPU deformation 路径是实际实现，不应误报成完全没有蒙皮；但需要补充测试 skin node transform、多个 skin、未绑定权重、非单位 scale、normal transform 与性能。
+
+因此，第一阶段不应重新写一个全新 GLB Loader。应在现有 cgltf 解析和节点/skin/animation 路径上补齐 VRM 数据适配，并把 CPU skinning 改为可验证、可优化的角色运行时路径。
+
+### 8.3 代码实施顺序已调整
+
+1. 给 cgltf 解析阶段增加 VRM document 持有对象，避免只统计扩展后释放数据。
+2. 建立 VRM 0.x / 1.0 统一的 Humanoid / Expression / Spring / MToon 中间表示。
+3. 先实现 Humanoid bone mapping + 基础 pose 测试，复用现有 node hierarchy 与 skin 数据。
+4. 再实现 Morph Target 读取、Expression bind 和可见输出。
+5. 移植 Spring Bone 固定步进算法与 sphere/capsule collider，加入纯 CPU 单元测试。
+6. 实现 Node Constraint。
+7. 实现 GLES 3 MToon shader。
+8. 最后加入 VRMA 动画映射、crossfade 和角色状态机集成。
+
+第一阶段验收要求：真实 VRM 0.x 与 1.0 文件均能解析出标准骨骼映射；静态角色模型能正确绘制；无表情、无 Spring Bone 时也不会崩溃；不影响现有 M1911 和普通 GLB 模型。
