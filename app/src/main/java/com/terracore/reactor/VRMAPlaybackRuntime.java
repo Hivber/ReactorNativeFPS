@@ -86,32 +86,41 @@ final class VRMAPlaybackRuntime {
             throw failure;
         }
 
-        sourceInstances = mapNodes(animationAsset, sourceNodes);
-        targetInstances = mapNodes(targetAsset, targetNodes);
-        sourceRestLocals = new float[sourceInstances.length][];
-        for (int i = 0; i < sourceInstances.length; i++) if (sourceInstances[i] != 0) sourceRestLocals[i] = tm.getTransform(sourceInstances[i], new float[16]);
-        JSONArray sourceBoneNames = sourceHumanBones.names();
-        if (sourceBoneNames != null) for (int boneIndex = 0; boneIndex < sourceBoneNames.length(); boneIndex++) {
-            String bone = sourceBoneNames.optString(boneIndex, "");
-            JSONObject entry = sourceHumanBones.optJSONObject(bone);
-            int sourceNode = entry == null ? -1 : entry.optInt("node", -1);
-            Integer targetNode = targetBones.get(bone);
-            if (sourceNode < 0 || sourceNode >= sourceInstances.length || targetNode == null ||
-                    targetNode < 0 || targetNode >= targetInstances.length ||
-                    sourceInstances[sourceNode] == 0 || targetInstances[targetNode] == 0) continue;
-            sourceBones.put(bone, sourceNode);
-            sourceRestWorld.put(bone, quatFromMatrix(tm.getWorldTransform(sourceInstances[sourceNode], new float[16])));
-            targetRestWorld.put(bone, quatFromMatrix(tm.getWorldTransform(targetInstances[targetNode], new float[16])));
-            targetRestLocal.put(bone, tm.getTransform(targetInstances[targetNode], new float[16]));
+        try {
+            sourceInstances = mapNodes(animationAsset, sourceNodes);
+            targetInstances = mapNodes(targetAsset, targetNodes);
+            sourceRestLocals = new float[sourceInstances.length][];
+            for (int i = 0; i < sourceInstances.length; i++) if (sourceInstances[i] != 0) sourceRestLocals[i] = tm.getTransform(sourceInstances[i], new float[16]);
+            JSONArray sourceBoneNames = sourceHumanBones.names();
+            if (sourceBoneNames != null) for (int boneIndex = 0; boneIndex < sourceBoneNames.length(); boneIndex++) {
+                String bone = sourceBoneNames.optString(boneIndex, "");
+                JSONObject entry = sourceHumanBones.optJSONObject(bone);
+                int sourceNode = entry == null ? -1 : entry.optInt("node", -1);
+                Integer targetNode = targetBones.get(bone);
+                if (sourceNode < 0 || sourceNode >= sourceInstances.length || targetNode == null ||
+                        targetNode < 0 || targetNode >= targetInstances.length ||
+                        sourceInstances[sourceNode] == 0 || targetInstances[targetNode] == 0) continue;
+                sourceBones.put(bone, sourceNode);
+                sourceRestWorld.put(bone, quatFromMatrix(tm.getWorldTransform(sourceInstances[sourceNode], new float[16])));
+                targetRestWorld.put(bone, quatFromMatrix(tm.getWorldTransform(targetInstances[targetNode], new float[16])));
+                targetRestLocal.put(bone, tm.getTransform(targetInstances[targetNode], new float[16]));
+            }
+            if (sourceBones.isEmpty()) throw new IllegalArgumentException("VRMA 与当前 VRM 没有可匹配的 Humanoid 骨骼");
+            orderedHumanoidBones.addAll(sourceBones.keySet());
+            // Retarget parents before children. HashMap iteration order is undefined,
+            // and reading a child parent matrix before updating its animated ancestor
+            // produces incorrect local rotations and visible skeleton twisting.
+            orderedHumanoidBones.sort((a, b) ->
+                    Integer.compare(nodeDepth(targetBones.get(a)), nodeDepth(targetBones.get(b))));
+            translationScale = calculateHeightScale();
+        } catch (Exception failure) {
+            try { loader.destroyAsset(animationAsset); } catch (Throwable ignored) {}
+            try { resources.destroy(); } catch (Throwable ignored) {}
+            try { loader.destroy(); } catch (Throwable ignored) {}
+            try { materials.destroyMaterials(); } catch (Throwable ignored) {}
+            try { materials.destroy(); } catch (Throwable ignored) {}
+            throw failure;
         }
-        if (sourceBones.isEmpty()) throw new IllegalArgumentException("VRMA 与当前 VRM 没有可匹配的 Humanoid 骨骼");
-        orderedHumanoidBones.addAll(sourceBones.keySet());
-        // Retarget parents before children. HashMap iteration order is undefined,
-        // and reading a child parent matrix before updating its animated ancestor
-        // produces incorrect local rotations and visible skeleton twisting.
-        orderedHumanoidBones.sort((a, b) ->
-                Integer.compare(nodeDepth(targetBones.get(a)), nodeDepth(targetBones.get(b))));
-        translationScale = calculateHeightScale();
     }
 
     float getDuration() { return duration; }
