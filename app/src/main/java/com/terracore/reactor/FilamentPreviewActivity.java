@@ -16,6 +16,8 @@ import android.graphics.Typeface;
 import android.util.Log;
 
 import com.google.android.filament.Engine;
+import com.google.android.filament.LightManager;
+import com.google.android.filament.EntityManager;
 import com.google.android.filament.EntityManager;
 import com.google.android.filament.LightManager;
 import com.google.android.filament.android.UiHelper;
@@ -46,6 +48,7 @@ public final class FilamentPreviewActivity extends Activity {
     private TextView status;
     private int selectedModel = 0;
     private boolean resumed = false;
+    private int[] previewLights = new int[0];
     private int keyLightEntity = 0;
     private int fillLightEntity = 0;
 
@@ -129,6 +132,7 @@ public final class FilamentPreviewActivity extends Activity {
                     .build(Manipulator.Mode.ORBIT);
             viewer = new ModelViewer(surfaceView, engine, uiHelper, camera);
             installPreviewLighting(engine);
+            installPreviewLighting(engine);
             surfaceView.setOnTouchListener((view, event) -> {
                 if (viewer != null) viewer.onTouchEvent(event);
                 return true;
@@ -158,6 +162,29 @@ public final class FilamentPreviewActivity extends Activity {
                 .direction(0.55f, -0.25f, 0.60f)
                 .build(engine, fillLightEntity);
         viewer.getScene().addEntity(fillLightEntity);
+    }
+
+
+    /** Adds explicit studio lighting so models remain readable without an external IBL. */
+    private void installPreviewLighting(Engine engine) {
+        int key = EntityManager.get().create();
+        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(1.0f, 0.96f, 0.90f)
+                .intensity(90000.0f)
+                .direction(-0.45f, -0.72f, -0.52f)
+                .castShadows(false)
+                .build(engine, key);
+        viewer.getScene().addEntity(key);
+
+        int fill = EntityManager.get().create();
+        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(0.72f, 0.82f, 1.0f)
+                .intensity(30000.0f)
+                .direction(0.65f, -0.35f, 0.68f)
+                .castShadows(false)
+                .build(engine, fill);
+        viewer.getScene().addEntity(fill);
+        previewLights = new int[] { key, fill };
     }
 
     private void loadModel(int index) {
@@ -201,7 +228,15 @@ public final class FilamentPreviewActivity extends Activity {
         resumed = false;
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         if (viewer != null) {
-            try { viewer.destroy(); }
+            try {
+                Engine engine = viewer.getEngine();
+                for (int entity : previewLights) {
+                    engine.destroyEntity(entity);
+                    EntityManager.get().destroy(entity);
+                }
+                previewLights = new int[0];
+                viewer.destroy();
+            }
             catch (Throwable error) { Log.w(TAG, "Filament cleanup failed", error); }
             viewer = null;
         }
