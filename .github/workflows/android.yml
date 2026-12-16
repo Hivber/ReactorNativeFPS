@@ -25,6 +25,13 @@ jobs:
           grep -q "nativeTick" app/src/main/cpp/reactor_native.cpp
           grep -q "nativeGetRenderState" app/src/main/cpp/reactor_native.cpp
           grep -q "nativeGetWorldProps" app/src/main/cpp/reactor_native.cpp
+          grep -q "onDrawFrame(GL10 gl){nativeTick();nativeFrame();" app/src/main/java/com/terracore/reactor/MainActivity.java
+          grep -q "drawSkybox();M4 proj=" app/src/main/cpp/reactor_native.cpp
+          if grep -q "drawSkybox();updateGameSimulation();" app/src/main/cpp/reactor_native.cpp; then
+            echo "::error::Simulation must not run inside the render pass."
+            exit 1
+          fi
+          echo "JNI simulation/render separation verified."
           grep -q "pistolBasis.v\[0\]=-dir.x" app/src/main/cpp/reactor_native.cpp
           echo "Filament runtime version and cgltf implementation wiring verified."
 
