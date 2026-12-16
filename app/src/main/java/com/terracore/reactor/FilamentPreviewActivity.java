@@ -192,7 +192,7 @@ public final class FilamentPreviewActivity extends Activity {
                     previewIbl = null;
                 }
                 viewer.destroy();
-            catch (Throwable error) { Log.w(TAG, "Filament cleanup failed", error); }
+            } catch (Throwable error) { Log.w(TAG, "Filament cleanup failed", error); }
             viewer = null;
         }
         super.onDestroy();
