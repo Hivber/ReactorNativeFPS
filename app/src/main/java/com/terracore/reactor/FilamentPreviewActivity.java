@@ -72,6 +72,7 @@ public final class FilamentPreviewActivity extends Activity {
                     viewer.getAnimator().updateBoneMatrices();
                 }
                 if (springRuntime != null) { springRuntime.captureBasePose(); springRuntime.update(dt); }
+                if (springRuntime != null && viewer.getAnimator() != null) viewer.getAnimator().updateBoneMatrices();
                 viewer.render(frameTimeNanos);
             } catch (Throwable error) {
                 Log.e(TAG, "Filament frame failed", error);
