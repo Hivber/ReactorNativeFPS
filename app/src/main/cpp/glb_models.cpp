@@ -212,7 +212,8 @@ static void updateSpringBones(GLBModel& model,std::vector<GLBNode>& nodes){
     float direction[3]={0.f,1.f,0.f};
     if(previousNode>=0&&(size_t)previousNode<nodes.size()){
      for(int k=0;k<3;k++)direction[k]=jointPos[k]-worlds[(size_t)previousNode*16+12+k];
-    }else{
+    }
+    if(springV3Length(direction)<1e-8f){
      const float up[3]={0.f,1.f,0.f};
      springQuatRotate(&worldRotations[(size_t)node*4],up,direction);
     }
