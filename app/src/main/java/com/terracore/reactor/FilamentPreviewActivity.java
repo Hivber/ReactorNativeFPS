@@ -127,7 +127,7 @@ public final class FilamentPreviewActivity extends Activity {
                     .viewport(Math.max(1, surfaceView.getWidth()), Math.max(1, surfaceView.getHeight()))
                     .build(Manipulator.Mode.ORBIT);
             viewer = new ModelViewer(surfaceView, engine, uiHelper, camera);
-            installPreviewLighting(engine);
+            configurePreviewStudioLights(engine);
             surfaceView.setOnTouchListener((view, event) -> {
                 if (viewer != null) viewer.onTouchEvent(event);
                 return true;
@@ -140,7 +140,7 @@ public final class FilamentPreviewActivity extends Activity {
     }
 
     /** Adds explicit studio lighting so models remain readable without an external IBL. */
-    private void installPreviewLighting(Engine engine) {
+    private void configurePreviewStudioLights(Engine engine) {
         int key = EntityManager.get().create();
         new LightManager.Builder(LightManager.Type.DIRECTIONAL)
                 .color(1.0f, 0.96f, 0.90f)
