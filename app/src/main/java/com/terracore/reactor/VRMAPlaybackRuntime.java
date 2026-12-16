@@ -63,14 +63,25 @@ final class VRMAPlaybackRuntime {
         materials = new UbershaderProvider(engine);
         loader = new AssetLoader(engine, materials, EntityManager.get());
         resources = new ResourceLoader(engine, true);
-        animationAsset = loader.createAsset(ByteBuffer.wrap(vrmaGlb));
-        if (animationAsset == null) throw new IllegalArgumentException("Filament 无法加载 VRMA 动画资源");
-        resources.loadResources(animationAsset);
-        animationAsset.releaseSourceData();
-        animator = animationAsset.getInstance().getAnimator();
-        if (animator == null || animator.getAnimationCount() == 0) throw new IllegalArgumentException("VRMA 中没有可播放的 glTF 动画");
-        duration = animator.getAnimationDuration(0);
-        if (!(duration > 0f)) throw new IllegalArgumentException("VRMA 动画时长无效");
+        FilamentAsset loadedAsset = null;
+        try {
+            loadedAsset = loader.createAsset(ByteBuffer.wrap(vrmaGlb));
+            if (loadedAsset == null) throw new IllegalArgumentException("Filament 无法加载 VRMA 动画资源");
+            animationAsset = loadedAsset;
+            resources.loadResources(animationAsset);
+            animationAsset.releaseSourceData();
+            animator = animationAsset.getInstance().getAnimator();
+            if (animator == null || animator.getAnimationCount() == 0) throw new IllegalArgumentException("VRMA 中没有可播放的 glTF 动画");
+            duration = animator.getAnimationDuration(0);
+            if (!(duration > 0f)) throw new IllegalArgumentException("VRMA 动画时长无效");
+        } catch (Exception failure) {
+            if (loadedAsset != null) try { loader.destroyAsset(loadedAsset); } catch (Throwable ignored) {}
+            try { resources.destroy(); } catch (Throwable ignored) {}
+            try { loader.destroy(); } catch (Throwable ignored) {}
+            try { materials.destroyMaterials(); } catch (Throwable ignored) {}
+            try { materials.destroy(); } catch (Throwable ignored) {}
+            throw failure;
+        }
 
         sourceInstances = mapNodes(animationAsset, sourceNodes);
         targetInstances = mapNodes(targetAsset, targetNodes);
