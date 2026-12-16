@@ -23,7 +23,7 @@ struct GLBNode{int parent=-1;float t[3]={0,0,0},q[4]={0,0,0,1},s[3]={1,1,1};bool
 struct GLBAnimChannel{int node=-1,path=0,interpolation=0,components=3;bool cubic=false;std::vector<float> times,values;};
 struct GLBClip{std::string name;float duration=0;std::vector<GLBAnimChannel> channels;};
 struct GLBSkin{std::vector<int> joints;std::vector<float> inverseBind;};
-struct SpringState{float current[3]={0,0,0};float previous[3]={0,0,0};bool initialized=false;};
+struct SpringState{float current[3]={0,0,0};float previous[3]={0,0,0};float lastOrigin[3]={0,0,0};float lastWorldRotation[4]={0,0,0,1};bool initialized=false;};
 struct GLBModel{std::vector<GLBPrimitive> parts;std::vector<GLBNode> nodes;std::vector<GLBSkin> skins;std::vector<GLBClip> clips;VRMInfo vrm;std::unordered_map<std::string,float> expressionWeights;std::vector<GLBNode> externalPose;bool externalPoseActive=false;std::vector<std::vector<SpringState>> springStates;std::chrono::steady_clock::time_point lastSpringUpdate{};bool springClockInitialized=false;};
 static std::unordered_map<std::string,GLBModel> gModels;
 static std::unordered_map<std::string,GLuint> gTextureCache;
@@ -174,13 +174,113 @@ static void springApplyColliders(const GLBModel& model,const VRMSpringChain& cha
  for(int groupIndex:chain.colliderGroups){if(groupIndex<0||(size_t)groupIndex>=model.vrm.springColliderGroups.size())continue;const auto& group=model.vrm.springColliderGroups[(size_t)groupIndex];for(int colliderIndex:group.colliders){if(colliderIndex<0||(size_t)colliderIndex>=model.vrm.springColliders.size())continue;const auto& col=model.vrm.springColliders[(size_t)colliderIndex];if(col.node<0||(size_t)col.node>=model.nodes.size())continue;float a[4]={col.offset[0],col.offset[1],col.offset[2],1.f},center[4];transform4(&worlds[(size_t)col.node*16],a,center);float delta[3]={tail[0]-center[0],tail[1]-center[1],tail[2]-center[2]};if(col.capsule){float b[4]={col.tail[0],col.tail[1],col.tail[2],1.f},end[4];transform4(&worlds[(size_t)col.node*16],b,end);float axis[3]={end[0]-center[0],end[1]-center[1],end[2]-center[2]};float denom=axis[0]*axis[0]+axis[1]*axis[1]+axis[2]*axis[2];float t=denom>1e-8f?(delta[0]*axis[0]+delta[1]*axis[1]+delta[2]*axis[2])/denom:0.f;t=std::max(0.f,std::min(1.f,t));for(int k=0;k<3;k++)delta[k]-=axis[k]*t;}float dist=springV3Length(delta),minimum=col.radius+joint.hitRadius;if(dist<minimum){if(dist<1e-6f){delta[0]=0.f;delta[1]=1.f;delta[2]=0.f;dist=1.f;}float push=(minimum-dist)/dist;for(int k=0;k<3;k++)tail[k]+=delta[k]*push;float radial[3]={tail[0]-jointPos[0],tail[1]-jointPos[1],tail[2]-jointPos[2]};float l=springV3Length(radial);if(l>1e-8f)for(int k=0;k<3;k++)tail[k]=jointPos[k]+radial[k]*(boneLength/l);}}}
 }
 static void updateSpringBones(GLBModel& model,std::vector<GLBNode>& nodes){
- if(model.vrm.springChains.empty())return;auto now=std::chrono::steady_clock::now();float frameDt=model.springClockInitialized?std::chrono::duration<float>(now-model.lastSpringUpdate).count():0.f;model.lastSpringUpdate=now;model.springClockInitialized=true;frameDt=std::max(0.f,std::min(.05f,frameDt));if(model.springStates.size()!=model.vrm.springChains.size())model.springStates.resize(model.vrm.springChains.size());const float step=1.f/60.f;int steps=std::max(1,std::min(3,(int)ceilf(frameDt/step)));float dt=frameDt>0.f?frameDt/steps:0.f;
- for(size_t ci=0;ci<model.vrm.springChains.size();ci++){const auto& chain=model.vrm.springChains[ci];auto& states=model.springStates[ci];if(states.size()!=chain.joints.size())states.resize(chain.joints.size());
-  for(size_t ji=0;ji<chain.joints.size();ji++){const auto& joint=chain.joints[ji];int node=joint.node;if(node<0||(size_t)node>=nodes.size())continue;int child=-1;if(ji+1<chain.joints.size()&&chain.joints[ji+1].node>=0&&(size_t)chain.joints[ji+1].node<nodes.size()&&nodes[(size_t)chain.joints[ji+1].node].parent==node)child=chain.joints[ji+1].node;else child=springFindChild(nodes,node);if(child<0)continue;
-   GLBNode childLocal=nodes[(size_t)child];ensureNodeTRS(childLocal);float localTail[3]={childLocal.t[0],childLocal.t[1],childLocal.t[2]};if(springV3Length(localTail)<1e-6f)continue;
-   std::vector<float> worlds(nodes.size()*16);std::vector<unsigned char> done(nodes.size(),0);for(size_t n=0;n<nodes.size();n++)worldNode((int)n,nodes,worlds,done);float jointPos[3]={worlds[(size_t)node*16+12],worlds[(size_t)node*16+13],worlds[(size_t)node*16+14]},childPos[3]={worlds[(size_t)child*16+12],worlds[(size_t)child*16+13],worlds[(size_t)child*16+14]},restDir[3]={childPos[0]-jointPos[0],childPos[1]-jointPos[1],childPos[2]-jointPos[2]};float boneLength=springV3Length(restDir);if(boneLength<1e-6f)continue;springV3Normalize(restDir);auto& state=states[ji];if(!state.initialized){std::memcpy(state.current,childPos,sizeof(childPos));std::memcpy(state.previous,childPos,sizeof(childPos));state.initialized=true;}
-   for(int st=0;st<steps;st++){if(dt<=0.f)break;float drag=std::max(0.f,std::min(.99f,joint.dragForce));float next[3];for(int k=0;k<3;k++){float velocity=(state.current[k]-state.previous[k])*(1.f-drag);next[k]=state.current[k]+velocity+(restDir[k]*joint.stiffness+joint.gravityDir[k]*joint.gravityPower)*dt*dt;}float radial[3]={next[0]-jointPos[0],next[1]-jointPos[1],next[2]-jointPos[2]};float l=springV3Length(radial);if(l>1e-8f)for(int k=0;k<3;k++)next[k]=jointPos[k]+radial[k]*(boneLength/l);springApplyColliders(model,chain,worlds,joint,jointPos,boneLength,next);std::memcpy(state.previous,state.current,sizeof(state.current));std::memcpy(state.current,next,sizeof(next));}
-   float desired[3]={state.current[0]-jointPos[0],state.current[1]-jointPos[1],state.current[2]-jointPos[2]};springV3Normalize(desired);int parent=nodes[(size_t)node].parent;float parentQ[4]={0,0,0,1};if(parent>=0){std::vector<float> cache(nodes.size()*4);std::vector<unsigned char> qdone(nodes.size(),0);for(size_t n=0;n<nodes.size();n++)worldQuat((int)n,nodes,cache,qdone);std::memcpy(parentQ,&cache[(size_t)parent*4],sizeof(parentQ));}float inverseParent[4];quatInv(parentQ,inverseParent);float desiredParent[3];springQuatRotate(inverseParent,desired,desiredParent);float baseQ[4];localQuat(nodes[(size_t)node],baseQ);float baseDir[3];springQuatRotate(baseQ,localTail,baseDir);springV3Normalize(baseDir);float deltaQ[4],newQ[4];springQuatFromTo(baseDir,desiredParent,deltaQ);quatMul(deltaQ,baseQ,newQ);ensureNodeTRS(nodes[(size_t)node]);std::memcpy(nodes[(size_t)node].q,newQ,sizeof(newQ));
+ if(model.vrm.springChains.empty()||nodes.empty())return;
+ auto now=std::chrono::steady_clock::now();
+ float frameDt=model.springClockInitialized?std::chrono::duration<float>(now-model.lastSpringUpdate).count():0.f;
+ model.lastSpringUpdate=now;
+ model.springClockInitialized=true;
+ frameDt=std::max(0.f,std::min(.1f,frameDt));
+ if(model.springStates.size()!=model.vrm.springChains.size())model.springStates.resize(model.vrm.springChains.size());
+ const float fixedStep=1.f/60.f;
+ int steps=std::max(1,std::min(6,(int)ceilf(frameDt/fixedStep)));
+ float dt=frameDt>0.f?frameDt/(float)steps:0.f;
+
+ for(size_t ci=0;ci<model.vrm.springChains.size();ci++){
+  const auto& chain=model.vrm.springChains[ci];
+  auto& states=model.springStates[ci];
+  if(states.size()!=chain.joints.size())states.resize(chain.joints.size());
+
+  // The final node in a VRM spring chain is a tail marker, not a simulated joint.
+  for(size_t ji=0;ji+1<chain.joints.size();ji++){
+   const auto& joint=chain.joints[ji];
+   const int node=joint.node;
+   const int tailNode=chain.joints[ji+1].node;
+   if(node<0||tailNode<0||(size_t)node>=nodes.size()||(size_t)tailNode>=nodes.size())continue;
+
+   std::vector<float> worlds(nodes.size()*16);
+   std::vector<unsigned char> worldDone(nodes.size(),0);
+   for(size_t n=0;n<nodes.size();n++)worldNode((int)n,nodes,worlds,worldDone);
+   std::vector<float> worldRotations(nodes.size()*4);
+   std::vector<unsigned char> rotationDone(nodes.size(),0);
+   for(size_t n=0;n<nodes.size();n++)worldQuat((int)n,nodes,worldRotations,rotationDone);
+
+   float jointPos[3]={worlds[(size_t)node*16+12],worlds[(size_t)node*16+13],worlds[(size_t)node*16+14]};
+   float tailPos[3]={worlds[(size_t)tailNode*16+12],worlds[(size_t)tailNode*16+13],worlds[(size_t)tailNode*16+14]};
+   float restDir[3]={tailPos[0]-jointPos[0],tailPos[1]-jointPos[1],tailPos[2]-jointPos[2]};
+   float boneLength=springV3Length(restDir);
+   if(boneLength<1e-6f)continue;
+   springV3Normalize(restDir);
+
+   auto& state=states[ji];
+   float jointWorldQ[4];
+   std::memcpy(jointWorldQ,&worldRotations[(size_t)node*4],sizeof(jointWorldQ));
+   if(!state.initialized){
+    std::memcpy(state.current,tailPos,sizeof(tailPos));
+    std::memcpy(state.previous,tailPos,sizeof(tailPos));
+    std::memcpy(state.lastOrigin,jointPos,sizeof(jointPos));
+    std::memcpy(state.lastWorldRotation,jointWorldQ,sizeof(jointWorldQ));
+    state.initialized=true;
+   }else{
+    // Carry the Verlet state with animated/root motion so turning and translation
+    // do not leave the spring tail behind in stale world space.
+    float inverseLast[4],deltaQ[4];
+    quatInv(state.lastWorldRotation,inverseLast);
+    quatMul(jointWorldQ,inverseLast,deltaQ);
+    float currentOffset[3]={state.current[0]-state.lastOrigin[0],state.current[1]-state.lastOrigin[1],state.current[2]-state.lastOrigin[2]};
+    float previousOffset[3]={state.previous[0]-state.lastOrigin[0],state.previous[1]-state.lastOrigin[1],state.previous[2]-state.lastOrigin[2]};
+    float rotatedCurrent[3],rotatedPrevious[3];
+    springQuatRotate(deltaQ,currentOffset,rotatedCurrent);
+    springQuatRotate(deltaQ,previousOffset,rotatedPrevious);
+    for(int k=0;k<3;k++){
+     state.current[k]=jointPos[k]+rotatedCurrent[k];
+     state.previous[k]=jointPos[k]+rotatedPrevious[k];
+    }
+    std::memcpy(state.lastOrigin,jointPos,sizeof(jointPos));
+    std::memcpy(state.lastWorldRotation,jointWorldQ,sizeof(jointWorldQ));
+   }
+
+   for(int step=0;step<steps;step++){
+    if(dt<=0.f)break;
+    float drag=std::max(0.f,std::min(1.f,joint.dragForce));
+    float gravityDir[3]={joint.gravityDir[0],joint.gravityDir[1],joint.gravityDir[2]};
+    springV3Normalize(gravityDir);
+    float next[3];
+    for(int k=0;k<3;k++){
+     float inertia=(state.current[k]-state.previous[k])*(1.f-drag);
+     float force=restDir[k]*joint.stiffness+gravityDir[k]*joint.gravityPower;
+     next[k]=state.current[k]+inertia+force*dt;
+    }
+    float radial[3]={next[0]-jointPos[0],next[1]-jointPos[1],next[2]-jointPos[2]};
+    float radialLength=springV3Length(radial);
+    if(radialLength>1e-8f)for(int k=0;k<3;k++)next[k]=jointPos[k]+radial[k]*(boneLength/radialLength);
+    springApplyColliders(model,chain,worlds,joint,jointPos,boneLength,next);
+    std::memcpy(state.previous,state.current,sizeof(state.current));
+    std::memcpy(state.current,next,sizeof(next));
+   }
+
+   float desiredWorld[3]={state.current[0]-jointPos[0],state.current[1]-jointPos[1],state.current[2]-jointPos[2]};
+   springV3Normalize(desiredWorld);
+   float parentWorldQ[4]={0,0,0,1};
+   int parent=nodes[(size_t)node].parent;
+   if(parent>=0&&(size_t)parent<nodes.size())std::memcpy(parentWorldQ,&worldRotations[(size_t)parent*4],sizeof(parentWorldQ));
+   float inverseParent[4],desiredParent[3];
+   quatInv(parentWorldQ,inverseParent);
+   springQuatRotate(inverseParent,desiredWorld,desiredParent);
+
+   // Use the actual vector from this joint to the next listed joint. This also
+   // handles valid VRM chains that skip intermediate glTF nodes.
+   float inverseJoint[4],worldTailVector[3]={tailPos[0]-jointPos[0],tailPos[1]-jointPos[1],tailPos[2]-jointPos[2]},localTail[3];
+   quatInv(jointWorldQ,inverseJoint);
+   springQuatRotate(inverseJoint,worldTailVector,localTail);
+   float baseQ[4],baseDir[3],deltaQ[4],newQ[4];
+   localQuat(nodes[(size_t)node],baseQ);
+   springQuatRotate(baseQ,localTail,baseDir);
+   springV3Normalize(baseDir);
+   springQuatFromTo(baseDir,desiredParent,deltaQ);
+   quatMul(deltaQ,baseQ,newQ);
+   normalizeQuat(newQ);
+   ensureNodeTRS(nodes[(size_t)node]);
+   std::memcpy(nodes[(size_t)node].q,newQ,sizeof(newQ));
   }
  }
 }
