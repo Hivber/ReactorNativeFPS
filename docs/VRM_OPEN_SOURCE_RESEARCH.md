@@ -226,3 +226,11 @@ VRMA 是独立 glTF 文件，根级扩展是 `VRMC_vrm_animation`，不要求同
 - Preset/custom expression animation nodes are mapped by name to the target VRM expression and their translation X channel is clamped to [0,1].
 - The target model's normal GLB pose path is unchanged unless `glbApplyVRMA` activates an external pose; `glbClearVRMA` restores the model's original animation path.
 - Current limits: VRMA LookAt node conversion, missing target-bone chain folding, animation crossfade, and full VRM 0.x normalized-rest compatibility remain to be completed and tested with real VRM/VRMA fixtures.
+
+
+### 9.6 Spring Bone collider data model
+
+- Added VRM 1.0 sphere/capsule collider parsing, collider groups, and spring-to-group references.
+- Added VRM 0.x secondaryAnimation collider-group parsing as sphere colliders and linked legacy bone-group references.
+- Collider and node indices are validated without compacting the collider array, preserving the stable indices referenced by collider groups.
+- This is the data stage only; fixed-step Verlet simulation, center-space handling, collision projection, and rotation application are still in progress.

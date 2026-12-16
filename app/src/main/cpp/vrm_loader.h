@@ -10,6 +10,8 @@ struct VRMMorphBind { std::string expression; int node=-1; int mesh=-1; int targ
 struct VRMExpression { std::string name; bool isBinary=false; std::vector<VRMMorphBind> morphBinds; };
 struct VRMExpressionNode { std::string name; int node=-1; };
 struct VRMSpringJoint { int node=-1; float hitRadius=0.f; float stiffness=1.f; float gravityPower=0.f; float gravityDir[3]={0.f,-1.f,0.f}; float dragForce=.4f; };
+struct VRMSpringCollider { int node=-1; bool capsule=false; float offset[3]={0.f,0.f,0.f}; float tail[3]={0.f,0.f,0.f}; float radius=0.f; };
+struct VRMSpringColliderGroup { std::string name; std::vector<int> colliders; };
 struct VRMSpringChain { std::string name; std::vector<VRMSpringJoint> joints; std::vector<int> colliderGroups; };
 struct VRMNodeConstraint { int node=-1; int source=-1; std::string type; float weight=1.f; };
 struct VRMMtoonMaterialInfo {
@@ -33,6 +35,8 @@ struct VRMInfo {
     std::vector<VRMHumanoidBone> humanoidBones;
     std::vector<VRMExpression> expressions;
     std::vector<VRMSpringChain> springChains;
+    std::vector<VRMSpringCollider> springColliders;
+    std::vector<VRMSpringColliderGroup> springColliderGroups;
     std::vector<VRMNodeConstraint> nodeConstraints;
     std::vector<VRMMtoonMaterialInfo> mtoonMaterials;
 };
