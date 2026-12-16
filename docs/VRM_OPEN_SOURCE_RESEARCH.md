@@ -194,3 +194,12 @@
 - 所有 extension 数据在 cgltf_data 释放前复制到自有结构，避免悬空指针。
 
 注意：上述为运行时数据层，不等于 Morph GPU/CPU 变形、Spring Bone 物理或 MToon shader 已经完成。后续阶段必须把这些描述数据连接到角色实例和实际绘制流程。
+
+
+### 9.3 第二轮运行时接线补充
+
+- Morph Target delta POSITION / NORMAL accessor 已进入每个 primitive 的运行时缓存；Expression 权重在绘制前合成到顶点，再进入现有 CPU skinning，避免表情变形被蒙皮覆盖。
+- 增加 `glbSetExpression`、`glbClearExpressions`、`glbGetVRMInfo` 原生接口，支持通过模型名与 preset/custom 表情名驱动权重。
+- VRM 0.x 的旧式 mesh-index 绑定按 glTF mesh 索引匹配 primitive，兼容同一 mesh 被多个 node 实例化。
+- MToon 1.0 参数已接入 GLES 3 shader 的 toon 阴影分段与基础 rim 项；VRM 0.x MaterialProperties 的常用 MToon 参数也纳入同一材质数据结构。
+- 当前 MToon 仍是基础实现：尚未完成 outline geometry、matcap、UV animation、完整 alpha/emission/normal map 细节与规范逐项验证。

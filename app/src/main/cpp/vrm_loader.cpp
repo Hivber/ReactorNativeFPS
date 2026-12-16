@@ -75,7 +75,7 @@ static void parseSpring0(const json& source,VRMInfo& out){
   (void)center;if(!chain.joints.empty())out.springChains.push_back(std::move(chain));
  }
 }
-static void parseMtoon(const cgltf_data* data,VRMInfo& out){
+static void parseVrm0Mtoon(const json& source,VRMInfo& out){if(!source.contains("materialProperties")||!source["materialProperties"].is_array())return;for(size_t i=0;i<source["materialProperties"].size();i++){const auto& m=source["materialProperties"][i];if(!m.is_object()||jsonString(m,"shader").find("MToon")==std::string::npos)continue;VRMMtoonMaterialInfo x;x.materialIndex=(uint32_t)i;if(m.contains("floatProperties")&&m["floatProperties"].is_object()){const auto& f=m["floatProperties"];x.shadingToonyFactor=f.value("_ToonyFactor",.9f);x.shadingShiftFactor=f.value("_ShadeShift",0.f);x.parametricRimFresnelPower=f.value("_RimFresnelPower",5.f);x.parametricRimLift=f.value("_RimLift",0.f);x.outlineWidthFactor=f.value("_OutlineWidth",0.f);}if(m.contains("vectorProperties")&&m["vectorProperties"].is_object()){const auto& v=m["vectorProperties"];if(v.contains("_ShadeColor")&&v["_ShadeColor"].is_array()&&v["_ShadeColor"].size()>=3)for(int k=0;k<3;k++)if(v["_ShadeColor"][k].is_number())x.shadeColor[k]=v["_ShadeColor"][k].get<float>();}out.mtoonMaterials.push_back(x);}}\nstatic void parseMtoon(const cgltf_data* data,VRMInfo& out){
  if(!data||!data->materials)return;for(cgltf_size i=0;i<data->materials_count;i++){const auto& m=data->materials[i];auto* ext=findExtension(m.extensions,m.extensions_count,"VRMC_materials_mtoon");if(!ext||!ext->data)continue;
   try{json j=json::parse(ext->data);VRMMtoonMaterialInfo x;x.materialIndex=(uint32_t)i;x.shadingToonyFactor=jsonFloat(j,"shadingToonyFactor",.9f);x.shadingShiftFactor=jsonFloat(j,"shadingShiftFactor",0.f);x.giEqualizationFactor=jsonFloat(j,"giEqualizationFactor",.9f);x.outlineWidthFactor=jsonFloat(j,"outlineWidthFactor",0.f);
    if(j.contains("shadeColorFactor")&&j["shadeColorFactor"].is_object()&&j["shadeColorFactor"].contains("rgb"))for(int k=0;k<3;k++)x.shadeColor[k]=j["shadeColorFactor"]["rgb"][k].get<float>();
@@ -91,7 +91,7 @@ bool vrmInspectExtensions(const cgltf_data* data,VRMInfo* out){
    if(j.contains("meta")&&j["meta"].is_object()){out->title=jsonString(j["meta"],"name");if(j["meta"].contains("authors")&&j["meta"]["authors"].is_array())for(const auto& a:j["meta"]["authors"])if(a.is_string()){if(!out->author.empty())out->author+=", ";out->author+=a.get<std::string>();}}
    parseVrm1Humanoid(j,*out);parseVrm1Expressions(j,*out,data);
   }else if(v0&&v0->data){json j=json::parse(v0->data);out->valid=true;out->version=0;out->specVersion=jsonString(j,"specVersion");if(j.contains("meta")&&j["meta"].is_object()){out->title=jsonString(j["meta"],"title");out->author=jsonString(j["meta"],"author");}
-   parseVrm0Humanoid(j,*out);parseVrm0Expressions(j,*out,data);parseSpring0(j,*out);
+   parseVrm0Humanoid(j,*out);parseVrm0Expressions(j,*out,data);parseSpring0(j,*out);parseVrm0Mtoon(j,*out);
   }else return false;
   auto* spring=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_springBone");if(spring&&spring->data&&out->version==1)parseSpring1(json::parse(spring->data),*out);
   auto* anim=findExtension(data->data_extensions,data->data_extensions_count,"VRMC_vrm_animation");if(anim&&anim->data){json a=json::parse(anim->data);out->hasVrmAnimation=a.is_object()&&a.contains("specVersion");}
