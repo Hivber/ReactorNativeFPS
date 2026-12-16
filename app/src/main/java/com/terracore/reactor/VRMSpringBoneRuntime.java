@@ -352,6 +352,7 @@ final class VRMSpringBoneRuntime {
     }
 
     private void resolveCollisions(Chain chain, Joint joint, float[] tail, float[] origin, float boneLength) {
+        for (int pass = 0; pass < 3; pass++) {
         for (int groupIndex : chain.colliderGroups) {
             if (groupIndex < 0 || groupIndex >= colliderGroups.size()) continue;
             for (int colliderIndex : colliderGroups.get(groupIndex).colliders) {
@@ -383,6 +384,7 @@ final class VRMSpringBoneRuntime {
                     constrainLength(tail, origin, boneLength);
                 }
             }
+        }
         }
     }
 
