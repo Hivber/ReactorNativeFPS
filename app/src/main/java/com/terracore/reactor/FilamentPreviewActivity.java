@@ -16,6 +16,8 @@ import android.graphics.Typeface;
 import android.util.Log;
 
 import com.google.android.filament.Engine;
+import com.google.android.filament.EntityManager;
+import com.google.android.filament.LightManager;
 import com.google.android.filament.android.UiHelper;
 import com.google.android.filament.utils.ModelViewer;
 import com.google.android.filament.utils.Manipulator;
@@ -44,6 +46,8 @@ public final class FilamentPreviewActivity extends Activity {
     private TextView status;
     private int selectedModel = 0;
     private boolean resumed = false;
+    private int keyLightEntity = 0;
+    private int fillLightEntity = 0;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
@@ -124,6 +128,7 @@ public final class FilamentPreviewActivity extends Activity {
                     .viewport(Math.max(1, surfaceView.getWidth()), Math.max(1, surfaceView.getHeight()))
                     .build(Manipulator.Mode.ORBIT);
             viewer = new ModelViewer(surfaceView, engine, uiHelper, camera);
+            installPreviewLighting(engine);
             surfaceView.setOnTouchListener((view, event) -> {
                 if (viewer != null) viewer.onTouchEvent(event);
                 return true;
@@ -133,6 +138,26 @@ public final class FilamentPreviewActivity extends Activity {
             Log.e(TAG, "Filament initialization failed", error);
             status.setText("Filament 初始化失败: " + error.getClass().getSimpleName());
         }
+    }
+
+    private void installPreviewLighting(Engine engine) {
+        // ModelViewer's default environment can be too dim for assets with no baked lighting.
+        // Add broad, shadow-free key and fill lights so base-color textures remain readable.
+        keyLightEntity = EntityManager.get().create();
+        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(1.0f, 0.96f, 0.90f)
+                .intensity(65000.0f)
+                .direction(-0.35f, -1.0f, -0.45f)
+                .build(engine, keyLightEntity);
+        viewer.getScene().addEntity(keyLightEntity);
+
+        fillLightEntity = EntityManager.get().create();
+        new LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(0.72f, 0.82f, 1.0f)
+                .intensity(18000.0f)
+                .direction(0.55f, -0.25f, 0.60f)
+                .build(engine, fillLightEntity);
+        viewer.getScene().addEntity(fillLightEntity);
     }
 
     private void loadModel(int index) {
@@ -146,7 +171,7 @@ public final class FilamentPreviewActivity extends Activity {
             byte[] bytes = output.toByteArray();
             viewer.loadModelGlb(ByteBuffer.wrap(bytes));
             viewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
-            status.setText("Filament 1.82.0 | " + MODEL_IDS[selectedModel] +
+            status.setText("Filament 1.75.0 | " + MODEL_IDS[selectedModel] +
                     " | GLB " + bytes.length / 1024 + " KB");
             Log.i(TAG, "Loaded " + MODEL_FILES[selectedModel] + " (" + bytes.length + " bytes)");
         } catch (Throwable error) {
