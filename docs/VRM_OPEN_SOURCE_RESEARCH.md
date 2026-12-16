@@ -258,3 +258,11 @@ VRMA 是独立 glTF 文件，根级扩展是 `VRMC_vrm_animation`，不要求同
 - Parser now retains `rollAxis` / `aimAxis` in addition to source node, target node, type, and weight.
 - Runtime resolves constraints after animation sampling and before Spring Bone. Rotation constraints blend source model-space orientation into target-local space; roll constraints extract the source twist around the configured axis; aim constraints rotate the configured local axis toward the source node.
 - Constraint weights are clamped to [0,1]. Remaining work: verify axis-space conventions against official test assets, implement rotation-axis masks/extended constraints where present, and add cycle/order validation for constraint dependency graphs.
+
+
+### 9.10 Expression material and texture bindings
+
+- VRM 1.0 `materialColorBinds` and `textureTransformBinds` are now retained per expression; VRM 0.x `materialValues` are mapped by material name into the same runtime representation for base/shade color.
+- The GLES material path accumulates base-color and MToon shade-color deltas relative to the original material, and applies per-material UV scale/offset to base, metallic-roughness, and normal textures.
+- Material indices are validated against the glTF material table. Parser self-tests now cover morph, material-color, and texture-transform expression records.
+- Still not complete: emission/rim/matcap/outline color binds, texture-transform base offsets from KHR_texture_transform, overrideBlink/overrideLookAt/overrideMouth arbitration, and MToon outline rendering.

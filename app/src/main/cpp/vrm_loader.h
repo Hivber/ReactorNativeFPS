@@ -7,7 +7,9 @@ struct cgltf_data;
 
 struct VRMHumanoidBone { std::string name; int node=-1; };
 struct VRMMorphBind { std::string expression; int node=-1; int mesh=-1; int targetIndex=-1; float weight=0.f; bool legacyMeshBinding=false; };
-struct VRMExpression { std::string name; bool isBinary=false; std::vector<VRMMorphBind> morphBinds; };
+struct VRMMaterialColorBind { int material=-1; std::string type; float targetValue[4]={1.f,1.f,1.f,1.f}; };
+struct VRMTextureTransformBind { int material=-1; float scale[2]={1.f,1.f}; float offset[2]={0.f,0.f}; };
+struct VRMExpression { std::string name; bool isBinary=false; std::vector<VRMMorphBind> morphBinds; std::vector<VRMMaterialColorBind> materialColorBinds; std::vector<VRMTextureTransformBind> textureTransformBinds; };
 struct VRMExpressionNode { std::string name; int node=-1; };
 struct VRMSpringJoint { int node=-1; float hitRadius=0.f; float stiffness=1.f; float gravityPower=0.f; float gravityDir[3]={0.f,-1.f,0.f}; float dragForce=.4f; };
 struct VRMSpringCollider { int node=-1; bool capsule=false; float offset[3]={0.f,0.f,0.f}; float tail[3]={0.f,0.f,0.f}; float radius=0.f; };
