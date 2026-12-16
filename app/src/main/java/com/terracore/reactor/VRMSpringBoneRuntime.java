@@ -197,10 +197,9 @@ final class VRMSpringBoneRuntime {
         if (rawGroups != null) {
             for (int i = 0; i < rawGroups.length(); i++) {
                 JSONObject raw = rawGroups.optJSONObject(i);
-                if (raw == null) continue;
-                int node = raw.optInt("node", -1);
+                int node = raw == null ? -1 : raw.optInt("node", -1);
                 ColliderGroup group = new ColliderGroup();
-                JSONArray entries = raw.optJSONArray("colliders");
+                JSONArray entries = raw == null ? null : raw.optJSONArray("colliders");
                 if (entries != null) for (int k = 0; k < entries.length(); k++) {
                     JSONObject entry = entries.optJSONObject(k);
                     if (entry == null) continue;
