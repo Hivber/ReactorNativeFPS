@@ -160,8 +160,14 @@ final class VRMAPlaybackRuntime {
                 float[] sourceRestLocal = sourceRestLocal(sourceNode);
                 float[] targetBase = targetRestLocal.get("hips");
                 if (sourceRestLocal != null && targetBase != null) {
-                    float[] moved = targetBase.clone();
-                    for (int k = 0; k < 3; k++) moved[12 + k] += (sourceLocal[12 + k] - sourceRestLocal[12 + k]) * translationScale;
+                    // Preserve the retargeted hips rotation/scale. Replacing the
+                    // whole matrix with targetBase here silently discarded the
+                    // animated hips rotation after it had just been applied.
+                    float[] moved = tm.getTransform(targetInstance, new float[16]);
+                    for (int k = 0; k < 3; k++) {
+                        moved[12 + k] = targetBase[12 + k] +
+                                (sourceLocal[12 + k] - sourceRestLocal[12 + k]) * translationScale;
+                    }
                     tm.setTransform(targetInstance, moved);
                 }
             }
