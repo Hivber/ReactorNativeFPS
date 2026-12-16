@@ -13,7 +13,7 @@ struct VRMSpringJoint { int node=-1; float hitRadius=0.f; float stiffness=1.f; f
 struct VRMSpringCollider { int node=-1; bool capsule=false; float offset[3]={0.f,0.f,0.f}; float tail[3]={0.f,0.f,0.f}; float radius=0.f; };
 struct VRMSpringColliderGroup { std::string name; std::vector<int> colliders; };
 struct VRMSpringChain { std::string name; std::vector<VRMSpringJoint> joints; std::vector<int> colliderGroups; };
-struct VRMNodeConstraint { int node=-1; int source=-1; std::string type; float weight=1.f; };
+struct VRMNodeConstraint { int node=-1; int source=-1; std::string type; float weight=1.f; float axis[3]={0.f,1.f,0.f}; };
 struct VRMLookAtRange { float inputMaxValue=90.f; float outputScale=10.f; };
 struct VRMMtoonMaterialInfo {
     uint32_t materialIndex=0;

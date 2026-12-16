@@ -251,3 +251,10 @@ VRMA 是独立 glTF 文件，根级扩展是 `VRMC_vrm_animation`，不要求同
 - VRMA playback reads the animation LookAt node quaternion and converts it to yaw/pitch. Expression-mode avatars receive lookLeft/lookRight/lookUp/lookDown weights; bone-mode avatars receive leftEye/rightEye local rotations with the correct inner/outer range-map selection.
 - The range mapping follows the VRM specification's clamp-and-scale rule, including the zero-input-range edge case.
 - Remaining validation: compare Euler extraction and YXZ quaternion construction against official VRM sample assets, and account for the source/target LookAt-space offset when driving from a world-space target.
+
+
+### 9.9 VRMC_node_constraint runtime
+
+- Parser now retains `rollAxis` / `aimAxis` in addition to source node, target node, type, and weight.
+- Runtime resolves constraints after animation sampling and before Spring Bone. Rotation constraints blend source model-space orientation into target-local space; roll constraints extract the source twist around the configured axis; aim constraints rotate the configured local axis toward the source node.
+- Constraint weights are clamped to [0,1]. Remaining work: verify axis-space conventions against official test assets, implement rotation-axis masks/extended constraints where present, and add cycle/order validation for constraint dependency graphs.
