@@ -193,8 +193,9 @@ static void updateSpringBones(GLBModel& model,std::vector<GLBNode>& nodes){
   // The final node in a VRM spring chain is a tail marker, not a simulated joint.
   for(size_t ji=0;ji+1<chain.joints.size();ji++){
    const auto& joint=chain.joints[ji];
+   const auto& tailJoint=chain.joints[ji+1];
    const int node=joint.node;
-   const int tailNode=chain.joints[ji+1].node;
+   const int tailNode=tailJoint.node;
    if(node<0||tailNode<0||(size_t)node>=nodes.size()||(size_t)tailNode>=nodes.size())continue;
 
    std::vector<float> worlds(nodes.size()*16);
@@ -205,7 +206,21 @@ static void updateSpringBones(GLBModel& model,std::vector<GLBNode>& nodes){
    for(size_t n=0;n<nodes.size();n++)worldQuat((int)n,nodes,worldRotations,rotationDone);
 
    float jointPos[3]={worlds[(size_t)node*16+12],worlds[(size_t)node*16+13],worlds[(size_t)node*16+14]};
-   float tailPos[3]={worlds[(size_t)tailNode*16+12],worlds[(size_t)tailNode*16+13],worlds[(size_t)tailNode*16+14]};
+   float tailPos[3];
+   if(tailJoint.virtualTail){
+    int previousNode=ji>0?chain.joints[ji-1].node:nodes[(size_t)node].parent;
+    float direction[3]={0.f,1.f,0.f};
+    if(previousNode>=0&&(size_t)previousNode<nodes.size()){
+     for(int k=0;k<3;k++)direction[k]=jointPos[k]-worlds[(size_t)previousNode*16+12+k];
+    }else{
+     const float up[3]={0.f,1.f,0.f};
+     springQuatRotate(&worldRotations[(size_t)node*4],up,direction);
+    }
+    springV3Normalize(direction);
+    for(int k=0;k<3;k++)tailPos[k]=jointPos[k]+direction[k]*.07f;
+   }else{
+    for(int k=0;k<3;k++)tailPos[k]=worlds[(size_t)tailNode*16+12+k];
+   }
    float restDir[3]={tailPos[0]-jointPos[0],tailPos[1]-jointPos[1],tailPos[2]-jointPos[2]};
    float boneLength=springV3Length(restDir);
    if(boneLength<1e-6f)continue;
