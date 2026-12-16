@@ -336,14 +336,15 @@ final class VRMSpringBoneRuntime {
                     float drag = clamp(joint.drag, 0f, 1f);
                     float[] gravity = {joint.gx, joint.gy, joint.gz};
                     gravity = normalize(gravity);
-                    // Verlet integration: acceleration contributes over dt squared.
-                    // Exponential damping keeps the response stable when frame pacing varies.
+                    // VRMC_springBone reference integration: stiffness and gravity
+                    // are velocity-like offsets scaled once by deltaTime.
+                    // Exponential damping makes the per-frame drag stable at variable FPS.
                     float damping = (float) Math.pow(1f - drag, subDt * 60f);
-                    float dtSquared = subDt * subDt;
                     for (int k = 0; k < 3; k++) {
-                        float velocity = (joint.current[k] - joint.previous[k]) * damping;
-                        float acceleration = restVector[k] * joint.stiffness + gravity[k] * joint.gravityPower;
-                        next[k] = joint.current[k] + velocity + acceleration * dtSquared;
+                        float inertia = (joint.current[k] - joint.previous[k]) * damping;
+                        float stiffness = restVector[k] * joint.stiffness * subDt;
+                        float external = gravity[k] * joint.gravityPower * subDt;
+                        next[k] = joint.current[k] + inertia + stiffness + external;
                     }
                     constrainLength(next, origin, boneLength);
                     resolveCollisions(chain, joint, next, origin, boneLength);
