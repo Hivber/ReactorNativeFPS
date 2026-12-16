@@ -360,12 +360,16 @@ public final class FilamentPreviewActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        previousFrameNanos = 0L;
+        if (springRuntime != null) springRuntime.reset();
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         Choreographer.getInstance().postFrameCallback(frameCallback);
     }
 
     @Override protected void onPause() {
         resumed = false;
+        previousFrameNanos = 0L;
+        if (springRuntime != null) springRuntime.reset();
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         if (viewer != null) {
             try { viewer.getEngine().flushAndWait(); }
