@@ -369,9 +369,12 @@ final class VRMSpringBoneRuntime {
                 }
                 float[] delta = subtract(tail, closest);
                 float distance = length(delta);
-                float scale = Math.max(length(new float[]{world[0], world[1], world[2]}),
+                float colliderScale = Math.max(length(new float[]{world[0], world[1], world[2]}),
                         Math.max(length(new float[]{world[4], world[5], world[6]}), length(new float[]{world[8], world[9], world[10]})));
-                float minimum = collider.radius * scale + joint.hitRadius;
+                float[] jointWorld = tm.getWorldTransform(instances[joint.node], new float[16]);
+                float jointScale = Math.max(length(new float[]{jointWorld[0], jointWorld[1], jointWorld[2]}),
+                        Math.max(length(new float[]{jointWorld[4], jointWorld[5], jointWorld[6]}), length(new float[]{jointWorld[8], jointWorld[9], jointWorld[10]})));
+                float minimum = collider.radius * colliderScale + joint.hitRadius * jointScale;
                 if (distance < minimum) {
                     if (distance < EPS) { delta[0] = 0; delta[1] = 1; delta[2] = 0; distance = 1; }
                     float push = (minimum - distance) / distance;
