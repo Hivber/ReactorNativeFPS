@@ -182,6 +182,10 @@ static void parseSpring0(const json& source,const cgltf_data* data,VRMInfo& out)
      std::memcpy(joint.gravityDir,gravityDir,sizeof(gravityDir));
      chain.joints.push_back(joint);
     }
+    VRMSpringJoint virtualTail;
+    virtualTail.node=nodes.back();
+    virtualTail.virtualTail=true;
+    chain.joints.push_back(virtualTail);
     out.springChains.push_back(std::move(chain));
    }
   }
