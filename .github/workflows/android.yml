@@ -35,7 +35,8 @@ jobs:
             exit 1
           fi
           echo "JNI simulation/render separation verified."
-          grep -q "pistolBasis.v\[0\]=-dir.x" app/src/main/cpp/reactor_native.cpp
+          grep -q "pistolBasis.v\[0\]=dir.x" app/src/main/cpp/reactor_native.cpp
+          grep -q "pistolBasis.v\[8\]=-right.x" app/src/main/cpp/reactor_native.cpp
           echo "Filament runtime version and cgltf implementation wiring verified."
 
       - name: Verify committed game assets (no network downloads)
