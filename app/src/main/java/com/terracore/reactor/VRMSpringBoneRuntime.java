@@ -250,7 +250,7 @@ final class VRMSpringBoneRuntime {
                 List<List<Integer>> paths = new ArrayList<>();
                 appendLegacySpringPaths(root, new ArrayList<>(), new HashSet<>(), paths);
                 for (List<Integer> path : paths) {
-                    if (path.size() < 2) continue;
+                    if (path.isEmpty()) continue;
                     Chain chain = new Chain();
                     chain.colliderGroups.addAll(colliderRefs);
                     for (int node : path) {
@@ -272,12 +272,15 @@ final class VRMSpringBoneRuntime {
                     virtualTail.virtualTail = true;
                     float[] terminalWorld = tm.getWorldTransform(instances[virtualTail.node], new float[16]);
                     float[] terminalPosition = {terminalWorld[12], terminalWorld[13], terminalWorld[14]};
-                    int previousNode = path.get(path.size() - 2);
-                    float[] previousWorld = tm.getWorldTransform(instances[previousNode], new float[16]);
-                    float[] directionWorld = normalize(new float[]{
-                            terminalPosition[0] - previousWorld[12],
-                            terminalPosition[1] - previousWorld[13],
-                            terminalPosition[2] - previousWorld[14]});
+                    float[] directionWorld = new float[3];
+                    if (path.size() >= 2) {
+                        int previousNode = path.get(path.size() - 2);
+                        float[] previousWorld = tm.getWorldTransform(instances[previousNode], new float[16]);
+                        directionWorld = normalize(new float[]{
+                                terminalPosition[0] - previousWorld[12],
+                                terminalPosition[1] - previousWorld[13],
+                                terminalPosition[2] - previousWorld[14]});
+                    }
                     if (length(directionWorld) < EPS) {
                         directionWorld = normalize(new float[]{terminalWorld[4], terminalWorld[5], terminalWorld[6]});
                         if (length(directionWorld) < EPS) directionWorld = new float[]{0f, 1f, 0f};
@@ -310,7 +313,7 @@ final class VRMSpringBoneRuntime {
             extended = true;
             appendLegacySpringPaths(child, path, stack, output);
         }
-        if (!extended && path.size() >= 2) output.add(new ArrayList<>(path));
+        if (!extended && !path.isEmpty()) output.add(new ArrayList<>(path));
         path.remove(path.size() - 1);
         stack.remove(node);
     }
