@@ -278,7 +278,10 @@ final class VRMSpringBoneRuntime {
                             terminalPosition[0] - previousWorld[12],
                             terminalPosition[1] - previousWorld[13],
                             terminalPosition[2] - previousWorld[14]});
-                    if (length(directionWorld) < EPS) directionWorld = new float[]{0f, 1f, 0f};
+                    if (length(directionWorld) < EPS) {
+                        directionWorld = normalize(new float[]{terminalWorld[4], terminalWorld[5], terminalWorld[6]});
+                        if (length(directionWorld) < EPS) directionWorld = new float[]{0f, 1f, 0f};
+                    }
                     float[] inverseTerminal = inverseMatrix(terminalWorld);
                     float[] virtualEndLocal = transformPoint(inverseTerminal, new float[]{
                             terminalPosition[0] + directionWorld[0] * 0.07f,
