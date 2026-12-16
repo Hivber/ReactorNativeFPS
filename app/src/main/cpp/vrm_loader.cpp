@@ -83,7 +83,7 @@ static void parseSpring1(const json& source,VRMInfo& out){
    out.springColliders.push_back(col);
   }
  }
- if(source.contains("colliderGroups")&&source["colliderGroups"].is_array())for(const auto& raw:source["colliderGroups"]){if(!raw.is_object())continue;VRMSpringColliderGroup group;group.name=jsonString(raw,"name");if(raw.contains("colliders")&&raw["colliders"].is_array())for(const auto& x:raw["colliders"])if(x.is_number_integer())group.colliders.push_back(x.get<int>());out.springColliderGroups.push_back(std::move(group));}
+ if(source.contains("colliderGroups")&&source["colliderGroups"].is_array())for(const auto& raw:source["colliderGroups"]){VRMSpringColliderGroup group;if(raw.is_object()){group.name=jsonString(raw,"name");if(raw.contains("colliders")&&raw["colliders"].is_array())for(const auto& x:raw["colliders"])if(x.is_number_integer())group.colliders.push_back(x.get<int>());}out.springColliderGroups.push_back(std::move(group));}
  if(!source.contains("springs")||!source["springs"].is_array())return;
  for(const auto& s:source["springs"]){if(!s.is_object())continue;VRMSpringChain chain;chain.name=jsonString(s,"name");
   if(s.contains("colliderGroups")&&s["colliderGroups"].is_array())for(const auto& g:s["colliderGroups"])if(g.is_number_integer())chain.colliderGroups.push_back(g.get<int>());
