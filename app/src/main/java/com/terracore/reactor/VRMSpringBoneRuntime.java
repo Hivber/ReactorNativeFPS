@@ -31,6 +31,7 @@ final class VRMSpringBoneRuntime {
     private final JSONArray nodes;
     private final List<Chain> chains=new ArrayList<>();
     private final float[][] basePose;
+    private final float[][] basePose;
     private boolean enabled=true;
     private int jointCount=0;
 
@@ -39,6 +40,8 @@ final class VRMSpringBoneRuntime {
         entities=asset.getEntities();
         instances=new int[entities.length];
         for(int i=0;i<entities.length;i++) instances[i]=tm.getInstance(entities[i]);
+        basePose=new float[entities.length][];
+        for(int i=0;i<entities.length;i++) basePose[i]=tm.getTransform(instances[i],new float[16]);
         basePose=new float[entities.length][];
         for(int i=0;i<entities.length;i++) basePose[i]=tm.getTransform(instances[i],new float[16]);
         JSONObject root=new JSONObject(readJsonChunk(glb));
