@@ -37,7 +37,7 @@ static void parseExpressionSet(const json& set,const std::string& prefix,VRMInfo
   if(binds.is_array())for(const auto& b:binds){if(!b.is_object())continue;VRMMorphBind bind;bind.expression=ex.name;bind.targetIndex=jsonInt(b,"index",-1);bind.weight=jsonFloat(b,"weight",1.f)*(legacy?.01f:1.f);bind.legacyMeshBinding=legacy;
    if(legacy){bind.mesh=jsonInt(b,"mesh",-1);if(data&&bind.mesh>=0&&(cgltf_size)bind.mesh<data->meshes_count)for(cgltf_size ni=0;ni<data->nodes_count;ni++)if(data->nodes[ni].mesh&&data->nodes[ni].mesh==&data->meshes[bind.mesh]){bind.node=(int)ni;break;}}
    else bind.node=jsonInt(b,"node",-1);
-   if(bind.node>=0&&bind.targetIndex>=0)ex.morphBinds.push_back(std::move(bind));
+   if(bind.mesh>=0&&bind.targetIndex>=0)ex.morphBinds.push_back(std::move(bind));
   }
   out.expressions.push_back(std::move(ex));
  }
