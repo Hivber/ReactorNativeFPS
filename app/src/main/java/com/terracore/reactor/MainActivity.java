@@ -239,7 +239,7 @@ public final class MainActivity extends Activity {
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
   int[] hudStats(){return nativeGetHudStats();}
-  float[] cameraState(){return nativeGetCameraState();}
+  float[] cameraState(){float[] out=new float[8];nativeGetCameraState(out);return out;}
   float[] worldProps(){return nativeGetWorldProps();}
   void setRenderSize(int w,int h){nativeSetRenderSize(w,h);}
   void releaseAllTouches(){nativeReleaseTouches();}
