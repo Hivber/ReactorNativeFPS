@@ -153,6 +153,7 @@ public final class MainActivity extends Activity {
    postInvalidateDelayed(System.currentTimeMillis()<flashUntilMs?16:120);
   }
   private void drawMuzzleFlash(Canvas c,float w,float h){
+   if(thirdPersonMode)return;
    int shot=game.shotEventCount();
    if(shot!=lastShotFlashEvent){lastShotFlashEvent=shot;flashUntilMs=System.currentTimeMillis()+75;}
    long remaining=flashUntilMs-System.currentTimeMillis();if(remaining<=0)return;
