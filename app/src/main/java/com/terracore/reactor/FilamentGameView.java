@@ -79,6 +79,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<FilamentInstance> animatedInstances = new ArrayList<>();
     private FilamentInstance weaponInstance;
     private boolean sceneLoaded;
+    private boolean resourcesReady;
     private boolean resumed;
     private boolean weaponVisible = true;
     private int muzzleLightEntity;
@@ -163,7 +164,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             try {
                 loadGameScene();
                 sceneLoaded = true;
-                activity.publishFilamentLoading(100, "Filament 主场景已加载");
+                activity.publishFilamentLoading(92, "正在上传模型和材质资源");
             } catch (Throwable error) {
                 Log.e(TAG, "Filament scene initialization failed", error);
                 activity.publishFilamentLoading(100, "渲染初始化失败：" + error.getClass().getSimpleName());
@@ -237,7 +238,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         byte[] terrainGlb = buildTerrainGlb(terrainVertices, terrainIndices);
         FilamentAsset terrain = assetLoader.createAsset(ByteBuffer.wrap(terrainGlb));
         if (terrain == null) throw new IllegalStateException("Filament 无法解析现有地形数据");
-        resourceLoader.loadResources(terrain);
+        resourceLoader.asyncBeginLoad(terrain);
         int[] terrainEntities = terrain.getEntities();
         scene.addEntities(terrainEntities);
         ownedEntitySets.add(terrainEntities);
@@ -255,7 +256,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (instance == null) break;
                 instances.add(instance);
             }
-            resourceLoader.loadResources(asset);
+            resourceLoader.asyncBeginLoad(asset);
             int instanceIndex = 0;
             for (int i = 0; i + 8 < props.length; i += 9) {
                 if (Math.round(props[i]) != model || instanceIndex >= instances.size()) continue;
@@ -275,7 +276,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         byte[] pistolBytes = readAsset("models/m1911.glb");
         FilamentAsset pistol = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
         if (pistol != null) {
-            resourceLoader.loadResources(pistol);
+            resourceLoader.asyncBeginLoad(pistol);
             weaponInstance = pistol.getInstance();
             float[] weaponBoundsCenter = pistol.getBoundingBox().getCenter();
             float[] weaponBoundsHalf = pistol.getBoundingBox().getHalfExtent();
@@ -473,6 +474,17 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void renderFrame(long frameTimeNanos) {
         if (swapChain == null || renderer == null || filamentView == null) return;
+        if (!resourcesReady && resourceLoader != null) {
+            resourceLoader.asyncUpdateLoad();
+            float progress = resourceLoader.asyncGetLoadProgress();
+            if (progress >= 1.0f) {
+                resourcesReady = true;
+                activity.publishFilamentLoading(100, "Filament 主场景已加载");
+            } else {
+                activity.publishFilamentLoading(92 + (int) (Math.max(0.0f, progress) * 8.0f),
+                        "正在上传模型和材质资源");
+            }
+        }
         float deltaSeconds = lastSimulationFrameNanos == 0L ? (1.0f / 60.0f)
                 : Math.max(0.0f, Math.min(0.10f, (frameTimeNanos - lastSimulationFrameNanos) / 1_000_000_000.0f));
         lastSimulationFrameNanos = frameTimeNanos;
