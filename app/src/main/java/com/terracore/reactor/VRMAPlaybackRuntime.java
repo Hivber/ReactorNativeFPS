@@ -269,7 +269,7 @@ final class VRMAPlaybackRuntime {
             if (i < all.length && tm.hasComponent(all[i])) {
                 String indexedName = asset.getName(all[i]);
                 if (name.isEmpty() || name.equals(indexedName)) {
-                    result[i] = all[i];
+                    result[i] = tm.getInstance(all[i]);
                     continue;
                 }
             }
@@ -278,11 +278,11 @@ final class VRMAPlaybackRuntime {
                 int offset = used.containsKey(name) ? used.get(name) : 0;
                 while (offset < matches.length && !tm.hasComponent(matches[offset])) offset++;
                 if (offset < matches.length) {
-                    result[i] = matches[offset];
+                    result[i] = tm.getInstance(matches[offset]);
                     used.put(name, offset + 1);
                 }
             }
-            if (result[i] == 0 && i < all.length && tm.hasComponent(all[i])) result[i] = all[i];
+            if (result[i] == 0 && i < all.length && tm.hasComponent(all[i])) result[i] = tm.getInstance(all[i]);
         }
         return result;
     }
