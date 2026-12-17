@@ -68,26 +68,22 @@ void main(){
     vec3 forward=vec3(-sy*cp,sp,-cy*cp);
     vec3 rd=normalize(right*cameraRay.x+up*cameraRay.y-forward*cameraRay.z);
 
-    float h=clamp(rd.y*0.5+0.5,0.0,1.0);
-    vec3 horizon=vec3(0.70,0.79,0.84);
-    vec3 zenith=vec3(0.105,0.255,0.39);
-    vec3 sky=mix(horizon,zenith,pow(h,0.78));
-    if(uUseHdri==1){vec2 hdriUV=vec2(atan(rd.z,rd.x)*0.15915494+0.5,asin(clamp(rd.y,-1.0,1.0))*0.31830989+0.5);sky=texture(uHdri,hdriUV).rgb;}
-
-    // 3D directional cloud field avoids the stretched 2D projection at the horizon.
-    vec3 cloudCoord=rd*vec3(5.2,3.15,5.2)+vec3(13.0,7.0,19.0);
-    float broad=cloudFbm(cloudCoord);
-    float detail=cloudFbm(cloudCoord*1.85+vec3(4.1,11.3,2.7));
-    float cloudDensity=smoothstep(0.505,0.69,broad*0.78+detail*0.22);
-    float cloudBand=smoothstep(-0.04,0.28,rd.y)*(1.0-smoothstep(0.88,0.99,rd.y));
-    float cloudMask=cloudDensity*cloudBand*0.72;
-    float cloudShade=0.90+0.10*clamp(rd.y,0.0,1.0);
-    sky=mix(sky,vec3(0.91,0.94,0.95)*cloudShade,cloudMask);
-
-    vec3 sunDir=normalize(vec3(-0.38,0.58,-0.72));
-    float sun=max(dot(rd,sunDir),0.0);
-    sky+=vec3(1.0,0.79,0.56)*pow(sun,420.0)*2.0;
-    sky+=vec3(1.0,0.70,0.48)*pow(sun,20.0)*0.16;
+    vec3 sky;
+    if(uUseHdri==1){
+        vec2 hdriUV=vec2(atan(rd.z,rd.x)*0.15915494+0.5,asin(clamp(rd.y,-1.0,1.0))*0.31830989+0.5);
+        sky=texture(uHdri,hdriUV).rgb;
+    }else{
+        float h=clamp(rd.y*0.5+0.5,0.0,1.0);vec3 horizon=vec3(0.70,0.79,0.84),zenith=vec3(0.105,0.255,0.39);
+        sky=mix(horizon,zenith,pow(h,0.78));
+        vec3 cloudCoord=rd*vec3(5.2,3.15,5.2)+vec3(13.0,7.0,19.0);
+        float broad=cloudFbm(cloudCoord),detail=cloudFbm(cloudCoord*1.85+vec3(4.1,11.3,2.7));
+        float cloudDensity=smoothstep(0.505,0.69,broad*0.78+detail*0.22),cloudBand=smoothstep(-0.04,0.28,rd.y)*(1.0-smoothstep(0.88,0.99,rd.y));
+        sky=mix(sky,vec3(0.91,0.94,0.95)*(0.90+0.10*clamp(rd.y,0.0,1.0)),cloudDensity*cloudBand*0.72);
+        vec3 sunDir=normalize(vec3(-0.38,0.58,-0.72));float sun=max(dot(rd,sunDir),0.0);
+        sky+=vec3(1.0,0.79,0.56)*pow(sun,420.0)*2.0+vec3(1.0,0.70,0.48)*pow(sun,20.0)*0.16;
+    }
+    sky=clamp((sky*(2.51*sky+0.03))/(sky*(2.43*sky+0.59)+0.14),0.0,1.0);
+    sky=pow(max(sky,vec3(0.0)),vec3(1.0/2.2));
         fragColor=vec4(sky,1.0);
 })";
 static void createSkybox();

@@ -39,6 +39,39 @@ void landscapeInit(){groundProgram=program(GVS,GFS);if(!groundProgram){groundFal
  for(int z=0;z<GRID;z++)for(int x=0;x<GRID;x++){float wx=-100.f+x*(200.f/(GRID-1)),wz=-100.f+z*(200.f/(GRID-1)),y=terrain(wx,wz);float dx=terrain(wx+.25f,wz)-terrain(wx-.25f,wz),dz=terrain(wx,wz+.25f)-terrain(wx,wz-.25f);float nx=-dx,ny=.5f,nz=-dz,l=sqrtf(nx*nx+ny*ny+nz*nz);verts.insert(verts.end(),{wx,y,wz,nx/l,ny/l,nz/l});}
  for(int z=0;z<GRID-1;z++)for(int x=0;x<GRID-1;x++){unsigned int a=z*GRID+x,b=a+1,c=a+GRID,d=c+1;indices.insert(indices.end(),{a,c,b,b,c,d});}
  groundIndexCount=(GLsizei)indices.size();glGenVertexArrays(1,&groundVao);glBindVertexArray(groundVao);glGenBuffers(1,&groundVbo);glBindBuffer(GL_ARRAY_BUFFER,groundVbo);glBufferData(GL_ARRAY_BUFFER,verts.size()*sizeof(float),verts.data(),GL_STATIC_DRAW);glGenBuffers(1,&groundEbo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,groundEbo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,indices.size()*sizeof(unsigned int),indices.data(),GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));glEnable(GL_DEPTH_TEST);}
-bool landscapeLoadTexture(const char* name,const unsigned char* bytes,size_t size){if(!name||!bytes||size==0||size>64*1024*1024)return false;int w=0,h=0,n=0;stbi_uc* pixels=stbi_load_from_memory(bytes,(int)size,&w,&h,&n,4);if(!pixels||w<1||h<1||w>4096||h>4096){if(pixels)stbi_image_free(pixels);return false;}GLuint* target=nullptr;GLenum internal=GL_RGBA8;if(!strcmp(name,"forest_ground_basecolor")){target=&groundBase;internal=GL_SRGB8_ALPHA8;}else if(!strcmp(name,"forest_ground_normal"))target=&groundNormal;else if(!strcmp(name,"forest_ground_roughness"))target=&groundRoughness;else if(!strcmp(name,"forest_ground_ao"))target=&groundAO;else if(!strcmp(name,"cloud_layers_hdri")){target=&skyHdri;internal=GL_SRGB8_ALPHA8;}else if(!strcmp(name,"sparse_grass_basecolor")){target=&groundBase;internal=GL_SRGB8_ALPHA8;}else if(!strcmp(name,"sparse_grass_normal"))target=&groundNormal;else if(!strcmp(name,"sparse_grass_roughness"))target=&groundRoughness;else if(!strcmp(name,"sparse_grass_ao"))target=&groundAO;if(!target){stbi_image_free(pixels);return false;}if(!strcmp(name,"cloud_layers_hdri")){const size_t stride=(size_t)w*4;std::vector<unsigned char> row(stride);for(int y=0;y<h/2;y++){unsigned char* top=pixels+(size_t)y*stride;unsigned char* bottom=pixels+(size_t)(h-1-y)*stride;memcpy(row.data(),top,stride);memcpy(top,bottom,stride);memcpy(bottom,row.data(),stride);}}if(*target)glDeleteTextures(1,target);glGenTextures(1,target);glBindTexture(GL_TEXTURE_2D,*target);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexImage2D(GL_TEXTURE_2D,0,internal,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);glGenerateMipmap(GL_TEXTURE_2D);stbi_image_free(pixels);return glGetError()==GL_NO_ERROR;}
+bool landscapeLoadTexture(const char* name,const unsigned char* bytes,size_t size){
+ if(!name||!bytes||size==0||size>64*1024*1024)return false;
+ if(!strcmp(name,"kloofendal_48d_puresky")){
+  int w=0,h=0,channels=0;float* pixels=stbi_loadf_from_memory(bytes,(int)size,&w,&h,&channels,3);
+  if(!pixels||w<1||h<1||w>4096||h>2048){if(pixels)stbi_image_free(pixels);__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-HDRI","HDR decode failed (%dx%d)",w,h);return false;}
+  const size_t rowFloats=(size_t)w*3;std::vector<float> row(rowFloats);
+  for(int y=0;y<h/2;y++){float* top=pixels+(size_t)y*rowFloats;float* bottom=pixels+(size_t)(h-1-y)*rowFloats;memcpy(row.data(),top,rowFloats*sizeof(float));memcpy(top,bottom,rowFloats*sizeof(float));memcpy(bottom,row.data(),rowFloats*sizeof(float));}
+  if(skyHdri)glDeleteTextures(1,&skyHdri);glGenTextures(1,&skyHdri);glBindTexture(GL_TEXTURE_2D,skyHdri);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  glPixelStorei(GL_UNPACK_ALIGNMENT,1);while(glGetError()!=GL_NO_ERROR){}
+  glTexImage2D(GL_TEXTURE_2D,0,GL_RGB16F,w,h,0,GL_RGB,GL_FLOAT,pixels);glGenerateMipmap(GL_TEXTURE_2D);
+  GLenum error=glGetError();stbi_image_free(pixels);
+  if(error!=GL_NO_ERROR){__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-HDRI","HDR upload failed: 0x%x",(unsigned)error);glDeleteTextures(1,&skyHdri);skyHdri=0;return false;}
+  __android_log_print(ANDROID_LOG_INFO,"ReactorFPS-HDRI","Loaded Kloofendal HDRI %dx%d as RGB16F",w,h);return true;
+ }
+ int w=0,h=0,n=0;stbi_uc* pixels=stbi_load_from_memory(bytes,(int)size,&w,&h,&n,4);
+ if(!pixels||w<1||h<1||w>4096||h>4096){if(pixels)stbi_image_free(pixels);return false;}
+ GLuint* target=nullptr;GLenum internal=GL_RGBA8;
+ if(!strcmp(name,"forest_ground_basecolor")){target=&groundBase;internal=GL_SRGB8_ALPHA8;}
+ else if(!strcmp(name,"forest_ground_normal"))target=&groundNormal;
+ else if(!strcmp(name,"forest_ground_roughness"))target=&groundRoughness;
+ else if(!strcmp(name,"forest_ground_ao"))target=&groundAO;
+ else if(!strcmp(name,"sparse_grass_basecolor")){target=&groundBase;internal=GL_SRGB8_ALPHA8;}
+ else if(!strcmp(name,"sparse_grass_normal"))target=&groundNormal;
+ else if(!strcmp(name,"sparse_grass_roughness"))target=&groundRoughness;
+ else if(!strcmp(name,"sparse_grass_ao"))target=&groundAO;
+ if(!target){stbi_image_free(pixels);return false;}
+ if(*target)glDeleteTextures(1,target);glGenTextures(1,target);glBindTexture(GL_TEXTURE_2D,*target);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);
+ glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexImage2D(GL_TEXTURE_2D,0,internal,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);glGenerateMipmap(GL_TEXTURE_2D);
+ stbi_image_free(pixels);return glGetError()==GL_NO_ERROR;
+}
 void landscapeDraw(const float* vp){if(!groundVao||groundIndexCount<=0){static bool reported=false;if(!reported){__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","terrain mesh unavailable: vao=%u indices=%d",groundVao,(int)groundIndexCount);reported=true;}return;}glDisable(GL_CULL_FACE);if(groundProgram){glUseProgram(groundProgram);glUniformMatrix4fv(glGetUniformLocation(groundProgram,"uVP"),1,GL_FALSE,vp);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,groundBase);glUniform1i(glGetUniformLocation(groundProgram,"uBase"),0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,groundNormal);glUniform1i(glGetUniformLocation(groundProgram,"uNormal"),1);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,groundOrm);glUniform1i(glGetUniformLocation(groundProgram,"uOrm"),2);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,groundRoughness?groundRoughness:groundOrm);glUniform1i(glGetUniformLocation(groundProgram,"uRough"),3);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,groundAO?groundAO:groundOrm);glUniform1i(glGetUniformLocation(groundProgram,"uAO"),4);}else if(groundFallbackProgram){glUseProgram(groundFallbackProgram);glUniformMatrix4fv(glGetUniformLocation(groundFallbackProgram,"uVP"),1,GL_FALSE,vp);}else{glEnable(GL_CULL_FACE);return;}glBindVertexArray(groundVao);glDrawElements(GL_TRIANGLES,groundIndexCount,GL_UNSIGNED_INT,0);GLenum err=glGetError();if(err!=GL_NO_ERROR){static GLenum lastError=GL_NO_ERROR;if(err!=lastError){__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","terrain draw GL error: 0x%x",err);lastError=err;}}glEnable(GL_CULL_FACE);}
 GLuint landscapeSkyTexture(){return skyHdri;}

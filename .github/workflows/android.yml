@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials]
+    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +28,11 @@ jobs:
             magic="$(head -c 4 "$file")"
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified $file ($(wc -c < "$file") bytes)"
+          hdr=app/src/main/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr
+          test -s "$hdr" || { echo "::error::Missing Kloofendal HDRI asset"; exit 1; }
+          head -c 10 "$hdr" | grep -Eq '^#\?RADIANCE|^#\?RGBE' || { echo "::error::Invalid Radiance HDR header"; exit 1; }
+          echo "Verified Kloofendal HDRI ($(wc -c < "$hdr") bytes)"
+
           done
           model_pack_required=(
             stone.glb
@@ -107,6 +112,8 @@ jobs:
             echo "::error::An unapproved model was packaged"
             exit 1
           fi
+          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
+          echo "HDRI asset packaging verification passed."
           echo "APK packaging verification passed for all approved models."
 
       - uses: actions/upload-artifact@v4
