@@ -395,7 +395,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         StringBuilder imageJson = new StringBuilder();
         for (int i = 0; i < images.length; i++) {
             if (i > 0) imageJson.append(',');
-            imageJson.append("{\"bufferView\":").append(i + 2).append(",\"mimeType\":\"image/jpeg\"}");
+            imageJson.append("{\"bufferView\":").append(i + 2).append(",\"mimeType\":\"image/png\"}");
         }
         StringBuilder textures = new StringBuilder();
         for (int i = 0; i < images.length; i++) {
