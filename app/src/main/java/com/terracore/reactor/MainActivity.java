@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
  }
  @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
- @Override protected void onDestroy(){if(game!=null)game.shutdown();super.onDestroy();}
+ @Override protected void onDestroy(){if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
  void pollAudio(){if(audioBridge!=null)audioBridge.pollAudio();}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
@@ -283,6 +283,7 @@ public final class MainActivity extends Activity {
   }
   @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
   @Override public void onDrawFrame(GL10 gl){nativeFrame();pollAudio();}
+  void release(){if(soundPool!=null){soundPool.release();soundPool=null;}}
   void pollAudio(){int events=nativeGetShotEventCount();if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}int reloads=nativeGetReloadEventCount();if(reloads!=lastReloadEvent){lastReloadEvent=reloads;if(soundPool!=null&&reloadSound!=0)soundPool.play(reloadSound,.9f,.9f,1,0,1f);}}
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
