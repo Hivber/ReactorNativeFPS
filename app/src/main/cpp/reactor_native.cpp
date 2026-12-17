@@ -310,9 +310,10 @@ extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024G
 
 
 
-extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWeaponTransform(JNIEnv* env,jclass){M4 m=currentWeaponTransform();jfloatArray out=env->NewFloatArray(16);if(out)env->SetFloatArrayRegion(out,0,16,m.v);return out;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWeaponTransform(JNIEnv* env,jclass,jfloatArray out){if(!out||env->GetArrayLength(out)<16)return;M4 m=currentWeaponTransform();env->SetFloatArrayRegion(out,0,16,m.v);}
 
-extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCameraState(JNIEnv* env,jclass){
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCameraState(JNIEnv* env,jclass,jfloatArray out){
+ if(!out||env->GetArrayLength(out)<8)return;
  float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
  V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
  V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};
@@ -320,7 +321,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
  if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};target={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}
  const jfloat values[8]={eye.x,eye.y,eye.z,target.x,target.y,target.z,aimHeld&&!thirdPersonView?.78f:1.18f,thirdPersonView?1.f:0.f};
- jfloatArray out=env->NewFloatArray(8);if(out)env->SetFloatArrayRegion(out,0,8,values);return out;
+ env->SetFloatArrayRegion(out,0,8,values);
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWorldProps(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(worldProps.size());
