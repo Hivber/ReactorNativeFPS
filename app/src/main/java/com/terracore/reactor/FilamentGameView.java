@@ -178,10 +178,26 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).edit().putLong("seed", seed).apply();
         }
 
+
         activity.publishFilamentLoading(3, "正在读取世界模型");
+        FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
         for (int i = 0; i < PROP_FILES.length; i++) {
             byte[] bytes = readAsset(PROP_FILES[i]);
-            MainActivity.filamentLoadModel(PROP_NAMES[i], bytes);
+            FilamentAsset asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
+            if (asset == null) throw new IllegalStateException("Filament 无法解析模型：" + PROP_FILES[i]);
+            modelAssets[i] = asset;
+            ownedAssets.add(asset);
+            float[] center = asset.getBoundingBox().getCenter();
+            float[] half = asset.getBoundingBox().getHalfExtent();
+            MainActivity.filamentSetModelBounds(PROP_NAMES[i],
+                    center[0] - half[0], center[1] - half[1], center[2] - half[2],
+                    center[0] + half[0], center[1] + half[1], center[2] + half[2]);
+        }
+        long seed = activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).getLong("seed", 0L);
+        if (seed == 0L) {
+            seed = new java.security.SecureRandom().nextLong();
+            if (seed == 0L) seed = 1L;
+            activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).edit().putLong("seed", seed).apply();
         }
         MainActivity.filamentSetWorldSeed(seed);
         float[] props = MainActivity.filamentWorldProps();
@@ -209,13 +225,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         int total = PROP_FILES.length + 1;
         for (int model = 0; model < PROP_FILES.length; model++) {
-            byte[] bytes = readAsset(PROP_FILES[model]);
             if (counts[model] == 0) continue;
-            FilamentAsset asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
-            if (asset == null) {
-                Log.e(TAG, "Filament rejected model: " + PROP_FILES[model]);
-                continue;
-            }
+            FilamentAsset asset = modelAssets[model];
             ArrayList<FilamentInstance> instances = new ArrayList<>(counts[model]);
             instances.add(asset.getInstance());
             for (int i = 1; i < counts[model]; i++) {
@@ -233,7 +244,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 scene.addEntities(instance.getEntities());
                 if (model == 11 && instance.getAnimator().getAnimationCount() > 0) animatedInstances.add(instance);
             }
-            ownedAssets.add(asset);
             asset.releaseSourceData();
             activity.publishFilamentLoading(15 + (model + 1) * 6, "正在接入世界模型  " + (model + 1) + " / " + total);
         }
