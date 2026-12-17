@@ -1,8 +1,11 @@
 name: Android APK
 on:
   push:
-    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri]
+    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics]
   workflow_dispatch:
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
   actions: read
@@ -52,18 +55,17 @@ jobs:
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified selected world model $name ($(wc -c < "$file") bytes)"
           done
-          test -s app/src/main/cpp/third_party/libccd/ccd.c
-          test -s app/src/main/cpp/third_party/libccd/mpr.c
-          test -s app/src/main/cpp/third_party/libccd/ccd/ccd.h
-          test -s app/src/main/cpp/third_party/libccd/ccd/vec3.h
-          test -s app/src/main/cpp/third_party/libccd/ccd/config.h
-          test -s app/src/main/cpp/third_party/libccd/BSD-LICENSE
-          grep -q 'ccdGJKIntersect' app/src/main/cpp/reactor_native.cpp
-          echo "Vendored libccd GJK collision dependency verified."
           test -s app/src/main/cpp/third_party/vrm/VRMC/VRM.h
           test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
           test -s app/src/main/cpp/vrm_loader.cpp
           echo "Vendored native VRM parser sources verified."
+          test -s app/src/main/cpp/physics_world.cpp
+          test -s app/src/main/cpp/physics_world.h
+          test -s app/src/main/assets/licenses/Jolt-MIT.txt
+          grep -q 'JoltPhysics.git' app/src/main/cpp/CMakeLists.txt
+          grep -q 'GIT_TAG v5.7.0' app/src/main/cpp/CMakeLists.txt
+          grep -q 'physics_world.cpp' app/src/main/cpp/CMakeLists.txt
+          echo "Jolt Physics 5.7.0 source integration and MIT license verified."
 
       - name: Enforce asset-only scene geometry and no fog
         shell: bash
@@ -112,6 +114,7 @@ jobs:
           echo "Filament preview activity and ARM64 native libraries verified."
           unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
+          unzip -l "$APK" | grep -F "assets/licenses/Jolt-MIT.txt"
           for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass tree_animate; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'

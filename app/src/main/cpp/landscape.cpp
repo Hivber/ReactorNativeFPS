@@ -20,6 +20,14 @@ static float hash(float x,float z){float v=sinf(x*127.1f+z*311.7f)*43758.5453f;r
 static float noise(float x,float z){float ix=floorf(x),iz=floorf(z),fx=x-ix,fz=z-iz;fx=fx*fx*(3-2*fx);fz=fz*fz*(3-2*fz);return (hash(ix,iz)*(1-fx)+hash(ix+1,iz)*fx)*(1-fz)+(hash(ix,iz+1)*(1-fx)+hash(ix+1,iz+1)*fx)*fz;}
 static float terrain(float x,float z){float broad=noise(x*.018f+20,z*.018f+30)-.5f;float hills=sinf(x*.043f+z*.019f)*1.65f+cosf(z*.052f-x*.014f)*1.15f;float ridges=fabsf(sinf(x*.027f+z*.035f))*.8f;return hills+broad*5.2f+ridges-1.1f;}
 float landscapeHeight(float x,float z){return terrain(x,z);}
+bool landscapeCopyCollisionHeights(float* outSamples,int capacity,int* outCount,
+                                   float* outOriginX,float* outOriginZ,float* outSpacing){
+ if(!outSamples||capacity<GRID*GRID||!outCount||!outOriginX||!outOriginZ||!outSpacing)return false;
+ const float origin=-100.0f,spacing=200.0f/(GRID-1);
+ for(int z=0;z<GRID;z++)for(int x=0;x<GRID;x++)
+  outSamples[z*GRID+x]=terrain(origin+x*spacing,origin+z*spacing);
+ *outCount=GRID;*outOriginX=origin;*outOriginZ=origin;*outSpacing=spacing;return true;
+}
 static GLuint shader(GLenum type,const char* src){GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);GLint ok=0;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);if(!ok){char log[1024]={};glGetShaderInfoLog(s,1024,nullptr,log);__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","shader compile failed (%u): %s",(unsigned)type,log);glDeleteShader(s);return 0;}return s;}
 static GLuint program(const char* vs,const char* fs){GLuint a=shader(GL_VERTEX_SHADER,vs),b=shader(GL_FRAGMENT_SHADER,fs);if(!a||!b){if(a)glDeleteShader(a);if(b)glDeleteShader(b);return 0;}GLuint p=glCreateProgram();glAttachShader(p,a);glAttachShader(p,b);glLinkProgram(p);glDeleteShader(a);glDeleteShader(b);GLint ok=0;glGetProgramiv(p,GL_LINK_STATUS,&ok);if(!ok){char log[1024]={};glGetProgramInfoLog(p,1024,nullptr,log);__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","program link failed: %s",log);glDeleteProgram(p);return 0;}return p;}
 static const char* GVS=R"(#version 300 es

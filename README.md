@@ -1,26 +1,45 @@
 # ReactorNativeFPS
-Android 原生第一人称动作射击原型，C++17 + OpenGL ES 3.0 + Java Activity / GLSurfaceView。无 WebView、无 Unity / Unreal 等第三方游戏引擎。
 
-## 当前原型
-- 横屏全屏触控：左侧移动摇杆、右侧视角、独立图标按钮；射击/瞄准/移动支持多点触控。
-- 原生 C++17 / OpenGL ES 3.0 地形生成与核电站环境渲染。
-- 当前唯一获准的外部 3D 模型为用户上传的 M1911：`app/src/main/assets/models/m1911.glb`。
-- 不会擅自下载、生成或集成用户未提供/未明确批准的枪械、人物、场景或道具模型。
-- ARM64 Android APK（minSdk 23，targetSdk 28）。
+Android 原生开放世界生存游戏项目。主渲染使用 Google Filament，游戏模拟与底层逻辑使用 C++17，通过 JNI 与 Android Java 层连接。项目不依赖 Unity 或 Unreal。
 
-## 模型资源规则
-游戏运行时只加载用户提供的 M1911 GLB。地形由原生 landscape 系统生成，不依赖未经批准的场景模型。新增任何模型前必须先由用户提供或明确批准；CI 会检查 APK 中不存在已撤销的模型文件。
+## 当前技术架构
+
+- **渲染**：Google Filament 1.75.0、Filament gltfio；Android 主游戏场景使用 Filament。
+- **原生逻辑**：C++17、JNI、Android NDK 27.2.12479018。
+- **模型**：Filament gltfio 加载 GLB；原生 VRM 数据解析代码独立保留。
+- **物理**：Jolt Physics 5.7.0，使用 CharacterVirtual、地形高度场和静态道具碰撞体。
+- **地形**：物理高度场从现有地形采样函数取样，与当前地形网格使用相同坐标范围和高度函数。
+- **音频**：Android SoundPool，当前用于短音效。
+- **构建**：Gradle 8.9、CMake 3.22.1、GitHub Actions，目标 ARM64 Android APK。
+
+## 物理系统边界
+
+Jolt 当前负责玩家胶囊角色移动、地形接触、静态道具阻挡、跳跃、坡面和台阶处理。游戏模拟使用固定 60 Hz 步进；Jolt 工作线程数量限制为最多 2 个，以控制移动设备上的 CPU 占用。
+
+当前道具碰撞使用 Filament 模型包围盒生成定向盒体，树木、灌木和草等植被不生成角色阻挡体。这是第一阶段的粗粒度碰撞，不代表逐三角形精确碰撞；后续应按实际模型结构进一步细化，并通过真机测试调整碰撞尺寸。
+
+## VRM / VRMA
+
+仓库包含 VRM 数据解析、VRMA 播放和 Spring Bone 预览运行时代码。当前阶段优先保证静态 VRM 骨架和材质稳定，再推进 VRMA 动画重定向与 Spring Bone。预览运行时不等同于已完成的主游戏角色系统。
+
+## 资源规则
+
+- 只打包用户提供或明确批准的模型与贴图。
+- 不擅自下载新游戏模型，不添加未批准的枪械或角色。
+- 不使用雾效。
+- 不添加程序生成的场景道具几何体。
+- CI 校验已批准的 GLB、HDRI 和 APK 资源清单。
+
+资源来源与许可证记录见 docs/ASSET_LICENSES.md。第三方代码依赖与版本见 docs/THIRD_PARTY_COMPONENTS.md。
 
 ## 构建
-GitHub Actions 在 main 分支构建 ARM64 Debug APK，产物名为 `ReactorNativeFPS-Android-ARM64-Debug`。构建时先运行 `tools/fetch_game_assets.sh` 下载并验证 CC0 武器及敌人模型，再构建 APK。本地需 Android SDK、NDK 27.2.12479018、CMake 3.22.1、JDK 17 和 Gradle 8.9。
 
-## 控制
-左侧虚拟摇杆移动；右侧空白区域滑动转向；图标按钮支持按住射击与瞄准，并可同时移动或转向。武器具有待机、移动、射击和换弹动作，并播放 GLB 动画片段；敌方角色按状态播放 Idle / Walk / Hit / Attack / Death 骨骼动画。HUD 实时显示弹匣余弹、备用弹药和击杀数，并提供中心准星。
+GitHub Actions 在已配置的开发分支上构建 ARM64 Debug APK。CI 负责验证已提交资源和构建 APK，不负责下载或替换游戏资产。
 
-## 资产生成
-旧占位资产生成脚本为 `tools/generate_models.py`。来源、许可、模型规格和渲染限制见 `docs/GLB_ASSETS.md`。
+## 当前限制
 
-Asset pipeline note: run `bash tools/fetch_game_assets.sh` to download the pinned CC0 weapon assets before local Android builds.
-
-
-当前触控布局说明：左下固定虚拟摇杆；右侧空白区域控制视角；右侧独立按钮控制开火、ADS、跳跃、蹲下、换弹和武器切换。蹲伏会降低视角与移动速度，跳跃使用简单重力模拟，ADS 会缩小视野角；换弹需要短暂等待，射击会产生可恢复的视角后坐力。武器 GLB 的 +Z 前向轴已修正映射到相机前方。
+- 120 FPS 是性能目标，不是已通过所有 Android 设备验证的承诺。
+- 尚未完成不同 GPU、内存规格、热状态下的广泛真机性能验收。
+- Jolt 的静态道具碰撞仍是包围盒近似。
+- VRM/VRMA 尚未完成主游戏角色全流程验收。
+- AI 导航和多人联机尚未接入。
