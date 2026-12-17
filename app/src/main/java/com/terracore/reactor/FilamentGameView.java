@@ -102,6 +102,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private boolean asyncResourceLoadInFlight;
     private boolean frameFailureLatched;
     private long lastRenderedFrameNanos;
+    private long frameStatsWindowStartNanos;
+    private int frameStatsFrames;
+    private int skippedVsyncCallbacks;
     private final float[] cameraStateBuffer = new float[8];
     private final float[] weaponTransformBuffer = new float[16];
 
@@ -110,12 +113,25 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (!resumed || swapChain == null || frameFailureLatched) return;
             if (lastRenderedFrameNanos != 0L
                     && frameTimeNanos - lastRenderedFrameNanos < TARGET_FRAME_INTERVAL_NANOS) {
+                skippedVsyncCallbacks++;
                 Choreographer.getInstance().postFrameCallback(this);
                 return;
             }
             lastRenderedFrameNanos = frameTimeNanos;
             try {
                 renderFrame(frameTimeNanos);
+                frameStatsFrames++;
+                if (frameStatsWindowStartNanos == 0L) frameStatsWindowStartNanos = frameTimeNanos;
+                if (frameTimeNanos - frameStatsWindowStartNanos >= 5_000_000_000L) {
+                    double measuredFps = frameStatsFrames * 1_000_000_000.0
+                            / (frameTimeNanos - frameStatsWindowStartNanos);
+                    Log.i(TAG, String.format(Locale.US,
+                            "Frame pacing: %.1f FPS, skipped vsync callbacks=%d",
+                            measuredFps, skippedVsyncCallbacks));
+                    frameStatsWindowStartNanos = frameTimeNanos;
+                    frameStatsFrames = 0;
+                    skippedVsyncCallbacks = 0;
+                }
             } catch (Throwable error) {
                 frameFailureLatched = true;
                 resumed = false;
