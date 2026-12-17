@@ -176,7 +176,7 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
     if (!gPhysics.character || !gPhysics.system || !gPhysics.tempAllocator ||
         !outX || !outFeetY || !outZ || !outGrounded) return false;
     const float dt = std::max(1.0f / 120.0f, std::min(1.0f / 20.0f, deltaTime));
-    float vertical = gPhysics.character->GetLinearVelocity().y;
+    float vertical = gPhysics.character->GetLinearVelocity().GetY();
     const bool grounded = gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround;
     if (jump && grounded) vertical = 5.6f;
     else if (grounded && vertical < 0.0f) vertical = 0.0f;
