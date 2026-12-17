@@ -107,6 +107,7 @@ public final class MainActivity extends Activity {
    if(dist(x,y,w*.785f,h*.90f)<r*1.08f)return 4;
    if(dist(x,y,w*.615f,h*.89f)<r*1.08f)return 5;
    if(dist(x,y,w*.60f,h*.70f)<r*1.08f)return 6;
+   if(dist(x,y,w*.43f,h*.89f)<r*.98f)return 8;
    return 0;
   }
   private float dist(float x,float y,float cx,float cy){float dx=x-cx,dy=y-cy;return (float)Math.sqrt(dx*dx+dy*dy);}
@@ -119,6 +120,7 @@ public final class MainActivity extends Activity {
    else if(type==4){c.drawCircle(x-u*.2f,y-u*.48f,u*.17f,p);c.drawLine(x-u*.1f,y-u*.25f,x+u*.25f,y+u*.12f,p);c.drawLine(x+u*.25f,y+u*.12f,x+u*.68f,y+u*.12f,p);c.drawLine(x+u*.05f,y-u*.02f,x-u*.45f,y+u*.48f,p);c.drawLine(x+u*.25f,y+u*.12f,x+u*.5f,y+u*.55f,p);}
    else if(type==5){android.graphics.RectF a=new android.graphics.RectF(x-u,y-u,x+u,y+u);c.drawArc(a,35,285,false,p);c.drawLine(x+u*.83f,y-u*.1f,x+u*.35f,y-u*.12f,p);c.drawLine(x+u*.83f,y-u*.1f,x+u*.72f,y-u*.58f,p);}
    else if(type==6){c.drawLine(x-u,y-u*.35f,x+u*.75f,y-u*.35f,p);c.drawLine(x+u*.75f,y-u*.35f,x+u*.4f,y-u*.68f,p);c.drawLine(x+u*.75f,y-u*.35f,x+u*.4f,y-u*.02f,p);c.drawLine(x+u,y+u*.35f,x-u*.75f,y+u*.35f,p);c.drawLine(x-u*.75f,y+u*.35f,x-u*.4f,y+u*.02f,p);c.drawLine(x-u*.75f,y+u*.35f,x-u*.4f,y+u*.68f,p);}
+   else if(type==8){c.drawRoundRect(x-u*.72f,y-u*.48f,x+u*.72f,y+u*.62f,u*.14f,u*.14f,p);c.drawArc(new android.graphics.RectF(x-u*.38f,y-u*.82f,x+u*.38f,y+u*.02f),180,180,false,p);c.drawLine(x-u*.25f,y-u*.05f,x-u*.25f,y+u*.35f,p);c.drawLine(x+u*.25f,y-u*.05f,x+u*.25f,y+u*.35f,p);}
   }
   private boolean isPressed(int type){for(int i=0;i<active.size();i++)if(active.valueAt(i)==type)return true;return false;}
   private void button(Canvas c,float x,float y,float r,int type,boolean large){
@@ -137,17 +139,19 @@ public final class MainActivity extends Activity {
    button(c,w*.785f,h*.90f,r,4,false);
    button(c,w*.615f,h*.89f,r,5,false);
    button(c,w*.60f,h*.70f,r,6,false);
+   button(c,w*.43f,h*.89f,r*.88f,8,false);
    p.setStyle(Paint.Style.FILL);p.setColor(0xcc0d171b);c.drawRoundRect(w*.82f,h*.125f,w*.985f,h*.225f,12,12,p);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(Math.max(12,h*.022f));c.drawText(thirdPersonMode?"第三人称":"第一人称",w*.9025f,h*.185f,p);
    p.setStyle(Paint.Style.FILL);p.setColor(0x990d171b);c.drawRoundRect(w*.39f,h*.035f,w*.61f,h*.095f,12,12,p);
    p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.max(12,h*.022f));p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));c.drawText("反应堆  /  隔离区",w*.5f,h*.075f,p);
    p.setColor(0x990d171b);c.drawRoundRect(w*.78f,h*.035f,w*.97f,h*.10f,10,10,p);
    p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);c.drawCircle(w*.875f,h*.067f,h*.012f,p);c.drawLine(w*.855f,h*.067f,w*.895f,h*.067f,p);c.drawLine(w*.875f,h*.047f,w*.875f,h*.087f,p);
-   int[] stats=game.hudStats();int magazine=stats.length>0?stats[0]:0,reserve=stats.length>1?stats[1]:0,kills=stats.length>2?stats[2]:0,health=stats.length>3?stats[3]:100;boolean reloading=stats.length>4&&stats[4]>0;
+   int[] stats=game.hudStats();int magazine=stats.length>0?stats[0]:0,reserve=stats.length>1?stats[1]:0,kills=stats.length>2?stats[2]:0,health=stats.length>3?stats[3]:100;boolean reloading=stats.length>4&&stats[4]>0;int stone=stats.length>5?stats[5]:0,iron=stats.length>6?stats[6]:0,coal=stats.length>7?stats[7]:0;
    p.setStyle(Paint.Style.FILL);p.setColor(0xcc0d171b);c.drawRoundRect(w*.80f,h*.78f,w*.975f,h*.91f,12,12,p);
    p.setColor(magazine<=5?0xffff705e:0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.052f);c.drawText(String.format(java.util.Locale.US,"%02d",magazine),w*.94f,h*.845f,p);
    p.setColor(0xffaabbb4);p.setTextSize(h*.022f);c.drawText("/ "+reserve+"   |   击杀 "+kills,w*.94f,h*.885f,p);
    p.setColor(reloading?0xffffd27a:0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.018f);c.drawText(reloading?"换弹中":"弹药",w*.815f,h*.845f,p);
-   p.setColor(0xcc0d171b);c.drawRoundRect(w*.025f,h*.045f,w*.205f,h*.105f,10,10,p);p.setColor(0xffdce8e2);p.setTextSize(h*.019f);c.drawText("生命值  "+health+"%",w*.04f,h*.073f,p);p.setColor(0xff34423e);c.drawRoundRect(w*.04f,h*.082f,w*.19f,h*.093f,5,5,p);p.setColor(health<=25?0xffed6558:0xff78c79a);c.drawRoundRect(w*.04f,h*.082f,w*(.04f+.15f*Math.max(0,Math.min(100,health))/100f),h*.093f,5,5,p);
+   p.setColor(0xcc0d171b);c.drawRoundRect(w*.025f,h*.045f,w*.205f,h*.105f,10,10,p);p.setColor(0xffdce8e2);p.setTextSize(h*.019f);c.drawText("生命值  "+health+"%",w*.04f,h*.073f,p);
+   p.setColor(0xcc0d171b);c.drawRoundRect(w*.025f,h*.12f,w*.245f,h*.165f,9,9,p);p.setColor(0xffdce8e2);p.setTextSize(h*.018f);c.drawText("石 "+stone+"   铁 "+iron+"   煤 "+coal,w*.04f,h*.148f,p);p.setColor(0xff34423e);c.drawRoundRect(w*.04f,h*.082f,w*.19f,h*.093f,5,5,p);p.setColor(health<=25?0xffed6558:0xff78c79a);c.drawRoundRect(w*.04f,h*.082f,w*(.04f+.15f*Math.max(0,Math.min(100,health))/100f),h*.093f,5,5,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
    drawMuzzleFlash(c,w,h);
    postInvalidateDelayed(System.currentTimeMillis()<flashUntilMs?16:33);
