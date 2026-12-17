@@ -11,6 +11,7 @@
 #include <cstdint>
 #include "glb_models.h"
 #include "landscape.h"
+#include "physics_world.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
 static const char* SKY_VS=R"(#version 300 es
@@ -201,6 +202,26 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,9,8,36.f,44.f,-10.f,45.f);
  addPropRegion(rng,10,10,-42.f,42.f,-45.f,48.f);
  addPropRegion(rng,11,6,-45.f,45.f,-50.f,55.f);
+ // Register the same approved model-space collision primitives in Jolt.
+ // Render and collision transforms use identical scale, yaw and terrain anchoring.
+ physicsWorldClearStatic();
+ int physicsBodies=0;
+ for(const auto& prop:worldProps){
+  const auto& info=propModelInfo[prop.modelIndex];
+  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10)continue;
+  const float s=info.baseScale*prop.scale,c=cosf(prop.yaw),sn=sinf(prop.yaw);
+  for(int i=0;i<info.colliderCount;i++){
+   const auto& b=info.colliderBoxes[i];
+   const float lx=((b.minX+b.maxX)*.5f-info.centerX)*s;
+   const float lz=((b.minZ+b.maxZ)*.5f-info.centerZ)*s;
+   const float cx=prop.x+c*lx+sn*lz;
+   const float cz=prop.z-sn*lx+c*lz;
+   const float cy=landscapeHeight(prop.x,prop.z)+((b.minY+b.maxY)*.5f-info.minY)*s;
+   if(physicsWorldAddStaticBox(cx,cy,cz,(b.maxX-b.minX)*.5f*s,
+       (b.maxY-b.minY)*.5f*s,(b.maxZ-b.minZ)*.5f*s,prop.yaw,.82f))physicsBodies++;
+  }
+ }
+ LOGI("Jolt static collision bodies registered: %d",physicsBodies);
  LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
 }
 static void drawWorldProps(M4 vp,V3 eye){
@@ -308,7 +329,7 @@ static void movePlayer(float dx,float dz){
 }
 static void shoot(){if(ammo<=0||cooldown>0)return;ammo--;hudAmmo.store(ammo);cooldown=8;shotFlashTicks=4;recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));weaponKick=std::min(.22f,weaponKick+.075f);shotEvents.fetch_add(1);float shotPitch=pitch+recoilKick;float dx=-sinf(yaw)*cosf(shotPitch),dy=sinf(shotPitch),dz=-cosf(yaw)*cosf(shotPitch);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();worldProps.clear();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();worldProps.clear();physicsWorldShutdown();physicsWorldInit();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;generateWorldProps(activeWorldSeed);}

@@ -51,6 +51,10 @@ jobs:
           test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
           test -s app/src/main/cpp/vrm_loader.cpp
           echo "Vendored native VRM parser sources verified."
+          test -s app/src/main/cpp/physics_world.cpp
+          test -s app/src/main/cpp/physics_world.h
+          test -s app/src/main/assets/licenses/Jolt-MIT.txt
+          echo "Jolt Physics 5.7.0 integration sources and license verified."
 
       - name: Enforce asset-only scene geometry and no fog
         shell: bash
@@ -99,6 +103,7 @@ jobs:
           echo "Filament preview activity and ARM64 native libraries verified."
           unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
+          unzip -l "$APK" | grep -F "assets/licenses/Jolt-MIT.txt"
           for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass tree_animate; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
