@@ -46,3 +46,10 @@ The simulation step remains capped at six updates per rendered frame and elapsed
 - CI can validate Android ARM64 compilation and APK packaging.
 - CI success does not validate movement feel, collision behavior, weapon hit detection, or frame pacing on a phone.
 - Device testing is still required before marking prop visibility, pickup behavior, collision rebuilding and frame pacing as gameplay-verified.
+
+## UI visual direction
+
+- The HUD and backpack overlay use a consistent Rust-inspired survival-game visual language: dark translucent rectangular panels, square corners, thin desaturated green-gray borders, muted text and restrained amber highlights.
+- Action buttons are square translucent controls with simple white line icons; the movement joystick remains circular because it is an analog input surface.
+- The backpack overlay includes a 6-column item grid, equipment-slot layout and bottom quickbar. Current resource/ammunition counts are displayed; equipment slots and quickbar are visual placeholders and are not yet connected to item drag/drop or equipment logic.
+- Loading progress and the model-preview entry use the same square, subdued treatment.
