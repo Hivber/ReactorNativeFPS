@@ -244,7 +244,7 @@ static void drawWorldPropsShadow(const M4& lightVP){
  }
 }
 static void drawWorldProps(M4 vp,V3 eye){
- const 
+ const float viewPos[3]={eye.x,eye.y,eye.z};
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
   float dx=prop.x-eye.x,dz=prop.z-eye.z;
