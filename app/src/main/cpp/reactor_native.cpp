@@ -132,7 +132,7 @@ static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSourc
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,pitch);glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 struct WorldProp{int modelIndex;float x,z,yaw,scale;};
-struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;};
+struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;GLBColliderBox colliderBoxes[64]{};int colliderCount=0;};
 static PropModelInfo propModelInfo[12]={
  {"barrel",1.25f,0,0,0,1,false},
  {"ammo_box",.62f,0,0,0,1,false},
@@ -154,9 +154,9 @@ static float propRandom01(uint64_t& state){return (float)((nextPropRandom(state)
 static float propRange(uint64_t& state,float lo,float hi){return lo+(hi-lo)*propRandom01(state);}
 static void preparePropModels(){
  for(auto& info:propModelInfo){
-  GLBColliderBox boxes[64];int count=glbGetModelColliderBoxes(info.name,boxes,64);if(count<=0){info.ready=false;LOGI("world prop model bounds unavailable: %s",info.name);continue;}
+  int count=glbGetModelColliderBoxes(info.name,info.colliderBoxes,64);if(count<=0){info.colliderCount=0;info.ready=false;LOGI("world prop model bounds unavailable: %s",info.name);continue;}info.colliderCount=std::min(count,64);
   float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
-  for(int i=0;i<std::min(count,64);i++){minX=std::min(minX,boxes[i].minX);maxX=std::max(maxX,boxes[i].maxX);minY=std::min(minY,boxes[i].minY);maxY=std::max(maxY,boxes[i].maxY);minZ=std::min(minZ,boxes[i].minZ);maxZ=std::max(maxZ,boxes[i].maxZ);}
+  for(int i=0;i<info.colliderCount;i++){const auto& box=info.colliderBoxes[i];minX=std::min(minX,box.minX);maxX=std::max(maxX,box.maxX);minY=std::min(minY,box.minY);maxY=std::max(maxY,box.maxY);minZ=std::min(minZ,box.minZ);maxZ=std::max(maxZ,box.maxZ);}
   float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("world prop model has invalid bounds: %s",info.name);continue;}
   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.baseScale=info.targetHeight/height;info.ready=true;
   LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
@@ -214,8 +214,32 @@ static void drawWorldProps(M4 vp,V3 eye){
 
 
 static bool collidesAt(float x,float z){
- const float radius=.42f;
- if(x < -244.f+radius || x > 244.f-radius || z < -149.f+radius || z > 149.f-radius)return true;
+ const float playerRadius=.42f;
+ if(x < -244.f+playerRadius || x > 244.f-playerRadius || z < -149.f+playerRadius || z > 149.f-playerRadius)return true;
+ // Test the player's circular footprint against each solid GLB primitive's
+ // model-space bounds, transformed by the exact instance scale and yaw.
+ for(const auto& prop:worldProps){
+  const auto& info=propModelInfo[prop.modelIndex];
+  if(!info.ready||prop.modelIndex==10||info.colliderCount<=0)continue; // grass remains walk-through
+  const float s=info.baseScale*prop.scale,c=cosf(prop.yaw),sn=sinf(prop.yaw);
+  const float dx=x-prop.x,dz=z-prop.z;
+  for(int i=0;i<info.colliderCount;i++){
+   const auto& b=info.colliderBoxes[i];
+   const float localCenterX=((b.minX+b.maxX)*.5f-info.centerX)*s;
+   const float localCenterZ=((b.minZ+b.maxZ)*.5f-info.centerZ)*s;
+   const float worldCenterX=prop.x+c*localCenterX+sn*localCenterZ;
+   const float worldCenterZ=prop.z-sn*localCenterX+c*localCenterZ;
+   const float relX=x-worldCenterX,relZ=z-worldCenterZ;
+   const float boxX=c*relX-sn*relZ;
+   const float boxZ=sn*relX+c*relZ;
+   const float halfX=(b.maxX-b.minX)*.5f*s;
+   const float halfZ=(b.maxZ-b.minZ)*.5f*s;
+   const float nearestX=std::max(-halfX,std::min(halfX,boxX));
+   const float nearestZ=std::max(-halfZ,std::min(halfZ,boxZ));
+   const float ox=boxX-nearestX,oz=boxZ-nearestZ;
+   if(ox*ox+oz*oz<playerRadius*playerRadius)return true;
+  }
+ }
  return false;
 }
 static void movePlayer(float dx,float dz){
