@@ -301,9 +301,13 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWorldProps(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(worldProps.size());
- jfloatArray out=env->NewFloatArray(count*6);if(!out||count<=0)return out;
- std::vector<jfloat> values(static_cast<size_t>(count)*6);
- for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const float groundSeat=prop.modelIndex==11?-.35f:0.f;const auto& info=propModelInfo[prop.modelIndex];size_t at=static_cast<size_t>(i)*6;values[at]=(jfloat)prop.modelIndex;values[at+1]=prop.x;values[at+2]=landscapeHeight(prop.x,prop.z)+groundSeat;values[at+3]=prop.z;values[at+4]=prop.yaw;values[at+5]=info.baseScale*prop.scale;}
- env->SetFloatArrayRegion(out,0,count*6,values.data());return out;
+ jfloatArray out=env->NewFloatArray(count*9);if(!out||count<=0)return out;
+ std::vector<jfloat> values(static_cast<size_t>(count)*9);
+ for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const float groundSeat=prop.modelIndex==11?-.35f:0.f;const auto& info=propModelInfo[prop.modelIndex];size_t at=static_cast<size_t>(i)*9;values[at]=(jfloat)prop.modelIndex;values[at+1]=prop.x;values[at+2]=landscapeHeight(prop.x,prop.z)+groundSeat;values[at+3]=prop.z;values[at+4]=prop.yaw;values[at+5]=info.baseScale*prop.scale;values[at+6]=info.centerX;values[at+7]=info.minY;values[at+8]=info.centerZ;}
+ env->SetFloatArrayRegion(out,0,count*9,values.data());return out;
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[5]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load()};jintArray out=env->NewIntArray(5);if(out)env->SetIntArrayRegion(out,0,5,values);return out;}
+
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainVertices(JNIEnv* env,jclass){size_t n=landscapeVertexFloatCount();jfloatArray out=env->NewFloatArray((jsize)n);if(out&&n) {std::vector<jfloat> data(n);landscapeCopyVertices(data.data(),n);env->SetFloatArrayRegion(out,0,(jsize)n,data.data());}return out;}
+
+extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainIndices(JNIEnv* env,jclass){size_t n=landscapeIndexCount();jintArray out=env->NewIntArray((jsize)n);if(out&&n){std::vector<jint> data(n);landscapeCopyIndices(reinterpret_cast<unsigned int*>(data.data()),n);env->SetIntArrayRegion(out,0,(jsize)n,data.data());}return out;}
