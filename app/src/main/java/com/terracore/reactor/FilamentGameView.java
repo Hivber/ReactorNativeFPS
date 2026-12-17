@@ -416,8 +416,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void loadFilamentEnvironment() {
         try {
-            byte[] iblBytes = readAsset("filament/ibl/kloofendal_48d_partly_cloudy_puresky_1k_ibl.ktx");
-            byte[] skyBytes = readAsset("filament/ibl/kloofendal_48d_partly_cloudy_puresky_1k_skybox.ktx");
+            byte[] iblBytes = readAsset("filament/ibl/ibl_ibl.ktx");
+            byte[] skyBytes = readAsset("filament/ibl/ibl_skybox.ktx");
             KTX1Loader.IndirectLightBundle ibl = KTX1Loader.INSTANCE.createIndirectLight(
                     engine, ByteBuffer.wrap(iblBytes), new KTX1Loader.Options());
             KTX1Loader.SkyboxBundle sky = KTX1Loader.INSTANCE.createSkybox(
