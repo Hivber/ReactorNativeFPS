@@ -40,6 +40,8 @@ static void buildTerrainTextureData(){
  for(int y=0;y<TEX;y++)for(int x=0;x<TEX;x++){auto at=[&](int xx,int yy){return h[(yy&(TEX-1))*TEX+(xx&(TEX-1))];};float dx=(at(x+1,y)-at(x-1,y))*2.0f,dy=(at(x,y+1)-at(x,y-1))*2.0f;float nx=-dx,ny=-dy,nz=1,inv=1/sqrtf(nx*nx+ny*ny+nz*nz);int o=(y*TEX+x)*4;terrainNormalTextureData[o]=(unsigned char)((nx*inv*.5f+.5f)*255);terrainNormalTextureData[o+1]=(unsigned char)((ny*inv*.5f+.5f)*255);terrainNormalTextureData[o+2]=(unsigned char)((nz*inv*.5f+.5f)*255);terrainNormalTextureData[o+3]=255;}
 }
 
+void landscapeBuildTextures(){buildTerrainTextureData();}
+
 void landscapeBuildMesh(){
  if(!terrainVertexData.empty()&&!terrainIndexData.empty())return;terrainVertexData.clear();terrainIndexData.clear();terrainVertexData.reserve(GRID*GRID*6);terrainIndexData.reserve((GRID-1)*(GRID-1)*6);
  for(int z=0;z<GRID;z++)for(int x=0;x<GRID;x++){float wx=-100.f+x*(200.f/(GRID-1)),wz=-100.f+z*(200.f/(GRID-1)),y=terrain(wx,wz);float dx=terrain(wx+.25f,wz)-terrain(wx-.25f,wz),dz=terrain(wx,wz+.25f)-terrain(wx,wz-.25f);float nx=-dx,ny=.5f,nz=-dz,l=sqrtf(nx*nx+ny*ny+nz*nz);terrainVertexData.insert(terrainVertexData.end(),{wx,y,wz,nx/l,ny/l,nz/l});}
