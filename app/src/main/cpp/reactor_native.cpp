@@ -147,11 +147,20 @@ static void ccdModelBoxSupport(const void* object,const ccd_vec3_t* direction,cc
  const float x=lx>=0?b.halfX:-b.halfX,z=lz>=0?b.halfZ:-b.halfZ;
  ccdVec3Set(out,b.x+c*x+s*z,ccdVec3Y(direction)>=0?0.025:-0.025,b.z-s*x+c*z);
 }
+static void ccdPlayerCenter(const void* object,ccd_vec3_t* center){
+ const auto& c=*static_cast<const CcdPlayerCircle*>(object);ccdVec3Set(center,c.x,0,c.z);
+}
+static void ccdModelCenter(const void* object,ccd_vec3_t* center){
+ const auto& b=*static_cast<const CcdModelBox*>(object);ccdVec3Set(center,b.x,0,b.z);
+}
 static bool ccdPlayerIntersectsModel(float px,float pz,float radius,float x,float z,float halfX,float halfZ,float yaw){
  if(!(radius>0.f)||!(halfX>0.f)||!(halfZ>0.f))return false;
  CcdPlayerCircle player{px,pz,radius};CcdModelBox model{x,z,halfX,halfZ,yaw};
  ccd_t query;CCD_INIT(&query);query.support1=ccdPlayerSupport;query.support2=ccdModelBoxSupport;
  query.max_iterations=64;query.dist_tolerance=CCD_REAL(1e-6);
+ // Explicit centers stabilize GJK's initial search direction for custom support maps.
+ query.center1=ccdPlayerCenter;
+ query.center2=ccdModelCenter;
  return ccdGJKIntersect(&player,&model,&query)!=0;
 }
 
@@ -167,7 +176,7 @@ static PropModelInfo propModelInfo[12]={
  {"wooden_box",.82f,0,0,0,1,0,0,0,false},
  {"wooden_storage_box",.72f,0,0,0,1,0,0,0,false},
  {"bonfire",.58f,0,0,0,1,0,0,0,false},
- {"cliff_shrub",8.2f,0,0,0,1,0,0,0,false},
+ {"cliff_shrub",6.15f,0,0,0,1,0,0,0,false},
  {"dry_grass",.42f,0,0,0,1,0,0,0,false},
  {"tree_animate",32.f,0,0,0,1,0,0,0,false}
 };
@@ -243,6 +252,8 @@ static bool collidesAt(float x,float z){
  for(const auto& prop:worldProps){
   if(prop.modelIndex<0||prop.modelIndex>=12)continue;
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready||info.radiusXZ<=.01f)continue;
+  // Foliage is visual cover, not a movement blocker. Keep solid trunks and loot collidable.
+  if(prop.modelIndex==9||prop.modelIndex==10)continue;
   const float modelScale=info.baseScale*prop.scale;
   const float obstacleRadius=info.radiusXZ*modelScale;
   const float broadRadius=playerRadius+obstacleRadius;
