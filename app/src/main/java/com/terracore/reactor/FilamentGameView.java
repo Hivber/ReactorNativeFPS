@@ -377,7 +377,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (camera == null || getWidth() <= 0 || getHeight() <= 0) return;
         float[] state = MainActivity.filamentCameraState();
         double fov = state != null && state.length > 6 ? Math.toDegrees(state[6]) : 67.0;
-        camera.setProjection(fov, (double) getWidth() / getHeight(), 0.08, 700.0);
+        camera.setProjection(fov, (double) getWidth() / getHeight(), 0.08, 700.0, Camera.Fov.VERTICAL);
     }
 
     private void renderFrame(long frameTimeNanos) {
@@ -386,7 +386,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         float[] state = MainActivity.filamentCameraState();
         if (state != null && state.length >= 7) {
             camera.lookAt(state[0], state[1], state[2], state[3], state[4], state[5], 0.0, 1.0, 0.0);
-            camera.setProjection(Math.toDegrees(state[6]), (double) Math.max(1, getWidth()) / Math.max(1, getHeight()), 0.08, 700.0);
+            camera.setProjection(Math.toDegrees(state[6]), (double) Math.max(1, getWidth()) / Math.max(1, getHeight()), 0.08, 700.0, Camera.Fov.VERTICAL);
         }
         if (weaponInstance != null) setWeaponTransform(0.0f);
         if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
