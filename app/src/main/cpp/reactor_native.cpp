@@ -126,22 +126,22 @@ static void hudControl(int control,bool down){
 
 static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSource(x,1,&s,nullptr);glCompileShader(x);GLint ok=0;glGetShaderiv(x,GL_COMPILE_STATUS,&ok);if(!ok){char b[1024];glGetShaderInfoLog(x,1024,nullptr,b);LOGI("shader %s",b);}return x;}
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
-static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,pitch);glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
+static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(1.25f,std::max(-1.25f,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 struct WorldProp{int modelIndex;float x,z,yaw,scale;};
-struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;};
+struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ;bool ready;};
 static PropModelInfo propModelInfo[12]={
- {"barrel",1.25f,0,0,0,1,false},
- {"ammo_box",.62f,0,0,0,1,false},
- {"treasure_chest",.82f,0,0,0,1,false},
- {"stone",.62f,0,0,0,1,false},
- {"iron_ore",.78f,0,0,0,1,false},
- {"coal_burlap",.55f,0,0,0,1,false},
- {"wooden_box",.82f,0,0,0,1,false},
- {"wooden_storage_box",.72f,0,0,0,1,false},
- {"bonfire",.58f,0,0,0,1,false},
- {"cliff_shrub",.82f,0,0,0,1,false},
- {"dry_grass",.42f,0,0,0,1,false},
- {"tree_animate",3.2f,0,0,0,1,false}
+ {"barrel",1.25f,0,0,0,1,0,false},
+ {"ammo_box",.62f,0,0,0,1,0,false},
+ {"treasure_chest",.82f,0,0,0,1,0,false},
+ {"stone",.62f,0,0,0,1,0,false},
+ {"iron_ore",.78f,0,0,0,1,0,false},
+ {"coal_burlap",.55f,0,0,0,1,0,false},
+ {"wooden_box",.82f,0,0,0,1,0,false},
+ {"wooden_storage_box",.72f,0,0,0,1,0,false},
+ {"bonfire",.58f,0,0,0,1,0,false},
+ {"cliff_shrub",8.2f,0,0,0,1,0,false},
+ {"dry_grass",.42f,0,0,0,1,0,false},
+ {"tree_animate",32.f,0,0,0,1,0,false}
 };
 static std::vector<WorldProp> worldProps;
 static uint64_t activeWorldSeed=0;
@@ -154,7 +154,7 @@ static void preparePropModels(){
   float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
   for(int i=0;i<std::min(count,64);i++){minX=std::min(minX,boxes[i].minX);maxX=std::max(maxX,boxes[i].maxX);minY=std::min(minY,boxes[i].minY);maxY=std::max(maxY,boxes[i].maxY);minZ=std::min(minZ,boxes[i].minZ);maxZ=std::max(maxZ,boxes[i].maxZ);}
   float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("world prop model has invalid bounds: %s",info.name);continue;}
-  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.baseScale=info.targetHeight/height;info.ready=true;
+  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfZ=(maxZ-minZ)*.5f;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.ready=true;
   LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
  }
 }
@@ -210,8 +210,16 @@ static void drawWorldProps(M4 vp,V3 eye){
 
 
 static bool collidesAt(float x,float z){
- const float radius=.42f;
- if(x < -244.f+radius || x > 244.f-radius || z < -149.f+radius || z > 149.f-radius)return true;
+ const float playerRadius=.42f;
+ if(x < -244.f+playerRadius || x > 244.f-playerRadius || z < -149.f+playerRadius || z > 149.f-playerRadius)return true;
+ for(const auto& prop:worldProps){
+  if(prop.modelIndex<0||prop.modelIndex>=12)continue;
+  const auto& info=propModelInfo[prop.modelIndex];if(!info.ready||info.radiusXZ<=.01f)continue;
+  const float obstacleRadius=info.radiusXZ*info.baseScale*prop.scale;
+  const float minDistance=playerRadius+obstacleRadius;
+  const float dx=x-prop.x,dz=z-prop.z;
+  if(dx*dx+dz*dz<minDistance*minDistance)return true;
+ }
  return false;
 }
 static void movePlayer(float dx,float dz){
