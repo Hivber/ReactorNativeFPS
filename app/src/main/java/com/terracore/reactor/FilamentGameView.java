@@ -107,6 +107,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 renderFrame(frameTimeNanos);
             } catch (Throwable error) {
                 Log.e(TAG, "Main Filament frame failed", error);
+                activity.publishFilamentLoading(100, "渲染帧异常：" + error.getClass().getSimpleName());
             }
             if (resumed) Choreographer.getInstance().postFrameCallback(this);
         }
@@ -531,16 +532,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (display != null && display.getRefreshRate() > 1.0f) {
             vsyncPeriodNanos = Math.round(1_000_000_000.0 / display.getRefreshRate());
         }
-        FramePacer.FrameStatus frameStatus = framePacer.setupFrame(frameTimeNanos, vsyncPeriodNanos);
-        if (frameStatus != FramePacer.FrameStatus.ACCEPTED) return;
-        if (framePacer.hasGpuFallenBehind(renderer)) {
-            renderer.skipFrame(frameTimeNanos);
-            return;
-        }
-        if (framePacer.getPacingStatus() == FramePacer.PacingStatus.DISPLAY_STUFFED) {
-            framePacer.resetPacing();
-            return;
-        }
+        // Choreographer already supplies display-vsync callbacks. Do not gate frames behind
+        // FramePacer heuristics: repeated rejection can leave the primary SurfaceView black.
         if (!resourcesReady && resourceLoader != null && nextResourceAssetIndex < pendingResourceAssets.size()) {
             resourceLoader.asyncUpdateLoad();
             float progress = resourceLoader.asyncGetLoadProgress();
@@ -601,10 +594,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 instance.getAnimator().updateBoneMatrices();
             }
         }
-        framePacer.applyPresentationTime(renderer);
         if (renderer.beginFrame(swapChain, frameTimeNanos)) {
             renderer.render(filamentView);
             renderer.endFrame();
+            if (!firstFramePublished) {
+                firstFramePublished = true;
+                activity.runOnUiThread(() -> activity.publishFilamentFirstFrame());
+                Log.i(TAG, "First Filament frame presented");
+            }
         }
         activity.pollAudio();
     }
