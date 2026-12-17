@@ -17,6 +17,7 @@ import com.google.android.filament.LightManager;
 import com.google.android.filament.IndirectLight;
 import com.google.android.filament.Texture;
 import com.google.android.filament.Renderer;
+import com.google.android.filament.RenderableManager;
 import com.google.android.filament.Scene;
 import com.google.android.filament.Skybox;
 import com.google.android.filament.SwapChain;
@@ -54,6 +55,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private static final String TAG = "ReactorFilament";
     private static final float TARGET_FRAME_RATE = 60.0f;
     private static final long TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60L;
+    private static final boolean ENABLE_SHADOWS = true;
+    private static final boolean ENABLE_POST_PROCESSING = true;
+    private static final boolean ENABLE_DYNAMIC_RESOLUTION = true;
+    private static final int SHADOW_MAP_SIZE = 1024;
+    private static final int SHADOW_CASCADES = 1;
+    private static final float SHADOW_DISTANCE = 50.0f;
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
             "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass", "tree_animate"
@@ -102,6 +109,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private boolean asyncResourceLoadInFlight;
     private boolean frameFailureLatched;
     private long lastRenderedFrameNanos;
+    private double lastProjectionFov = Double.NaN;
+    private double lastProjectionAspect = Double.NaN;
     private long frameStatsWindowStartNanos;
     private int frameStatsFrames;
     private int skippedVsyncCallbacks;
@@ -167,26 +176,26 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         cameraEntity = EntityManager.get().create();
         camera = engine.createCamera(cameraEntity);
         filamentView.setCamera(camera);
-        filamentView.setPostProcessingEnabled(true);
+        filamentView.setPostProcessingEnabled(ENABLE_POST_PROCESSING);
         filamentView.setAntiAliasing(View.AntiAliasing.NONE);
         View.DynamicResolutionOptions dynamicResolution = new View.DynamicResolutionOptions();
-        dynamicResolution.enabled = true;
+        dynamicResolution.enabled = ENABLE_DYNAMIC_RESOLUTION;
         dynamicResolution.minScale = 0.6f;
         dynamicResolution.maxScale = 1.0f;
         dynamicResolution.quality = View.QualityLevel.LOW;
         filamentView.setDynamicResolutionOptions(dynamicResolution);
-        filamentView.setShadowingEnabled(true);
+        filamentView.setShadowingEnabled(ENABLE_SHADOWS);
         materialProvider = new UbershaderProvider(engine);
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
         resourceLoader = new ResourceLoader(engine, true);
 
         sunLightEntity = EntityManager.get().create();
         LightManager.ShadowOptions sunShadows = new LightManager.ShadowOptions();
-        sunShadows.mapSize = 1024;
-        sunShadows.shadowCascades = 1;
+        sunShadows.mapSize = SHADOW_MAP_SIZE;
+        sunShadows.shadowCascades = SHADOW_CASCADES;
         sunShadows.cascadeSplitPositions = new float[]{0.5f};
-        sunShadows.shadowFar = 50.0f;
-        sunShadows.shadowFarHint = 50.0f;
+        sunShadows.shadowFar = SHADOW_DISTANCE;
+        sunShadows.shadowFarHint = SHADOW_DISTANCE;
         new LightManager.Builder(LightManager.Type.SUN)
                 .color(1.0f, 0.97f, 0.91f)
                 .intensity(110000.0f)
@@ -324,6 +333,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 setWorldTransform(instance.getRoot(), props[i + 2], props[i + 3], props[i + 4],
                         props[i + 5], props[i + 6], props[i + 7], props[i + 8], props[i + 9]);
                 int[] instanceEntities = instance.getEntities();
+                if (model == 3 || model == 4 || model == 5 || model == 6 || model == 7
+                        || model == 9 || model == 10) {
+                    disableShadowsForEntities(instanceEntities);
+                }
                 instanceEntitySets.add(instanceEntities);
                 worldPropEntities.put(Math.round(props[i]), instanceEntities);
             }
@@ -382,6 +395,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 tx, ty, tz, 1
         };
         engine.getTransformManager().setTransform(engine.getTransformManager().getInstance(root), matrix);
+    }
+
+    private void disableShadowsForEntities(int[] entities) {
+        RenderableManager renderables = engine.getRenderableManager();
+        for (int entity : entities) {
+            if (renderables.hasComponent(entity)) {
+                renderables.setCastShadows(renderables.getInstance(entity), false);
+            }
+        }
     }
 
     private void setWeaponTransform(float ignoredRecoil) {
@@ -533,7 +555,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (camera == null || getWidth() <= 0 || getHeight() <= 0) return;
         MainActivity.filamentCameraStateInto(cameraStateBuffer);
         double fov = Math.toDegrees(cameraStateBuffer[6]);
-        camera.setProjection(fov, (double) getWidth() / getHeight(), 0.08, 700.0, Camera.Fov.VERTICAL);
+        double projectionAspect = (double) getWidth() / getHeight();
+        camera.setProjection(fov, projectionAspect, 0.08, 700.0, Camera.Fov.VERTICAL);
+        lastProjectionFov = fov;
+        lastProjectionAspect = projectionAspect;
     }
 
 
@@ -621,7 +646,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 }
             }
             camera.lookAt(state[0], state[1], state[2], state[3], state[4], state[5], 0.0, 1.0, 0.0);
-            camera.setProjection(Math.toDegrees(state[6]), (double) Math.max(1, getWidth()) / Math.max(1, getHeight()), 0.08, 700.0, Camera.Fov.VERTICAL);
+            double fov = Math.toDegrees(state[6]);
+            double projectionAspect = (double) Math.max(1, getWidth()) / Math.max(1, getHeight());
+            if (Math.abs(fov - lastProjectionFov) > 0.01
+                    || Math.abs(projectionAspect - lastProjectionAspect) > 0.0001) {
+                camera.setProjection(fov, projectionAspect, 0.08, 700.0, Camera.Fov.VERTICAL);
+                lastProjectionFov = fov;
+                lastProjectionAspect = projectionAspect;
+            }
         }
         // Do not call AssetLoader.gc() while the scene is alive.
         // Filament's asset GC can invalidate Animator handles that are still reachable
