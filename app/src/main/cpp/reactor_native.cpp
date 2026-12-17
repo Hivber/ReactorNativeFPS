@@ -287,4 +287,22 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetShotEventCount(JNIEnv*,jclass){return shotEvents.load();}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetReloadEventCount(JNIEnv*,jclass){return reloadEvents.load();}
 
+
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCameraState(JNIEnv* env,jclass){
+ float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
+ V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};
+ V3 eye=playerEye;
+ V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
+ if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};target={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}
+ const jfloat values[7]={eye.x,eye.y,eye.z,target.x,target.y,target.z,aimHeld&&!thirdPersonView?.78f:1.18f};
+ jfloatArray out=env->NewFloatArray(7);if(out)env->SetFloatArrayRegion(out,0,7,values);return out;
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWorldProps(JNIEnv* env,jclass){
+ const jsize count=static_cast<jsize>(worldProps.size());
+ jfloatArray out=env->NewFloatArray(count*6);if(!out||count<=0)return out;
+ std::vector<jfloat> values(static_cast<size_t>(count)*6);
+ for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const float groundSeat=prop.modelIndex==11?-.35f:0.f;const auto& info=propModelInfo[prop.modelIndex];size_t at=static_cast<size_t>(i)*6;values[at]=(jfloat)prop.modelIndex;values[at+1]=prop.x;values[at+2]=landscapeHeight(prop.x,prop.z)+groundSeat;values[at+3]=prop.z;values[at+4]=prop.yaw;values[at+5]=info.baseScale*prop.scale;}
+ env->SetFloatArrayRegion(out,0,count*6,values.data());return out;
+}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[5]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load()};jintArray out=env->NewIntArray(5);if(out)env->SetIntArrayRegion(out,0,5,values);return out;}
