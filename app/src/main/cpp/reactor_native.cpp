@@ -143,9 +143,9 @@ static PropModelInfo propModelInfo[12]={
  {"wooden_box",.82f,0,0,0,1,false},
  {"wooden_storage_box",.72f,0,0,0,1,false},
  {"bonfire",.58f,0,0,0,1,false},
- {"cliff_shrub",.82f,0,0,0,1,false},
- {"dry_grass",.42f,0,0,0,1,false},
- {"tree_animate",3.2f,0,0,0,1,false}
+ {"cliff_shrub",1.25f,0,0,0,1,false},
+ {"dry_grass",.50f,0,0,0,1,false},
+ {"tree_animate",4.8f,0,0,0,1,false}
 };
 static std::vector<WorldProp> worldProps;
 static uint64_t activeWorldSeed=0;
