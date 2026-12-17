@@ -41,7 +41,9 @@ uniform bool uHasBase;uniform bool uHasMr;uniform bool uHasNormal;uniform float 
 out vec4 fragColor;
 void main(){
  vec2 uv=vUV*uUvScale+uUvOffset;
- vec4 base=uColor*vColor;if(uHasBase)base*=texture(uBaseTex,uv);\n if(uAlphaMode==1&&base.a<uAlphaCutoff)discard;\n if(uAlphaMode==0)base.a=1.0;
+ vec4 base=uColor*vColor;if(uHasBase)base*=texture(uBaseTex,uv);
+ if(uAlphaMode==1&&base.a<uAlphaCutoff)discard;
+ if(uAlphaMode==0)base.a=1.0;
  vec3 N=normalize(vNormal);if(!gl_FrontFacing)N=-N;
  if(uHasNormal){vec3 mapN=texture(uNormalTex,uv).xyz*2.0-1.0;mapN.xy*=uNormalScale;vec3 Q1=dFdx(vWorld),Q2=dFdy(vWorld);vec2 st1=dFdx(uv),st2=dFdy(uv);vec3 T=normalize(Q1*st2.y-Q2*st1.y);vec3 B=normalize(-Q1*st2.x+Q2*st1.x);mat3 TBN=mat3(T,B,N);N=normalize(TBN*mapN);}
  vec3 L=normalize(vec3(-.35,.82,.42));vec3 V=normalize(uViewPos-vWorld);vec3 H=normalize(L+V);
