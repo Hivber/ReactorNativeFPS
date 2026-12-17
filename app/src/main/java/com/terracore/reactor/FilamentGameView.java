@@ -5,6 +5,8 @@ import android.view.Choreographer;
 import android.view.Surface;
 import android.view.SurfaceView;
 import android.util.Log;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 
 import com.google.android.filament.Box;
 import com.google.android.filament.Camera;
@@ -319,6 +321,24 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 engine.getTransformManager().getInstance(weaponInstance.getRoot()), matrix);
     }
 
+
+    private byte[] rgbaToPng(byte[] rgba) throws Exception {
+        final int width = 512, height = 512;
+        if (rgba == null || rgba.length != width * height * 4) {
+            throw new IllegalStateException("原有地形贴图数据缺失");
+        }
+        int[] pixels = new int[width * height];
+        for (int i = 0, p = 0; i < pixels.length; i++, p += 4) {
+            pixels[i] = Color.argb(rgba[p + 3] & 255, rgba[p] & 255, rgba[p + 1] & 255, rgba[p + 2] & 255);
+        }
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
+        bitmap.recycle();
+        return output.toByteArray();
+    }
+
     private byte[] buildTerrainGlb(float[] vertices, int[] indices) throws Exception {
         if (vertices.length % 6 != 0) throw new IllegalArgumentException("地形顶点数据长度错误");
         int vertexCount = vertices.length / 6;
@@ -330,14 +350,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             minZ = Math.min(minZ, vertices[i + 2]); maxZ = Math.max(maxZ, vertices[i + 2]);
         }
 
-        String[] maps = {
-                "environment/polyhaven/forest_ground_basecolor.jpg",
-                "environment/polyhaven/forest_ground_normal.jpg",
-                "environment/polyhaven/forest_ground_roughness.jpg",
-                "environment/polyhaven/forest_ground_ao.jpg"
-        };
-        byte[][] images = new byte[maps.length][];
-        for (int i = 0; i < maps.length; i++) images[i] = readAsset(maps[i]);
+        byte[][] images = new byte[3][];
+        for (int i = 0; i < images.length; i++) {
+            byte[] rgba = MainActivity.filamentTerrainTexture(i);
+            images[i] = rgbaToPng(rgba);
+        }
 
         ByteArrayOutputStream binary = new ByteArrayOutputStream();
         ByteBuffer vertexBuffer = ByteBuffer.allocate(vertexCount * 8 * 4).order(ByteOrder.LITTLE_ENDIAN);
@@ -397,7 +414,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 + "\"images\":[" + imageJson + "],"
                 + "\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987,\"wrapS\":10497,\"wrapT\":10497}],"
                 + "\"textures\":[" + textures + "],"
-                + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicRoughnessTexture\":{\"index\":2},\"metallicFactor\":0.0,\"roughnessFactor\":1.0},\"normalTexture\":{\"index\":1},\"occlusionTexture\":{\"index\":3}}],"
+                + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicRoughnessTexture\":{\"index\":2},\"metallicFactor\":0.0,\"roughnessFactor\":1.0},\"normalTexture\":{\"index\":1},\"occlusionTexture\":{\"index\":2}}],"
                 + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":0}]}],"
                 + "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
         byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
