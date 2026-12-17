@@ -427,6 +427,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
             if (skybox != null) engine.destroySkybox(skybox);
             indirectLight = ibl.getIndirectLight();
+            indirectLight.setIntensity(30000.0f);
             iblCubemap = ibl.getCubemap();
             skybox = sky.getSkybox();
             skyboxCubemap = sky.getCubemap();
