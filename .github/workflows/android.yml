@@ -67,6 +67,20 @@ jobs:
           grep -q 'physics_world.cpp' app/src/main/cpp/CMakeLists.txt
           echo "Jolt Physics 5.7.0 source integration and MIT license verified."
 
+      - name: Verify downloaded Kenney VFX assets and CC0 license
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
+            file="app/src/main/assets/vfx/kenney/$name.png"
+            test -s "$file" || { echo "::error::Missing VFX texture: $file"; exit 1; }
+            signature="$(head -c 8 "$file" | od -An -tx1 | tr -d ' \n')"
+            test "$signature" = "89504e470d0a1a0a" || { echo "::error::Invalid PNG: $file"; exit 1; }
+            echo "Verified Kenney VFX texture $name"
+          done
+          test -s app/src/main/assets/licenses/Kenney-Particle-Pack-CC0.txt
+          echo "Kenney Particle Pack CC0 license verified."
+
       - name: Enforce asset-only scene geometry and no fog
         shell: bash
         run: |
