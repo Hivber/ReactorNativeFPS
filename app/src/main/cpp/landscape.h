@@ -5,3 +5,11 @@ bool landscapeLoadTexture(const char* name,const unsigned char* bytes,size_t siz
 unsigned int landscapeSkyTexture();
 void landscapeDraw(const float* viewProjection);
 float landscapeHeight(float x,float z);
+
+#include <cstddef>
+#include <cstdint>
+size_t landscapeVertexFloatCount();
+size_t landscapeIndexCount();
+bool landscapeCopyMesh(float* vertices,size_t vertexFloatCapacity,unsigned int* indices,size_t indexCapacity);
+bool landscapeCopyVertices(float* vertices,size_t capacity);
+bool landscapeCopyIndices(unsigned int* indices,size_t capacity);
