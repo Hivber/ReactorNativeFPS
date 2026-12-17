@@ -73,6 +73,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private Texture iblCubemap;
     private Texture skyboxCubemap;
     private final List<FilamentAsset> ownedAssets = new ArrayList<>();
+    private final List<int[]> ownedEntitySets = new ArrayList<>();
     private final List<FilamentInstance> animatedInstances = new ArrayList<>();
     private FilamentInstance weaponInstance;
     private boolean sceneLoaded;
@@ -233,7 +234,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         FilamentAsset terrain = assetLoader.createAsset(ByteBuffer.wrap(terrainGlb));
         if (terrain == null) throw new IllegalStateException("Filament 无法解析现有地形数据");
         resourceLoader.loadResources(terrain);
-        scene.addEntities(terrain.getEntities());
+        int[] terrainEntities = terrain.getEntities();
+        scene.addEntities(terrainEntities);
+        ownedEntitySets.add(terrainEntities);
         ownedAssets.add(terrain);
         terrain.releaseSourceData();
 
@@ -255,7 +258,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 FilamentInstance instance = instances.get(instanceIndex++);
                 setWorldTransform(instance.getRoot(), props[i + 1], props[i + 2], props[i + 3],
                         props[i + 4], props[i + 5], props[i + 6], props[i + 7], props[i + 8]);
-                scene.addEntities(instance.getEntities());
+                int[] instanceEntities = instance.getEntities();
+                scene.addEntities(instanceEntities);
+                ownedEntitySets.add(instanceEntities);
                 if (model == 11 && instance.getAnimator().getAnimationCount() > 0) animatedInstances.add(instance);
             }
             asset.releaseSourceData();
@@ -268,7 +273,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (pistol != null) {
             resourceLoader.loadResources(pistol);
             weaponInstance = pistol.getInstance();
-            scene.addEntities(weaponInstance.getEntities());
+            int[] weaponEntities = weaponInstance.getEntities();
+            scene.addEntities(weaponEntities);
+            ownedEntitySets.add(weaponEntities);
             int rootInstance = engine.getTransformManager().getInstance(weaponInstance.getRoot());
             int cameraTransform = engine.getTransformManager().getInstance(cameraEntity);
             engine.getTransformManager().setParent(rootInstance, cameraTransform);
@@ -501,8 +508,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         try {
             if (uiHelper != null) uiHelper.detach();
             if (engine != null) {
+                for (int[] entities : ownedEntitySets) {
+                    try { scene.removeEntities(entities); } catch (Throwable ignored) { }
+                }
+                ownedEntitySets.clear();
                 for (FilamentAsset asset : ownedAssets) {
-                    try { scene.removeEntities(asset.getEntities()); } catch (Throwable ignored) { }
                     try { assetLoader.destroyAsset(asset); } catch (Throwable ignored) { }
                 }
                 ownedAssets.clear();
