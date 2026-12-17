@@ -176,7 +176,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         scene.setSkybox(skybox);
     }
 
-    @Override public void onNativeWindowChanged(Surface surface) {
+    @Override public synchronized void onNativeWindowChanged(Surface surface) {
         if (engine == null || surface == null) return;
         if (swapChain != null) {
             engine.destroySwapChain(swapChain);
@@ -200,7 +200,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
-    @Override public void onDetachedFromSurface() {
+    @Override public synchronized void onDetachedFromSurface() {
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         if (swapChain != null && engine != null) {
             engine.destroySwapChain(swapChain);
@@ -542,7 +542,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
-    private void renderFrame(long frameTimeNanos) {
+    // Serialize frame work with surface teardown and Activity shutdown. Removing a
+    // Choreographer callback does not wait for a callback that is already executing.
+    private synchronized void renderFrame(long frameTimeNanos) {
         if (swapChain == null || renderer == null || filamentView == null) return;
         android.view.Display display = getDisplay();
         if (display != null && display.getRefreshRate() > 1.0f) {
@@ -658,7 +660,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         destroyFilament();
     }
 
-    private void destroyFilament() {
+    // Uses the same monitor as renderFrame and surface callbacks so no Filament
+    // asset / Animator can be destroyed while a frame is using it.
+    private synchronized void destroyFilament() {
         resumed = false;
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         if (engine == null) return;
