@@ -270,7 +270,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 int[] instanceEntities = instance.getEntities();
                 scene.addEntities(instanceEntities);
                 ownedEntitySets.add(instanceEntities);
-                if (model == 11 && instance.getAnimator().getAnimationCount() > 0) animatedInstances.add(instance);
+                if (model == 11) animatedInstances.add(instance);
             }
             activity.publishFilamentLoading(15 + (model + 1) * 6, "正在接入世界模型  " + (model + 1) + " / " + total);
         }
@@ -559,7 +559,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
         float elapsed = (frameTimeNanos - animationStartNanos) / 1_000_000_000.0f;
         for (FilamentInstance instance : animatedInstances) {
-            if (instance.getAnimator().getAnimationCount() > 0) {
+            if (instance.getAnimator() != null && instance.getAnimator().getAnimationCount() > 0) {
                 instance.getAnimator().applyAnimation(0, elapsed);
                 instance.getAnimator().updateBoneMatrices();
             }
