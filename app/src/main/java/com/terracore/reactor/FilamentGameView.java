@@ -114,7 +114,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     private void initializeEngine() {
-        engine = Engine.create();
+        engine = Engine.create(Engine.Backend.OPENGL);
         renderer = engine.createRenderer();
         scene = engine.createScene();
         filamentView = engine.createView();
@@ -458,8 +458,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         int shotEvents = MainActivity.filamentShotEventCount();
         if (shotEvents != lastShotEvent) {
             lastShotEvent = shotEvents;
-            muzzleFlashRemaining = 0.055f;
-            engine.getLightManager().setIntensity(engine.getLightManager().getInstance(muzzleLightEntity), 9000.0f);
+            if (weaponVisible) {
+                muzzleFlashRemaining = 0.055f;
+                engine.getLightManager().setIntensity(engine.getLightManager().getInstance(muzzleLightEntity), 9000.0f);
+            }
         }
         if (muzzleFlashRemaining > 0.0f) {
             muzzleFlashRemaining -= deltaSeconds;
