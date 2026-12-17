@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
  }
  @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
+ @Override protected void onDestroy(){if(game!=null)game.shutdown();super.onDestroy();}
  void pollAudio(){if(audioBridge!=null)audioBridge.pollAudio();}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
