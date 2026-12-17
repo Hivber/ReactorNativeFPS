@@ -12,7 +12,6 @@
 #include "glb_models.h"
 #include "landscape.h"
 #include "physics_world.h"
-#include <ccd/ccd.h>
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
 static const char* SKY_VS=R"(#version 300 es
@@ -129,41 +128,6 @@ static void hudControl(int control,bool down){
 static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSource(x,1,&s,nullptr);glCompileShader(x);GLint ok=0;glGetShaderiv(x,GL_COMPILE_STATUS,&ok);if(!ok){char b[1024];glGetShaderInfoLog(x,1024,nullptr,b);LOGI("shader %s",b);}return x;}
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(1.25f,std::max(-1.25f,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
-
-struct CcdPlayerCircle { float x,z,radius; };
-struct CcdModelBox { float x,z,halfX,halfZ,yaw; };
-static void ccdPlayerSupport(const void* object,const ccd_vec3_t* direction,ccd_vec3_t* out){
- const auto& c=*static_cast<const CcdPlayerCircle*>(object);
- const float dx=(float)ccdVec3X(direction),dz=(float)ccdVec3Z(direction);
- const float len=sqrtf(dx*dx+dz*dz),inv=len>1e-7f?1.f/len:0.f;
- ccdVec3Set(out,c.x+(len>1e-7f?dx*inv*c.radius:0.f),
-                ccdVec3Y(direction)>=0?0.025:-0.025,
-                c.z+(len>1e-7f?dz*inv*c.radius:0.f));
-}
-static void ccdModelBoxSupport(const void* object,const ccd_vec3_t* direction,ccd_vec3_t* out){
- const auto& b=*static_cast<const CcdModelBox*>(object);
- const float dx=(float)ccdVec3X(direction),dz=(float)ccdVec3Z(direction);
- const float c=cosf(b.yaw),s=sinf(b.yaw);
- const float lx=c*dx-s*dz,lz=s*dx+c*dz;
- const float x=lx>=0?b.halfX:-b.halfX,z=lz>=0?b.halfZ:-b.halfZ;
- ccdVec3Set(out,b.x+c*x+s*z,ccdVec3Y(direction)>=0?0.025:-0.025,b.z-s*x+c*z);
-}
-static void ccdPlayerCenter(const void* object,ccd_vec3_t* center){
- const auto& c=*static_cast<const CcdPlayerCircle*>(object);ccdVec3Set(center,c.x,0,c.z);
-}
-static void ccdModelCenter(const void* object,ccd_vec3_t* center){
- const auto& b=*static_cast<const CcdModelBox*>(object);ccdVec3Set(center,b.x,0,b.z);
-}
-static bool ccdPlayerIntersectsModel(float px,float pz,float radius,float x,float z,float halfX,float halfZ,float yaw){
- if(!(radius>0.f)||!(halfX>0.f)||!(halfZ>0.f))return false;
- CcdPlayerCircle player{px,pz,radius};CcdModelBox model{x,z,halfX,halfZ,yaw};
- ccd_t query;CCD_INIT(&query);query.support1=ccdPlayerSupport;query.support2=ccdModelBoxSupport;
- query.max_iterations=64;query.dist_tolerance=CCD_REAL(1e-6);
- // Explicit centers stabilize GJK's initial search direction for custom support maps.
- query.center1=ccdPlayerCenter;
- query.center2=ccdModelCenter;
- return ccdGJKIntersect(&player,&model,&query)!=0;
-}
 
 struct WorldProp{int modelIndex;float x,z,yaw,scale;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;};
