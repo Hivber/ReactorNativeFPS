@@ -100,8 +100,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private long animationStartNanos;
     private long lastSimulationFrameNanos;
     private boolean firstFramePublished;
-    // AssetLoader.gc() must not run while async resource uploads are still pending.
-    private boolean assetLoaderGcComplete;
+    private boolean asyncResourceLoadInFlight;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
@@ -505,7 +504,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             beginNextResourceLoad();
             return;
         }
-        asset.releaseSourceData();
+        asyncResourceLoadInFlight = true;
     }
 
     private void syncCollectedWorldProps() {
@@ -541,6 +540,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             resourceLoader.asyncUpdateLoad();
             float progress = resourceLoader.asyncGetLoadProgress();
             if (progress >= 1.0f) {
+                // Source glTF data must remain alive until ResourceLoader finishes all
+                // async decoding / upload work. Releasing it immediately after
+                // asyncBeginLoad can invalidate data still consumed by the loader.
+                pendingResourceAssets.get(nextResourceAssetIndex).releaseSourceData();
+                asyncResourceLoadInFlight = false;
                 List<int[]> readySets = pendingEntitySets.get(nextResourceAssetIndex);
                 for (int[] entities : readySets) {
                     scene.addEntities(entities);
@@ -640,18 +644,24 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         try {
             if (uiHelper != null) uiHelper.detach();
             if (engine != null) {
+                // Stop asynchronous decoder jobs before destroying any asset they may
+                // still reference. The old order destroyed assets first and cancelled
+                // the loader afterward, leaving a teardown race on surface detachment.
+                if (resourceLoader != null && asyncResourceLoadInFlight) {
+                    resourceLoader.asyncCancelLoad();
+                    asyncResourceLoadInFlight = false;
+                }
                 for (int[] entities : ownedEntitySets) {
                     try { scene.removeEntities(entities); } catch (Throwable ignored) { }
                 }
                 ownedEntitySets.clear();
+                animatedInstances.clear();
+                weaponInstance = null;
                 for (FilamentAsset asset : ownedAssets) {
                     try { assetLoader.destroyAsset(asset); } catch (Throwable ignored) { }
                 }
                 ownedAssets.clear();
-                if (resourceLoader != null) {
-                    if (!resourcesReady) resourceLoader.asyncCancelLoad();
-                    resourceLoader.destroy();
-                }
+                if (resourceLoader != null) resourceLoader.destroy();
                 if (assetLoader != null) assetLoader.destroy();
                 if (materialProvider != null) materialProvider.destroy();
                 if (indirectLight != null) engine.destroyIndirectLight(indirectLight);
