@@ -171,14 +171,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void loadGameScene() throws Exception {
         MainActivity.filamentPrepareTerrain();
-        long seed = activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).getLong("seed", 0L);
-        if (seed == 0L) {
-            seed = new java.security.SecureRandom().nextLong();
-            if (seed == 0L) seed = 1L;
-            activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).edit().putLong("seed", seed).apply();
-        }
-
-
         activity.publishFilamentLoading(3, "正在读取世界模型");
         FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
         for (int i = 0; i < PROP_FILES.length; i++) {
@@ -250,7 +242,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         // Keep the supplied M1911 as a camera-space first-person weapon, using its existing basis.
         byte[] pistolBytes = readAsset("models/m1911.glb");
-        MainActivity.filamentLoadModel("m1911", pistolBytes);
         FilamentAsset pistol = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
         if (pistol != null) {
             resourceLoader.loadResources(pistol);
