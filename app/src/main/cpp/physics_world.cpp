@@ -7,6 +7,10 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
+#include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
+#include <Jolt/Core/TempAllocator.h>
 
 #include <algorithm>
 #include <cmath>
@@ -50,6 +54,8 @@ struct PhysicsState {
     std::unique_ptr<PhysicsSystem> system;
     std::unique_ptr<JobSystemThreadPool> jobs;
     std::vector<BodyID> staticBodies;
+    Ref<CharacterVirtual> character;
+    std::unique_ptr<TempAllocatorImpl> tempAllocator;
     bool initialized = false;
 };
 PhysicsState gPhysics;
@@ -73,12 +79,14 @@ bool physicsWorldInit() {
     const uint threadCount = std::max(1u, hardwareThreads > 1 ? hardwareThreads - 1 : 1u);
     gPhysics.jobs = std::make_unique<JobSystemThreadPool>(
         cMaxPhysicsJobs, cMaxPhysicsBarriers, threadCount);
+    gPhysics.tempAllocator = std::make_unique<TempAllocatorImpl>(2 * 1024 * 1024);
     gPhysics.initialized = true;
     return true;
 }
 
 void physicsWorldClearStatic() {
     if (!gPhysics.initialized || !gPhysics.system) return;
+    gPhysics.character = nullptr;
     BodyInterface& bodies = gPhysics.system->GetBodyInterface();
     for (const BodyID& id : gPhysics.staticBodies) {
         if (bodies.IsAdded(id)) bodies.RemoveBody(id);
@@ -90,6 +98,8 @@ void physicsWorldClearStatic() {
 void physicsWorldShutdown() {
     if (!gPhysics.initialized) return;
     physicsWorldClearStatic();
+    gPhysics.character = nullptr;
+    gPhysics.tempAllocator.reset();
     gPhysics.system.reset();
     gPhysics.jobs.reset();
     gPhysics.initialized = false;
@@ -115,4 +125,78 @@ bool physicsWorldAddStaticBox(float cx, float cy, float cz,
     gPhysics.staticBodies.push_back(id);
     return true;
 }
+
+bool physicsWorldSetTerrain(const float* samples, unsigned int sampleCount,
+                            float originX, float originZ, float spacing) {
+    if (!gPhysics.initialized || !gPhysics.system || !samples ||
+        sampleCount < 5 || sampleCount > 513 || !std::isfinite(spacing) || spacing <= 0.0f)
+        return false;
+    HeightFieldShapeSettings shapeSettings(samples, Vec3(originX, 0.0f, originZ),
+        Vec3(spacing, 1.0f, spacing), sampleCount);
+    shapeSettings.mBlockSize = 2;
+    shapeSettings.mBitsPerSample = 16;
+    ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
+    if (shapeResult.HasError()) return false;
+    RefConst<Shape> shape = shapeResult.Get();
+    BodyCreationSettings bodySettings(shape, RVec3(0, 0, 0), Quat::sIdentity(),
+        EMotionType::Static, Layers::NON_MOVING);
+    bodySettings.mFriction = 0.9f;
+    BodyID id = gPhysics.system->GetBodyInterface().CreateAndAddBody(
+        bodySettings, EActivation::DontActivate);
+    if (id.IsInvalid()) return false;
+    gPhysics.staticBodies.push_back(id);
+    return true;
+}
+
+bool physicsWorldCreateCharacter(float x, float feetY, float z) {
+    if (!gPhysics.initialized || !gPhysics.system) return false;
+    CharacterVirtualSettings settings;
+    settings.mShape = new CapsuleShape(0.55f, 0.35f);
+    settings.mShapeOffset = Vec3(0.0f, 0.90f, 0.0f);
+    settings.mMaxSlopeAngle = DegreesToRadians(50.0f);
+    settings.mEnhancedInternalEdgeRemoval = true;
+    settings.mCharacterPadding = 0.025f;
+    settings.mPredictiveContactDistance = 0.12f;
+    settings.mPenetrationRecoverySpeed = 0.8f;
+    settings.mMaxCollisionIterations = 6;
+    settings.mMaxConstraintIterations = 15;
+    settings.mMaxNumHits = 64;
+    gPhysics.character = new CharacterVirtual(&settings, RVec3(x, feetY, z),
+        Quat::sIdentity(), &*gPhysics.system);
+    gPhysics.character->RefreshContacts(
+        gPhysics.system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING),
+        gPhysics.system->GetDefaultLayerFilter(Layers::MOVING),
+        BodyFilter(), ShapeFilter(), *gPhysics.tempAllocator);
+    return true;
+}
+
+bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
+                               float deltaTime, float* outX, float* outFeetY,
+                               float* outZ, bool* outGrounded) {
+    if (!gPhysics.character || !gPhysics.system || !gPhysics.tempAllocator ||
+        !outX || !outFeetY || !outZ || !outGrounded) return false;
+    const float dt = std::max(1.0f / 120.0f, std::min(1.0f / 20.0f, deltaTime));
+    float vertical = gPhysics.character->GetLinearVelocity().y;
+    const bool grounded = gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround;
+    if (jump && grounded) vertical = 5.6f;
+    else if (grounded && vertical < 0.0f) vertical = 0.0f;
+    else vertical -= 9.81f * dt;
+    gPhysics.character->SetLinearVelocity(Vec3(velocityX, vertical, velocityZ));
+    CharacterVirtual::ExtendedUpdateSettings updateSettings;
+    updateSettings.mStickToFloorStepDown = Vec3(0.0f, -0.55f, 0.0f);
+    updateSettings.mWalkStairsStepUp = Vec3(0.0f, 0.38f, 0.0f);
+    updateSettings.mWalkStairsStepForwardTest = 0.16f;
+    updateSettings.mWalkStairsMinStepForward = 0.025f;
+    gPhysics.character->ExtendedUpdate(dt, Vec3(0.0f, -9.81f, 0.0f), updateSettings,
+        gPhysics.system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING),
+        gPhysics.system->GetDefaultLayerFilter(Layers::MOVING),
+        BodyFilter(), ShapeFilter(), *gPhysics.tempAllocator);
+    const RVec3 position = gPhysics.character->GetPosition();
+    *outX = (float)position.GetX();
+    *outFeetY = (float)position.GetY();
+    *outZ = (float)position.GetZ();
+    *outGrounded = gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround;
+    return true;
+}
+
 bool physicsWorldReady() { return gPhysics.initialized && gPhysics.system != nullptr; }
