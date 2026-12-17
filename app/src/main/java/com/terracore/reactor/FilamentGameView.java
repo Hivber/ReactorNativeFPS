@@ -22,7 +22,6 @@ import com.google.android.filament.SwapChain;
 import com.google.android.filament.Viewport;
 import com.google.android.filament.View;
 import com.google.android.filament.android.UiHelper;
-import com.google.android.filament.android.FramePacer;
 import com.google.android.filament.gltfio.AssetLoader;
 import com.google.android.filament.gltfio.FilamentAsset;
 import com.google.android.filament.gltfio.FilamentInstance;
@@ -67,8 +66,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final UiHelper uiHelper;
     private Engine engine;
     private Renderer renderer;
-    private FramePacer framePacer;
-    private long vsyncPeriodNanos = 16_666_667L;
     private Scene scene;
     private View filamentView;
     private Camera camera;
@@ -138,7 +135,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private void initializeEngine() {
         engine = Engine.create(Engine.Backend.OPENGL);
         renderer = engine.createRenderer();
-        framePacer = new FramePacer.Builder().targetFrameRate(120.0f).latencyFrames(2).build(engine);
         scene = engine.createScene();
         filamentView = engine.createView();
         filamentView.setScene(scene);
@@ -547,12 +543,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     // Choreographer callback does not wait for a callback that is already executing.
     private synchronized void renderFrame(long frameTimeNanos) {
         if (swapChain == null || renderer == null || filamentView == null) return;
-        android.view.Display display = getDisplay();
-        if (display != null && display.getRefreshRate() > 1.0f) {
-            vsyncPeriodNanos = Math.round(1_000_000_000.0 / display.getRefreshRate());
-        }
-        // Choreographer already supplies display-vsync callbacks. Do not gate frames behind
-        // FramePacer heuristics: repeated rejection can leave the primary SurfaceView black.
+        // Choreographer is the actual frame scheduler and follows the display's vsync.
+        // This does not force 120 FPS: the delivered rate depends on the device/display.
         if (!resourcesReady && resourceLoader != null && nextResourceAssetIndex < pendingResourceAssets.size()) {
             resourceLoader.asyncUpdateLoad();
             float progress = resourceLoader.asyncGetLoadProgress();
@@ -696,7 +688,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (skyboxCubemap != null) engine.destroyTexture(skyboxCubemap);
                 if (filamentView != null) engine.destroyView(filamentView);
                 if (scene != null) engine.destroyScene(scene);
-                if (framePacer != null) framePacer.destroy(engine);
                 if (renderer != null) engine.destroyRenderer(renderer);
                 if (camera != null) engine.destroyCameraComponent(cameraEntity);
                 if (sunLightEntity != 0) {

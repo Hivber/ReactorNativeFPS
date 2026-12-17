@@ -131,12 +131,19 @@ bool physicsWorldAddStaticBox(float cx, float cy, float cz,
 bool physicsWorldSetTerrain(const float* samples, unsigned int sampleCount,
                             float originX, float originZ, float spacing) {
     if (!gPhysics.initialized || !gPhysics.system || !samples ||
-        sampleCount < 5 || sampleCount > 513 || !std::isfinite(spacing) || spacing <= 0.0f)
+        sampleCount < 5 || sampleCount > 513 ||
+        !std::isfinite(originX) || !std::isfinite(originZ) ||
+        !std::isfinite(spacing) || spacing <= 0.0f)
         return false;
-    gTerrainMinX = originX + 0.35f;
-    gTerrainMaxX = originX + (sampleCount - 1) * spacing - 0.35f;
-    gTerrainMinZ = originZ + 0.35f;
-    gTerrainMaxZ = originZ + (sampleCount - 1) * spacing - 0.35f;
+    const size_t sampleTotal = static_cast<size_t>(sampleCount) * sampleCount;
+    for (size_t i = 0; i < sampleTotal; ++i) {
+        if (!std::isfinite(samples[i])) return false;
+    }
+    constexpr float edgeMargin = 0.60f; // 0.55 m capsule radius + 0.025 m padding.
+    gTerrainMinX = originX + edgeMargin;
+    gTerrainMaxX = originX + (sampleCount - 1) * spacing - edgeMargin;
+    gTerrainMinZ = originZ + edgeMargin;
+    gTerrainMaxZ = originZ + (sampleCount - 1) * spacing - edgeMargin;
     HeightFieldShapeSettings shapeSettings(samples, Vec3(originX, 0.0f, originZ),
         Vec3(spacing, 1.0f, spacing), sampleCount);
     shapeSettings.mBlockSize = 2;

@@ -63,7 +63,7 @@ jobs:
           test -s app/src/main/cpp/physics_world.h
           test -s app/src/main/assets/licenses/Jolt-MIT.txt
           grep -q 'JoltPhysics.git' app/src/main/cpp/CMakeLists.txt
-          grep -q 'GIT_TAG v5.7.0' app/src/main/cpp/CMakeLists.txt
+          grep -q 'GIT_TAG cf16769bb0ede9c45d57d06068ff0689e9702f5c' app/src/main/cpp/CMakeLists.txt
           grep -q 'physics_world.cpp' app/src/main/cpp/CMakeLists.txt
           echo "Jolt Physics 5.7.0 source integration and MIT license verified."
 
@@ -81,7 +81,7 @@ jobs:
           test -s app/src/main/assets/licenses/Kenney-Particle-Pack-CC0.txt
           echo "Kenney Particle Pack CC0 license verified."
 
-      - name: Enforce asset-only scene geometry and no fog
+      - name: Check scene-object geometry and no fog
         shell: bash
         run: |
           set -euo pipefail
@@ -93,7 +93,10 @@ jobs:
             echo "::error::Fog/haze code is forbidden."
             exit 1
           fi
-          echo "Asset-only scene geometry and no-fog policy passed."
+          if grep -En 'static float terrain\(|buildTerrainTextureData\(|void landscapeBuildMesh\(' app/src/main/cpp/landscape.cpp; then
+            echo "::warning::Procedural terrain mesh/texture generation is still active and remains an unresolved user requirement."
+          fi
+          echo "Scene-object geometry and no-fog checks passed; terrain generation remains unresolved."
 
       - uses: actions/setup-java@v4
         with:

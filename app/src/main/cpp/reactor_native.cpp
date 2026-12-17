@@ -252,8 +252,8 @@ static bool collidesAt(float x,float z){
  // Keep hard world limits, but do not let an unstable prop narrow-phase lock the player.
  // Prop collision will be re-enabled only after its shape queries are validated on-device.
  const float playerRadius=.42f;
- return x < -244.f+playerRadius || x > 244.f-playerRadius ||
-        z < -149.f+playerRadius || z > 149.f-playerRadius;
+ return x < -100.f+playerRadius || x > 100.f-playerRadius ||
+        z < -100.f+playerRadius || z > 100.f-playerRadius;
 }
 static void movePlayer(float dx,float dz){
  float nx=px+dx,nz=pz+dz;
@@ -276,9 +276,14 @@ static void rebuildJoltWorld(){
  if(!physicsWorldReady())return;
  physicsWorldClearStatic();
  float terrainSamples[129*129];int sampleCount=0;float originX=0.0f,originZ=0.0f,spacing=0.0f;
- if(landscapeCopyCollisionHeights(terrainSamples,129*129,&sampleCount,&originX,&originZ,&spacing)){
-  if(!physicsWorldSetTerrain(terrainSamples,(unsigned int)sampleCount,originX,originZ,spacing))LOGI("Jolt terrain heightfield creation failed");
- }else LOGI("Jolt terrain samples unavailable");
+ const bool terrainReady =
+     landscapeCopyCollisionHeights(terrainSamples,129*129,&sampleCount,&originX,&originZ,&spacing) &&
+     physicsWorldSetTerrain(terrainSamples,(unsigned int)sampleCount,originX,originZ,spacing);
+ if(!terrainReady){
+  LOGI("Jolt terrain unavailable; disabling incomplete physics world and using bounded fallback movement");
+  physicsWorldShutdown();
+  return;
+ }
  int bodyCount=0;
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];
@@ -287,7 +292,11 @@ static void rebuildJoltWorld(){
   const float centerY=landscapeHeight(prop.x,prop.z)+(info.targetHeight*prop.scale)*0.5f;
   if(physicsWorldAddStaticBox(prop.x,centerY,prop.z,info.halfX*s,info.targetHeight*prop.scale*0.5f,info.halfZ*s,prop.yaw,0.82f))++bodyCount;
  }
- if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz)+jumpOffset,pz))LOGI("Jolt character creation failed");
+ if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz)+jumpOffset,pz)){
+  LOGI("Jolt character creation failed; disabling incomplete physics world");
+  physicsWorldShutdown();
+  return;
+ }
  LOGI("Jolt world ready: staticBodies=%d props=%zu",bodyCount,worldProps.size());
 }
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;generateWorldProps(activeWorldSeed);rebuildJoltWorld();}
