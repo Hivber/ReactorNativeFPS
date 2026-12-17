@@ -1,4 +1,25 @@
 plugins { id 'com.android.application' }
+
+def modelPackAssetNames = [
+ 'stone.glb',
+ 'iron_ore_free.glb',
+ 'coal_burlap.glb',
+ 'wooden_box.glb',
+ 'wooden_box存储.glb',
+ 'lowpoly_bonfire.glb',
+ 'cliff_shrub_for_terrain.glb',
+ 'dry_grass.glb',
+ 'tree_animate.glb'
+]
+
+tasks.register('prepareModelPackAssets', Copy) {
+ from(rootProject.file('assets/model-pack')) {
+  include modelPackAssetNames
+  rename { fileName -> fileName == 'wooden_box存储.glb' ? 'wooden_storage_box.glb' : fileName }
+ }
+ into(layout.buildDirectory.dir('generated/modelPackAssets/models'))
+}
+
 android {
  namespace 'com.terracore.reactor'
  compileSdk 35
@@ -20,27 +41,8 @@ android {
   }
  }
 }
+
 tasks.named('preBuild').configure { dependsOn(tasks.named('prepareModelPackAssets')) }
-
-def modelPackAssetNames = [
- 'stone.glb',
- 'iron_ore_free.glb',
- 'coal_burlap.glb',
- 'wooden_box.glb',
- 'wooden_box存储.glb',
- 'lowpoly_bonfire.glb',
- 'cliff_shrub_for_terrain.glb',
- 'dry_grass.glb',
- 'tree_animate.glb'
-]
-
-tasks.register('prepareModelPackAssets', Copy) {
- from(rootProject.file('assets/model-pack')) {
-  include modelPackAssetNames
-  rename { fileName -> fileName == 'wooden_box存储.glb' ? 'wooden_storage_box.glb' : fileName }
- }
- into(layout.buildDirectory.dir('generated/modelPackAssets/models'))
-}
 
 dependencies {
  implementation 'com.google.android.filament:filament-android:1.75.0'
