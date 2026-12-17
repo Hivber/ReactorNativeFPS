@@ -55,6 +55,7 @@ public final class MainActivity extends Activity {
  static float[] filamentTerrainVertices(){return GameRenderer.nativeGetTerrainVertices();}
  static int[] filamentTerrainIndices(){return GameRenderer.nativeGetTerrainIndices();}
  static int[] filamentHudStats(){return GameRenderer.nativeGetHudStats();}
+ static int filamentShotEventCount(){return GameRenderer.nativeGetShotEventCount();}
  static void filamentSimulationTick(){GameRenderer.nativeSimulationTick();}
  static void filamentSetRenderSize(int w,int h){GameRenderer.nativeSetRenderSize(w,h);}
  static void filamentTouch(int id,int action,float x,float y,int w,int h){GameRenderer.nativeTouch(id,action,x,y,w,h);}
