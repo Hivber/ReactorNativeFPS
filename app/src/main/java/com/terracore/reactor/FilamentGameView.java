@@ -1,6 +1,7 @@
 package com.terracore.reactor;
 
 import android.content.Context;
+import android.os.Build;
 import android.view.Choreographer;
 import android.view.Surface;
 import android.view.SurfaceView;
@@ -51,6 +52,8 @@ import java.util.Locale;
  */
 final class FilamentGameView extends SurfaceView implements UiHelper.RendererCallback {
     private static final String TAG = "ReactorFilament";
+    private static final float TARGET_FRAME_RATE = 60.0f;
+    private static final long TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60L;
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
             "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass", "tree_animate"
@@ -98,10 +101,17 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private boolean firstFramePublished;
     private boolean asyncResourceLoadInFlight;
     private boolean frameFailureLatched;
+    private long lastRenderedFrameNanos;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
             if (!resumed || swapChain == null || frameFailureLatched) return;
+            if (lastRenderedFrameNanos != 0L
+                    && frameTimeNanos - lastRenderedFrameNanos < TARGET_FRAME_INTERVAL_NANOS) {
+                Choreographer.getInstance().postFrameCallback(this);
+                return;
+            }
+            lastRenderedFrameNanos = frameTimeNanos;
             try {
                 renderFrame(frameTimeNanos);
             } catch (Throwable error) {
@@ -140,6 +150,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         camera = engine.createCamera(cameraEntity);
         filamentView.setCamera(camera);
         filamentView.setPostProcessingEnabled(true);
+        filamentView.setAntiAliasing(View.AntiAliasing.NONE);
+        View.DynamicResolutionOptions dynamicResolution = new View.DynamicResolutionOptions();
+        dynamicResolution.enabled = true;
+        dynamicResolution.minScale = 0.6f;
+        dynamicResolution.maxScale = 1.0f;
+        dynamicResolution.quality = View.QualityLevel.LOW;
+        filamentView.setDynamicResolutionOptions(dynamicResolution);
         filamentView.setShadowingEnabled(true);
         materialProvider = new UbershaderProvider(engine);
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
@@ -147,11 +164,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         sunLightEntity = EntityManager.get().create();
         LightManager.ShadowOptions sunShadows = new LightManager.ShadowOptions();
-        sunShadows.mapSize = 2048;
-        sunShadows.shadowCascades = 2;
-        sunShadows.cascadeSplitPositions = new float[]{0.12f, 0.42f, 0.75f};
-        sunShadows.shadowFar = 120.0f;
-        sunShadows.shadowFarHint = 120.0f;
+        sunShadows.mapSize = 1024;
+        sunShadows.shadowCascades = 1;
+        sunShadows.cascadeSplitPositions = new float[]{0.5f};
+        sunShadows.shadowFar = 50.0f;
+        sunShadows.shadowFarHint = 50.0f;
         new LightManager.Builder(LightManager.Type.SUN)
                 .color(1.0f, 0.97f, 0.91f)
                 .intensity(110000.0f)
@@ -173,6 +190,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     @Override public synchronized void onNativeWindowChanged(Surface surface) {
         if (engine == null || surface == null) return;
+        if (Build.VERSION.SDK_INT >= 30) {
+            surface.setFrameRate(TARGET_FRAME_RATE, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+        }
         if (swapChain != null) {
             engine.destroySwapChain(swapChain);
             engine.flushAndWait();
@@ -632,12 +652,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     void releaseTouches() { MainActivity.filamentReleaseTouches(); }
     void onPause() {
         resumed = false;
+        lastRenderedFrameNanos = 0L;
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         releaseTouches();
     }
     void onResume() {
         if (resumed) return;
         resumed = true;
+        lastRenderedFrameNanos = 0L;
         if (swapChain != null && !frameFailureLatched) {
             Choreographer.getInstance().postFrameCallback(frameCallback);
         }
