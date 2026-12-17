@@ -153,6 +153,7 @@ static PropModelInfo propModelInfo[12]={
  {"tree_animate",32.f,0,0,0,1,0,0,0,false}
 };
 static std::vector<WorldProp> worldProps;
+static void rebuildJoltWorld();
 static void tryPickupNearby(){
  const float fx=-sinf(yaw),fz=-cosf(yaw);
  size_t best=worldProps.size();float bestDistance=2.8f*2.8f;
@@ -173,6 +174,7 @@ static void tryPickupNearby(){
  else if(model==4){++inventoryIronOre;hudIronOre.store(inventoryIronOre);}
  else if(model==5){++inventoryCoal;hudCoal.store(inventoryCoal);}
  worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
+ rebuildJoltWorld();
  LOGI("pickup collected: model=%d stone=%d iron=%d coal=%d reserve=%d",model,inventoryStone,inventoryIronOre,inventoryCoal,reserveAmmo);
 }
 static uint64_t activeWorldSeed=0;
@@ -282,7 +284,7 @@ static void rebuildJoltWorld(){
   const float centerY=landscapeHeight(prop.x,prop.z)+(info.targetHeight*prop.scale)*0.5f;
   if(physicsWorldAddStaticBox(prop.x,centerY,prop.z,info.halfX*s,info.targetHeight*prop.scale*0.5f,info.halfZ*s,prop.yaw,0.82f))++bodyCount;
  }
- if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz),pz))LOGI("Jolt character creation failed");
+ if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz)+jumpOffset,pz))LOGI("Jolt character creation failed");
  LOGI("Jolt world ready: staticBodies=%d props=%zu",bodyCount,worldProps.size());
 }
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;generateWorldProps(activeWorldSeed);rebuildJoltWorld();}
