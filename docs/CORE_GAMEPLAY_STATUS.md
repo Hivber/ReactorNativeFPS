@@ -25,6 +25,14 @@ This document tracks implemented behavior, not planned features.
 | Survival / crafting / building | No runtime systems found in the inspected path | Not implemented. |
 | Save / load | A persistent world seed is stored in Android preferences | Only seed persistence; player/world gameplay state persistence is not implemented. |
 
+## Basic loot interaction added
+
+- Added a dedicated pickup control.
+- Pickup selects the nearest supported loot prop within 2.8 m and within a forward-facing cone; it removes the collected instance from the world.
+- Ammo boxes add 30 reserve rounds (capped at 300); stone, iron ore and coal increment separate inventory counters.
+- The Jolt static collision world is rebuilt after a pickup so the removed prop's collision box does not remain behind. The player height offset is preserved when recreating the CharacterVirtual controller.
+- HUD displays the three resource counts. This is a first functional interaction, not a finished inventory/container system.
+
 ## First gameplay-foundation correction
 
 The render loop now measures elapsed wall-clock time with `std::chrono::steady_clock` and advances gameplay through the existing 60 Hz fixed-step accumulator. The same accumulator is used by the optional JNI simulation-tick entry point. This removes the previous direct one-simulation-update-per-rendered-frame behavior, which made movement, cooldowns, reloads, regeneration and recoil decay depend on display refresh rate.
