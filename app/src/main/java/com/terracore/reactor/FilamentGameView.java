@@ -11,6 +11,8 @@ import com.google.android.filament.Camera;
 import com.google.android.filament.Engine;
 import com.google.android.filament.EntityManager;
 import com.google.android.filament.LightManager;
+import com.google.android.filament.IndirectLight;
+import com.google.android.filament.Texture;
 import com.google.android.filament.Renderer;
 import com.google.android.filament.Scene;
 import com.google.android.filament.Skybox;
@@ -25,6 +27,7 @@ import com.google.android.filament.gltfio.MaterialProvider;
 import com.google.android.filament.gltfio.ResourceLoader;
 import com.google.android.filament.gltfio.UbershaderProvider;
 import com.google.android.filament.utils.Utils;
+import com.google.android.filament.utils.KTX1Loader;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -66,6 +69,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private ResourceLoader resourceLoader;
     private MaterialProvider materialProvider;
     private Skybox skybox;
+    private IndirectLight indirectLight;
+    private Texture iblCubemap;
+    private Texture skyboxCubemap;
     private final List<FilamentAsset> ownedAssets = new ArrayList<>();
     private final List<FilamentInstance> animatedInstances = new ArrayList<>();
     private FilamentInstance weaponInstance;
@@ -255,6 +261,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             pistol.releaseSourceData();
         }
 
+        loadFilamentEnvironment();
         updateCameraProjection();
         Log.i(TAG, "Filament scene ready: terrain vertices=" + (terrainVertices.length / 6)
                 + ", terrain triangles=" + (terrainIndices.length / 3)
@@ -373,6 +380,31 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         return glb.array();
     }
 
+
+    private void loadFilamentEnvironment() {
+        try {
+            byte[] iblBytes = readAsset("filament/ibl/kloofendal_48d_partly_cloudy_puresky_1k_ibl.ktx");
+            byte[] skyBytes = readAsset("filament/ibl/kloofendal_48d_partly_cloudy_puresky_1k_skybox.ktx");
+            KTX1Loader.IndirectLightBundle ibl = KTX1Loader.INSTANCE.createIndirectLight(
+                    engine, ByteBuffer.wrap(iblBytes), new KTX1Loader.Options());
+            KTX1Loader.SkyboxBundle sky = KTX1Loader.INSTANCE.createSkybox(
+                    engine, ByteBuffer.wrap(skyBytes), new KTX1Loader.Options());
+            if (ibl.getIndirectLight() == null || sky.getSkybox() == null) {
+                throw new IllegalStateException("Filament KTX 环境资源无效");
+            }
+            if (skybox != null) engine.destroySkybox(skybox);
+            indirectLight = ibl.getIndirectLight();
+            iblCubemap = ibl.getCubemap();
+            skybox = sky.getSkybox();
+            skyboxCubemap = sky.getCubemap();
+            scene.setIndirectLight(indirectLight);
+            scene.setSkybox(skybox);
+            Log.i(TAG, "Kloofendal HDRI IBL and skybox loaded through Filament KTX1Loader");
+        } catch (Throwable error) {
+            Log.e(TAG, "Filament HDRI IBL loading failed; keeping neutral skybox", error);
+        }
+    }
+
     private void updateCameraProjection() {
         if (camera == null || getWidth() <= 0 || getHeight() <= 0) return;
         float[] state = MainActivity.filamentCameraState();
@@ -438,7 +470,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (resourceLoader != null) resourceLoader.destroy();
                 if (assetLoader != null) assetLoader.destroy();
                 if (materialProvider != null) materialProvider.destroy();
+                if (indirectLight != null) engine.destroyIndirectLight(indirectLight);
+                if (iblCubemap != null) engine.destroyTexture(iblCubemap);
                 if (skybox != null) engine.destroySkybox(skybox);
+                if (skyboxCubemap != null) engine.destroyTexture(skyboxCubemap);
                 if (filamentView != null) engine.destroyView(filamentView);
                 if (scene != null) engine.destroyScene(scene);
                 if (renderer != null) engine.destroyRenderer(renderer);
