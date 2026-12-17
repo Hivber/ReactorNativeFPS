@@ -78,6 +78,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private boolean sceneLoaded;
     private boolean resumed;
     private boolean weaponVisible = true;
+    private int muzzleLightEntity;
+    private int lastShotEvent;
+    private float muzzleFlashRemaining;
     private long animationStartNanos;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
@@ -131,6 +134,18 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 .castShadows(true)
                 .build(engine, sun);
         scene.addEntity(sun);
+        muzzleLightEntity = EntityManager.get().create();
+        new LightManager.Builder(LightManager.Type.POINT)
+                .color(1.0f, 0.68f, 0.32f)
+                .intensity(0.0f)
+                .falloff(1.8f)
+                .build(engine, muzzleLightEntity);
+        scene.addEntity(muzzleLightEntity);
+        int muzzleTransform = engine.getTransformManager().getInstance(muzzleLightEntity);
+        engine.getTransformManager().setParent(muzzleTransform, engine.getTransformManager().getInstance(cameraEntity));
+        engine.getTransformManager().setTransform(muzzleTransform, new float[]{
+                1,0,0,0, 0,1,0,0, 0,0,1,0, 0.20f,-0.13f,-0.72f,1
+        });
         skybox = new Skybox.Builder().color(0.12f, 0.15f, 0.16f, 1.0f).build(engine);
         scene.setSkybox(skybox);
     }
@@ -417,10 +432,30 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         MainActivity.filamentSimulationTick();
         float[] state = MainActivity.filamentCameraState();
         if (state != null && state.length >= 7) {
+            if (state.length >= 8) {
+                boolean showWeapon = state[7] < 0.5f;
+                if (showWeapon != weaponVisible && weaponInstance != null) {
+                    if (showWeapon) scene.addEntities(weaponInstance.getEntities());
+                    else scene.removeEntities(weaponInstance.getEntities());
+                    weaponVisible = showWeapon;
+                }
+            }
             camera.lookAt(state[0], state[1], state[2], state[3], state[4], state[5], 0.0, 1.0, 0.0);
             camera.setProjection(Math.toDegrees(state[6]), (double) Math.max(1, getWidth()) / Math.max(1, getHeight()), 0.08, 700.0, Camera.Fov.VERTICAL);
         }
-        if (weaponInstance != null) setWeaponTransform(0.0f);
+        if (weaponInstance != null && weaponVisible) setWeaponTransform(0.0f);
+        int shotEvents = MainActivity.filamentShotEventCount();
+        if (shotEvents != lastShotEvent) {
+            lastShotEvent = shotEvents;
+            muzzleFlashRemaining = 0.055f;
+            engine.getLightManager().setIntensity(engine.getLightManager().getInstance(muzzleLightEntity), 9000.0f);
+        }
+        if (muzzleFlashRemaining > 0.0f) {
+            muzzleFlashRemaining -= 1.0f / 60.0f;
+            if (muzzleFlashRemaining <= 0.0f) {
+                engine.getLightManager().setIntensity(engine.getLightManager().getInstance(muzzleLightEntity), 0.0f);
+            }
+        }
         if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
         float elapsed = (frameTimeNanos - animationStartNanos) / 1_000_000_000.0f;
         for (FilamentInstance instance : animatedInstances) {
