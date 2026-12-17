@@ -31,6 +31,7 @@ jobs:
             magic="$(head -c 4 "$file")"
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified $file ($(wc -c < "$file") bytes)"
+          done
           hdr=app/src/main/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr
           test -s "$hdr" || { echo "::error::Missing Kloofendal HDRI asset"; exit 1; }
           head -c 10 "$hdr" | grep -Eq '^#\?RADIANCE|^#\?RGBE' || { echo "::error::Invalid Radiance HDR header"; exit 1; }
