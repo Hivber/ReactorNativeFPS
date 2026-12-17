@@ -587,7 +587,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     try { assetLoader.destroyAsset(asset); } catch (Throwable ignored) { }
                 }
                 ownedAssets.clear();
-                if (resourceLoader != null) resourceLoader.destroy();
+                if (resourceLoader != null) {
+                    if (!resourcesReady) resourceLoader.asyncCancelLoad();
+                    resourceLoader.destroy();
+                }
                 if (assetLoader != null) assetLoader.destroy();
                 if (materialProvider != null) materialProvider.destroy();
                 if (indirectLight != null) engine.destroyIndirectLight(indirectLight);
