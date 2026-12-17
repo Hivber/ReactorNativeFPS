@@ -150,7 +150,7 @@ public final class MainActivity extends Activity {
    p.setColor(0xcc0d171b);c.drawRoundRect(w*.025f,h*.045f,w*.205f,h*.105f,10,10,p);p.setColor(0xffdce8e2);p.setTextSize(h*.019f);c.drawText("生命值  "+health+"%",w*.04f,h*.073f,p);p.setColor(0xff34423e);c.drawRoundRect(w*.04f,h*.082f,w*.19f,h*.093f,5,5,p);p.setColor(health<=25?0xffed6558:0xff78c79a);c.drawRoundRect(w*.04f,h*.082f,w*(.04f+.15f*Math.max(0,Math.min(100,health))/100f),h*.093f,5,5,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
    drawMuzzleFlash(c,w,h);
-   postInvalidateDelayed(System.currentTimeMillis()<flashUntilMs?16:120);
+   postInvalidateDelayed(System.currentTimeMillis()<flashUntilMs?16:33);
   }
   private void drawMuzzleFlash(Canvas c,float w,float h){
    if(thirdPersonMode)return;
