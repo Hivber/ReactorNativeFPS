@@ -340,8 +340,17 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         for (int i = 0; i < maps.length; i++) images[i] = readAsset(maps[i]);
 
         ByteArrayOutputStream binary = new ByteArrayOutputStream();
-        ByteBuffer vertexBuffer = ByteBuffer.allocate(vertices.length * 4).order(ByteOrder.LITTLE_ENDIAN);
-        for (float value : vertices) vertexBuffer.putFloat(value);
+        ByteBuffer vertexBuffer = ByteBuffer.allocate(vertexCount * 8 * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (int i = 0; i < vertices.length; i += 6) {
+            vertexBuffer.putFloat(vertices[i]);
+            vertexBuffer.putFloat(vertices[i + 1]);
+            vertexBuffer.putFloat(vertices[i + 2]);
+            vertexBuffer.putFloat(vertices[i + 3]);
+            vertexBuffer.putFloat(vertices[i + 4]);
+            vertexBuffer.putFloat(vertices[i + 5]);
+            vertexBuffer.putFloat(vertices[i] * 0.045f);
+            vertexBuffer.putFloat(vertices[i + 2] * 0.045f);
+        }
         binary.write(vertexBuffer.array());
         int vertexBytes = vertexBuffer.capacity();
         ByteBuffer indexBuffer = ByteBuffer.allocate(indices.length * 4).order(ByteOrder.LITTLE_ENDIAN);
@@ -359,7 +368,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         StringBuilder views = new StringBuilder();
         views.append("{\"buffer\":0,\"byteOffset\":0,\"byteLength\":").append(vertexBytes)
-                .append(",\"byteStride\":24,\"target\":34962},")
+                .append(",\"byteStride\":32,\"target\":34962},")
                 .append("{\"buffer\":0,\"byteOffset\":").append(vertexBytes)
                 .append(",\"byteLength\":").append(indexBytes).append(",\"target\":34963}");
         for (int i = 0; i < images.length; i++) {
@@ -383,12 +392,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 + "{\"bufferView\":0,\"byteOffset\":0,\"componentType\":5126,\"count\":" + vertexCount
                 + ",\"type\":\"VEC3\",\"min\":[" + minX + "," + minY + "," + minZ + "],\"max\":[" + maxX + "," + maxY + "," + maxZ + "]},"
                 + "{\"bufferView\":0,\"byteOffset\":12,\"componentType\":5126,\"count\":" + vertexCount + ",\"type\":\"VEC3\"},"
+                + "{\"bufferView\":0,\"byteOffset\":24,\"componentType\":5126,\"count\":" + vertexCount + ",\"type\":\"VEC2\"},"
                 + "{\"bufferView\":1,\"componentType\":5125,\"count\":" + indices.length + ",\"type\":\"SCALAR\"}],"
                 + "\"images\":[" + imageJson + "],"
                 + "\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987,\"wrapS\":10497,\"wrapT\":10497}],"
                 + "\"textures\":[" + textures + "],"
                 + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicRoughnessTexture\":{\"index\":2},\"metallicFactor\":0.0,\"roughnessFactor\":1.0},\"normalTexture\":{\"index\":1},\"occlusionTexture\":{\"index\":3}}],"
-                + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1},\"indices\":2,\"material\":0}]}],"
+                + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":0}]}],"
                 + "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
         byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
         int jsonPadded = (jsonBytes.length + 3) & ~3;
