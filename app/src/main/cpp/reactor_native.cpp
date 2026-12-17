@@ -311,3 +311,5 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_0
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainVertices(JNIEnv* env,jclass){size_t n=landscapeVertexFloatCount();jfloatArray out=env->NewFloatArray((jsize)n);if(out&&n) {std::vector<jfloat> data(n);landscapeCopyVertices(data.data(),n);env->SetFloatArrayRegion(out,0,(jsize)n,data.data());}return out;}
 
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainIndices(JNIEnv* env,jclass){size_t n=landscapeIndexCount();jintArray out=env->NewIntArray((jsize)n);if(out&&n){std::vector<jint> data(n);landscapeCopyIndices(reinterpret_cast<unsigned int*>(data.data()),n);env->SetIntArrayRegion(out,0,(jsize)n,data.data());}return out;}
+
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePrepareFilament(JNIEnv*,jclass){landscapeBuildMesh();}
