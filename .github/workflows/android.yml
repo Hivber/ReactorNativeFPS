@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials]
+    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, tune-vegetation-world-scale]
   workflow_dispatch:
 permissions:
   contents: read
