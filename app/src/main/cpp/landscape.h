@@ -15,3 +15,7 @@ bool landscapeCopyVertices(float* vertices,size_t capacity);
 bool landscapeCopyIndices(unsigned int* indices,size_t capacity);
 
 void landscapeBuildMesh();
+
+void landscapeBuildTextures();
+size_t landscapeTextureByteCount(int index);
+bool landscapeCopyTexture(int index,unsigned char* out,size_t capacity);
