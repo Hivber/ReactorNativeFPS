@@ -339,6 +339,9 @@ int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity){
  int count=0;
  for(const auto& part:model.parts){
   if(part.sourceVertices.empty())continue;
+  // tree_animate: mesh 0 is the Bark_9_2 trunk; meshes 1/2 are Leaf_6_3 foliage.
+  // Keep foliage render-only so the tree collision matches its visible trunk.
+  if(name&&std::strcmp(name,"tree_animate")==0&&part.meshIndex!=0)continue;
   float nodeWorld[16];if(part.node>=0&&!nodes.empty())std::memcpy(nodeWorld,&worlds[part.node*16],sizeof(nodeWorld));else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
   GLBColliderBox b{1e30f,-1e30f,1e30f,-1e30f,1e30f,-1e30f};
   for(const auto& vertex:part.sourceVertices){float v[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,v,t);b.minX=std::min(b.minX,t[0]);b.maxX=std::max(b.maxX,t[0]);b.minY=std::min(b.minY,t[1]);b.maxY=std::max(b.maxY,t[1]);b.minZ=std::min(b.minZ,t[2]);b.maxZ=std::max(b.maxZ,t[2]);}

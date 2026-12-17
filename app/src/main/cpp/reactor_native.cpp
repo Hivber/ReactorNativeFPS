@@ -284,15 +284,16 @@ static void updatePropSupport(){
  if(!supported)playerFloorOffset=std::max(0.f,playerFloorOffset-.12f);
 }
 static void movePlayer(float dx,float dz){
- // Substep motion to avoid tunnelling, then resolve each axis independently
- // so the player slides along an obstacle instead of repeatedly snapping back.
- const float distance=std::max(fabsf(dx),fabsf(dz));
- const int steps=std::max(1,std::min(12,(int)ceilf(distance/.035f)));
+ // Small swept substeps; prefer the intended diagonal move, then slide along
+ // the unblocked tangent. This avoids axis-order bias at corners.
+ const float distance=sqrtf(dx*dx+dz*dz);
+ const int steps=std::max(1,std::min(16,(int)ceilf(distance/.018f)));
  const float sx=dx/(float)steps,sz=dz/(float)steps;
  for(int i=0;i<steps;i++){
-  const float nx=px+sx,nz=pz+sz;
-  if(!collidesAt(nx,pz))px=nx;
-  if(!collidesAt(px,nz))pz=nz;
+  if(!collidesAt(px+sx,pz+sz)){px+=sx;pz+=sz;continue;}
+  const bool canX=!collidesAt(px+sx,pz),canZ=!collidesAt(px,pz+sz);
+  if(canX&&canZ){if(fabsf(sx)>=fabsf(sz))px+=sx;else pz+=sz;}
+  else if(canX)px+=sx;else if(canZ)pz+=sz;
  }
 }
 static void shoot(){if(ammo<=0||cooldown>0)return;ammo--;hudAmmo.store(ammo);cooldown=8;shotFlashTicks=4;recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));weaponKick=std::min(.22f,weaponKick+.075f);shotEvents.fetch_add(1);float shotPitch=pitch+recoilKick;float dx=-sinf(yaw)*cosf(shotPitch),dy=sinf(shotPitch),dz=-cosf(yaw)*cosf(shotPitch);}
