@@ -69,9 +69,9 @@ public final class MainActivity extends Activity {
  static void filamentReleaseTouches(){GameRenderer.nativeReleaseTouches();}
 
  private final class LoadingView extends View {
-  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int progress=0;private String message="正在准备战场";private long finishAt=0;
+  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int progress=0;private String message="正在准备战场";private long finishAt=0;private boolean firstFrameReady=false,failed=false;
   LoadingView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
-  void setProgress(int value,String text){progress=Math.max(0,Math.min(100,value));message=text;if(progress>=100)finishAt=System.currentTimeMillis();invalidate();}
+  void setProgress(int value,String text){progress=Math.max(0,Math.min(100,value));message=text;failed=text!=null&&(text.startsWith("渲染初始化失败")||text.startsWith("渲染帧异常"));invalidate();}\n  void markFirstFrameReady(){firstFrameReady=true;failed=false;progress=100;message="画面已就绪";finishAt=System.currentTimeMillis();invalidate();}
   @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight();
    c.drawColor(Color.rgb(8,15,17));p.setStyle(Paint.Style.FILL);p.setColor(0xff142326);c.drawRect(0,h*.12f,w,h*.88f,p);
    p.setColor(0xff243b3b);c.drawRect(0,h*.12f,w,h*.125f,p);c.drawRect(0,h*.875f,w,h*.88f,p);
@@ -82,7 +82,7 @@ public final class MainActivity extends Activity {
    p.setColor(0xffc49a55);c.drawRect(x,y,x+bw*progress/100f,y+bh,p);
    p.setColor(0xffe8eee8);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.03f);p.setTextAlign(Paint.Align.RIGHT);c.drawText(progress+"%",x+bw,y+h*.68f,p);
    p.setTextAlign(Paint.Align.LEFT);p.setColor(0xff788d86);p.setTextSize(h*.018f);p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));c.drawText("TACTICAL RESPONSE  /  SYSTEM INITIALIZATION",w*.075f,h*.80f,p);
-   if(progress>=100){if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);return;}postInvalidateDelayed(80);}
+   if(progress>=100&&firstFrameReady&&!failed){if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);return;}postInvalidateDelayed(80);}else if(progress>=100){p.setTextAlign(Paint.Align.LEFT);p.setColor(failed?0xffff8c78:0xffffd27a);p.setTextSize(h*.022f);c.drawText(failed?"请检查渲染日志后重试":"正在等待首帧渲染",w*.075f,h*.70f,p);postInvalidateDelayed(250);}
   }
  }
  private final class LegacyGameView extends GLSurfaceView {
