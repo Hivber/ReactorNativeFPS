@@ -41,7 +41,7 @@ public final class MainActivity extends Activity {
   audioBridge=new GameRenderer(this);
   game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
-  TextView preview=new TextView(this);preview.setText("3D模型预览");preview.setTextColor(Color.WHITE);preview.setTextSize(12);preview.setPadding(16,10,16,10);preview.setBackgroundColor(0xCC203234);preview.setClickable(true);preview.setOnClickListener(v->startActivity(new Intent(MainActivity.this,FilamentPreviewActivity.class)));FrameLayout.LayoutParams previewParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);previewParams.topMargin=18;previewParams.rightMargin=22;root.addView(preview,previewParams);
+  TextView preview=new TextView(this);preview.setText("3D模型预览");preview.setTextColor(0xffd7dfd9);preview.setTextSize(12);preview.setPadding(16,10,16,10);preview.setBackgroundColor(0x990b1113);preview.setClickable(true);preview.setOnClickListener(v->startActivity(new Intent(MainActivity.this,FilamentPreviewActivity.class)));FrameLayout.LayoutParams previewParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);previewParams.topMargin=18;previewParams.rightMargin=22;root.addView(preview,previewParams);
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
@@ -78,8 +78,8 @@ public final class MainActivity extends Activity {
    p.setColor(0xffd5b36b);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.035f);c.drawText("REACTOR  /  CONTAINMENT ZONE",w*.075f,h*.22f,p);
    p.setColor(0xffe8eee8);p.setTextSize(h*.065f);c.drawText("正在部署",w*.075f,h*.43f,p);
    p.setColor(0xff9eafa9);p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(h*.025f);c.drawText(message,w*.075f,h*.51f,p);
-   float x=w*.075f,y=h*.61f,bw=w*.85f,bh=Math.max(8,h*.014f);p.setColor(0xff304343);c.drawRoundRect(x,y,x+bw,y+bh,bh,bh,p);
-   p.setColor(0xffd5b36b);c.drawRoundRect(x,y,x+bw*progress/100f,y+bh,bh,bh,p);
+   float x=w*.075f,y=h*.61f,bw=w*.85f,bh=Math.max(8,h*.014f);p.setColor(0xff304343);c.drawRect(x,y,x+bw,y+bh,p);
+   p.setColor(0xffc49a55);c.drawRect(x,y,x+bw*progress/100f,y+bh,p);
    p.setColor(0xffe8eee8);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.03f);p.setTextAlign(Paint.Align.RIGHT);c.drawText(progress+"%",x+bw,y+h*.68f,p);
    p.setTextAlign(Paint.Align.LEFT);p.setColor(0xff788d86);p.setTextSize(h*.018f);p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));c.drawText("TACTICAL RESPONSE  /  SYSTEM INITIALIZATION",w*.075f,h*.80f,p);
    if(progress>=100){if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);return;}postInvalidateDelayed(80);}
@@ -101,7 +101,7 @@ public final class MainActivity extends Activity {
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
    float w=getWidth(),h=getHeight(),r=radius();
-   if(inventoryOpen){if(x>w*.12f&&x<w*.88f&&y>h*.12f&&y<h*.88f)return 9;return 0;}
+   if(inventoryOpen)return 9;
    if(x>w*.82f&&x<w*.985f&&y>h*.125f&&y<h*.225f)return 7;
    if(x>w*.255f&&x<w*.325f&&y>h*.035f&&y<h*.105f)return 9;
    if(dist(x,y,w*.875f,h*.58f)<r*1.28f)return 1;
