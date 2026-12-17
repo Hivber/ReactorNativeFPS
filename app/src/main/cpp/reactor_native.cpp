@@ -169,7 +169,7 @@ static PropModelInfo propModelInfo[12]={
  {"bonfire",.58f,0,0,0,1,0,0,0,false},
  {"cliff_shrub",8.2f,0,0,0,1,0,0,0,false},
  {"dry_grass",.42f,0,0,0,1,0,0,0,false},
- {"tree_animate",32.f,0,0,0,1,0,false}
+ {"tree_animate",32.f,0,0,0,1,0,0,0,false}
 };
 static std::vector<WorldProp> worldProps;
 static uint64_t activeWorldSeed=0;
