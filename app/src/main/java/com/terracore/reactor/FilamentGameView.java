@@ -80,6 +80,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<FilamentAsset> ownedAssets = new ArrayList<>();
     private final List<int[]> ownedEntitySets = new ArrayList<>();
     private final List<FilamentAsset> pendingResourceAssets = new ArrayList<>();
+    private final List<List<int[]>> pendingEntitySets = new ArrayList<>();
     private int nextResourceAssetIndex;
     private final List<FilamentInstance> animatedInstances = new ArrayList<>();
     private FilamentInstance weaponInstance;
@@ -246,8 +247,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (terrain == null) throw new IllegalStateException("Filament 无法解析现有地形数据");
         pendingResourceAssets.add(terrain);
         int[] terrainEntities = terrain.getEntities();
-        scene.addEntities(terrainEntities);
-        ownedEntitySets.add(terrainEntities);
+        pendingEntitySets.add(java.util.Collections.singletonList(terrainEntities));
         ownedAssets.add(terrain);
 
         int total = PROP_FILES.length + 1;
@@ -261,6 +261,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (instance == null) break;
                 instances.add(instance);
             }
+            ArrayList<int[]> instanceEntitySets = new ArrayList<>();
             int instanceIndex = 0;
             for (int i = 0; i + 8 < props.length; i += 9) {
                 if (Math.round(props[i]) != model || instanceIndex >= instances.size()) continue;
@@ -268,8 +269,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 setWorldTransform(instance.getRoot(), props[i + 1], props[i + 2], props[i + 3],
                         props[i + 4], props[i + 5], props[i + 6], props[i + 7], props[i + 8]);
                 int[] instanceEntities = instance.getEntities();
-                scene.addEntities(instanceEntities);
-                ownedEntitySets.add(instanceEntities);
+                instanceEntitySets.add(instanceEntities);
                 if (model == 11) animatedInstances.add(instance);
             }
             activity.publishFilamentLoading(15 + (model + 1) * 6, "正在接入世界模型  " + (model + 1) + " / " + total);
@@ -292,8 +292,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     weaponBoundsCenter[2], 1
             });
             int[] weaponEntities = weaponInstance.getEntities();
-            scene.addEntities(weaponEntities);
-            ownedEntitySets.add(weaponEntities);
+            pendingEntitySets.add(java.util.Collections.singletonList(weaponEntities));
             int rootInstance = engine.getTransformManager().getInstance(weaponInstance.getRoot());
             int cameraTransform = engine.getTransformManager().getInstance(cameraEntity);
             engine.getTransformManager().setParent(rootInstance, cameraTransform);
@@ -514,6 +513,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             resourceLoader.asyncUpdateLoad();
             float progress = resourceLoader.asyncGetLoadProgress();
             if (progress >= 1.0f) {
+                List<int[]> readySets = pendingEntitySets.get(nextResourceAssetIndex);
+                for (int[] entities : readySets) {
+                    scene.addEntities(entities);
+                    ownedEntitySets.add(entities);
+                }
                 nextResourceAssetIndex++;
                 beginNextResourceLoad();
             } else {
