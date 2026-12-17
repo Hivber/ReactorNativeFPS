@@ -157,7 +157,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                         + (detail == null || detail.isEmpty() ? "" : "：" + detail));
             }
             if (resumed && swapChain != null && !frameFailureLatched) {
-                Choreographer.getInstance().postFrameCallback(this);
+                renderChoreographer.postFrameCallback(this);
             }
         }
     };
