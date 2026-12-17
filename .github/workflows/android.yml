@@ -141,6 +141,11 @@ jobs:
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
           echo "HDRI source and Filament IBL/skybox packaging verification passed."
+          unzip -l "$APK" | grep -F "assets/licenses/Kenney-Particle-Pack-CC0.txt"
+          for vfx in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
+            unzip -l "$APK" | grep -F "assets/vfx/kenney/$vfx.png"
+          done
+          echo "Imported Kenney VFX textures and CC0 license packaging verified."
           echo "APK packaging verification passed for all approved models."
 
       - uses: actions/upload-artifact@v4
