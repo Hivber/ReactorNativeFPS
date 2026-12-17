@@ -171,7 +171,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             try {
                 loadGameScene();
                 sceneLoaded = true;
-                activity.publishFilamentLoading(92, "正在上传模型和材质资源");
             } catch (Throwable error) {
                 Log.e(TAG, "Filament scene initialization failed", error);
                 activity.publishFilamentLoading(100, "渲染初始化失败：" + error.getClass().getSimpleName());
@@ -302,6 +301,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         loadFilamentEnvironment();
         updateCameraProjection();
+        activity.publishFilamentLoading(92, "正在上传模型和材质资源");
         nextResourceAssetIndex = 0;
         beginNextResourceLoad();
         Log.i(TAG, "Filament scene ready: terrain vertices=" + (terrainVertices.length / 6)
