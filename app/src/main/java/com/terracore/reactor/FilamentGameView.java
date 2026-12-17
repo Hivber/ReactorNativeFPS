@@ -84,6 +84,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int nextResourceAssetIndex;
     private final List<FilamentInstance> animatedInstances = new ArrayList<>();
     private FilamentInstance weaponInstance;
+    private final float[] cameraState = new float[8];
+    private final float[] weaponTransform = new float[16];
     private boolean sceneLoaded;
     private boolean resourcesReady;
     private boolean resumed;
@@ -326,11 +328,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void setWeaponTransform(float ignoredRecoil) {
         if (weaponInstance == null) return;
-        float[] matrix = MainActivity.filamentWeaponTransform();
-        if (matrix != null && matrix.length == 16) {
-            engine.getTransformManager().setTransform(
-                    engine.getTransformManager().getInstance(weaponInstance.getRoot()), matrix);
-        }
+        MainActivity.filamentWeaponTransform(weaponTransform);
+        engine.getTransformManager().setTransform(
+                engine.getTransformManager().getInstance(weaponInstance.getRoot()), weaponTransform);
     }
 
 
@@ -470,8 +470,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void updateCameraProjection() {
         if (camera == null || getWidth() <= 0 || getHeight() <= 0) return;
-        float[] state = MainActivity.filamentCameraState();
-        double fov = state != null && state.length > 6 ? Math.toDegrees(state[6]) : 67.0;
+        MainActivity.filamentCameraState(cameraState);
+        double fov = Math.toDegrees(cameraState[6]);
         camera.setProjection(fov, (double) getWidth() / getHeight(), 0.08, 700.0, Camera.Fov.VERTICAL);
     }
 
@@ -531,8 +531,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 : Math.max(0.0f, Math.min(0.10f, (frameTimeNanos - lastSimulationFrameNanos) / 1_000_000_000.0f));
         lastSimulationFrameNanos = frameTimeNanos;
         MainActivity.filamentSimulationTick(deltaSeconds);
-        float[] state = MainActivity.filamentCameraState();
-        if (state != null && state.length >= 7) {
+        MainActivity.filamentCameraState(cameraState);
+        float[] state = cameraState;
+        if (state.length >= 7) {
             if (state.length >= 8) {
                 boolean showWeapon = state[7] < 0.5f;
                 if (showWeapon != weaponVisible && weaponInstance != null) {
