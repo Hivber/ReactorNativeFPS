@@ -136,7 +136,7 @@ static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSourc
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(1.25f,std::max(-1.25f,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 
-struct WorldProp{int modelIndex;float x,z,yaw,scale;};
+struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;};
 static PropModelInfo propModelInfo[12]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
@@ -153,6 +153,8 @@ static PropModelInfo propModelInfo[12]={
  {"tree_animate",32.f,0,0,0,1,0,0,0,false}
 };
 static std::vector<WorldProp> worldProps;
+static uint32_t nextWorldPropId=1;
+static std::atomic<int> pickupEventCount{0};
 static void rebuildJoltWorld();
 static void tryPickupNearby(){
  const float fx=-sinf(yaw),fz=-cosf(yaw);
@@ -174,6 +176,7 @@ static void tryPickupNearby(){
  else if(model==4){++inventoryIronOre;hudIronOre.store(inventoryIronOre);}
  else if(model==5){++inventoryCoal;hudCoal.store(inventoryCoal);}
  worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
+ pickupEventCount.fetch_add(1,std::memory_order_relaxed);
  rebuildJoltWorld();
  LOGI("pickup collected: model=%d stone=%d iron=%d coal=%d reserve=%d",model,inventoryStone,inventoryIronOre,inventoryCoal,reserveAmmo);
 }
@@ -201,12 +204,12 @@ static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,flo
    float sx=x,sz=z-13.f;if(sx*sx+sz*sz<14.f*14.f)continue;
    bool clear=true;for(const auto& old:worldProps){float dx=x-old.x,dz=z-old.z;if(dx*dx+dz*dz<4.0f*4.0f){clear=false;break;}}
    if(!clear)continue;
-   worldProps.push_back({modelIndex,x,z,propRange(rng,0.f,6.2831853f),propRange(rng,.92f,1.08f)});placed=true;
+   worldProps.push_back({nextWorldPropId++,modelIndex,x,z,propRange(rng,0.f,6.2831853f),propRange(rng,.92f,1.08f)});placed=true;
   }
  }
 }
 static void generateWorldProps(uint64_t seed){
- worldProps.clear();preparePropModels();uint64_t rng=seed?seed:0x4d595df4d0f33173ULL;
+ worldProps.clear();nextWorldPropId=1;preparePropModels();uint64_t rng=seed?seed:0x4d595df4d0f33173ULL;
  // Existing industrial service and supply areas.
  addPropRegion(rng,0,8,-34.f,34.f,-45.f,-18.f);
  addPropRegion(rng,1,4,-35.f,-20.f,20.f,48.f);
@@ -362,11 +365,12 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWorldProps(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(worldProps.size());
- jfloatArray out=env->NewFloatArray(count*9);if(!out||count<=0)return out;
- std::vector<jfloat> values(static_cast<size_t>(count)*9);
- for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const float groundSeat=prop.modelIndex==11?-.35f:0.f;const auto& info=propModelInfo[prop.modelIndex];size_t at=static_cast<size_t>(i)*9;values[at]=(jfloat)prop.modelIndex;values[at+1]=prop.x;values[at+2]=landscapeHeight(prop.x,prop.z)+groundSeat;values[at+3]=prop.z;values[at+4]=prop.yaw;values[at+5]=info.baseScale*prop.scale;values[at+6]=info.centerX;values[at+7]=info.minY;values[at+8]=info.centerZ;}
- env->SetFloatArrayRegion(out,0,count*9,values.data());return out;
+ jfloatArray out=env->NewFloatArray(count*10);if(!out||count<=0)return out;
+ std::vector<jfloat> values(static_cast<size_t>(count)*10);
+ for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const float groundSeat=prop.modelIndex==11?-.35f:0.f;const auto& info=propModelInfo[prop.modelIndex];size_t at=static_cast<size_t>(i)*10;values[at]=(jfloat)prop.id;values[at+1]=(jfloat)prop.modelIndex;values[at+2]=prop.x;values[at+3]=landscapeHeight(prop.x,prop.z)+groundSeat;values[at+4]=prop.z;values[at+5]=prop.yaw;values[at+6]=info.baseScale*prop.scale;values[at+7]=info.centerX;values[at+8]=info.minY;values[at+9]=info.centerZ;}
+ env->SetFloatArrayRegion(out,0,count*10,values.data());return out;
 }
+extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[8]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load()};jintArray out=env->NewIntArray(8);if(out)env->SetIntArrayRegion(out,0,8,values);return out;}
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainVertices(JNIEnv* env,jclass){size_t n=landscapeVertexFloatCount();jfloatArray out=env->NewFloatArray((jsize)n);if(out&&n) {std::vector<jfloat> data(n);landscapeCopyVertices(data.data(),n);env->SetFloatArrayRegion(out,0,(jsize)n,data.data());}return out;}
