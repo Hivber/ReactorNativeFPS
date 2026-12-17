@@ -101,17 +101,24 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private long lastSimulationFrameNanos;
     private boolean firstFramePublished;
     private boolean asyncResourceLoadInFlight;
+    private boolean frameFailureLatched;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
-            if (!resumed) return;
+            if (!resumed || swapChain == null || frameFailureLatched) return;
             try {
                 renderFrame(frameTimeNanos);
             } catch (Throwable error) {
-                Log.e(TAG, "Main Filament frame failed", error);
-                activity.publishFilamentLoading(100, "渲染帧异常：" + error.getClass().getSimpleName());
+                frameFailureLatched = true;
+                resumed = false;
+                Log.e(TAG, "Main Filament frame failed; render loop stopped to prevent repeated invalid-state access", error);
+                String detail = error.getMessage();
+                activity.publishFilamentLoading(100, "渲染帧异常：" + error.getClass().getSimpleName()
+                        + (detail == null || detail.isEmpty() ? "" : "：" + detail));
             }
-            if (resumed) Choreographer.getInstance().postFrameCallback(this);
+            if (resumed && swapChain != null && !frameFailureLatched) {
+                Choreographer.getInstance().postFrameCallback(this);
+            }
         }
     };
 
@@ -125,10 +132,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         uiHelper.setRenderCallback(this);
         initializeEngine();
         uiHelper.attachTo(this);
-        addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(android.view.View v) { }
-            @Override public void onViewDetachedFromWindow(android.view.View v) { destroyFilament(); }
-        });
     }
 
     private void initializeEngine() {
@@ -174,21 +177,32 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     @Override public void onNativeWindowChanged(Surface surface) {
-        if (swapChain != null) engine.destroySwapChain(swapChain);
+        if (engine == null || surface == null) return;
+        if (swapChain != null) {
+            engine.destroySwapChain(swapChain);
+            engine.flushAndWait();
+        }
         swapChain = engine.createSwapChain(surface);
         if (!sceneLoaded) {
             try {
                 loadGameScene();
                 sceneLoaded = true;
             } catch (Throwable error) {
+                frameFailureLatched = true;
                 Log.e(TAG, "Filament scene initialization failed", error);
-                activity.publishFilamentLoading(100, "渲染初始化失败：" + error.getClass().getSimpleName());
+                activity.publishFilamentLoading(100, "渲染初始化失败：" + error.getClass().getSimpleName()
+                        + (error.getMessage() == null ? "" : "：" + error.getMessage()));
             }
+        }
+        if (resumed && !frameFailureLatched) {
+            Choreographer.getInstance().removeFrameCallback(frameCallback);
+            Choreographer.getInstance().postFrameCallback(frameCallback);
         }
     }
 
     @Override public void onDetachedFromSurface() {
-        if (swapChain != null) {
+        Choreographer.getInstance().removeFrameCallback(frameCallback);
+        if (swapChain != null && engine != null) {
             engine.destroySwapChain(swapChain);
             engine.flushAndWait();
             swapChain = null;
@@ -635,12 +649,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     void onResume() {
         if (resumed) return;
         resumed = true;
-        Choreographer.getInstance().postFrameCallback(frameCallback);
+        if (swapChain != null && !frameFailureLatched) {
+            Choreographer.getInstance().postFrameCallback(frameCallback);
+        }
+    }
+
+    void shutdown() {
+        destroyFilament();
     }
 
     private void destroyFilament() {
         resumed = false;
         Choreographer.getInstance().removeFrameCallback(frameCallback);
+        if (engine == null) return;
         try {
             if (uiHelper != null) uiHelper.detach();
             if (engine != null) {
@@ -676,6 +697,18 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (swapChain != null) engine.destroySwapChain(swapChain);
                 engine.destroy();
                 engine = null;
+                renderer = null;
+                scene = null;
+                filamentView = null;
+                camera = null;
+                swapChain = null;
+                resourceLoader = null;
+                assetLoader = null;
+                materialProvider = null;
+                indirectLight = null;
+                iblCubemap = null;
+                skybox = null;
+                skyboxCubemap = null;
             }
         } catch (Throwable error) {
             Log.w(TAG, "Filament cleanup incomplete", error);
