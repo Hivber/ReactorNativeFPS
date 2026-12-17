@@ -303,8 +303,8 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  V3 eye=playerEye;
  V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
  if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};target={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}
- const jfloat values[7]={eye.x,eye.y,eye.z,target.x,target.y,target.z,aimHeld&&!thirdPersonView?.78f:1.18f};
- jfloatArray out=env->NewFloatArray(7);if(out)env->SetFloatArrayRegion(out,0,7,values);return out;
+ const jfloat values[8]={eye.x,eye.y,eye.z,target.x,target.y,target.z,aimHeld&&!thirdPersonView?.78f:1.18f,thirdPersonView?1.f:0.f};
+ jfloatArray out=env->NewFloatArray(8);if(out)env->SetFloatArrayRegion(out,0,8,values);return out;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWorldProps(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(worldProps.size());
