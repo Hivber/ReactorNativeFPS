@@ -13,3 +13,5 @@ size_t landscapeIndexCount();
 bool landscapeCopyMesh(float* vertices,size_t vertexFloatCapacity,unsigned int* indices,size_t indexCapacity);
 bool landscapeCopyVertices(float* vertices,size_t capacity);
 bool landscapeCopyIndices(unsigned int* indices,size_t capacity);
+
+void landscapeBuildMesh();
