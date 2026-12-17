@@ -109,7 +109,7 @@ static V3 norm(V3 a){float l=sqrtf(a.x*a.x+a.y*a.y+a.z*a.z);return {a.x/l,a.y/l,
 static V3 sub(V3 a,V3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 static V3 cross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(s,f);M4 m=ident();m.v[0]=s.x;m.v[1]=u.x;m.v[2]=-f.x;m.v[4]=s.y;m.v[5]=u.y;m.v[6]=-f.y;m.v[8]=s.z;m.v[9]=u.z;m.v[10]=-f.z;m.v[12]=-(s.x*e.x+s.y*e.y+s.z*e.z);m.v[13]=-(u.x*e.x+u.y*e.y+u.z*e.z);m.v[14]=f.x*e.x+f.y*e.y+f.z*e.z;return m;}
-static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static int viewportWidth=1,viewportHeight=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false,jumpRequested=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=true;static float jumpOffset=0,jumpVelocity=0,playerFloorOffset=0,recoilKick=0,weaponKick=0,animClock=0;static int reloadTicks=0;
+static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static int viewportWidth=1,viewportHeight=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false,jumpRequested=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=true;static float playerFloorOffset=0,recoilKick=0,weaponKick=0,animClock=0;static int reloadTicks=0;
 struct TouchState{bool active=false;int mode=0;float originX=0,originY=0,lastX=0,lastY=0;};static TouchState touches[32];
 static void clearTouches(){for(auto &t:touches)t=TouchState{};moving=lookActive=false;fireHeld=hudFireHeld;aimHeld=false;joyX=joyY=0;}
 static void updateTouch(int id,int action,float x,float y,int w,int h){
@@ -244,7 +244,7 @@ static void drawWorldPropsShadow(const M4& lightVP){
  }
 }
 static void drawWorldProps(M4 vp,V3 eye){
- const float viewPos[3]={eye.x,eye.y,eye.z};
+ const 
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
   float dx=prop.x-eye.x,dz=prop.z-eye.z;
@@ -259,93 +259,6 @@ static void drawWorldProps(M4 vp,V3 eye){
 }
 
 
-static bool collidesAt(float x,float z){
- const float playerRadius=.42f;
- if(x < -244.f+playerRadius || x > 244.f-playerRadius || z < -149.f+playerRadius || z > 149.f-playerRadius)return true;
- // Test the player's circular footprint against each solid GLB primitive's
- // model-space bounds, transformed by the exact instance scale and yaw.
- for(const auto& prop:worldProps){
-  const auto& info=propModelInfo[prop.modelIndex];
-  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||info.colliderCount<=0)continue; // shrub and grass remain walk-through
-  const float s=info.baseScale*prop.scale,c=cosf(prop.yaw),sn=sinf(prop.yaw);
-  const float dx=x-prop.x,dz=z-prop.z;
-  for(int i=0;i<info.colliderCount;i++){
-   const auto& b=info.colliderBoxes[i];
-   const float colliderTop=(b.maxY-info.minY)*s;
-   if(colliderTop<=playerFloorOffset+jumpOffset+.16f)continue; // feet are already above this obstacle
-   const float localCenterX=((b.minX+b.maxX)*.5f-info.centerX)*s;
-   const float localCenterZ=((b.minZ+b.maxZ)*.5f-info.centerZ)*s;
-   const float worldCenterX=prop.x+c*localCenterX+sn*localCenterZ;
-   const float worldCenterZ=prop.z-sn*localCenterX+c*localCenterZ;
-   const float relX=x-worldCenterX,relZ=z-worldCenterZ;
-   const float boxX=c*relX-sn*relZ;
-   const float boxZ=sn*relX+c*relZ;
-   const float halfX=(b.maxX-b.minX)*.5f*s;
-   const float halfZ=(b.maxZ-b.minZ)*.5f*s;
-   const float nearestX=std::max(-halfX,std::min(halfX,boxX));
-   const float nearestZ=std::max(-halfZ,std::min(halfZ,boxZ));
-   const float ox=boxX-nearestX,oz=boxZ-nearestZ;
-   if(ox*ox+oz*oz<playerRadius*playerRadius)return true;
-  }
- }
- return false;
-}
-static bool isWalkableStorageBox(int modelIndex){return modelIndex==6||modelIndex==7;}
-static void propLocalPosition(const WorldProp& prop,const PropModelInfo& info,float& localX,float& localZ){
- const float s=info.baseScale*prop.scale,c=cosf(prop.yaw),sn=sinf(prop.yaw);
- const float dx=px-prop.x,dz=pz-prop.z;
- localX=(c*dx-sn*dz)/s+info.centerX;localZ=(sn*dx+c*dz)/s+info.centerZ;
-}
-static float propPlatformTop(const WorldProp& prop,const PropModelInfo& info){
- return (info.modelBounds.maxY-info.minY)*info.baseScale*prop.scale;
-}
-static bool insideStoragePlatform(const WorldProp& prop,const PropModelInfo& info,float margin){
- float lx,lz;propLocalPosition(prop,info,lx,lz);
- return lx>=info.modelBounds.minX-margin&&lx<=info.modelBounds.maxX+margin&&
-        lz>=info.modelBounds.minZ-margin&&lz<=info.modelBounds.maxZ+margin;
-}
-static void landOnPropTop(float previousJumpOffset){
- if(jumpVelocity>=0.f)return;
- float best=playerFloorOffset;
- for(const auto& prop:worldProps){
-  if(!isWalkableStorageBox(prop.modelIndex))continue;
-  const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
-  const float top=propPlatformTop(prop,info);
-  const float relativeTop=top-playerFloorOffset;
-  // Use the full visible crate footprint and a player-radius margin. This avoids
-  // landing on a tiny individual mesh fragment or on decorative handles.
-  if(!insideStoragePlatform(prop,info,.32f))continue;
-  if(relativeTop>.12f&&previousJumpOffset>relativeTop&&jumpOffset<=relativeTop&&top>best)best=top;
- }
- if(best>playerFloorOffset){playerFloorOffset=best;jumpOffset=0.f;jumpVelocity=0.f;}
-}
-static void updatePropSupport(){
- if(playerFloorOffset<=0.f||jumpOffset>.001f||jumpVelocity>.001f)return;
- bool supported=false;
- for(const auto& prop:worldProps){
-  if(!isWalkableStorageBox(prop.modelIndex))continue;
-  const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
-  const float top=propPlatformTop(prop,info);
-  // Hysteresis: keep support while the player's footprint is near the edge.
-  if(fabsf(top-playerFloorOffset)<.18f&&insideStoragePlatform(prop,info,.42f)){supported=true;break;}
- }
- // Gravity-like descent instead of a large per-frame height snap. This removes
- // visible bobbing when the player crosses a platform edge.
- if(!supported)playerFloorOffset=std::max(0.f,playerFloorOffset-.025f);
-}
-static void movePlayer(float dx,float dz){
- // Small swept substeps; prefer the intended diagonal move, then slide along
- // the unblocked tangent. This avoids axis-order bias at corners.
- const float distance=sqrtf(dx*dx+dz*dz);
- const int steps=std::max(1,std::min(16,(int)ceilf(distance/.018f)));
- const float sx=dx/(float)steps,sz=dz/(float)steps;
- for(int i=0;i<steps;i++){
-  if(!collidesAt(px+sx,pz+sz)){px+=sx;pz+=sz;continue;}
-  const bool canX=!collidesAt(px+sx,pz),canZ=!collidesAt(px,pz+sz);
-  if(canX&&canZ){if(fabsf(sx)>=fabsf(sz))px+=sx;else pz+=sz;}
-  else if(canX)px+=sx;else if(canZ)pz+=sz;
- }
-}
 static void shoot(){if(ammo<=0||cooldown>0)return;ammo--;hudAmmo.store(ammo);cooldown=8;shotFlashTicks=4;recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));weaponKick=std::min(.22f,weaponKick+.075f);shotEvents.fetch_add(1);float shotPitch=pitch+recoilKick;float dx=-sinf(yaw)*cosf(shotPitch),dy=sinf(shotPitch),dz=-cosf(yaw)*cosf(shotPitch);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();worldProps.clear();physicsWorldShutdown();physicsWorldInit();shadowMapInit();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
@@ -357,10 +270,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);drawSkybox();
  float moveVX=0.0f,moveVZ=0.0f;
  if(moving){float speed=crouched?3.3f:6.3f,fx=-sinf(yaw),fz=-cosf(yaw),rx=cosf(yaw),rz=-sinf(yaw);moveVX=(joyY*fx+joyX*rx)*speed;moveVZ=(joyY*fz+joyX*rz)*speed;}
- float physicsX=px,physicsFeetY=landscapeHeight(px,pz)+playerFloorOffset+jumpOffset,physicsZ=pz;bool physicsGrounded=false;
+ float physicsX=px,physicsFeetY=landscapeHeight(px,pz)+playerFloorOffset,physicsZ=pz;bool physicsGrounded=false;
  if(physicsWorldMoveCharacter(moveVX,moveVZ,jumpRequested,.016f,&physicsX,&physicsFeetY,&physicsZ,&physicsGrounded)){
   px=std::max(-98.0f,std::min(98.0f,physicsX));pz=std::max(-98.0f,std::min(98.0f,physicsZ));
-  playerFloorOffset=std::max(0.0f,physicsFeetY-landscapeHeight(px,pz));jumpOffset=0.0f;
+  playerFloorOffset=std::max(0.0f,physicsFeetY-landscapeHeight(px,pz));
  }
  jumpRequested=false;
  // Render a camera-following directional shadow map before the main color pass.
@@ -373,7 +286,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
  drawWorldPropsShadow(lightVP);
  shadowMapEnd(viewportWidth,viewportHeight);
  landscapeSetShadow(lightVP.v,shadowMapTexture());
- glbSetShadowMap(lightVP.v,shadowMapTexture());if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;else if(playerHealth<100&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;M4 proj=perspective((aimHeld&&!thirdPersonView)?.78f:1.18f,aspect,.08f,700);V3 playerEye{px,landscapeHeight(px,pz)+playerFloorOffset+(crouched?1.12f:1.65f),pz};playerEye.y+=jumpOffset;float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));recoilKick*=.82f;V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 cameraTarget{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};cameraTarget={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}M4 vp=mul(proj,look(eye,cameraTarget,{0,1,0}));landscapeDraw(vp.v);drawWorldProps(vp,eye);float viewPos[3]={eye.x,eye.y,eye.z};
+ glbSetShadowMap(lightVP.v,shadowMapTexture());if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;else if(playerHealth<100&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;M4 proj=perspective((aimHeld&&!thirdPersonView)?.78f:1.18f,aspect,.08f,700);V3 playerEye{px,landscapeHeight(px,pz)+playerFloorOffset+(crouched?1.12f:1.65f),pz};float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));recoilKick*=.82f;V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 cameraTarget{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};cameraTarget={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}M4 vp=mul(proj,look(eye,cameraTarget,{0,1,0}));landscapeDraw(vp.v);drawWorldProps(vp,eye);
 float walkBob=moving?sinf(animClock*12.f)*.025f:sinf(animClock*1.8f)*.006f;float sway=moving?sinf(animClock*6.f)*.014f:sinf(animClock*1.4f)*.003f;float reloadPhase=reloadTicks>0?1.f-(float)reloadTicks/72.f:0.f;float reloadDip=reloadTicks>0?sinf(reloadPhase*3.1415926f):0.f;// First-person weapon pass: camera-space transform, independent of player world position/yaw.
 // Preserve the supplied M1911 asset basis: its muzzle is local -X, +Y is up, and -Z is right.
 float gs=.22f;M4 weaponPose=mul(rotZ(sway*1.8f),rotX(-weaponKick*1.8f+reloadDip*.42f));M4 pistolBasis=ident();pistolBasis.v[0]=0.f;pistolBasis.v[1]=0.f;pistolBasis.v[2]=-gs;pistolBasis.v[4]=0.f;pistolBasis.v[5]=gs;pistolBasis.v[6]=0.f;pistolBasis.v[8]=gs;pistolBasis.v[9]=0.f;pistolBasis.v[10]=0.f;M4 pistolGun=mul(trans(.20f+sway,-.14f-walkBob-.07f*reloadDip,-.36f-weaponKick*.20f),mul(pistolBasis,weaponPose));if(!thirdPersonView){glClear(GL_DEPTH_BUFFER_BIT);glbSetShadowMap(nullptr,0);const float cameraOrigin[3]={0.f,0.f,0.f};glbDrawModel("m1911",proj.v,pistolGun.v,cameraOrigin,0.f,-1,true);}

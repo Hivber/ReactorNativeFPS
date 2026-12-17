@@ -60,6 +60,8 @@ struct PhysicsState {
 };
 PhysicsState gPhysics;
 bool gJoltRegistered = false;
+float gTerrainMinX = -98.0f, gTerrainMaxX = 98.0f;
+float gTerrainMinZ = -98.0f, gTerrainMaxZ = 98.0f;
 }
 
 bool physicsWorldInit() {
@@ -131,6 +133,10 @@ bool physicsWorldSetTerrain(const float* samples, unsigned int sampleCount,
     if (!gPhysics.initialized || !gPhysics.system || !samples ||
         sampleCount < 5 || sampleCount > 513 || !std::isfinite(spacing) || spacing <= 0.0f)
         return false;
+    gTerrainMinX = originX + 0.35f;
+    gTerrainMaxX = originX + (sampleCount - 1) * spacing - 0.35f;
+    gTerrainMinZ = originZ + 0.35f;
+    gTerrainMaxZ = originZ + (sampleCount - 1) * spacing - 0.35f;
     HeightFieldShapeSettings shapeSettings(samples, Vec3(originX, 0.0f, originZ),
         Vec3(spacing, 1.0f, spacing), sampleCount);
     shapeSettings.mBlockSize = 2;
@@ -192,9 +198,18 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
         gPhysics.system->GetDefaultLayerFilter(Layers::MOVING),
         BodyFilter(), ShapeFilter(), *gPhysics.tempAllocator);
     const RVec3 position = gPhysics.character->GetPosition();
-    *outX = (float)position.GetX();
+    const float clampedX = std::max(gTerrainMinX, std::min(gTerrainMaxX, (float)position.GetX()));
+    const float clampedZ = std::max(gTerrainMinZ, std::min(gTerrainMaxZ, (float)position.GetZ()));
+    if (clampedX != (float)position.GetX() || clampedZ != (float)position.GetZ()) {
+        gPhysics.character->SetPosition(RVec3(clampedX, position.GetY(), clampedZ));
+        gPhysics.character->RefreshContacts(
+            gPhysics.system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING),
+            gPhysics.system->GetDefaultLayerFilter(Layers::MOVING),
+            BodyFilter(), ShapeFilter(), *gPhysics.tempAllocator);
+    }
+    *outX = clampedX;
     *outFeetY = (float)position.GetY();
-    *outZ = (float)position.GetZ();
+    *outZ = clampedZ;
     *outGrounded = gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround;
     return true;
 }
