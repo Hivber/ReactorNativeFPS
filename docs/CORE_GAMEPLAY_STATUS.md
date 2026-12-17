@@ -4,8 +4,8 @@ This document tracks implemented behavior, not planned features.
 
 ## Current runtime facts
 
-- The live game path is the Android `GLSurfaceView` + C++ OpenGL ES renderer in `MainActivity.GameRenderer` and `reactor_native.cpp`.
-- Filament is currently a separate preview path; it is not the live world renderer.
+- The live game path is `MainActivity` + `FilamentGameView`, which owns the primary Android surface and renders the world with Filament.
+- `FilamentGameView.renderFrame()` calls `nativeSimulationTick(deltaSeconds)` before reading camera state; the legacy `nativeFrame()` JNI renderer is not the active primary render path.
 - Jolt Physics 5.7.0 is integrated on the `integrate-jolt-filament-physics` branch. The gameplay foundation branch is layered on that branch and must not be merged into `main` directly.
 - The current world uses the existing terrain and user-approved GLB assets. No new models or procedural scene-object geometry are introduced by this work.
 - VRM/VRMA remains out of the active gameplay scope.
@@ -15,7 +15,7 @@ This document tracks implemented behavior, not planned features.
 | System | Current code evidence | Status |
 |---|---|---|
 | Player movement | `updateGameSimulation`, Jolt `CharacterVirtual` | Basic movement/jump path exists; device feel and collision quality are not verified. |
-| Simulation timing | `nativeFrame` previously called `updateGameSimulation` once per rendered frame, bypassing the existing fixed-step accumulator | Corrected in this branch to advance at a 60 Hz fixed step using measured frame delta. |
+| Simulation timing | Active `FilamentGameView` already passed measured frame delta to `nativeSimulationTick`, which used the 60 Hz fixed-step accumulator. The legacy `nativeFrame` path called simulation once per frame. | Active path already fixed-step; this branch aligns the unused legacy fallback. No active-path timing improvement is claimed. |
 | Terrain collision | Jolt heightfield built from the existing terrain height sampler | Implemented in code; device validation pending. |
 | Solid prop collision | Static oriented boxes derived from approved GLB bounds | Approximate bounds only; not per-triangle collision. |
 | Vegetation collision | Trees/shrubs/grass excluded from static boxes | Not implemented; tree-trunk-only collision remains a requirement. |
@@ -35,7 +35,7 @@ This document tracks implemented behavior, not planned features.
 
 ## First gameplay-foundation correction
 
-The render loop now measures elapsed wall-clock time with `std::chrono::steady_clock` and advances gameplay through the existing 60 Hz fixed-step accumulator. The same accumulator is used by the optional JNI simulation-tick entry point. This removes the previous direct one-simulation-update-per-rendered-frame behavior, which made movement, cooldowns, reloads, regeneration and recoil decay depend on display refresh rate.
+The legacy `nativeFrame()` path now measures elapsed wall-clock time with `std::chrono::steady_clock` and advances gameplay through the same 60 Hz fixed-step accumulator used by `nativeSimulationTick()`. The active Filament renderer already called `nativeSimulationTick(deltaSeconds)` before this branch, so this change only aligns the fallback path; it does not newly fix refresh-rate dependence in the active renderer.
 
 The simulation step remains capped at six updates per rendered frame and elapsed time is clamped to 100 ms to avoid an unbounded catch-up spiral after stalls.
 
