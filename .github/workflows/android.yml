@@ -52,6 +52,14 @@ jobs:
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified selected world model $name ($(wc -c < "$file") bytes)"
           done
+          test -s app/src/main/cpp/third_party/libccd/ccd.c
+          test -s app/src/main/cpp/third_party/libccd/mpr.c
+          test -s app/src/main/cpp/third_party/libccd/ccd/ccd.h
+          test -s app/src/main/cpp/third_party/libccd/ccd/vec3.h
+          test -s app/src/main/cpp/third_party/libccd/ccd/config.h
+          test -s app/src/main/cpp/third_party/libccd/BSD-LICENSE
+          grep -q 'ccdGJKIntersect' app/src/main/cpp/reactor_native.cpp
+          echo "Vendored libccd GJK collision dependency verified."
           test -s app/src/main/cpp/third_party/vrm/VRMC/VRM.h
           test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
           test -s app/src/main/cpp/vrm_loader.cpp

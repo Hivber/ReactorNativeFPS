@@ -11,6 +11,7 @@
 #include <cstdint>
 #include "glb_models.h"
 #include "landscape.h"
+#include <ccd/ccd.h>
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
 static const char* SKY_VS=R"(#version 300 es
@@ -127,20 +128,47 @@ static void hudControl(int control,bool down){
 static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSource(x,1,&s,nullptr);glCompileShader(x);GLint ok=0;glGetShaderiv(x,GL_COMPILE_STATUS,&ok);if(!ok){char b[1024];glGetShaderInfoLog(x,1024,nullptr,b);LOGI("shader %s",b);}return x;}
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(1.25f,std::max(-1.25f,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
+
+struct CcdPlayerCircle { float x,z,radius; };
+struct CcdModelBox { float x,z,halfX,halfZ,yaw; };
+static void ccdPlayerSupport(const void* object,const ccd_vec3_t* direction,ccd_vec3_t* out){
+ const auto& c=*static_cast<const CcdPlayerCircle*>(object);
+ const float dx=(float)ccdVec3X(direction),dz=(float)ccdVec3Z(direction);
+ const float len=sqrtf(dx*dx+dz*dz),inv=len>1e-7f?1.f/len:0.f;
+ ccdVec3Set(out,c.x+(len>1e-7f?dx*inv*c.radius:0.f),
+                ccdVec3Y(direction)>=0?0.025:-0.025,
+                c.z+(len>1e-7f?dz*inv*c.radius:0.f));
+}
+static void ccdModelBoxSupport(const void* object,const ccd_vec3_t* direction,ccd_vec3_t* out){
+ const auto& b=*static_cast<const CcdModelBox*>(object);
+ const float dx=(float)ccdVec3X(direction),dz=(float)ccdVec3Z(direction);
+ const float c=cosf(b.yaw),s=sinf(b.yaw);
+ const float lx=c*dx-s*dz,lz=s*dx+c*dz;
+ const float x=lx>=0?b.halfX:-b.halfX,z=lz>=0?b.halfZ:-b.halfZ;
+ ccdVec3Set(out,b.x+c*x+s*z,ccdVec3Y(direction)>=0?0.025:-0.025,b.z-s*x+c*z);
+}
+static bool ccdPlayerIntersectsModel(float px,float pz,float radius,float x,float z,float halfX,float halfZ,float yaw){
+ if(!(radius>0.f)||!(halfX>0.f)||!(halfZ>0.f))return false;
+ CcdPlayerCircle player{px,pz,radius};CcdModelBox model{x,z,halfX,halfZ,yaw};
+ ccd_t query;CCD_INIT(&query);query.support1=ccdPlayerSupport;query.support2=ccdModelBoxSupport;
+ query.max_iterations=64;query.dist_tolerance=CCD_REAL(1e-6);
+ return ccdGJKIntersect(&player,&model,&query)!=0;
+}
+
 struct WorldProp{int modelIndex;float x,z,yaw,scale;};
-struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ;bool ready;};
+struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;};
 static PropModelInfo propModelInfo[12]={
- {"barrel",1.25f,0,0,0,1,0,false},
- {"ammo_box",.62f,0,0,0,1,0,false},
- {"treasure_chest",.82f,0,0,0,1,0,false},
- {"stone",.62f,0,0,0,1,0,false},
- {"iron_ore",.78f,0,0,0,1,0,false},
- {"coal_burlap",.55f,0,0,0,1,0,false},
- {"wooden_box",.82f,0,0,0,1,0,false},
- {"wooden_storage_box",.72f,0,0,0,1,0,false},
- {"bonfire",.58f,0,0,0,1,0,false},
- {"cliff_shrub",8.2f,0,0,0,1,0,false},
- {"dry_grass",.42f,0,0,0,1,0,false},
+ {"barrel",1.25f,0,0,0,1,0,0,0,false},
+ {"ammo_box",.62f,0,0,0,1,0,0,0,false},
+ {"treasure_chest",.82f,0,0,0,1,0,0,0,false},
+ {"stone",.62f,0,0,0,1,0,0,0,false},
+ {"iron_ore",.78f,0,0,0,1,0,0,0,false},
+ {"coal_burlap",.55f,0,0,0,1,0,0,0,false},
+ {"wooden_box",.82f,0,0,0,1,0,0,0,false},
+ {"wooden_storage_box",.72f,0,0,0,1,0,0,0,false},
+ {"bonfire",.58f,0,0,0,1,0,0,0,false},
+ {"cliff_shrub",8.2f,0,0,0,1,0,0,0,false},
+ {"dry_grass",.42f,0,0,0,1,0,0,0,false},
  {"tree_animate",32.f,0,0,0,1,0,false}
 };
 static std::vector<WorldProp> worldProps;
@@ -154,7 +182,7 @@ static void preparePropModels(){
   float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
   for(int i=0;i<std::min(count,64);i++){minX=std::min(minX,boxes[i].minX);maxX=std::max(maxX,boxes[i].maxX);minY=std::min(minY,boxes[i].minY);maxY=std::max(maxY,boxes[i].maxY);minZ=std::min(minZ,boxes[i].minZ);maxZ=std::max(maxZ,boxes[i].maxZ);}
   float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("world prop model has invalid bounds: %s",info.name);continue;}
-  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfZ=(maxZ-minZ)*.5f;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.ready=true;
+  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfZ=(maxZ-minZ)*.5f;info.halfX=halfX;info.halfZ=halfZ;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.ready=true;
   LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
  }
 }
@@ -215,10 +243,14 @@ static bool collidesAt(float x,float z){
  for(const auto& prop:worldProps){
   if(prop.modelIndex<0||prop.modelIndex>=12)continue;
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready||info.radiusXZ<=.01f)continue;
-  const float obstacleRadius=info.radiusXZ*info.baseScale*prop.scale;
-  const float minDistance=playerRadius+obstacleRadius;
+  const float modelScale=info.baseScale*prop.scale;
+  const float obstacleRadius=info.radiusXZ*modelScale;
+  const float broadRadius=playerRadius+obstacleRadius;
   const float dx=x-prop.x,dz=z-prop.z;
-  if(dx*dx+dz*dz<minDistance*minDistance)return true;
+  if(dx*dx+dz*dz>=broadRadius*broadRadius)continue;
+  // GJK narrow phase tests the player's circular footprint against the rotated model box.
+  if(ccdPlayerIntersectsModel(x,z,playerRadius,prop.x,prop.z,
+                              info.halfX*modelScale,info.halfZ*modelScale,prop.yaw))return true;
  }
  return false;
 }
