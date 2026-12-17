@@ -325,4 +325,6 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainIndices(JNIEnv* env,jclass){size_t n=landscapeIndexCount();jintArray out=env->NewIntArray((jsize)n);if(out&&n){std::vector<jint> data(n);landscapeCopyIndices(reinterpret_cast<unsigned int*>(data.data()),n);env->SetIntArrayRegion(out,0,(jsize)n,data.data());}return out;}
 
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePrepareFilament(JNIEnv*,jclass){landscapeBuildMesh();}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePrepareFilament(JNIEnv*,jclass){landscapeBuildMesh();landscapeBuildTextures();}
+
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainTexture(JNIEnv* env,jclass,jint index){size_t n=landscapeTextureByteCount(index);if(n==0)return nullptr;jbyteArray out=env->NewByteArray((jsize)n);if(out){std::vector<jbyte> data(n);landscapeCopyTexture(index,reinterpret_cast<unsigned char*>(data.data()),n);env->SetByteArrayRegion(out,0,(jsize)n,data.data());}return out;}
