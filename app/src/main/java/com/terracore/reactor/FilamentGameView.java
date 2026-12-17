@@ -82,6 +82,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int lastShotEvent;
     private float muzzleFlashRemaining;
     private long animationStartNanos;
+    private long lastSimulationFrameNanos;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
@@ -429,7 +430,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void renderFrame(long frameTimeNanos) {
         if (swapChain == null || renderer == null || filamentView == null) return;
-        MainActivity.filamentSimulationTick();
+        float deltaSeconds = lastSimulationFrameNanos == 0L ? (1.0f / 60.0f)
+                : Math.max(0.0f, Math.min(0.10f, (frameTimeNanos - lastSimulationFrameNanos) / 1_000_000_000.0f));
+        lastSimulationFrameNanos = frameTimeNanos;
+        MainActivity.filamentSimulationTick(deltaSeconds);
         float[] state = MainActivity.filamentCameraState();
         if (state != null && state.length >= 7) {
             if (state.length >= 8) {
@@ -451,7 +455,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             engine.getLightManager().setIntensity(engine.getLightManager().getInstance(muzzleLightEntity), 9000.0f);
         }
         if (muzzleFlashRemaining > 0.0f) {
-            muzzleFlashRemaining -= 1.0f / 60.0f;
+            muzzleFlashRemaining -= deltaSeconds;
             if (muzzleFlashRemaining <= 0.0f) {
                 engine.getLightManager().setIntensity(engine.getLightManager().getInstance(muzzleLightEntity), 0.0f);
             }
