@@ -73,6 +73,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private View filamentView;
     private Camera camera;
     private int cameraEntity;
+    private int sunLightEntity;
     private SwapChain swapChain;
     private AssetLoader assetLoader;
     private ResourceLoader resourceLoader;
@@ -150,7 +151,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
         resourceLoader = new ResourceLoader(engine, true);
 
-        int sun = EntityManager.get().create();
+        sunLightEntity = EntityManager.get().create();
         LightManager.ShadowOptions sunShadows = new LightManager.ShadowOptions();
         sunShadows.mapSize = 2048;
         sunShadows.shadowCascades = 2;
@@ -163,8 +164,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 .direction(-0.42f, -0.82f, 0.31f)
                 .shadowOptions(sunShadows)
                 .castShadows(true)
-                .build(engine, sun);
-        scene.addEntity(sun);
+                .build(engine, sunLightEntity);
+        scene.addEntity(sunLightEntity);
         muzzleLightEntity = EntityManager.get().create();
         new LightManager.Builder(LightManager.Type.POINT)
                 .color(1.0f, 0.68f, 0.32f)
@@ -698,6 +699,20 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (framePacer != null) framePacer.destroy(engine);
                 if (renderer != null) engine.destroyRenderer(renderer);
                 if (camera != null) engine.destroyCameraComponent(cameraEntity);
+                if (sunLightEntity != 0) {
+                    engine.destroyEntity(sunLightEntity);
+                    EntityManager.get().destroy(sunLightEntity);
+                    sunLightEntity = 0;
+                }
+                if (muzzleLightEntity != 0) {
+                    engine.destroyEntity(muzzleLightEntity);
+                    EntityManager.get().destroy(muzzleLightEntity);
+                    muzzleLightEntity = 0;
+                }
+                if (cameraEntity != 0) {
+                    EntityManager.get().destroy(cameraEntity);
+                    cameraEntity = 0;
+                }
                 if (swapChain != null) engine.destroySwapChain(swapChain);
                 engine.destroy();
                 engine = null;

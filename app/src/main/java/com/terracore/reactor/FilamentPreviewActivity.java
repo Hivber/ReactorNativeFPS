@@ -69,7 +69,7 @@ public final class FilamentPreviewActivity extends Activity {
                 lastSpringFrameNanos = frameTimeNanos;
                 if (vrmaRuntime != null) {
                     vrmaRuntime.update(seconds, true);
-                } else if (viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
+                } else if (importedVrmBytes == null && viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
                     viewer.getAnimator().applyAnimation(0, seconds);
                     viewer.getAnimator().updateBoneMatrices();
                 }

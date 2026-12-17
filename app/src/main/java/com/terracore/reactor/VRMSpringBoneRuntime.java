@@ -119,6 +119,38 @@ final class VRMSpringBoneRuntime {
         throw new IllegalArgumentException("GLB 中没有 JSON chunk");
     }
 
+    private void appendVirtualTail(Chain chain) {
+        if (chain.joints.isEmpty()) return;
+        int terminalNode = chain.joints.get(chain.joints.size() - 1).node;
+        if (!validNode(terminalNode)) return;
+
+        Joint virtualTail = new Joint();
+        virtualTail.node = terminalNode;
+        virtualTail.virtualTail = true;
+        float[] terminalWorld = tm.getWorldTransform(instances[terminalNode], new float[16]);
+        float[] terminalPosition = {terminalWorld[12], terminalWorld[13], terminalWorld[14]};
+        float[] directionWorld = new float[3];
+        if (chain.joints.size() >= 2) {
+            int previousNode = chain.joints.get(chain.joints.size() - 2).node;
+            float[] previousWorld = tm.getWorldTransform(instances[previousNode], new float[16]);
+            directionWorld = normalize(new float[]{
+                    terminalPosition[0] - previousWorld[12],
+                    terminalPosition[1] - previousWorld[13],
+                    terminalPosition[2] - previousWorld[14]});
+        }
+        if (length(directionWorld) < EPS) {
+            directionWorld = normalize(new float[]{terminalWorld[4], terminalWorld[5], terminalWorld[6]});
+            if (length(directionWorld) < EPS) directionWorld = new float[]{0f, 1f, 0f};
+        }
+        float[] inverseTerminal = inverseMatrix(terminalWorld);
+        float[] virtualEndLocal = transformPoint(inverseTerminal, new float[]{
+                terminalPosition[0] + directionWorld[0] * 0.07f,
+                terminalPosition[1] + directionWorld[1] * 0.07f,
+                terminalPosition[2] + directionWorld[2] * 0.07f});
+        System.arraycopy(virtualEndLocal, 0, virtualTail.virtualTailOffset, 0, 3);
+        chain.joints.add(virtualTail);
+    }
+
     private void parseV1(JSONObject ext) {
         JSONArray rawColliders = ext.optJSONArray("colliders");
         if (rawColliders != null) {
@@ -184,7 +216,10 @@ final class VRMSpringBoneRuntime {
                 int index = groups.optInt(k, -1);
                 if (index >= 0 && index < colliderGroups.size()) chain.colliderGroups.add(index);
             }
-            if (chain.joints.size() >= 2) chains.add(chain);
+            if (!chain.joints.isEmpty()) {
+                appendVirtualTail(chain);
+                chains.add(chain);
+            }
         }
     }
 
