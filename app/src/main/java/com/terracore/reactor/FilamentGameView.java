@@ -240,7 +240,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     private synchronized void handleNativeWindowChanged(Surface surface) {
-        if (shuttingDown || engine == null || surface == null) return;
+        if (shuttingDown || engine == null || surface == null || !surface.isValid()) return;
         if (Build.VERSION.SDK_INT >= 30) {
             surface.setFrameRate(TARGET_FRAME_RATE, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
         }
@@ -796,7 +796,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (interrupted) Thread.currentThread().interrupt();
     }
 
-    // All Filament destruction is queued on the same render thread as renderFrame.
+    // Surface events, frame submission, and Filament destruction are serialized on this render thread.
     private synchronized void destroyFilament() {
         resumed = false;
         if (renderChoreographer != null) renderChoreographer.removeFrameCallback(frameCallback);
