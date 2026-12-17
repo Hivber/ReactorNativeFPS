@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstring>
 #include <cstdint>
+#include <chrono>
 #include "glb_models.h"
 #include "landscape.h"
 #include "physics_world.h"
@@ -103,7 +104,11 @@ static V3 norm(V3 a){float l=sqrtf(a.x*a.x+a.y*a.y+a.z*a.z);return {a.x/l,a.y/l,
 static V3 sub(V3 a,V3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 static V3 cross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(s,f);M4 m=ident();m.v[0]=s.x;m.v[1]=u.x;m.v[2]=-f.x;m.v[4]=s.y;m.v[5]=u.y;m.v[6]=-f.y;m.v[8]=s.z;m.v[9]=u.z;m.v[10]=-f.z;m.v[12]=-(s.x*e.x+s.y*e.y+s.z*e.z);m.v[13]=-(u.x*e.x+u.y*e.y+u.z*e.z);m.v[14]=f.x*e.x+f.y*e.y+f.z*e.z;return m;}
-static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=true;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;
+static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;
+static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0;
+static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0};static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=true;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;
+static float simulationAccumulator=0.f;
+static std::chrono::steady_clock::time_point lastFrameTimestamp{};
 struct TouchState{bool active=false;int mode=0;float originX=0,originY=0,lastX=0,lastY=0;};static TouchState touches[32];
 static void clearTouches(){for(auto &t:touches)t=TouchState{};moving=lookActive=false;fireHeld=hudFireHeld;aimHeld=false;joyX=joyY=0;}
 static void updateTouch(int id,int action,float x,float y,int w,int h){
@@ -112,6 +117,7 @@ static void updateTouch(int id,int action,float x,float y,int w,int h){
  else if(action==1&&t.active){if(t.mode==1){joyX=std::max(-1.f,std::min(1.f,(x-t.originX)/std::max(1.f,w*.13f)));joyY=std::max(-1.f,std::min(1.f,(t.originY-y)/std::max(1.f,h*.22f)));}else if(t.mode==2){float dx=x-t.lastX,dy=y-t.lastY;yaw-=dx*.006f;pitch=std::max(-1.25f,std::min(1.25f,pitch-dy*.005f));}t.lastX=x;t.lastY=y;}
  else if(action==2){t=TouchState{};moving=lookActive=false;fireHeld=hudFireHeld;joyX=joyY=0;for(const auto &p:touches)if(p.active){if(p.mode==1)moving=true;if(p.mode==2)lookActive=true;if(p.mode==3)fireHeld=true;}for(const auto &p:touches)if(p.active&&p.mode==1){joyX=std::max(-1.f,std::min(1.f,(p.lastX-p.originX)/std::max(1.f,w*.13f)));joyY=std::max(-1.f,std::min(1.f,(p.originY-p.lastY)/std::max(1.f,h*.22f)));break;}}
 }
+static void tryPickupNearby();
 static void hudControl(int control,bool down){
  switch(control){
  case 1: hudFireHeld=down;fireHeld=hudFireHeld;for(const auto &p:touches)if(p.active&&p.mode==3)fireHeld=true;break;
@@ -121,6 +127,7 @@ static void hudControl(int control,bool down){
  case 5: if(down&&ammo<30&&reserveAmmo>0&&reloadTicks==0){reloadTicks=72;reloadEvents.fetch_add(1);hudReloadTicks.store(reloadTicks);}break;
  case 6: if(down)pistolSelected=true;break;
  case 7: if(down)thirdPersonView=!thirdPersonView;break;
+ case 8: if(down)tryPickupNearby();break;
  default:break;
  }
 }
@@ -129,7 +136,7 @@ static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSourc
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(1.25f,std::max(-1.25f,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 
-struct WorldProp{int modelIndex;float x,z,yaw,scale;};
+struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;};
 static PropModelInfo propModelInfo[12]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
@@ -146,6 +153,33 @@ static PropModelInfo propModelInfo[12]={
  {"tree_animate",32.f,0,0,0,1,0,0,0,false}
 };
 static std::vector<WorldProp> worldProps;
+static uint32_t nextWorldPropId=1;
+static std::atomic<int> pickupEventCount{0};
+static void rebuildJoltWorld();
+static void tryPickupNearby(){
+ const float fx=-sinf(yaw),fz=-cosf(yaw);
+ size_t best=worldProps.size();float bestDistance=2.8f*2.8f;
+ for(size_t i=0;i<worldProps.size();++i){
+  const int model=worldProps[i].modelIndex;
+  if(model!=1&&model!=3&&model!=4&&model!=5)continue;
+  const float dx=worldProps[i].x-px,dz=worldProps[i].z-pz;
+  const float d2=dx*dx+dz*dz;
+  if(d2>bestDistance||d2<0.01f)continue;
+  const float inv=1.0f/sqrtf(d2);
+  if((dx*fx+dz*fz)*inv<0.35f)continue;
+  best=i;bestDistance=d2;
+ }
+ if(best==worldProps.size())return;
+ const int model=worldProps[best].modelIndex;
+ if(model==1){reserveAmmo=std::min(300,reserveAmmo+30);hudReserve.store(reserveAmmo);}
+ else if(model==3){++inventoryStone;hudStone.store(inventoryStone);}
+ else if(model==4){++inventoryIronOre;hudIronOre.store(inventoryIronOre);}
+ else if(model==5){++inventoryCoal;hudCoal.store(inventoryCoal);}
+ worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
+ pickupEventCount.fetch_add(1,std::memory_order_relaxed);
+ rebuildJoltWorld();
+ LOGI("pickup collected: model=%d stone=%d iron=%d coal=%d reserve=%d",model,inventoryStone,inventoryIronOre,inventoryCoal,reserveAmmo);
+}
 static uint64_t activeWorldSeed=0;
 static uint64_t nextPropRandom(uint64_t& state){if(state==0)state=0x9e3779b97f4a7c15ULL;state^=state>>12;state^=state<<25;state^=state>>27;return state*2685821657736338717ULL;}
 static float propRandom01(uint64_t& state){return (float)((nextPropRandom(state)>>40)&0xffffffu)/16777216.0f;}
@@ -170,12 +204,12 @@ static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,flo
    float sx=x,sz=z-13.f;if(sx*sx+sz*sz<14.f*14.f)continue;
    bool clear=true;for(const auto& old:worldProps){float dx=x-old.x,dz=z-old.z;if(dx*dx+dz*dz<4.0f*4.0f){clear=false;break;}}
    if(!clear)continue;
-   worldProps.push_back({modelIndex,x,z,propRange(rng,0.f,6.2831853f),propRange(rng,.92f,1.08f)});placed=true;
+   worldProps.push_back({nextWorldPropId++,modelIndex,x,z,propRange(rng,0.f,6.2831853f),propRange(rng,.92f,1.08f)});placed=true;
   }
  }
 }
 static void generateWorldProps(uint64_t seed){
- worldProps.clear();preparePropModels();uint64_t rng=seed?seed:0x4d595df4d0f33173ULL;
+ worldProps.clear();nextWorldPropId=1;preparePropModels();uint64_t rng=seed?seed:0x4d595df4d0f33173ULL;
  // Existing industrial service and supply areas.
  addPropRegion(rng,0,8,-34.f,34.f,-45.f,-18.f);
  addPropRegion(rng,1,4,-35.f,-20.f,20.f,48.f);
@@ -228,7 +262,7 @@ static void movePlayer(float dx,float dz){
 }
 static void shoot(){if(ammo<=0||cooldown>0)return;ammo--;hudAmmo.store(ammo);cooldown=8;shotFlashTicks=4;recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));weaponKick=std::min(.22f,weaponKick+.075f);shotEvents.fetch_add(1);float shotPitch=pitch+recoilKick;float dx=-sinf(yaw)*cosf(shotPitch),dy=sinf(shotPitch),dz=-cosf(yaw)*cosf(shotPitch);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
 
 
@@ -253,7 +287,7 @@ static void rebuildJoltWorld(){
   const float centerY=landscapeHeight(prop.x,prop.z)+(info.targetHeight*prop.scale)*0.5f;
   if(physicsWorldAddStaticBox(prop.x,centerY,prop.z,info.halfX*s,info.targetHeight*prop.scale*0.5f,info.halfZ*s,prop.yaw,0.82f))++bodyCount;
  }
- if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz),pz))LOGI("Jolt character creation failed");
+ if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz)+jumpOffset,pz))LOGI("Jolt character creation failed");
  LOGI("Jolt world ready: staticBodies=%d props=%zu",bodyCount,worldProps.size());
 }
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;generateWorldProps(activeWorldSeed);rebuildJoltWorld();}
@@ -288,14 +322,25 @@ static void renderLegacyGameFrame(){M4 proj=perspective((aimHeld&&!thirdPersonVi
 M4 pistolGun=currentWeaponTransform();if(!thirdPersonView){glClear(GL_DEPTH_BUFFER_BIT);const float cameraOrigin[3]={0.f,0.f,0.f};glbDrawModel("m1911",proj.v,pistolGun.v,cameraOrigin,0.f,-1,true);}
 }
 
-static float simulationAccumulator=0.f;
+static void advanceSimulation(float deltaSeconds){
+ if(!std::isfinite(deltaSeconds))return;
+ simulationAccumulator+=std::max(0.0f,std::min(deltaSeconds,0.10f));
+ constexpr float fixedStep=1.0f/60.0f;
+ int steps=0;
+ while(simulationAccumulator>=fixedStep&&steps<6){updateGameSimulation();simulationAccumulator-=fixedStep;++steps;}
+}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSimulationTick(JNIEnv*,jclass,jfloat deltaSeconds){
- simulationAccumulator+=std::max(0.f,std::min(deltaSeconds,.10f));
- constexpr float fixedStep=1.f/60.f;
- int steps=0;while(simulationAccumulator>=fixedStep&&steps<6){updateGameSimulation();simulationAccumulator-=fixedStep;++steps;}
+ advanceSimulation(deltaSeconds);
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);drawSkybox();updateGameSimulation();renderLegacyGameFrame();}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){
+ const auto now=std::chrono::steady_clock::now();
+ if(lastFrameTimestamp.time_since_epoch().count()==0)lastFrameTimestamp=now;
+ const float deltaSeconds=std::chrono::duration<float>(now-lastFrameTimestamp).count();
+ lastFrameTimestamp=now;
+ advanceSimulation(deltaSeconds);
+ glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);drawSkybox();renderLegacyGameFrame();
+}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeTouch(JNIEnv*,jclass,jint id,jint action,jfloat x,jfloat y,jint w,jint h){updateTouch(id,action,x,y,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeReleaseTouches(JNIEnv*,jclass){clearTouches();}
 
@@ -320,12 +365,13 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWorldProps(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(worldProps.size());
- jfloatArray out=env->NewFloatArray(count*9);if(!out||count<=0)return out;
- std::vector<jfloat> values(static_cast<size_t>(count)*9);
- for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const float groundSeat=prop.modelIndex==11?-.35f:0.f;const auto& info=propModelInfo[prop.modelIndex];size_t at=static_cast<size_t>(i)*9;values[at]=(jfloat)prop.modelIndex;values[at+1]=prop.x;values[at+2]=landscapeHeight(prop.x,prop.z)+groundSeat;values[at+3]=prop.z;values[at+4]=prop.yaw;values[at+5]=info.baseScale*prop.scale;values[at+6]=info.centerX;values[at+7]=info.minY;values[at+8]=info.centerZ;}
- env->SetFloatArrayRegion(out,0,count*9,values.data());return out;
+ jfloatArray out=env->NewFloatArray(count*10);if(!out||count<=0)return out;
+ std::vector<jfloat> values(static_cast<size_t>(count)*10);
+ for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const float groundSeat=prop.modelIndex==11?-.35f:0.f;const auto& info=propModelInfo[prop.modelIndex];size_t at=static_cast<size_t>(i)*10;values[at]=(jfloat)prop.id;values[at+1]=(jfloat)prop.modelIndex;values[at+2]=prop.x;values[at+3]=landscapeHeight(prop.x,prop.z)+groundSeat;values[at+4]=prop.z;values[at+5]=prop.yaw;values[at+6]=info.baseScale*prop.scale;values[at+7]=info.centerX;values[at+8]=info.minY;values[at+9]=info.centerZ;}
+ env->SetFloatArrayRegion(out,0,count*10,values.data());return out;
 }
-extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[5]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load()};jintArray out=env->NewIntArray(5);if(out)env->SetIntArrayRegion(out,0,5,values);return out;}
+extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
+extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[8]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load()};jintArray out=env->NewIntArray(8);if(out)env->SetIntArrayRegion(out,0,8,values);return out;}
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainVertices(JNIEnv* env,jclass){size_t n=landscapeVertexFloatCount();jfloatArray out=env->NewFloatArray((jsize)n);if(out&&n) {std::vector<jfloat> data(n);landscapeCopyVertices(data.data(),n);env->SetFloatArrayRegion(out,0,(jsize)n,data.data());}return out;}
 
