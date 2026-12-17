@@ -102,6 +102,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private boolean asyncResourceLoadInFlight;
     private boolean frameFailureLatched;
     private long lastRenderedFrameNanos;
+    private final float[] cameraStateBuffer = new float[8];
+    private final float[] weaponTransformBuffer = new float[16];
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
@@ -368,8 +370,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void setWeaponTransform(float ignoredRecoil) {
         if (weaponInstance == null) return;
-        float[] matrix = MainActivity.filamentWeaponTransform();
-        if (matrix != null && matrix.length == 16) {
+        MainActivity.filamentWeaponTransformInto(weaponTransformBuffer);
+        float[] matrix = weaponTransformBuffer;
+        if (matrix.length == 16) {
             engine.getTransformManager().setTransform(
                     engine.getTransformManager().getInstance(weaponInstance.getRoot()), matrix);
         }
@@ -512,8 +515,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void updateCameraProjection() {
         if (camera == null || getWidth() <= 0 || getHeight() <= 0) return;
-        float[] state = MainActivity.filamentCameraState();
-        double fov = state != null && state.length > 6 ? Math.toDegrees(state[6]) : 67.0;
+        MainActivity.filamentCameraStateInto(cameraStateBuffer);
+        double fov = Math.toDegrees(cameraStateBuffer[6]);
         camera.setProjection(fov, (double) getWidth() / getHeight(), 0.08, 700.0, Camera.Fov.VERTICAL);
     }
 
@@ -590,8 +593,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         lastSimulationFrameNanos = frameTimeNanos;
         MainActivity.filamentSimulationTick(deltaSeconds);
         syncCollectedWorldProps();
-        float[] state = MainActivity.filamentCameraState();
-        if (state != null && state.length >= 7) {
+        MainActivity.filamentCameraStateInto(cameraStateBuffer);
+        float[] state = cameraStateBuffer;
+        if (state.length >= 7) {
             if (state.length >= 8) {
                 boolean showWeapon = state[7] < 0.5f;
                 if (showWeapon != weaponVisible && weaponInstance != null) {
