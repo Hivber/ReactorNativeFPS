@@ -131,10 +131,17 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         resourceLoader = new ResourceLoader(engine, true);
 
         int sun = EntityManager.get().create();
+        LightManager.ShadowOptions sunShadows = new LightManager.ShadowOptions();
+        sunShadows.mapSize = 2048;
+        sunShadows.shadowCascades = 2;
+        sunShadows.cascadeSplitPositions = new float[]{0.12f, 0.42f, 0.75f};
+        sunShadows.shadowFar = 120.0f;
+        sunShadows.shadowFarHint = 120.0f;
         new LightManager.Builder(LightManager.Type.SUN)
                 .color(1.0f, 0.97f, 0.91f)
                 .intensity(110000.0f)
                 .direction(-0.42f, -0.82f, 0.31f)
+                .shadowOptions(sunShadows)
                 .castShadows(true)
                 .build(engine, sun);
         scene.addEntity(sun);
