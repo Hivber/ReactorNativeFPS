@@ -133,7 +133,20 @@ static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGME
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,pitch);glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 struct WorldProp{int modelIndex;float x,z,yaw,scale;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;};
-static PropModelInfo propModelInfo[3]={{"barrel",1.25f,0,0,0,1,false},{"ammo_box",.62f,0,0,0,1,false},{"treasure_chest",.82f,0,0,0,1,false}};
+static PropModelInfo propModelInfo[12]={
+ {"barrel",1.25f,0,0,0,1,false},
+ {"ammo_box",.62f,0,0,0,1,false},
+ {"treasure_chest",.82f,0,0,0,1,false},
+ {"stone",.62f,0,0,0,1,false},
+ {"iron_ore",.78f,0,0,0,1,false},
+ {"coal_burlap",.55f,0,0,0,1,false},
+ {"wooden_box",.82f,0,0,0,1,false},
+ {"wooden_storage_box",.72f,0,0,0,1,false},
+ {"bonfire",.58f,0,0,0,1,false},
+ {"cliff_shrub",.82f,0,0,0,1,false},
+ {"dry_grass",.42f,0,0,0,1,false},
+ {"tree_animate",3.2f,0,0,0,1,false}
+};
 static std::vector<WorldProp> worldProps;
 static uint64_t activeWorldSeed=0;
 static uint64_t nextPropRandom(uint64_t& state){if(state==0)state=0x9e3779b97f4a7c15ULL;state^=state>>12;state^=state<<25;state^=state>>27;return state*2685821657736338717ULL;}
@@ -150,7 +163,7 @@ static void preparePropModels(){
  }
 }
 static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,float maxX,float minZ,float maxZ){
- if(modelIndex<0||modelIndex>=3||!propModelInfo[modelIndex].ready)return;
+ if(modelIndex<0||modelIndex>=12||!propModelInfo[modelIndex].ready)return;
  for(int item=0;item<amount;item++){
   bool placed=false;
   for(int attempt=0;attempt<100&&!placed;attempt++){
@@ -164,26 +177,38 @@ static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,flo
 }
 static void generateWorldProps(uint64_t seed){
  worldProps.clear();preparePropModels();uint64_t rng=seed?seed:0x4d595df4d0f33173ULL;
- // Industrial service zone: barrels around the perimeter, clear of the spawn and main structure.
+ // Existing industrial service and supply areas.
  addPropRegion(rng,0,8,-34.f,34.f,-45.f,-18.f);
- // Military/supply outposts on both sides of the island.
  addPropRegion(rng,1,4,-35.f,-20.f,20.f,48.f);
  addPropRegion(rng,1,4,20.f,35.f,20.f,48.f);
- // Rare exploration containers are deliberately sparse because this source model is high-poly.
  addPropRegion(rng,2,1,-26.f,-20.f,30.f,40.f);
  addPropRegion(rng,2,1,20.f,26.f,30.f,40.f);
+ // User-supplied static resource and storage assets.
+ addPropRegion(rng,3,10,-42.f,-20.f,-42.f,-12.f);
+ addPropRegion(rng,4,8,20.f,42.f,-42.f,-12.f);
+ addPropRegion(rng,5,4,-36.f,-20.f,-48.f,-25.f);
+ addPropRegion(rng,6,5,-35.f,-20.f,20.f,48.f);
+ addPropRegion(rng,7,4,20.f,35.f,20.f,48.f);
+ addPropRegion(rng,8,2,-12.f,12.f,36.f,52.f);
+ // Natural authored vegetation assets; no procedural meshes or foliage geometry.
+ addPropRegion(rng,9,8,-44.f,-36.f,-10.f,45.f);
+ addPropRegion(rng,9,8,36.f,44.f,-10.f,45.f);
+ addPropRegion(rng,10,10,-42.f,42.f,-45.f,48.f);
+ addPropRegion(rng,11,6,-45.f,45.f,-50.f,55.f);
  LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
 }
 static void drawWorldProps(M4 vp,V3 eye){
  const float viewPos[3]={eye.x,eye.y,eye.z};
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
-  float dx=prop.x-eye.x,dz=prop.z-eye.z;float maxDistance=prop.modelIndex==2?52.f:92.f;
+  float dx=prop.x-eye.x,dz=prop.z-eye.z;
+  float maxDistance=prop.modelIndex==2?52.f:(prop.modelIndex==11?140.f:(prop.modelIndex==10?65.f:92.f));
   if(dx*dx+dz*dz>maxDistance*maxDistance)continue;
   float s=info.baseScale*prop.scale;
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
   M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
-  glbDrawModel(info.name,vp.v,world.v,viewPos,0.f,-1,true);
+  const bool animatedTree=prop.modelIndex==11;
+  glbDrawModel(info.name,vp.v,world.v,viewPos,animatedTree?animClock:0.f,animatedTree?0:-1,true);
  }
 }
 
