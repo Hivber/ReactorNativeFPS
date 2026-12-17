@@ -1,15 +1,25 @@
 # Character Runtime Asset Pipeline
 
-## Current project decision
+## Active runtime decision
 
-- Authoring/source format: FBX is acceptable for character creation, rigging, and animation authoring.
-- Runtime interchange format: GLB (glTF 2.0 binary) is the target format for the native Android renderer.
-- PMX is not a primary runtime target; it belongs to the MMD ecosystem and would need a separate conversion path.
-- VRM/VRMA are deliberately deferred until the GLB character path is stable. This document does not claim that a VRM/VRMA loader exists.
+- Character runtime format: GLB (glTF 2.0 binary).
+- The existing native C++ GLB loader is the game-side model path. It parses node hierarchy, mesh primitives, PBR materials, skin joints, inverse bind matrices, and glTF animation channels.
+- The isolated Filament preview accepts GLB files only. Imported files must use the `.glb` extension and pass GLB v2 header/length validation.
+- VRM and VRMA application entry points are disabled. They are not part of the active character loading or animation path.
+
+## Deferred source retained
+
+The following source is intentionally retained for possible future reactivation, but must not be connected to the active runtime without an explicit project decision and validation:
+- `VRMAPlaybackRuntime.java`
+- `VRMSpringBoneRuntime.java`
+- `vrm_loader.cpp` / `vrm_loader.h`
+- `third_party/vrm/`
+
+The GLB-only preview does not instantiate VRM/VRMA runtimes or Spring Bone simulation. No VRM/VRMA import button, animation control, or physics control is exposed.
 
 ## Existing GLB runtime capabilities
 
-The current native GLB loader already parses:
+The native GLB loader parses:
 - glTF node parent relationships and local TRS/matrix transforms;
 - mesh primitives and material texture references;
 - JOINTS_0 / WEIGHTS_0 vertex attributes;
@@ -19,9 +29,9 @@ The current native GLB loader already parses:
 
 The renderer currently performs CPU skin deformation and uploads the deformed vertex buffer before drawing skinned primitives. This is a correctness-first implementation, not the intended final mobile performance path. A GPU skinning path and explicit joint-count/device limits remain future work.
 
-## Animation correctness update
+## Character asset status
 
-CUBICSPLINE quaternion rotation channels are now sampled with glTF Hermite interpolation and normalized before use. STEP channels now switch at the keyframe timestamp. Unsupported animation target paths and mismatched accessor component counts are ignored instead of being interpreted as TRS data.
+No dedicated humanoid GLB character asset is currently committed under `app/src/main/assets/models/`. The existing M1911, barrel, ammunition box, and chest assets are not character substitutes. A user-provided, licensed humanoid GLB must be added before a character can be instantiated in the game world.
 
 ## Required validation before shipping character assets
 
@@ -31,14 +41,8 @@ CUBICSPLINE quaternion rotation channels are now sampled with glTF Hermite inter
 4. Test LINEAR, STEP, and CUBICSPLINE clips on Android hardware.
 5. Profile CPU skinning cost with the intended character mesh complexity.
 6. Verify first-person arms/weapon alignment independently from the third-person body.
+7. Confirm the model is a standard GLB and does not depend on VRM/VRMA-only runtime extensions.
 
-## Deferred VRM / VRMA stage
+## Future VRM / VRMA work
 
-When explicitly scheduled as the final format-extension stage:
-- add a format-detection/adapter boundary without coupling VRM metadata into the GLB core;
-- treat VRM as a glTF-derived humanoid/avatar profile, not as a replacement for the GLB parser;
-- treat VRMA as animation input that must be retargeted to a compatible humanoid skeleton;
-- define supported VRM versions, humanoid bone mapping, expression handling, spring/secondary motion policy, and licensing checks before implementation;
-- keep the extension disabled until conformance tests and an Android sample asset are available.
-
-No VRM or VRMA asset is added by this change.
+VRM/VRMA can only be re-enabled as a separate, explicitly approved extension after the GLB character path is stable, with validated humanoid mapping, animation retargeting, Spring Bone ordering, and Android hardware tests. Until then, the retained source remains dormant.
