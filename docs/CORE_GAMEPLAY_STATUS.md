@@ -14,6 +14,7 @@ This document tracks implemented behavior, not planned features.
 
 | System | Current code evidence | Status |
 |---|---|---|
+| World prop rendering | `FilamentGameView.loadGameScene` created prop instances but did not queue their assets or entity sets for asynchronous upload / scene attachment | Fixed in this branch: approved prop instances now enter the resource upload queue and scene entity queue. |
 | Player movement | `updateGameSimulation`, Jolt `CharacterVirtual` | Basic movement/jump path exists; device feel and collision quality are not verified. |
 | Simulation timing | Active `FilamentGameView` already passed measured frame delta to `nativeSimulationTick`, which used the 60 Hz fixed-step accumulator. The legacy `nativeFrame` path called simulation once per frame. | Active path already fixed-step; this branch aligns the unused legacy fallback. No active-path timing improvement is claimed. |
 | Terrain collision | Jolt heightfield built from the existing terrain height sampler | Implemented in code; device validation pending. |
@@ -28,7 +29,8 @@ This document tracks implemented behavior, not planned features.
 ## Basic loot interaction added
 
 - Added a dedicated pickup control.
-- Pickup selects the nearest supported loot prop within 2.8 m and within a forward-facing cone; it removes the collected instance from the world.
+- Pickup selects the nearest supported loot prop within 2.8 m and within a forward-facing cone; stable prop IDs let the Filament renderer remove the corresponding scene entities after collection.
+- Fixed a world-loading omission: approved GLB prop instances are now added to the asynchronous resource-loading queue and their entity arrays are attached to the scene when resources finish uploading.
 - Ammo boxes add 30 reserve rounds (capped at 300); stone, iron ore and coal increment separate inventory counters.
 - The Jolt static collision world is rebuilt after a pickup so the removed prop's collision box does not remain behind. The player height offset is preserved when recreating the CharacterVirtual controller.
 - HUD displays the three resource counts. This is a first functional interaction, not a finished inventory/container system.
@@ -43,4 +45,4 @@ The simulation step remains capped at six updates per rendered frame and elapsed
 
 - CI can validate Android ARM64 compilation and APK packaging.
 - CI success does not validate movement feel, collision behavior, weapon hit detection, or frame pacing on a phone.
-- Device testing is still required before marking the fixed-step correction as gameplay-verified.
+- Device testing is still required before marking prop visibility, pickup behavior, collision rebuilding and frame pacing as gameplay-verified.
