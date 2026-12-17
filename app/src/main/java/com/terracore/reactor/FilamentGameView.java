@@ -573,13 +573,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             camera.lookAt(state[0], state[1], state[2], state[3], state[4], state[5], 0.0, 1.0, 0.0);
             camera.setProjection(Math.toDegrees(state[6]), (double) Math.max(1, getWidth()) / Math.max(1, getHeight()), 0.08, 700.0, Camera.Fov.VERTICAL);
         }
-        // Collect unused glTF assets only after every retained instance has been uploaded
-        // and attached to the scene. Running gc() during async loading can destroy an asset
-        // whose Animator is still referenced by animatedInstances.
-        if (resourcesReady && !assetLoaderGcComplete && assetLoader != null) {
-            assetLoader.gc();
-            assetLoaderGcComplete = true;
-        }
+        // Do not call AssetLoader.gc() while the scene is alive.
+        // Filament's asset GC can invalidate Animator handles that are still reachable
+        // through retained FilamentInstance objects; renderFrame() must never query
+        // an Animator after its owning asset has been collected. All assets are retained
+        // in ownedAssets and explicitly destroyed during destroyFilament().
         if (weaponInstance != null && weaponVisible) setWeaponTransform(0.0f);
         int shotEvents = MainActivity.filamentShotEventCount();
         if (shotEvents != lastShotEvent) {
