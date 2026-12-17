@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
  void pollAudio(){if(audioBridge!=null)audioBridge.pollAudio();}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
+ void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
  static void filamentPrepareTerrain(){GameRenderer.nativePrepareFilament();}
  static boolean filamentLoadModel(String name,byte[] bytes){return GameRenderer.nativeLoadModel(name,bytes);}
  static void filamentSetWorldSeed(long seed){GameRenderer.nativeSetWorldSeed(seed);}
