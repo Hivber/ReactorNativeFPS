@@ -220,7 +220,7 @@ static bool collidesAt(float x,float z){
  // model-space bounds, transformed by the exact instance scale and yaw.
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];
-  if(!info.ready||prop.modelIndex==10||info.colliderCount<=0)continue; // grass remains walk-through
+  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||info.colliderCount<=0)continue; // shrub and grass remain walk-through
   const float s=info.baseScale*prop.scale,c=cosf(prop.yaw),sn=sinf(prop.yaw);
   const float dx=x-prop.x,dz=z-prop.z;
   for(int i=0;i<info.colliderCount;i++){
