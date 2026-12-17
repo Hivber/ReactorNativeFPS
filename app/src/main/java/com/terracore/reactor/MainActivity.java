@@ -74,7 +74,8 @@ public final class MainActivity extends Activity {
  private final class LoadingView extends View {
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int progress=0;private String message="正在准备战场";private long finishAt=0;private boolean firstFrameReady=false,failed=false;
   LoadingView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
-  void setProgress(int value,String text){progress=Math.max(0,Math.min(100,value));message=text;failed=text!=null&&(text.startsWith("渲染初始化失败")||text.startsWith("渲染帧异常"));invalidate();}\n  void markFirstFrameReady(){firstFrameReady=true;failed=false;progress=100;message="画面已就绪";finishAt=System.currentTimeMillis();invalidate();}
+  void setProgress(int value,String text){progress=Math.max(0,Math.min(100,value));message=text;failed=text!=null&&(text.startsWith("渲染初始化失败")||text.startsWith("渲染帧异常"));if(progress>=100&&firstFrameReady&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();invalidate();}
+  void markFirstFrameReady(){firstFrameReady=true;if(progress>=100&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();invalidate();}
   @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight();
    c.drawColor(Color.rgb(8,15,17));p.setStyle(Paint.Style.FILL);p.setColor(0xff142326);c.drawRect(0,h*.12f,w,h*.88f,p);
    p.setColor(0xff243b3b);c.drawRect(0,h*.12f,w,h*.125f,p);c.drawRect(0,h*.875f,w,h*.88f,p);
