@@ -2,6 +2,8 @@ package com.terracore.reactor;
 
 import android.content.Context;
 import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.view.Choreographer;
 import android.view.Surface;
 import android.view.SurfaceView;
@@ -46,6 +48,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
 
 /**
  * Main game renderer. Filament owns the primary Android surface; native code supplies
@@ -74,6 +77,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private final MainActivity activity;
     private final UiHelper uiHelper;
+    private final HandlerThread renderThread;
+    private final Handler renderHandler;
+    private volatile boolean shuttingDown;
+    private Choreographer renderChoreographer;
     private Engine engine;
     private Renderer renderer;
     private Scene scene;
@@ -119,11 +126,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
-            if (!resumed || swapChain == null || frameFailureLatched) return;
+            if (shuttingDown || !resumed || swapChain == null || frameFailureLatched) return;
             if (lastRenderedFrameNanos != 0L
                     && frameTimeNanos - lastRenderedFrameNanos < TARGET_FRAME_INTERVAL_NANOS) {
                 skippedVsyncCallbacks++;
-                Choreographer.getInstance().postFrameCallback(this);
+                renderChoreographer.postFrameCallback(this);
                 return;
             }
             lastRenderedFrameNanos = frameTimeNanos;
@@ -163,7 +170,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         Utils.init();
         uiHelper = new UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK);
         uiHelper.setRenderCallback(this);
-        initializeEngine();
+        renderThread = new HandlerThread("ReactorFilamentRender");
+        renderThread.start();
+        renderHandler = new Handler(renderThread.getLooper());
+        renderHandler.post(() -> {
+            renderChoreographer = Choreographer.getInstance();
+            try {
+                initializeEngine();
+            } catch (Throwable error) {
+                frameFailureLatched = true;
+                Log.e(TAG, "Filament engine initialization failed on render thread", error);
+                activity.publishFilamentLoading(100, "渲染初始化失败：" + error.getClass().getSimpleName());
+            }
+        });
         uiHelper.attachTo(this);
     }
 
@@ -215,8 +234,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         scene.setSkybox(skybox);
     }
 
-    @Override public synchronized void onNativeWindowChanged(Surface surface) {
-        if (engine == null || surface == null) return;
+    @Override public void onNativeWindowChanged(Surface surface) {
+        if (surface == null || shuttingDown) return;
+        renderHandler.post(() -> handleNativeWindowChanged(surface));
+    }
+
+    private synchronized void handleNativeWindowChanged(Surface surface) {
+        if (shuttingDown || engine == null || surface == null) return;
         if (Build.VERSION.SDK_INT >= 30) {
             surface.setFrameRate(TARGET_FRAME_RATE, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
         }
@@ -236,14 +260,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                         + (error.getMessage() == null ? "" : "：" + error.getMessage()));
             }
         }
-        if (resumed && !frameFailureLatched) {
-            Choreographer.getInstance().removeFrameCallback(frameCallback);
-            Choreographer.getInstance().postFrameCallback(frameCallback);
+        if (resumed && !frameFailureLatched && renderChoreographer != null) {
+            renderChoreographer.removeFrameCallback(frameCallback);
+            renderChoreographer.postFrameCallback(frameCallback);
         }
     }
 
-    @Override public synchronized void onDetachedFromSurface() {
-        Choreographer.getInstance().removeFrameCallback(frameCallback);
+    @Override public void onDetachedFromSurface() {
+        if (shuttingDown) return;
+        renderHandler.post(this::handleDetachedFromSurface);
+    }
+
+    private synchronized void handleDetachedFromSurface() {
+        if (renderChoreographer != null) renderChoreographer.removeFrameCallback(frameCallback);
         if (swapChain != null && engine != null) {
             engine.destroySwapChain(swapChain);
             engine.flushAndWait();
@@ -252,11 +281,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     @Override public void onResized(int width, int height) {
-        if (width <= 0 || height <= 0 || filamentView == null) return;
-        filamentView.setViewport(new Viewport(0, 0, width, height));
-        MainActivity.filamentSetRenderSize(width, height);
-        updateCameraProjection();
+        if (width <= 0 || height <= 0 || shuttingDown) return;
+        renderHandler.post(() -> {
+            if (shuttingDown || filamentView == null) return;
+            filamentView.setViewport(new Viewport(0, 0, width, height));
+            MainActivity.filamentSetRenderSize(width, height);
+            updateCameraProjection();
+        });
     }
+
 
     private byte[] readAsset(String path) throws Exception {
         try (InputStream input = activity.getAssets().open(path);
@@ -693,43 +726,77 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     void touch(int id, int action, float x, float y, int width, int height) {
-        MainActivity.filamentTouch(id, action, x, y, Math.max(1, width), Math.max(1, height));
+        if (shuttingDown) return;
+        int safeWidth = Math.max(1, width), safeHeight = Math.max(1, height);
+        renderHandler.post(() -> {
+            if (!shuttingDown) MainActivity.filamentTouch(id, action, x, y, safeWidth, safeHeight);
+        });
     }
     void touchExternal(int id, int action, float x, float y) {
         touch(id, action, x, y, getWidth(), getHeight());
     }
-    void control(int id, boolean down) { MainActivity.filamentControl(id, down); }
+    void control(int id, boolean down) {
+        if (shuttingDown) return;
+        renderHandler.post(() -> { if (!shuttingDown) MainActivity.filamentControl(id, down); });
+    }
     int[] hudStats() { return MainActivity.filamentHudStats(); }
     void hudStatsInto(int[] out) { MainActivity.filamentHudStatsInto(out); }
     int shotEventCount() { return MainActivity.filamentShotEventCount(); }
-    void releaseTouches() { MainActivity.filamentReleaseTouches(); }
-    void onPause() {
-        resumed = false;
-        lastRenderedFrameNanos = 0L;
-        Choreographer.getInstance().removeFrameCallback(frameCallback);
-        releaseTouches();
+    void releaseTouches() {
+        if (shuttingDown) return;
+        renderHandler.post(() -> { if (!shuttingDown) MainActivity.filamentReleaseTouches(); });
     }
+    void onPause() {
+        if (shuttingDown) return;
+        renderHandler.post(() -> {
+            resumed = false;
+            lastRenderedFrameNanos = 0L;
+            if (renderChoreographer != null) renderChoreographer.removeFrameCallback(frameCallback);
+            MainActivity.filamentReleaseTouches();
+        });
+    }
+
     void onResume() {
-        if (resumed) return;
-        resumed = true;
-        lastRenderedFrameNanos = 0L;
-        if (swapChain != null && !frameFailureLatched) {
-            Choreographer.getInstance().postFrameCallback(frameCallback);
-        }
+        if (shuttingDown) return;
+        renderHandler.post(() -> {
+            if (shuttingDown || resumed) return;
+            resumed = true;
+            lastRenderedFrameNanos = 0L;
+            if (swapChain != null && !frameFailureLatched && renderChoreographer != null) {
+                renderChoreographer.postFrameCallback(frameCallback);
+            }
+        });
     }
 
     void shutdown() {
-        destroyFilament();
+        if (shuttingDown) return;
+        shuttingDown = true;
+        if (uiHelper != null) uiHelper.detach();
+        CountDownLatch destroyed = new CountDownLatch(1);
+        if (!renderHandler.post(() -> {
+            try {
+                destroyFilament();
+            } finally {
+                destroyed.countDown();
+                renderThread.quitSafely();
+            }
+        })) {
+            renderThread.quitSafely();
+            return;
+        }
+        try {
+            destroyed.await();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
-    // Uses the same monitor as renderFrame and surface callbacks so no Filament
-    // asset / Animator can be destroyed while a frame is using it.
+    // All Filament destruction is queued on the same render thread as renderFrame.
     private synchronized void destroyFilament() {
         resumed = false;
-        Choreographer.getInstance().removeFrameCallback(frameCallback);
+        if (renderChoreographer != null) renderChoreographer.removeFrameCallback(frameCallback);
         if (engine == null) return;
         try {
-            if (uiHelper != null) uiHelper.detach();
             if (engine != null) {
                 // Stop asynchronous decoder jobs before destroying any asset they may
                 // still reference. The old order destroyed assets first and cancelled
