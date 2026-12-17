@@ -784,11 +784,16 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             renderThread.quitSafely();
             return;
         }
-        try {
-            destroyed.await();
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
+        boolean interrupted = false;
+        while (true) {
+            try {
+                destroyed.await();
+                break;
+            } catch (InterruptedException ignored) {
+                interrupted = true;
+            }
         }
+        if (interrupted) Thread.currentThread().interrupt();
     }
 
     // All Filament destruction is queued on the same render thread as renderFrame.
