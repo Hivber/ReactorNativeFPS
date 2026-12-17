@@ -243,9 +243,16 @@ static bool collidesAt(float x,float z){
  return false;
 }
 static void movePlayer(float dx,float dz){
- float nx=px+dx,nz=pz+dz;
- if(!collidesAt(nx,pz))px=nx;
- if(!collidesAt(px,nz))pz=nz;
+ // Substep motion to avoid tunnelling, then resolve each axis independently
+ // so the player slides along an obstacle instead of repeatedly snapping back.
+ const float distance=std::max(fabsf(dx),fabsf(dz));
+ const int steps=std::max(1,std::min(12,(int)ceilf(distance/.035f)));
+ const float sx=dx/(float)steps,sz=dz/(float)steps;
+ for(int i=0;i<steps;i++){
+  const float nx=px+sx,nz=pz+sz;
+  if(!collidesAt(nx,pz))px=nx;
+  if(!collidesAt(px,nz))pz=nz;
+ }
 }
 static void shoot(){if(ammo<=0||cooldown>0)return;ammo--;hudAmmo.store(ammo);cooldown=8;shotFlashTicks=4;recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));weaponKick=std::min(.22f,weaponKick+.075f);shotEvents.fetch_add(1);float shotPitch=pitch+recoilKick;float dx=-sinf(yaw)*cosf(shotPitch),dy=sinf(shotPitch),dz=-cosf(yaw)*cosf(shotPitch);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}

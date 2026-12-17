@@ -344,7 +344,14 @@ int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity){
   for(const auto& vertex:part.sourceVertices){float v[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,v,t);b.minX=std::min(b.minX,t[0]);b.maxX=std::max(b.maxX,t[0]);b.minY=std::min(b.minY,t[1]);b.maxY=std::max(b.maxY,t[1]);b.minZ=std::min(b.minZ,t[2]);b.maxZ=std::max(b.maxZ,t[2]);}
   float sx=b.maxX-b.minX,sy=b.maxY-b.minY,sz=b.maxZ-b.minZ;
   // Ignore ground planes and paper-thin decorative surfaces; retain solid mesh bounds.
-  if((sx>80.f&&sz>80.f)||sy<.12f||sx<.18f||sz<.18f)continue;
+  if(std::strcmp(name?name:"","tree_animate")==0){
+   // Tree collision uses only tall, narrow primitives (trunk-like meshes).
+   // Broad canopy/leaf cards and foliage clusters are intentionally excluded.
+   float horizontal=std::max(sx,sz);
+   if(sy<.35f||horizontal<.06f||horizontal>sy*.42f)continue;
+  }else{
+   if((sx>80.f&&sz>80.f)||sy<.12f||sx<.18f||sz<.18f)continue;
+  }
   if(out&&count<capacity)out[count]=b;count++;
  }
  return count;
