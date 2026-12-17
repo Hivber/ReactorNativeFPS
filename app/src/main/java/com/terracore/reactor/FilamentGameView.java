@@ -76,6 +76,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private Texture skyboxCubemap;
     private final List<FilamentAsset> ownedAssets = new ArrayList<>();
     private final List<int[]> ownedEntitySets = new ArrayList<>();
+    private final List<FilamentAsset> pendingResourceAssets = new ArrayList<>();
+    private int nextResourceAssetIndex;
     private final List<FilamentInstance> animatedInstances = new ArrayList<>();
     private FilamentInstance weaponInstance;
     private boolean sceneLoaded;
@@ -238,16 +240,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         byte[] terrainGlb = buildTerrainGlb(terrainVertices, terrainIndices);
         FilamentAsset terrain = assetLoader.createAsset(ByteBuffer.wrap(terrainGlb));
         if (terrain == null) throw new IllegalStateException("Filament 无法解析现有地形数据");
-        resourceLoader.asyncBeginLoad(terrain);
+        pendingResourceAssets.add(terrain);
         int[] terrainEntities = terrain.getEntities();
         scene.addEntities(terrainEntities);
         ownedEntitySets.add(terrainEntities);
         ownedAssets.add(terrain);
-        terrain.releaseSourceData();
 
         int total = PROP_FILES.length + 1;
         for (int model = 0; model < PROP_FILES.length; model++) {
-            if (counts[model] == 0) continue;
+            if (counts[model] == 0) { modelAssets[model].releaseSourceData(); continue; }
             FilamentAsset asset = modelAssets[model];
             ArrayList<FilamentInstance> instances = new ArrayList<>(counts[model]);
             instances.add(asset.getInstance());
@@ -256,7 +257,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (instance == null) break;
                 instances.add(instance);
             }
-            resourceLoader.asyncBeginLoad(asset);
             int instanceIndex = 0;
             for (int i = 0; i + 8 < props.length; i += 9) {
                 if (Math.round(props[i]) != model || instanceIndex >= instances.size()) continue;
@@ -276,7 +276,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         byte[] pistolBytes = readAsset("models/m1911.glb");
         FilamentAsset pistol = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
         if (pistol != null) {
-            resourceLoader.asyncBeginLoad(pistol);
+            pendingResourceAssets.add(pistol);
             weaponInstance = pistol.getInstance();
             float[] weaponBoundsCenter = pistol.getBoundingBox().getCenter();
             float[] weaponBoundsHalf = pistol.getBoundingBox().getHalfExtent();
@@ -296,11 +296,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             engine.getTransformManager().setParent(rootInstance, cameraTransform);
             setWeaponTransform(0.0f);
             ownedAssets.add(pistol);
-            pistol.releaseSourceData();
         }
 
         loadFilamentEnvironment();
         updateCameraProjection();
+        nextResourceAssetIndex = 0;
+        beginNextResourceLoad();
         Log.i(TAG, "Filament scene ready: terrain vertices=" + (terrainVertices.length / 6)
                 + ", terrain triangles=" + (terrainIndices.length / 3)
                 + ", world props=" + (props == null ? 0 : props.length / 9));
@@ -472,17 +473,37 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         camera.setProjection(fov, (double) getWidth() / getHeight(), 0.08, 700.0, Camera.Fov.VERTICAL);
     }
 
+
+    private void beginNextResourceLoad() {
+        if (nextResourceAssetIndex >= pendingResourceAssets.size()) {
+            resourcesReady = true;
+            activity.publishFilamentLoading(100, "Filament 主场景已加载");
+            return;
+        }
+        FilamentAsset asset = pendingResourceAssets.get(nextResourceAssetIndex);
+        if (!resourceLoader.asyncBeginLoad(asset)) {
+            Log.e(TAG, "Filament async resource load could not start for asset " + nextResourceAssetIndex);
+            asset.releaseSourceData();
+            nextResourceAssetIndex++;
+            beginNextResourceLoad();
+            return;
+        }
+        asset.releaseSourceData();
+    }
+
     private void renderFrame(long frameTimeNanos) {
         if (swapChain == null || renderer == null || filamentView == null) return;
-        if (!resourcesReady && resourceLoader != null) {
+        if (!resourcesReady && resourceLoader != null && nextResourceAssetIndex < pendingResourceAssets.size()) {
             resourceLoader.asyncUpdateLoad();
             float progress = resourceLoader.asyncGetLoadProgress();
             if (progress >= 1.0f) {
-                resourcesReady = true;
-                activity.publishFilamentLoading(100, "Filament 主场景已加载");
+                nextResourceAssetIndex++;
+                beginNextResourceLoad();
             } else {
-                activity.publishFilamentLoading(92 + (int) (Math.max(0.0f, progress) * 8.0f),
-                        "正在上传模型和材质资源");
+                float overall = (nextResourceAssetIndex + Math.max(0.0f, progress))
+                        / Math.max(1, pendingResourceAssets.size());
+                activity.publishFilamentLoading(92 + (int) (overall * 8.0f),
+                        "正在上传模型和材质资源  " + (nextResourceAssetIndex + 1) + " / " + pendingResourceAssets.size());
             }
         }
         float deltaSeconds = lastSimulationFrameNanos == 0L ? (1.0f / 60.0f)
