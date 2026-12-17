@@ -132,7 +132,7 @@ public final class MainActivity extends Activity {
   }
   private boolean isPressed(int type){for(int i=0;i<active.size();i++)if(active.valueAt(i)==type)return true;return false;}
   private void button(Canvas c,float x,float y,float r,int type,boolean large){
-   boolean down=isPressed(type);p.setStyle(Paint.Style.FILL);p.setColor(down?0x997d8a7e:0x77202a2b);c.drawRect(x-r,y-r,x+r,y+r,p);
+   boolean down=isPressed(type);p.setStyle(Paint.Style.FILL);p.setColor(down?0x997d8a7e:0x77202a2b);c.drawCircle(x,y,r,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,r*.055f));p.setColor(down?0xffffc36b:0xbbaabbb4);c.drawRect(x-r,y-r,x+r,y+r,p);
    icon(c,x,y,r*.78f,type);
   }
