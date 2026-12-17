@@ -13,6 +13,7 @@ static GLuint groundBase=0,groundNormal=0,groundOrm=0,groundRoughness=0,groundAO
 static GLsizei groundIndexCount=0;
 static std::vector<float> terrainVertexData;
 static std::vector<unsigned int> terrainIndexData;
+static std::vector<unsigned char> terrainBaseTextureData,terrainNormalTextureData,terrainOrmTextureData;
 static constexpr int GRID=129, TEX=512;
 static float clampf(float v,float a,float b){return std::max(a,std::min(b,v));}
 static float hash(float x,float z){float v=sinf(x*127.1f+z*311.7f)*43758.5453f;return v-floorf(v);}
@@ -32,6 +33,13 @@ precision highp float;in vec3 vWorld;in vec3 vNormal;out vec4 fragColor;
 void main(){float n=0.5+0.5*sin(vWorld.x*.11)*cos(vWorld.z*.09);float slope=1.0-clamp(normalize(vNormal).y,0.0,1.0);vec3 grass=mix(vec3(.12,.22,.12),vec3(.24,.31,.17),n);vec3 rock=vec3(.29,.29,.25);vec3 c=mix(grass,rock,smoothstep(.25,.72,slope));float light=.48+.52*max(dot(normalize(vNormal),normalize(vec3(-.4,.82,.31))),0.0);fragColor=vec4(c*light,1.0);}
 )";
 static void texture(GLuint& id,const std::vector<unsigned char>& data,GLenum internal){glGenTextures(1,&id);glBindTexture(GL_TEXTURE_2D,id);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glTexImage2D(GL_TEXTURE_2D,0,internal,TEX,TEX,0,GL_RGBA,GL_UNSIGNED_BYTE,data.data());glGenerateMipmap(GL_TEXTURE_2D);}
+static void buildTerrainTextureData(){
+ if(!terrainBaseTextureData.empty()&&!terrainNormalTextureData.empty()&&!terrainOrmTextureData.empty())return;
+ terrainBaseTextureData.assign(TEX*TEX*4,0);terrainNormalTextureData.assign(TEX*TEX*4,0);terrainOrmTextureData.assign(TEX*TEX*4,0);std::vector<float> h(TEX*TEX);
+ for(int y=0;y<TEX;y++)for(int x=0;x<TEX;x++){float n=noise(x*.035f,y*.035f),m=noise(x*.12f+40,y*.12f+70),grain=noise(x*.42f+9,y*.42f+3);float patch=noise(x*.009f+100,y*.009f+60);float dirt=clampf((patch-.43f)*2.8f,0,1);float green=clampf(.22f+n*.15f+m*.09f+grain*.04f,0,1);float red=.13f+dirt*.22f+grain*.035f,gr=.25f+green*.35f-dirt*.12f,blue=.10f+dirt*.10f+grain*.025f;int o=(y*TEX+x)*4;terrainBaseTextureData[o]=(unsigned char)(clampf(red,0,1)*255);terrainBaseTextureData[o+1]=(unsigned char)(clampf(gr,0,1)*255);terrainBaseTextureData[o+2]=(unsigned char)(clampf(blue,0,1)*255);terrainBaseTextureData[o+3]=255;h[y*TEX+x]=n*.35f+m*.10f+grain*.025f;float rough=.78f+grain*.12f;terrainOrmTextureData[o]=255;terrainOrmTextureData[o+1]=(unsigned char)(clampf(rough,.5f,1)*255);terrainOrmTextureData[o+2]=0;terrainOrmTextureData[o+3]=255;}
+ for(int y=0;y<TEX;y++)for(int x=0;x<TEX;x++){auto at=[&](int xx,int yy){return h[(yy&(TEX-1))*TEX+(xx&(TEX-1))];};float dx=(at(x+1,y)-at(x-1,y))*2.0f,dy=(at(x,y+1)-at(x,y-1))*2.0f;float nx=-dx,ny=-dy,nz=1,inv=1/sqrtf(nx*nx+ny*ny+nz*nz);int o=(y*TEX+x)*4;terrainNormalTextureData[o]=(unsigned char)((nx*inv*.5f+.5f)*255);terrainNormalTextureData[o+1]=(unsigned char)((ny*inv*.5f+.5f)*255);terrainNormalTextureData[o+2]=(unsigned char)((nz*inv*.5f+.5f)*255);terrainNormalTextureData[o+3]=255;}
+}
+
 void landscapeBuildMesh(){
  if(!terrainVertexData.empty()&&!terrainIndexData.empty())return;terrainVertexData.clear();terrainIndexData.clear();terrainVertexData.reserve(GRID*GRID*6);terrainIndexData.reserve((GRID-1)*(GRID-1)*6);
  for(int z=0;z<GRID;z++)for(int x=0;x<GRID;x++){float wx=-100.f+x*(200.f/(GRID-1)),wz=-100.f+z*(200.f/(GRID-1)),y=terrain(wx,wz);float dx=terrain(wx+.25f,wz)-terrain(wx-.25f,wz),dz=terrain(wx,wz+.25f)-terrain(wx,wz-.25f);float nx=-dx,ny=.5f,nz=-dz,l=sqrtf(nx*nx+ny*ny+nz*nz);terrainVertexData.insert(terrainVertexData.end(),{wx,y,wz,nx/l,ny/l,nz/l});}
@@ -39,10 +47,8 @@ void landscapeBuildMesh(){
  
 }
 void landscapeInit(){groundProgram=program(GVS,GFS);if(!groundProgram){groundFallbackProgram=program(GVS,FALLBACK_FS);__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","using untextured fallback terrain shader");}
- std::vector<unsigned char> base(TEX*TEX*4),normal(TEX*TEX*4),orm(TEX*TEX*4);std::vector<float> h(TEX*TEX);
- for(int y=0;y<TEX;y++)for(int x=0;x<TEX;x++){float n=noise(x*.035f,y*.035f),m=noise(x*.12f+40,y*.12f+70),grain=noise(x*.42f+9,y*.42f+3);float patch=noise(x*.009f+100,y*.009f+60);float dirt=clampf((patch-.43f)*2.8f,0,1);float green=clampf(.22f+n*.15f+m*.09f+grain*.04f,0,1);float red=.13f+dirt*.22f+grain*.035f,gr=.25f+green*.35f-dirt*.12f,blue=.10f+dirt*.10f+grain*.025f;int o=(y*TEX+x)*4;base[o]=(unsigned char)(clampf(red,0,1)*255);base[o+1]=(unsigned char)(clampf(gr,0,1)*255);base[o+2]=(unsigned char)(clampf(blue,0,1)*255);base[o+3]=255;h[y*TEX+x]=n*.35f+m*.10f+grain*.025f;float rough=.78f+grain*.12f;orm[o]=255;orm[o+1]=(unsigned char)(clampf(rough,.5f,1)*255);orm[o+2]=0;orm[o+3]=255;}
- for(int y=0;y<TEX;y++)for(int x=0;x<TEX;x++){auto at=[&](int xx,int yy){return h[(yy&(TEX-1))*TEX+(xx&(TEX-1))];};float dx=(at(x+1,y)-at(x-1,y))*2.0f,dy=(at(x,y+1)-at(x,y-1))*2.0f;float nx=-dx,ny=-dy,nz=1,inv=1/sqrtf(nx*nx+ny*ny+nz*nz);int o=(y*TEX+x)*4;normal[o]=(unsigned char)((nx*inv*.5f+.5f)*255);normal[o+1]=(unsigned char)((ny*inv*.5f+.5f)*255);normal[o+2]=(unsigned char)((nz*inv*.5f+.5f)*255);normal[o+3]=255;}
- texture(groundBase,base,GL_SRGB8_ALPHA8);texture(groundNormal,normal,GL_RGBA8);texture(groundOrm,orm,GL_RGBA8);
+ buildTerrainTextureData();
+ texture(groundBase,terrainBaseTextureData,GL_SRGB8_ALPHA8);texture(groundNormal,terrainNormalTextureData,GL_RGBA8);texture(groundOrm,terrainOrmTextureData,GL_RGBA8);
  landscapeBuildMesh();
  groundIndexCount=(GLsizei)terrainIndexData.size();glGenVertexArrays(1,&groundVao);glBindVertexArray(groundVao);glGenBuffers(1,&groundVbo);glBindBuffer(GL_ARRAY_BUFFER,groundVbo);glBufferData(GL_ARRAY_BUFFER,terrainVertexData.size()*sizeof(float),terrainVertexData.data(),GL_STATIC_DRAW);glGenBuffers(1,&groundEbo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,groundEbo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,terrainIndexData.size()*sizeof(unsigned int),terrainIndexData.data(),GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));glEnable(GL_DEPTH_TEST);}
 bool landscapeLoadTexture(const char* name,const unsigned char* bytes,size_t size){
@@ -88,3 +94,6 @@ bool landscapeCopyMesh(float* vertices,size_t vertexFloatCapacity,unsigned int* 
 
 bool landscapeCopyVertices(float* vertices,size_t capacity){if(!vertices||capacity<terrainVertexData.size())return false;memcpy(vertices,terrainVertexData.data(),terrainVertexData.size()*sizeof(float));return true;}
 bool landscapeCopyIndices(unsigned int* indices,size_t capacity){if(!indices||capacity<terrainIndexData.size())return false;memcpy(indices,terrainIndexData.data(),terrainIndexData.size()*sizeof(unsigned int));return true;}
+
+size_t landscapeTextureByteCount(int index){if(index==0)return terrainBaseTextureData.size();if(index==1)return terrainNormalTextureData.size();if(index==2)return terrainOrmTextureData.size();return 0;}
+bool landscapeCopyTexture(int index,unsigned char* out,size_t capacity){const std::vector<unsigned char>* src=index==0?&terrainBaseTextureData:index==1?&terrainNormalTextureData:index==2?&terrainOrmTextureData:nullptr;if(!src||!out||capacity<src->size())return false;memcpy(out,src->data(),src->size());return true;}
