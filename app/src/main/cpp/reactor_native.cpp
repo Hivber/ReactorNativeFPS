@@ -239,7 +239,9 @@ static void drawWorldProps(M4 vp,V3 eye){
   if(dx*dx+dz*dz>maxDistance*maxDistance)continue;
   float s=info.baseScale*prop.scale;
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
-  M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
+  // Lower the animated tree asset slightly to seat its visible root into uneven ground.
+  const float groundSeat=prop.modelIndex==11?-.35f:0.f;
+  M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z)+groundSeat,prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
   const bool animatedTree=prop.modelIndex==11;
   glbDrawModel(info.name,vp.v,world.v,viewPos,animatedTree?animClock:0.f,animatedTree?0:-1,true);
  }
@@ -247,23 +249,11 @@ static void drawWorldProps(M4 vp,V3 eye){
 
 
 static bool collidesAt(float x,float z){
+ // Keep hard world limits, but do not let an unstable prop narrow-phase lock the player.
+ // Prop collision will be re-enabled only after its shape queries are validated on-device.
  const float playerRadius=.42f;
- if(x < -244.f+playerRadius || x > 244.f-playerRadius || z < -149.f+playerRadius || z > 149.f-playerRadius)return true;
- for(const auto& prop:worldProps){
-  if(prop.modelIndex<0||prop.modelIndex>=12)continue;
-  const auto& info=propModelInfo[prop.modelIndex];if(!info.ready||info.radiusXZ<=.01f)continue;
-  // Foliage is visual cover, not a movement blocker. Keep solid trunks and loot collidable.
-  if(prop.modelIndex==9||prop.modelIndex==10)continue;
-  const float modelScale=info.baseScale*prop.scale;
-  const float obstacleRadius=info.radiusXZ*modelScale;
-  const float broadRadius=playerRadius+obstacleRadius;
-  const float dx=x-prop.x,dz=z-prop.z;
-  if(dx*dx+dz*dz>=broadRadius*broadRadius)continue;
-  // GJK narrow phase tests the player's circular footprint against the rotated model box.
-  if(ccdPlayerIntersectsModel(x,z,playerRadius,prop.x,prop.z,
-                              info.halfX*modelScale,info.halfZ*modelScale,prop.yaw))return true;
- }
- return false;
+ return x < -244.f+playerRadius || x > 244.f-playerRadius ||
+        z < -149.f+playerRadius || z > 149.f-playerRadius;
 }
 static void movePlayer(float dx,float dz){
  float nx=px+dx,nz=pz+dz;
