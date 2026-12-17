@@ -12,7 +12,7 @@
 
 ## Candidate textures for ReactorNativeFPS
 
-These are candidate source files, not yet bundled into the APK:
+The following source textures have been imported into `app/src/main/assets/vfx/kenney/` and are checked by Android CI:
 
 | File | Intended use |
 |---|---|
@@ -27,6 +27,10 @@ Direct source paths:
 - https://github.com/Calinou/kenney-particle-pack/blob/master/addons/kenney_particle_pack/smoke_05.png
 - https://github.com/Calinou/kenney-particle-pack/blob/master/addons/kenney_particle_pack/circle_05.png
 
+The original CC0 license notice is included at `app/src/main/assets/licenses/Kenney-Particle-Pack-CC0.txt`.
+
+Current runtime use: `muzzle_01.png`, `spark_04.png`, and `smoke_05.png` are decoded by the HUD and composited as a short weapon muzzle-flash / spark / smoke sequence. `circle_05.png` and `fire_01.png` are bundled for subsequent world-space impact and fire VFX integration; they are not yet active in the scene.
+
 ## Integration constraints
 
 - Keep the original PNG alpha channels; do not flatten against a black background.
@@ -34,4 +38,4 @@ Direct source paths:
 - Use a bounded effect pool and cap simultaneous particles on low-end Android devices.
 - Effects must be positioned in world space for impact and explosion feedback; a screen-space muzzle flash is only a temporary fallback.
 - Do not add procedural scene-object geometry. Billboard/sprite rendering is a rendering primitive, not a replacement for world models.
-- Do not mark these effects as integrated until the binary assets are committed and the Android APK packaging check confirms them.
+- The imported textures are source assets; full world-space impact/explosion emitters and a pooled 3D particle system are still not implemented.
