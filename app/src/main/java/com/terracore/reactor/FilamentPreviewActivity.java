@@ -74,7 +74,7 @@ public final class FilamentPreviewActivity extends Activity {
                     viewer.getAnimator().applyAnimation(0, seconds);
                     viewer.getAnimator().updateBoneMatrices();
                 }
-                if (springBoneRuntime != null) springBoneRuntime.update(delta);
+                if (springBoneRuntime != null && vrmaRuntime != null) springBoneRuntime.update(delta);
                 viewer.render(frameTimeNanos);
             } catch (Throwable error) {
                 Log.e(TAG, "GLB preview frame failed", error);
@@ -241,8 +241,8 @@ public final class FilamentPreviewActivity extends Activity {
             if (isVrm && viewer.getAsset() != null) {
                 try {
                     springBoneRuntime = new VRMSpringBoneRuntime(viewer.getEngine(), viewer.getAsset(), bytes);
-                    status.setText("VRM 静态姿态加载成功 | " + name + " | Spring Bone " +
-                            springBoneRuntime.getJointCount() + " joints / " + springBoneRuntime.getChainCount() + " chains");
+                    status.setText("VRM 静态姿态加载成功 | " + name + " | Spring Bone 已预备 " +
+                            springBoneRuntime.getJointCount() + " joints / " + springBoneRuntime.getChainCount() + " chains（VRMA 导入后启用）");
                 } catch (Throwable springError) {
                     Log.e(TAG, "VRM Spring Bone initialization failed", springError);
                     status.setText("VRM 静态模型已加载 | Spring Bone 初始化失败：" + springError.getMessage());
