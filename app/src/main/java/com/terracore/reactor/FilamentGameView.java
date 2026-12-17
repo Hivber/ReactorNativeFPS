@@ -522,6 +522,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             camera.lookAt(state[0], state[1], state[2], state[3], state[4], state[5], 0.0, 1.0, 0.0);
             camera.setProjection(Math.toDegrees(state[6]), (double) Math.max(1, getWidth()) / Math.max(1, getHeight()), 0.08, 700.0, Camera.Fov.VERTICAL);
         }
+        if (assetLoader != null) assetLoader.gc();
         if (weaponInstance != null && weaponVisible) setWeaponTransform(0.0f);
         int shotEvents = MainActivity.filamentShotEventCount();
         if (shotEvents != lastShotEvent) {
