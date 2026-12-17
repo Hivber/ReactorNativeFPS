@@ -59,14 +59,10 @@ final class VRMSpringBoneRuntime {
 
     VRMSpringBoneRuntime(Engine engine, FilamentAsset asset, byte[] glb) throws Exception {
         tm = engine.getTransformManager();
-        int[] entities = asset.getEntities();
-        instances = new int[entities.length];
-        for (int i = 0; i < entities.length; i++) {
-            instances[i] = tm.hasComponent(entities[i]) ? tm.getInstance(entities[i]) : 0;
-        }
         JSONObject root = new JSONObject(readJsonChunk(glb));
         nodes = root.optJSONArray("nodes");
         if (nodes == null) throw new IllegalArgumentException("GLB 缺少 nodes");
+        instances = mapNodes(asset, nodes);
         restPose = new float[nodes.length()][];
         for (int i = 0; i < restPose.length; i++) {
             if (validNode(i)) restPose[i] = tm.getTransform(instances[i], new float[16]);
@@ -460,6 +456,36 @@ final class VRMSpringBoneRuntime {
         float[] delta = fromTo(baseDirection, desiredParent);
         float[] updatedQ = multiplyQ(delta, baseQ);
         tm.setTransform(instances[node], compose(local, updatedQ));
+    }
+
+
+    private int[] mapNodes(FilamentAsset asset, JSONArray gltfNodes) {
+        int[] result = new int[gltfNodes.length()];
+        int[] all = asset.getEntities();
+        java.util.Map<String, Integer> used = new java.util.HashMap<>();
+        for (int i = 0; i < result.length; i++) {
+            result[i] = 0;
+            JSONObject node = gltfNodes.optJSONObject(i);
+            String name = node == null ? "" : node.optString("name", "");
+            if (i < all.length && tm.hasComponent(all[i])) {
+                String indexedName = asset.getName(all[i]);
+                if (name.isEmpty() || name.equals(indexedName)) {
+                    result[i] = tm.getInstance(all[i]);
+                    continue;
+                }
+            }
+            if (!name.isEmpty()) {
+                int[] matches = asset.getEntitiesByName(name);
+                int offset = used.containsKey(name) ? used.get(name) : 0;
+                while (offset < matches.length && !tm.hasComponent(matches[offset])) offset++;
+                if (offset < matches.length) {
+                    result[i] = tm.getInstance(matches[offset]);
+                    used.put(name, offset + 1);
+                }
+            }
+            if (result[i] == 0 && i < all.length && tm.hasComponent(all[i])) result[i] = tm.getInstance(all[i]);
+        }
+        return result;
     }
 
     private boolean validNode(int node) {
