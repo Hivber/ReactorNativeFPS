@@ -36,7 +36,6 @@ jobs:
           head -c 10 "$hdr" | grep -Eq '^#\?RADIANCE|^#\?RGBE' || { echo "::error::Invalid Radiance HDR header"; exit 1; }
           echo "Verified Kloofendal HDRI ($(wc -c < "$hdr") bytes)"
 
-          done
           model_pack_required=(
             stone.glb
             iron_ore_free.glb
