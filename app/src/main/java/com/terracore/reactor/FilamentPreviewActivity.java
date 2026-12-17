@@ -33,8 +33,7 @@ import java.nio.ByteOrder;
 import java.util.Locale;
 
 /**
- * GLB-only model preview. VRM/VRMA runtimes remain in the source tree but are
- * intentionally not connected to the application runtime.
+ * Filament model preview for GLB and static VRM assets, with optional VRMA retargeting and Spring Bone.
  */
 public final class FilamentPreviewActivity extends Activity {
     private static final String TAG = "FilamentPreview";
@@ -114,7 +113,7 @@ public final class FilamentPreviewActivity extends Activity {
         panel.addView(barrel);
 
         Button importModel = new Button(this);
-        importModel.setText("导入 GLB 人物/模型");
+        importModel.setText("导入 VRM/GLB 人物");
         importModel.setOnClickListener(v -> openModelPicker());
         panel.addView(importModel);
 
@@ -140,7 +139,7 @@ public final class FilamentPreviewActivity extends Activity {
         status.setTypeface(Typeface.MONOSPACE);
         status.setPadding(12, 7, 12, 7);
         status.setBackgroundColor(0xAA10191D);
-        status.setText("Filament 1.75.0 / GLB 加载器初始化");
+        status.setText("Filament 1.75.0 / GLB + VRM / VRMA");
         FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
