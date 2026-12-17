@@ -14,6 +14,9 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.Color;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.util.SparseIntArray;
 import android.view.Gravity;
 import android.widget.FrameLayout;
@@ -91,7 +94,7 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false;private int lastShotFlashEvent=0;private long flashUntilMs=0;
   HudView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
@@ -145,7 +148,22 @@ public final class MainActivity extends Activity {
    p.setColor(reloading?0xffffd27a:0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.018f);c.drawText(reloading?"换弹中":"弹药",w*.815f,h*.845f,p);
    p.setColor(0xcc0d171b);c.drawRoundRect(w*.025f,h*.045f,w*.205f,h*.105f,10,10,p);p.setColor(0xffdce8e2);p.setTextSize(h*.019f);c.drawText("生命值  "+health+"%",w*.04f,h*.073f,p);p.setColor(0xff34423e);c.drawRoundRect(w*.04f,h*.082f,w*.19f,h*.093f,5,5,p);p.setColor(health<=25?0xffed6558:0xff78c79a);c.drawRoundRect(w*.04f,h*.082f,w*(.04f+.15f*Math.max(0,Math.min(100,health))/100f),h*.093f,5,5,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
-   postInvalidateDelayed(120);
+   drawMuzzleFlash(c,w,h);
+   postInvalidateDelayed(System.currentTimeMillis()<flashUntilMs?16:120);
+  }
+  private void drawMuzzleFlash(Canvas c,float w,float h){
+   int shot=game.shotEventCount();
+   if(shot!=lastShotFlashEvent){lastShotFlashEvent=shot;flashUntilMs=System.currentTimeMillis()+75;}
+   long remaining=flashUntilMs-System.currentTimeMillis();if(remaining<=0)return;
+   float fade=Math.min(1f,remaining/75f),cx=w*.80f,cy=h*.70f,r=Math.min(w,h)*(.075f+.02f*fade);
+   p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(cx,cy,r,new int[]{0xffffffff,0xffffe3a0,0xffff9b32,0x00ff6a00},null,Shader.TileMode.CLAMP));
+   c.drawCircle(cx,cy,r,p);p.setShader(null);
+   Path flash=new Path();int spikes=10;
+   for(int i=0;i<spikes*2;i++){double a=-Math.PI/2.0+i*Math.PI/spikes;float rr=(i&1)==0?r:r*.22f;float x=cx+(float)Math.cos(a)*rr;float y=cy+(float)Math.sin(a)*rr;if(i==0)flash.moveTo(x,y);else flash.lineTo(x,y);}
+   flash.close();p.setColor(0xfffff5cf);p.setAlpha((int)(255*fade));c.drawPath(flash,p);p.setAlpha(255);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,r*.055f));p.setColor(0xffffc36b);
+   for(int i=0;i<6;i++){double a=-Math.PI/2.0+i*Math.PI/3.0;float x1=cx+(float)Math.cos(a)*r*.72f,y1=cy+(float)Math.sin(a)*r*.72f;float x2=cx+(float)Math.cos(a)*r*1.35f,y2=cy+(float)Math.sin(a)*r*1.35f;c.drawLine(x1,y1,x2,y2,p);}
+   p.setStyle(Paint.Style.FILL);
   }
   void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();stickPointer=-1;invalidate();}
   @Override public boolean onTouchEvent(MotionEvent e){
