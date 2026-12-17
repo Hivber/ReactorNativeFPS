@@ -315,17 +315,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         engine.getTransformManager().setTransform(engine.getTransformManager().getInstance(root), matrix);
     }
 
-    private void setWeaponTransform(float recoil) {
+    private void setWeaponTransform(float ignoredRecoil) {
         if (weaponInstance == null) return;
-        float s = 0.22f;
-        float[] matrix = {
-                0, 0, -s, 0,
-                0, s, 0, 0,
-                s, 0, 0, 0,
-                0.20f, -0.14f, -0.36f - recoil, 1
-        };
-        engine.getTransformManager().setTransform(
-                engine.getTransformManager().getInstance(weaponInstance.getRoot()), matrix);
+        float[] matrix = MainActivity.filamentWeaponTransform();
+        if (matrix != null && matrix.length == 16) {
+            engine.getTransformManager().setTransform(
+                    engine.getTransformManager().getInstance(weaponInstance.getRoot()), matrix);
+        }
     }
 
 
