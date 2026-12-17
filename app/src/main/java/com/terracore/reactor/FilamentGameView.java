@@ -668,6 +668,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
     void control(int id, boolean down) { MainActivity.filamentControl(id, down); }
     int[] hudStats() { return MainActivity.filamentHudStats(); }
+    void hudStatsInto(int[] out) { MainActivity.filamentHudStatsInto(out); }
     int shotEventCount() { return MainActivity.filamentShotEventCount(); }
     void releaseTouches() { MainActivity.filamentReleaseTouches(); }
     void onPause() {
