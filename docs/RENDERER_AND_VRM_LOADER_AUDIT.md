@@ -16,8 +16,8 @@
 ### 当前仍未完成的验证/功能
 
 - 必须在真实 Android 设备上检查主场景是否正常显示、地形 UV/法线方向、模型位置与朝向、HDRI 曝光、阴影质量、Surface 重建和内存占用。
-- Filament 主场景目前尚未完成 VRM/VRMA 角色加载入口整合。仓库内的 VRM 扩展解析、VRMA 重定向和 Spring Bone 类仍需接入并验证；不能把“源码存在”视为角色运行时已完成。
-- MToon、Expression、VRMA 动画混合和 Spring Bone 与 Filament 主场景的联动仍需单独完成。
+- Filament 独立预览页现已重新开放 VRM 静态导入、VRMA 动作导入和 Humanoid 重定向；VRM 静态导入时保持静止，只有加载 VRMA 后才启用 Spring Bone。
+- VRM/VRMA 预览代码尚未经过真实设备验证；MToon、Expression 完整材质/表情驱动以及角色进入主游戏世界的入口仍需单独完成。
 - 实时枪口闪光目前包含短时点光和 HUD 屏幕闪光；尚未接入完整粒子系统。
 
 审计日期：2026-12-16  
