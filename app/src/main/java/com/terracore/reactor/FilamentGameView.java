@@ -152,11 +152,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 .falloff(1.8f)
                 .build(engine, muzzleLightEntity);
         scene.addEntity(muzzleLightEntity);
-        int muzzleTransform = engine.getTransformManager().getInstance(muzzleLightEntity);
-        engine.getTransformManager().setParent(muzzleTransform, engine.getTransformManager().getInstance(cameraEntity));
-        engine.getTransformManager().setTransform(muzzleTransform, new float[]{
-                1,0,0,0, 0,1,0,0, 0,0,1,0, 0.20f,-0.13f,-0.72f,1
-        });
         skybox = new Skybox.Builder().color(0.12f, 0.15f, 0.16f, 1.0f).build(engine);
         scene.setSkybox(skybox);
     }
@@ -282,6 +277,16 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (pistol != null) {
             resourceLoader.loadResources(pistol);
             weaponInstance = pistol.getInstance();
+            float[] weaponBoundsCenter = pistol.getBoundingBox().getCenter();
+            float[] weaponBoundsHalf = pistol.getBoundingBox().getHalfExtent();
+            int muzzleTransform = engine.getTransformManager().getInstance(muzzleLightEntity);
+            engine.getTransformManager().setParent(muzzleTransform,
+                    engine.getTransformManager().getInstance(weaponInstance.getRoot()));
+            engine.getTransformManager().setTransform(muzzleTransform, new float[]{
+                    1,0,0,0, 0,1,0,0, 0,0,1,0,
+                    weaponBoundsCenter[0] - weaponBoundsHalf[0], weaponBoundsCenter[1],
+                    weaponBoundsCenter[2], 1
+            });
             int[] weaponEntities = weaponInstance.getEntities();
             scene.addEntities(weaponEntities);
             ownedEntitySets.add(weaponEntities);
