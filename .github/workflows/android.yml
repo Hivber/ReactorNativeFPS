@@ -121,8 +121,8 @@ jobs:
             exit 1
           fi
           unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
-          unzip -l "$APK" | grep -F "assets/filament/ibl/kloofendal_48d_partly_cloudy_puresky_1k_ibl.ktx"
-          unzip -l "$APK" | grep -F "assets/filament/ibl/kloofendal_48d_partly_cloudy_puresky_1k_skybox.ktx"
+          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
+          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
           echo "HDRI source and Filament IBL/skybox packaging verification passed."
           echo "APK packaging verification passed for all approved models."
 
