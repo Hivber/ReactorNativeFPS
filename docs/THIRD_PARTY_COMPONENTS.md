@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Google Filament | 1.75.0 | 主场景渲染、gltfio、材质与光照 | Apache-2.0；已接入 |
 | Jolt Physics | 5.7.0 | CharacterVirtual、地形和静态道具碰撞 | MIT；本分支集成 |
-| libccd | 仓库内 vendored 源码 | 旧 GJK 碰撞辅助代码 | BSD；保留待清理 |
+| libccd | 已移除 | 原有自制 GJK 辅助碰撞由 Jolt 角色控制器和静态碰撞体取代 | 不再参与构建 |
 | cgltf | 仓库内头文件 | GLB/glTF 解析基础 | MIT；保留 |
 | stb_image | 仓库内头文件 | 图像/HDR 解码 | MIT / public domain dual license；保留 |
 | VRM.h | 仓库内头文件 | VRM 数据结构与解析 | MIT；保留 |
