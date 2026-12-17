@@ -40,6 +40,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Locale;
 
 /**
@@ -80,6 +84,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<FilamentAsset> ownedAssets = new ArrayList<>();
     private final List<int[]> ownedEntitySets = new ArrayList<>();
     private final List<FilamentAsset> pendingResourceAssets = new ArrayList<>();
+    private final Map<Integer, int[]> worldPropEntities = new HashMap<>();
+    private int lastPickupEvent;
     private final List<List<int[]>> pendingEntitySets = new ArrayList<>();
     private int nextResourceAssetIndex;
     private final List<FilamentInstance> animatedInstances = new ArrayList<>();
@@ -229,8 +235,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         float[] props = MainActivity.filamentWorldProps();
         int[] counts = new int[PROP_FILES.length];
         if (props != null) {
-            for (int i = 0; i + 8 < props.length; i += 9) {
-                int model = Math.round(props[i]);
+            for (int i = 0; i + 9 < props.length; i += 10) {
+                int model = Math.round(props[i + 1]);
                 if (model >= 0 && model < counts.length) counts[model]++;
             }
         }
@@ -262,14 +268,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
             ArrayList<int[]> instanceEntitySets = new ArrayList<>();
             int instanceIndex = 0;
-            for (int i = 0; i + 8 < props.length; i += 9) {
-                if (Math.round(props[i]) != model || instanceIndex >= instances.size()) continue;
+            for (int i = 0; i + 9 < props.length; i += 10) {
+                if (Math.round(props[i + 1]) != model || instanceIndex >= instances.size()) continue;
                 FilamentInstance instance = instances.get(instanceIndex++);
-                setWorldTransform(instance.getRoot(), props[i + 1], props[i + 2], props[i + 3],
-                        props[i + 4], props[i + 5], props[i + 6], props[i + 7], props[i + 8]);
+                setWorldTransform(instance.getRoot(), props[i + 2], props[i + 3], props[i + 4],
+                        props[i + 5], props[i + 6], props[i + 7], props[i + 8], props[i + 9]);
                 int[] instanceEntities = instance.getEntities();
                 instanceEntitySets.add(instanceEntities);
+                worldPropEntities.put(Math.round(props[i]), instanceEntities);
                 if (model == 11) animatedInstances.add(instance);
+            }
+            if (!instanceEntitySets.isEmpty()) {
+                pendingResourceAssets.add(asset);
+                pendingEntitySets.add(instanceEntitySets);
             }
             activity.publishFilamentLoading(15 + (model + 1) * 6, "正在接入世界模型  " + (model + 1) + " / " + total);
         }
@@ -306,7 +317,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         beginNextResourceLoad();
         Log.i(TAG, "Filament scene ready: terrain vertices=" + (terrainVertices.length / 6)
                 + ", terrain triangles=" + (terrainIndices.length / 3)
-                + ", world props=" + (props == null ? 0 : props.length / 9));
+                + ", world props=" + (props == null ? 0 : props.length / 10));
     }
 
     private void setWorldTransform(int root, float x, float y, float z, float yaw, float scale,
@@ -493,6 +504,27 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         asset.releaseSourceData();
     }
 
+    private void syncCollectedWorldProps() {
+        int pickupEvents = MainActivity.filamentPickupEventCount();
+        if (pickupEvents == lastPickupEvent || !resourcesReady) return;
+        lastPickupEvent = pickupEvents;
+        float[] remaining = MainActivity.filamentWorldProps();
+        HashSet<Integer> activeIds = new HashSet<>();
+        if (remaining != null) {
+            for (int i = 0; i + 9 < remaining.length; i += 10) {
+                activeIds.add(Math.round(remaining[i]));
+            }
+        }
+        Iterator<Map.Entry<Integer, int[]>> iterator = worldPropEntities.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Integer, int[]> entry = iterator.next();
+            if (!activeIds.contains(entry.getKey())) {
+                scene.removeEntities(entry.getValue());
+                iterator.remove();
+            }
+        }
+    }
+
     private void renderFrame(long frameTimeNanos) {
         if (swapChain == null || renderer == null || filamentView == null) return;
         android.view.Display display = getDisplay();
@@ -531,6 +563,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 : Math.max(0.0f, Math.min(0.10f, (frameTimeNanos - lastSimulationFrameNanos) / 1_000_000_000.0f));
         lastSimulationFrameNanos = frameTimeNanos;
         MainActivity.filamentSimulationTick(deltaSeconds);
+        syncCollectedWorldProps();
         float[] state = MainActivity.filamentCameraState();
         if (state != null && state.length >= 7) {
             if (state.length >= 8) {
