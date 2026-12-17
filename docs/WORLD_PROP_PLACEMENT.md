@@ -1,14 +1,23 @@
 # World prop placement
 
-## Included approved assets
-- `barrel.glb`: industrial service zone.
-- `ammo_box.glb`: supply outposts on both sides of the current terrain.
-- `treasure_chest.glb`: rare exploration containers.
+## Runtime models
+
+- barrel: industrial service zone.
+- ammo_box: supply outposts.
+- treasure_chest: sparse exploration containers.
+- stone and iron_ore: resource-node visuals.
+- coal_burlap: coal supply visual.
+- wooden_box and wooden_storage_box: storage-area props.
+- bonfire: campfire prop.
+- cliff_shrub, dry_grass, and tree_animate: authored vegetation assets.
 
 ## Runtime behavior
-- Models are loaded through the existing GLB/PBR renderer.
-- Model bounds are measured from loaded mesh primitives; instances are normalized to target heights and grounded on `landscapeHeight(x,z)`.
-- Placement uses a persistent random seed stored in Android SharedPreferences (`reactor_world/seed`). The seed is generated automatically and is not player-entered.
-- Re-entering the app keeps the same placement seed. This is a placement seed for the current single-world prototype; full world save slots and seed-driven terrain generation are not implemented here.
-- Props are distance-culled. Treasure chests are sparse and use a shorter draw distance because the approved source mesh has approximately 103,330 triangles.
-- Placement is visual only in this change: loot interaction, pickup, inventory persistence, physics collision, and world save serialization remain separate gameplay work.
+
+- All props use the existing GLB/PBR renderer; no replacement geometry is generated.
+- Model bounds are measured from loaded mesh primitives; instances are normalized to target heights and grounded on landscapeHeight(x,z).
+- tree_animate plays its first glTF node-animation clip. It has no skin/skeleton and does not use VRM/VRMA.
+- Placement uses the persistent Android SharedPreferences value reactor_world/seed. The seed is generated automatically and is not player-entered.
+- Re-entering the app keeps the same placement layout. This is a placement seed for the current prototype, not seed-driven terrain generation.
+- Props are distance-culled. Treasure chests use a shorter draw distance; vegetation uses separate limits.
+- Placement is visual only: harvesting, opening, pickup, inventory persistence, physics collision, and world-save serialization remain separate gameplay work.
+- tree.glb is deliberately excluded because its 2,070 meshes and 3,713 nodes create a high scene traversal/draw-call risk. The AK-47 variants, DZJ-08 launcher, C4, sci-fi rocket, and melee tools are deferred until weapon/equipment/inventory interactions exist.
