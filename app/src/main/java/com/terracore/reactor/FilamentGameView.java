@@ -1,0 +1,454 @@
+package com.terracore.reactor;
+
+import android.content.Context;
+import android.view.Choreographer;
+import android.view.Surface;
+import android.view.SurfaceView;
+import android.util.Log;
+import android.view.View;
+
+import com.google.android.filament.Box;
+import com.google.android.filament.Camera;
+import com.google.android.filament.Engine;
+import com.google.android.filament.EntityManager;
+import com.google.android.filament.LightManager;
+import com.google.android.filament.Renderer;
+import com.google.android.filament.Scene;
+import com.google.android.filament.Skybox;
+import com.google.android.filament.SwapChain;
+import com.google.android.filament.Viewport;
+import com.google.android.filament.View;
+import com.google.android.filament.android.UiHelper;
+import com.google.android.filament.gltfio.AssetLoader;
+import com.google.android.filament.gltfio.FilamentAsset;
+import com.google.android.filament.gltfio.FilamentInstance;
+import com.google.android.filament.gltfio.MaterialProvider;
+import com.google.android.filament.gltfio.ResourceLoader;
+import com.google.android.filament.gltfio.UbershaderProvider;
+import com.google.android.filament.utils.Utils;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Main game renderer. Filament owns the primary Android surface; native code supplies
+ * simulation state and the exact pre-existing terrain mesh data.
+ */
+final class FilamentGameView extends SurfaceView implements UiHelper.RendererCallback {
+    private static final String TAG = "ReactorFilament";
+    private static final String[] PROP_NAMES = {
+            "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
+            "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass", "tree_animate"
+    };
+    private static final String[] PROP_FILES = {
+            "models/barrel.glb", "models/ammo_box.glb", "models/treasure_chest.glb",
+            "models/stone.glb", "models/iron_ore_free.glb", "models/coal_burlap.glb",
+            "models/wooden_box.glb", "models/wooden_storage_box.glb", "models/lowpoly_bonfire.glb",
+            "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb", "models/tree_animate.glb"
+    };
+
+    private final MainActivity activity;
+    private final UiHelper uiHelper;
+    private Engine engine;
+    private Renderer renderer;
+    private Scene scene;
+    private View filamentView;
+    private Camera camera;
+    private int cameraEntity;
+    private SwapChain swapChain;
+    private AssetLoader assetLoader;
+    private ResourceLoader resourceLoader;
+    private MaterialProvider materialProvider;
+    private Skybox skybox;
+    private final List<FilamentAsset> ownedAssets = new ArrayList<>();
+    private final List<FilamentInstance> animatedInstances = new ArrayList<>();
+    private FilamentInstance weaponInstance;
+    private boolean sceneLoaded;
+    private boolean resumed;
+    private boolean weaponVisible = true;
+    private long animationStartNanos;
+
+    private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
+        @Override public void doFrame(long frameTimeNanos) {
+            if (!resumed) return;
+            try {
+                renderFrame(frameTimeNanos);
+            } catch (Throwable error) {
+                Log.e(TAG, "Main Filament frame failed", error);
+            }
+            if (resumed) Choreographer.getInstance().postFrameCallback(this);
+        }
+    };
+
+    FilamentGameView(MainActivity activity) {
+        super(activity);
+        this.activity = activity;
+        setFocusable(true);
+        setFocusableInTouchMode(true);
+        Utils.init();
+        uiHelper = new UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK);
+        uiHelper.setRenderCallback(this);
+        initializeEngine();
+        uiHelper.attachTo(this);
+        addOnAttachStateChangeListener(new OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { }
+            @Override public void onViewDetachedFromWindow(View v) { destroyFilament(); }
+        });
+    }
+
+    private void initializeEngine() {
+        engine = Engine.create();
+        renderer = engine.createRenderer();
+        scene = engine.createScene();
+        filamentView = engine.createView();
+        filamentView.setScene(scene);
+        cameraEntity = EntityManager.get().create();
+        camera = engine.createCamera(cameraEntity);
+        filamentView.setCamera(camera);
+        filamentView.setPostProcessingEnabled(true);
+        filamentView.setShadowingEnabled(true);
+        materialProvider = new UbershaderProvider(engine);
+        assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
+        resourceLoader = new ResourceLoader(engine, true);
+
+        int sun = EntityManager.get().create();
+        new LightManager.Builder(LightManager.Type.SUN)
+                .color(1.0f, 0.97f, 0.91f)
+                .intensity(110000.0f)
+                .direction(-0.42f, -0.82f, 0.31f)
+                .castShadows(true)
+                .build(engine, sun);
+        scene.addEntity(sun);
+        skybox = new Skybox.Builder().color(0.12f, 0.15f, 0.16f, 1.0f).build(engine);
+        scene.setSkybox(skybox);
+    }
+
+    @Override public void onNativeWindowChanged(Surface surface) {
+        if (swapChain != null) engine.destroySwapChain(swapChain);
+        swapChain = engine.createSwapChain(surface);
+        if (!sceneLoaded) {
+            try {
+                loadGameScene();
+                sceneLoaded = true;
+                activity.publishFilamentLoading(100, "Filament 主场景已加载");
+            } catch (Throwable error) {
+                Log.e(TAG, "Filament scene initialization failed", error);
+                activity.publishFilamentLoading(100, "渲染初始化失败：" + error.getClass().getSimpleName());
+            }
+        }
+    }
+
+    @Override public void onDetachedFromSurface() {
+        if (swapChain != null) {
+            engine.destroySwapChain(swapChain);
+            engine.flushAndWait();
+            swapChain = null;
+        }
+    }
+
+    @Override public void onResized(int width, int height) {
+        if (width <= 0 || height <= 0 || filamentView == null) return;
+        filamentView.setViewport(new Viewport(0, 0, width, height));
+        MainActivity.filamentSetRenderSize(width, height);
+        updateCameraProjection();
+    }
+
+    private byte[] readAsset(String path) throws Exception {
+        try (InputStream input = activity.getAssets().open(path);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[16384];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            return output.toByteArray();
+        }
+    }
+
+    private void loadGameScene() throws Exception {
+        MainActivity.filamentPrepareTerrain();
+        long seed = activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).getLong("seed", 0L);
+        if (seed == 0L) {
+            seed = new java.security.SecureRandom().nextLong();
+            if (seed == 0L) seed = 1L;
+            activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).edit().putLong("seed", seed).apply();
+        }
+
+        activity.publishFilamentLoading(3, "正在读取世界模型");
+        for (int i = 0; i < PROP_FILES.length; i++) {
+            byte[] bytes = readAsset(PROP_FILES[i]);
+            MainActivity.filamentLoadModel(PROP_NAMES[i], bytes);
+        }
+        MainActivity.filamentSetWorldSeed(seed);
+        float[] props = MainActivity.filamentWorldProps();
+        int[] counts = new int[PROP_FILES.length];
+        if (props != null) {
+            for (int i = 0; i + 8 < props.length; i += 9) {
+                int model = Math.round(props[i]);
+                if (model >= 0 && model < counts.length) counts[model]++;
+            }
+        }
+
+        activity.publishFilamentLoading(10, "正在迁移原有地形");
+        float[] terrainVertices = MainActivity.filamentTerrainVertices();
+        int[] terrainIndices = MainActivity.filamentTerrainIndices();
+        if (terrainVertices == null || terrainIndices == null || terrainVertices.length == 0 || terrainIndices.length == 0) {
+            throw new IllegalStateException("原有地形数据不可用");
+        }
+        byte[] terrainGlb = buildTerrainGlb(terrainVertices, terrainIndices);
+        FilamentAsset terrain = assetLoader.createAsset(ByteBuffer.wrap(terrainGlb));
+        if (terrain == null) throw new IllegalStateException("Filament 无法解析现有地形数据");
+        resourceLoader.loadResources(terrain);
+        scene.addEntities(terrain.getEntities());
+        ownedAssets.add(terrain);
+        terrain.releaseSourceData();
+
+        int total = PROP_FILES.length + 1;
+        for (int model = 0; model < PROP_FILES.length; model++) {
+            byte[] bytes = readAsset(PROP_FILES[model]);
+            if (counts[model] == 0) continue;
+            FilamentAsset asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
+            if (asset == null) {
+                Log.e(TAG, "Filament rejected model: " + PROP_FILES[model]);
+                continue;
+            }
+            ArrayList<FilamentInstance> instances = new ArrayList<>(counts[model]);
+            instances.add(asset.getInstance());
+            for (int i = 1; i < counts[model]; i++) {
+                FilamentInstance instance = assetLoader.createInstance(asset);
+                if (instance == null) break;
+                instances.add(instance);
+            }
+            resourceLoader.loadResources(asset);
+            int instanceIndex = 0;
+            for (int i = 0; i + 8 < props.length; i += 9) {
+                if (Math.round(props[i]) != model || instanceIndex >= instances.size()) continue;
+                FilamentInstance instance = instances.get(instanceIndex++);
+                setWorldTransform(instance.getRoot(), props[i + 1], props[i + 2], props[i + 3],
+                        props[i + 4], props[i + 5], props[i + 6], props[i + 7], props[i + 8]);
+                scene.addEntities(instance.getEntities());
+                if (model == 11 && instance.getAnimator().getAnimationCount() > 0) animatedInstances.add(instance);
+            }
+            ownedAssets.add(asset);
+            asset.releaseSourceData();
+            activity.publishFilamentLoading(15 + (model + 1) * 6, "正在接入世界模型  " + (model + 1) + " / " + total);
+        }
+
+        // Keep the supplied M1911 as a camera-space first-person weapon, using its existing basis.
+        byte[] pistolBytes = readAsset("models/m1911.glb");
+        MainActivity.filamentLoadModel("m1911", pistolBytes);
+        FilamentAsset pistol = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
+        if (pistol != null) {
+            resourceLoader.loadResources(pistol);
+            weaponInstance = pistol.getInstance();
+            scene.addEntities(weaponInstance.getEntities());
+            int rootInstance = engine.getTransformManager().getInstance(weaponInstance.getRoot());
+            int cameraTransform = engine.getTransformManager().getInstance(cameraEntity);
+            engine.getTransformManager().setParent(rootInstance, cameraTransform);
+            setWeaponTransform(0.0f);
+            ownedAssets.add(pistol);
+            pistol.releaseSourceData();
+        }
+
+        updateCameraProjection();
+        Log.i(TAG, "Filament scene ready: terrain vertices=" + (terrainVertices.length / 6)
+                + ", terrain triangles=" + (terrainIndices.length / 3)
+                + ", world props=" + (props == null ? 0 : props.length / 9));
+    }
+
+    private void setWorldTransform(int root, float x, float y, float z, float yaw, float scale,
+                                   float centerX, float minY, float centerZ) {
+        float c = (float) Math.cos(yaw), s = (float) Math.sin(yaw);
+        float tx = x - scale * (c * centerX + s * centerZ);
+        float ty = y - scale * minY;
+        float tz = z - scale * (-s * centerX + c * centerZ);
+        float[] matrix = {
+                c * scale, 0, -s * scale, 0,
+                0, scale, 0, 0,
+                s * scale, 0, c * scale, 0,
+                tx, ty, tz, 1
+        };
+        engine.getTransformManager().setTransform(engine.getTransformManager().getInstance(root), matrix);
+    }
+
+    private void setWeaponTransform(float recoil) {
+        if (weaponInstance == null) return;
+        float s = 0.22f;
+        float[] matrix = {
+                0, 0, -s, 0,
+                0, s, 0, 0,
+                s, 0, 0, 0,
+                0.20f, -0.14f, -0.36f - recoil, 1
+        };
+        engine.getTransformManager().setTransform(
+                engine.getTransformManager().getInstance(weaponInstance.getRoot()), matrix);
+    }
+
+    private byte[] buildTerrainGlb(float[] vertices, int[] indices) throws Exception {
+        if (vertices.length % 6 != 0) throw new IllegalArgumentException("地形顶点数据长度错误");
+        int vertexCount = vertices.length / 6;
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, minZ = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
+        for (int i = 0; i < vertices.length; i += 6) {
+            minX = Math.min(minX, vertices[i]); maxX = Math.max(maxX, vertices[i]);
+            minY = Math.min(minY, vertices[i + 1]); maxY = Math.max(maxY, vertices[i + 1]);
+            minZ = Math.min(minZ, vertices[i + 2]); maxZ = Math.max(maxZ, vertices[i + 2]);
+        }
+
+        String[] maps = {
+                "environment/polyhaven/forest_ground_basecolor.jpg",
+                "environment/polyhaven/forest_ground_normal.jpg",
+                "environment/polyhaven/forest_ground_roughness.jpg",
+                "environment/polyhaven/forest_ground_ao.jpg"
+        };
+        byte[][] images = new byte[maps.length][];
+        for (int i = 0; i < maps.length; i++) images[i] = readAsset(maps[i]);
+
+        ByteArrayOutputStream binary = new ByteArrayOutputStream();
+        ByteBuffer vertexBuffer = ByteBuffer.allocate(vertices.length * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (float value : vertices) vertexBuffer.putFloat(value);
+        binary.write(vertexBuffer.array());
+        int vertexBytes = vertexBuffer.capacity();
+        ByteBuffer indexBuffer = ByteBuffer.allocate(indices.length * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (int value : indices) indexBuffer.putInt(value);
+        binary.write(indexBuffer.array());
+        int indexBytes = indexBuffer.capacity();
+        int[] imageOffsets = new int[images.length];
+        for (int i = 0; i < images.length; i++) {
+            while ((binary.size() & 3) != 0) binary.write(0);
+            imageOffsets[i] = binary.size();
+            binary.write(images[i]);
+        }
+        while ((binary.size() & 3) != 0) binary.write(0);
+        byte[] bin = binary.toByteArray();
+
+        StringBuilder views = new StringBuilder();
+        views.append("{\"buffer\":0,\"byteOffset\":0,\"byteLength\":").append(vertexBytes)
+                .append(",\"byteStride\":24,\"target\":34962},")
+                .append("{\"buffer\":0,\"byteOffset\":").append(vertexBytes)
+                .append(",\"byteLength\":").append(indexBytes).append(",\"target\":34963}");
+        for (int i = 0; i < images.length; i++) {
+            views.append(",{\"buffer\":0,\"byteOffset\":").append(imageOffsets[i])
+                    .append(",\"byteLength\":").append(images[i].length).append("}");
+        }
+        StringBuilder imageJson = new StringBuilder();
+        for (int i = 0; i < images.length; i++) {
+            if (i > 0) imageJson.append(',');
+            imageJson.append("{\"bufferView\":").append(i + 2).append(",\"mimeType\":\"image/jpeg\"}");
+        }
+        StringBuilder textures = new StringBuilder();
+        for (int i = 0; i < images.length; i++) {
+            if (i > 0) textures.append(',');
+            textures.append("{\"sampler\":0,\"source\":").append(i).append("}");
+        }
+        String json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"ReactorNativeFPS terrain migration\"},"
+                + "\"buffers\":[{\"byteLength\":" + bin.length + "}],"
+                + "\"bufferViews\":[" + views + "],"
+                + "\"accessors\":["
+                + "{\"bufferView\":0,\"byteOffset\":0,\"componentType\":5126,\"count\":" + vertexCount
+                + ",\"type\":\"VEC3\",\"min\":[" + minX + "," + minY + "," + minZ + "],\"max\":[" + maxX + "," + maxY + "," + maxZ + "]},"
+                + "{\"bufferView\":0,\"byteOffset\":12,\"componentType\":5126,\"count\":" + vertexCount + ",\"type\":\"VEC3\"},"
+                + "{\"bufferView\":1,\"componentType\":5125,\"count\":" + indices.length + ",\"type\":\"SCALAR\"}],"
+                + "\"images\":[" + imageJson + "],"
+                + "\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987,\"wrapS\":10497,\"wrapT\":10497}],"
+                + "\"textures\":[" + textures + "],"
+                + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicRoughnessTexture\":{\"index\":2},\"metallicFactor\":0.0,\"roughnessFactor\":1.0},\"normalTexture\":{\"index\":1},\"occlusionTexture\":{\"index\":3}}],"
+                + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1},\"indices\":2,\"material\":0}]}],"
+                + "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
+        byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
+        int jsonPadded = (jsonBytes.length + 3) & ~3;
+        int binPadded = (bin.length + 3) & ~3;
+        int total = 12 + 8 + jsonPadded + 8 + binPadded;
+        ByteBuffer glb = ByteBuffer.allocate(total).order(ByteOrder.LITTLE_ENDIAN);
+        glb.putInt(0x46546C67).putInt(2).putInt(total);
+        glb.putInt(jsonPadded).putInt(0x4E4F534A).put(jsonBytes);
+        while (glb.position() < 20 + jsonPadded) glb.put((byte) 0x20);
+        glb.putInt(binPadded).putInt(0x004E4942).put(bin);
+        while (glb.hasRemaining()) glb.put((byte) 0);
+        return glb.array();
+    }
+
+    private void updateCameraProjection() {
+        if (camera == null || getWidth() <= 0 || getHeight() <= 0) return;
+        float[] state = MainActivity.filamentCameraState();
+        double fov = state != null && state.length > 6 ? Math.toDegrees(state[6]) : 67.0;
+        camera.setProjection(fov, (double) getWidth() / getHeight(), 0.08, 700.0);
+    }
+
+    private void renderFrame(long frameTimeNanos) {
+        if (swapChain == null || renderer == null || filamentView == null) return;
+        MainActivity.filamentSimulationTick();
+        float[] state = MainActivity.filamentCameraState();
+        if (state != null && state.length >= 7) {
+            camera.lookAt(state[0], state[1], state[2], state[3], state[4], state[5], 0.0, 1.0, 0.0);
+            camera.setProjection(Math.toDegrees(state[6]), (double) Math.max(1, getWidth()) / Math.max(1, getHeight()), 0.08, 700.0);
+        }
+        if (weaponInstance != null) setWeaponTransform(0.0f);
+        if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
+        float elapsed = (frameTimeNanos - animationStartNanos) / 1_000_000_000.0f;
+        for (FilamentInstance instance : animatedInstances) {
+            if (instance.getAnimator().getAnimationCount() > 0) {
+                instance.getAnimator().applyAnimation(0, elapsed);
+                instance.getAnimator().updateBoneMatrices();
+            }
+        }
+        if (renderer.beginFrame(swapChain, frameTimeNanos)) {
+            renderer.render(filamentView);
+            renderer.endFrame();
+        }
+        activity.pollAudio();
+    }
+
+    void touch(int id, int action, float x, float y, int width, int height) {
+        MainActivity.filamentTouch(id, action, x, y, Math.max(1, width), Math.max(1, height));
+    }
+    void touchExternal(int id, int action, float x, float y) {
+        touch(id, action, x, y, getWidth(), getHeight());
+    }
+    void control(int id, boolean down) { MainActivity.filamentControl(id, down); }
+    int[] hudStats() { return MainActivity.filamentHudStats(); }
+    void releaseTouches() { MainActivity.filamentReleaseTouches(); }
+    void onPause() {
+        resumed = false;
+        Choreographer.getInstance().removeFrameCallback(frameCallback);
+        releaseTouches();
+    }
+    void onResume() {
+        if (resumed) return;
+        resumed = true;
+        Choreographer.getInstance().postFrameCallback(frameCallback);
+    }
+
+    private void destroyFilament() {
+        resumed = false;
+        Choreographer.getInstance().removeFrameCallback(frameCallback);
+        try {
+            if (uiHelper != null) uiHelper.detach();
+            if (engine != null) {
+                for (FilamentAsset asset : ownedAssets) {
+                    try { scene.removeEntities(asset.getEntities()); } catch (Throwable ignored) { }
+                    try { assetLoader.destroyAsset(asset); } catch (Throwable ignored) { }
+                }
+                ownedAssets.clear();
+                if (resourceLoader != null) resourceLoader.destroy();
+                if (assetLoader != null) assetLoader.destroy();
+                if (materialProvider != null) materialProvider.destroy();
+                if (skybox != null) engine.destroySkybox(skybox);
+                if (filamentView != null) engine.destroyView(filamentView);
+                if (scene != null) engine.destroyScene(scene);
+                if (renderer != null) engine.destroyRenderer(renderer);
+                if (camera != null) engine.destroyCameraComponent(cameraEntity);
+                if (swapChain != null) engine.destroySwapChain(swapChain);
+                engine.destroy();
+                engine = null;
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Filament cleanup incomplete", error);
+        }
+    }
+}
