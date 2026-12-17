@@ -24,6 +24,7 @@ add_library(reactor_native SHARED
     landscape.cpp
     vrm_loader.cpp
     physics_world.cpp
+    shadow_map.cpp
 )
 target_include_directories(reactor_native PRIVATE third_party/vrm)
 target_compile_features(reactor_native PRIVATE cxx_std_17)

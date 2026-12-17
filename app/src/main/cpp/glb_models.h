@@ -6,6 +6,9 @@ bool glbLoadModel(const char* name,const unsigned char* bytes,size_t size);
 int glbFindAnimation(const char* modelName,const char* clipName);
 bool glbDrawModel(const char* name,const float* viewProjection,const float* world,const float* viewPosition,float animationTime=0.f,int clipIndex=-1,bool loop=true);
 void glbReleaseModels();
+void glbSetShadowMap(const float* lightViewProjection, unsigned int shadowTexture);
+bool glbDrawModelShadow(const char* name,const float* lightViewProjection,const float* world,
+                        float animationTime=0.f,int clipIndex=-1,bool loop=true);
 bool glbSetExpression(const char* modelName,const char* expression,float weight);
 bool glbGetVRMInfo(const char* modelName,VRMInfo* out);
 void glbClearExpressions(const char* modelName);
