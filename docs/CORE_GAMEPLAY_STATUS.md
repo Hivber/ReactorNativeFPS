@@ -50,6 +50,8 @@ The simulation step remains capped at six updates per rendered frame and elapsed
 ## UI visual direction
 
 - The HUD and backpack overlay use a consistent Rust-inspired survival-game visual language: dark translucent rectangular panels, square corners, thin desaturated green-gray borders, muted text and restrained amber highlights.
-- Action buttons are square translucent controls with simple white line icons; the movement joystick remains circular because it is an analog input surface.
+- Action buttons are translucent circular controls with simple white line icons; the movement joystick remains circular because it is an analog input surface.
+- Loading overlay dismissal is gated on both resource completion and a successfully presented first Filament frame. Render initialization/frame exceptions remain visible instead of being hidden as a completed load.
+- Choreographer already supplies display-vsync callbacks; FramePacer heuristics no longer gate rendering because repeated frame rejection could leave the primary SurfaceView black on some devices.
 - The backpack overlay includes a 6-column item grid, equipment-slot layout and bottom quickbar. Current resource/ammunition counts are displayed; equipment slots and quickbar are visual placeholders and are not yet connected to item drag/drop or equipment logic.
 - Loading progress and the model-preview entry use the same square, subdued treatment.
