@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
  @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
  @Override protected void onDestroy(){if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
- void pollAudio(){if(audioBridge!=null)audioBridge.pollAudio();}
+ void pollAudio(){if(audioBridge!=null)audioBridge.pollAudio();if(hud!=null)hud.refreshIfChanged();}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
  static void filamentPrepareTerrain(){GameRenderer.nativePrepareFilament();}
@@ -101,8 +101,8 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;
-  HudView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[8];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;
+  HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}\n  void refreshIfChanged(){int[] stats=game.hudStats();int shot=game.shotEventCount();boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;if(stats!=null){for(int i=0;i<Math.min(stats.length,lastHudStats.length);i++){int value=stats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;invalidate();}}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
@@ -166,7 +166,7 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
    drawMuzzleFlash(c,w,h);
    if(inventoryOpen)drawInventory(c,w,h,stone,iron,coal,magazine,reserve);
-   postInvalidateDelayed(System.currentTimeMillis()<flashUntilMs?16:33);
+   
   }
   private void panel(Canvas c,float l,float t,float r,float b,boolean accent){
    p.setStyle(Paint.Style.FILL);p.setColor(0xe00b1113);c.drawRect(l,t,r,b,p);
@@ -213,7 +213,7 @@ public final class MainActivity extends Activity {
     if(sparkVfx!=null){p.setAlpha((int)(235*fade));c.save();c.rotate(-14,cx,cy);c.drawBitmap(sparkVfx,null,new android.graphics.RectF(cx-size*.78f,cy-size*.78f,cx+size*.78f,cy+size*.78f),p);c.restore();}
    }
    if(smokeRemaining>0&&smokeVfx!=null){float fade=Math.min(1f,smokeRemaining/310f),rise=(1f-fade)*unit*.045f,size=unit*.16f;p.setAlpha((int)(150*fade));c.drawBitmap(smokeVfx,null,new android.graphics.RectF(cx-size*.65f,cy-size*.72f-rise,cx+size*.65f,cy+size*.58f-rise),p);}
-   p.setAlpha(255);p.setShader(null);p.setStyle(Paint.Style.FILL);
+   p.setAlpha(255);p.setShader(null);p.setStyle(Paint.Style.FILL);if(remaining>0||smokeRemaining>0)postInvalidateDelayed(16);
   }
   void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();stickPointer=-1;invalidate();}
   @Override public boolean onTouchEvent(MotionEvent e){
