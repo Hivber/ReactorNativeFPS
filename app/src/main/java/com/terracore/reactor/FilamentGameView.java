@@ -5,7 +5,6 @@ import android.view.Choreographer;
 import android.view.Surface;
 import android.view.SurfaceView;
 import android.util.Log;
-import android.view.View;
 
 import com.google.android.filament.Box;
 import com.google.android.filament.Camera;
@@ -97,9 +96,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         uiHelper.setRenderCallback(this);
         initializeEngine();
         uiHelper.attachTo(this);
-        addOnAttachStateChangeListener(new OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View v) { }
-            @Override public void onViewDetachedFromWindow(View v) { destroyFilament(); }
+        addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(android.view.View v) { }
+            @Override public void onViewDetachedFromWindow(android.view.View v) { destroyFilament(); }
         });
     }
 
