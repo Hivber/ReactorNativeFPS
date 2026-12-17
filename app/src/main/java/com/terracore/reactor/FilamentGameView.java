@@ -268,7 +268,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 ownedEntitySets.add(instanceEntities);
                 if (model == 11 && instance.getAnimator().getAnimationCount() > 0) animatedInstances.add(instance);
             }
-            asset.releaseSourceData();
             activity.publishFilamentLoading(15 + (model + 1) * 6, "正在接入世界模型  " + (model + 1) + " / " + total);
         }
 
