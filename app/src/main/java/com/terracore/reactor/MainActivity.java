@@ -97,8 +97,9 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0;
-  HudView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;
+  HudView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
+  private Bitmap loadVfx(String asset){try(InputStream in=getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
    float w=getWidth(),h=getHeight(),r=radius();
@@ -197,17 +198,18 @@ public final class MainActivity extends Activity {
   private void drawMuzzleFlash(Canvas c,float w,float h){
    if(thirdPersonMode)return;
    int shot=game.shotEventCount();
-   if(shot!=lastShotFlashEvent){lastShotFlashEvent=shot;flashUntilMs=System.currentTimeMillis()+75;}
-   long remaining=flashUntilMs-System.currentTimeMillis();if(remaining<=0)return;
-   float fade=Math.min(1f,remaining/75f),cx=w*.80f,cy=h*.70f,r=Math.min(w,h)*(.075f+.02f*fade);
-   p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(cx,cy,r,new int[]{0xffffffff,0xffffe3a0,0xffff9b32,0x00ff6a00},null,Shader.TileMode.CLAMP));
-   c.drawCircle(cx,cy,r,p);p.setShader(null);
-   Path flash=new Path();int spikes=10;
-   for(int i=0;i<spikes*2;i++){double a=-Math.PI/2.0+i*Math.PI/spikes;float rr=(i&1)==0?r:r*.22f;float x=cx+(float)Math.cos(a)*rr;float y=cy+(float)Math.sin(a)*rr;if(i==0)flash.moveTo(x,y);else flash.lineTo(x,y);}
-   flash.close();p.setColor(0xfffff5cf);p.setAlpha((int)(255*fade));c.drawPath(flash,p);p.setAlpha(255);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,r*.055f));p.setColor(0xffffc36b);
-   for(int i=0;i<6;i++){double a=-Math.PI/2.0+i*Math.PI/3.0;float x1=cx+(float)Math.cos(a)*r*.72f,y1=cy+(float)Math.sin(a)*r*.72f;float x2=cx+(float)Math.cos(a)*r*1.35f,y2=cy+(float)Math.sin(a)*r*1.35f;c.drawLine(x1,y1,x2,y2,p);}
-   p.setStyle(Paint.Style.FILL);
+   if(shot!=lastShotFlashEvent){lastShotFlashEvent=shot;flashUntilMs=System.currentTimeMillis()+105;smokeUntilMs=System.currentTimeMillis()+310;}
+   long now=System.currentTimeMillis(),remaining=flashUntilMs-now,smokeRemaining=smokeUntilMs-now;
+   float cx=w*.80f,cy=h*.70f,unit=Math.min(w,h);
+   p.setStyle(Paint.Style.FILL);p.setShader(null);p.setFilterBitmap(true);
+   if(remaining>0){
+    float fade=Math.min(1f,remaining/105f),size=unit*.205f;
+    if(muzzleVfx!=null){p.setAlpha((int)(255*fade));c.drawBitmap(muzzleVfx,null,new android.graphics.RectF(cx-size*1.15f,cy-size*.58f,cx+size*1.15f,cy+size*.58f),p);}
+    else{float radius=size*.62f;p.setAlpha((int)(255*fade));p.setShader(new RadialGradient(cx,cy,radius,new int[]{0xffffffff,0xffffe3a0,0xffff9b32,0x00ff6a00},null,Shader.TileMode.CLAMP));c.drawCircle(cx,cy,radius,p);p.setShader(null);}
+    if(sparkVfx!=null){p.setAlpha((int)(235*fade));c.save();c.rotate(-14,cx,cy);c.drawBitmap(sparkVfx,null,new android.graphics.RectF(cx-size*.78f,cy-size*.78f,cx+size*.78f,cy+size*.78f),p);c.restore();}
+   }
+   if(smokeRemaining>0&&smokeVfx!=null){float fade=Math.min(1f,smokeRemaining/310f),rise=(1f-fade)*unit*.045f,size=unit*.16f;p.setAlpha((int)(150*fade));c.drawBitmap(smokeVfx,null,new android.graphics.RectF(cx-size*.65f,cy-size*.72f-rise,cx+size*.65f,cy+size*.58f-rise),p);}
+   p.setAlpha(255);p.setShader(null);p.setStyle(Paint.Style.FILL);
   }
   void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();stickPointer=-1;invalidate();}
   @Override public boolean onTouchEvent(MotionEvent e){
