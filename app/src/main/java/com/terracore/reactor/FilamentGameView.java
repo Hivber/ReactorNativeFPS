@@ -98,7 +98,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int lastShotEvent;
     private float muzzleFlashRemaining;
     private long animationStartNanos;
-    private long lastSimulationFrameNanos;
+    private long lastSimulationFrameNanos;\n    private boolean firstFramePublished;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
