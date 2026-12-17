@@ -348,15 +348,29 @@ int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity){
   float sx=b.maxX-b.minX,sy=b.maxY-b.minY,sz=b.maxZ-b.minZ;
   // Ignore ground planes and paper-thin decorative surfaces; retain solid mesh bounds.
   if(std::strcmp(name?name:"","tree_animate")==0){
-   // Tree collision uses only tall, narrow primitives (trunk-like meshes).
-   // Broad canopy/leaf cards and foliage clusters are intentionally excluded.
-   float horizontal=std::max(sx,sz);
-   if(sy<.35f||horizontal<.06f||horizontal>sy*.42f)continue;
+   // The supplied tree asset is authored as mesh 0 = trunk and meshes 1/2 = foliage.
+   // Do not apply a size heuristic here: a narrow or tapered trunk must still block.
+   if(sy<.01f||sx<.001f||sz<.001f)continue;
   }else{
    if((sx>80.f&&sz>80.f)||sy<.12f||sx<.18f||sz<.18f)continue;
   }
   if(out&&count<capacity)out[count]=b;count++;
  }
  return count;
+}
+bool glbGetModelBounds(const char* name,GLBColliderBox* out){
+ if(!name||!out)return false;
+ auto it=gModels.find(name);if(it==gModels.end())return false;
+ const auto& model=it->second;std::vector<GLBNode> nodes=model.nodes;
+ std::vector<float> worlds(nodes.size()*16);std::vector<unsigned char> done(nodes.size(),0);
+ for(size_t i=0;i<nodes.size();i++)worldNode((int)i,nodes,worlds,done);
+ GLBColliderBox bounds{1e30f,-1e30f,1e30f,-1e30f,1e30f,-1e30f};
+ for(const auto& part:model.parts){
+  if(part.sourceVertices.empty())continue;
+  float nodeWorld[16];if(part.node>=0&&!nodes.empty())std::memcpy(nodeWorld,&worlds[(size_t)part.node*16],sizeof(nodeWorld));else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
+  for(const auto& vertex:part.sourceVertices){float v[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,v,t);bounds.minX=std::min(bounds.minX,t[0]);bounds.maxX=std::max(bounds.maxX,t[0]);bounds.minY=std::min(bounds.minY,t[1]);bounds.maxY=std::max(bounds.maxY,t[1]);bounds.minZ=std::min(bounds.minZ,t[2]);bounds.maxZ=std::max(bounds.maxZ,t[2]);}
+ }
+ if(!(bounds.maxX>bounds.minX&&bounds.maxY>bounds.minY&&bounds.maxZ>bounds.minZ))return false;
+ *out=bounds;return true;
 }
 void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}}

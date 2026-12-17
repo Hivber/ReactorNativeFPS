@@ -132,7 +132,7 @@ static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSourc
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,pitch);glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 struct WorldProp{int modelIndex;float x,z,yaw,scale;};
-struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;GLBColliderBox colliderBoxes[64]{};int colliderCount=0;};
+struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;GLBColliderBox modelBounds{};GLBColliderBox colliderBoxes[64]{};int colliderCount=0;};
 static PropModelInfo propModelInfo[12]={
  {"barrel",1.25f,0,0,0,1,false},
  {"ammo_box",.62f,0,0,0,1,false},
@@ -143,9 +143,9 @@ static PropModelInfo propModelInfo[12]={
  {"wooden_box",.82f,0,0,0,1,false},
  {"wooden_storage_box",.72f,0,0,0,1,false},
  {"bonfire",.58f,0,0,0,1,false},
- {"cliff_shrub",1.25f,0,0,0,1,false},
+ {"cliff_shrub",2.10f,0,0,0,1,false},
  {"dry_grass",.50f,0,0,0,1,false},
- {"tree_animate",4.8f,0,0,0,1,false}
+ {"tree_animate",8.0f,0,0,0,1,false}
 };
 static std::vector<WorldProp> worldProps;
 static uint64_t activeWorldSeed=0;
@@ -154,12 +154,18 @@ static float propRandom01(uint64_t& state){return (float)((nextPropRandom(state)
 static float propRange(uint64_t& state,float lo,float hi){return lo+(hi-lo)*propRandom01(state);}
 static void preparePropModels(){
  for(auto& info:propModelInfo){
-  int count=glbGetModelColliderBoxes(info.name,info.colliderBoxes,64);if(count<=0){info.colliderCount=0;info.ready=false;LOGI("world prop model bounds unavailable: %s",info.name);continue;}info.colliderCount=std::min(count,64);
-  float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
-  for(int i=0;i<info.colliderCount;i++){const auto& box=info.colliderBoxes[i];minX=std::min(minX,box.minX);maxX=std::max(maxX,box.maxX);minY=std::min(minY,box.minY);maxY=std::max(maxY,box.maxY);minZ=std::min(minZ,box.minZ);maxZ=std::max(maxZ,box.maxZ);}
-  float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("world prop model has invalid bounds: %s",info.name);continue;}
-  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.baseScale=info.targetHeight/height;info.ready=true;
-  LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
+  info.colliderCount=0;info.ready=false;
+  // Rendering/normalization uses the complete visible model bounds, never the
+  // filtered collision bounds. A missing trunk collider must not hide a tree.
+  if(!glbGetModelBounds(info.name,&info.modelBounds)){LOGI("world prop visual bounds unavailable: %s",info.name);continue;}
+  const float height=info.modelBounds.maxY-info.modelBounds.minY;
+  if(!(height>.001f)||!std::isfinite(height)){LOGI("world prop model has invalid visual bounds: %s",info.name);continue;}
+  info.centerX=(info.modelBounds.minX+info.modelBounds.maxX)*.5f;
+  info.centerZ=(info.modelBounds.minZ+info.modelBounds.maxZ)*.5f;
+  info.minY=info.modelBounds.minY;info.baseScale=info.targetHeight/height;info.ready=true;
+  int count=glbGetModelColliderBoxes(info.name,info.colliderBoxes,64);
+  info.colliderCount=count>0?std::min(count,64):0;
+  LOGI("world prop model ready: %s visualHeight=%.3f scale=%.4f colliders=%d",info.name,height,info.baseScale,info.colliderCount);
  }
 }
 static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,float maxX,float minZ,float maxZ){
@@ -226,7 +232,7 @@ static bool collidesAt(float x,float z){
   for(int i=0;i<info.colliderCount;i++){
    const auto& b=info.colliderBoxes[i];
    const float colliderTop=(b.maxY-info.minY)*s;
-   if(colliderTop<=playerFloorOffset+jumpOffset+.06f)continue; // feet are already above this obstacle
+   if(colliderTop<=playerFloorOffset+jumpOffset+.16f)continue; // feet are already above this obstacle
    const float localCenterX=((b.minX+b.maxX)*.5f-info.centerX)*s;
    const float localCenterZ=((b.minZ+b.maxZ)*.5f-info.centerZ)*s;
    const float worldCenterX=prop.x+c*localCenterX+sn*localCenterZ;
@@ -244,44 +250,48 @@ static bool collidesAt(float x,float z){
  }
  return false;
 }
+static bool isWalkableStorageBox(int modelIndex){return modelIndex==6||modelIndex==7;}
+static void propLocalPosition(const WorldProp& prop,const PropModelInfo& info,float& localX,float& localZ){
+ const float s=info.baseScale*prop.scale,c=cosf(prop.yaw),sn=sinf(prop.yaw);
+ const float dx=px-prop.x,dz=pz-prop.z;
+ localX=(c*dx-sn*dz)/s+info.centerX;localZ=(sn*dx+c*dz)/s+info.centerZ;
+}
+static float propPlatformTop(const WorldProp& prop,const PropModelInfo& info){
+ return (info.modelBounds.maxY-info.minY)*info.baseScale*prop.scale;
+}
+static bool insideStoragePlatform(const WorldProp& prop,const PropModelInfo& info,float margin){
+ float lx,lz;propLocalPosition(prop,info,lx,lz);
+ return lx>=info.modelBounds.minX-margin&&lx<=info.modelBounds.maxX+margin&&
+        lz>=info.modelBounds.minZ-margin&&lz<=info.modelBounds.maxZ+margin;
+}
 static void landOnPropTop(float previousJumpOffset){
  if(jumpVelocity>=0.f)return;
  float best=playerFloorOffset;
  for(const auto& prop:worldProps){
-  if(prop.modelIndex==9||prop.modelIndex==10||prop.modelIndex==11)continue; // vegetation is not a platform
+  if(!isWalkableStorageBox(prop.modelIndex))continue;
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
-  const float s=info.baseScale*prop.scale,c=cosf(prop.yaw),sn=sinf(prop.yaw);
-  const float dx=px-prop.x,dz=pz-prop.z;
-  const float localX=(c*dx-sn*dz)/s+info.centerX;
-  const float localZ=(sn*dx+c*dz)/s+info.centerZ;
-  for(int i=0;i<info.colliderCount;i++){
-   const auto& b=info.colliderBoxes[i];
-   if(localX<b.minX-.12f||localX>b.maxX+.12f||localZ<b.minZ-.12f||localZ>b.maxZ+.12f)continue;
-   const float top=(b.maxY-info.minY)*s;
-   const float relativeTop=top-playerFloorOffset;
-   if(relativeTop>.12f&&previousJumpOffset>relativeTop&&jumpOffset<=relativeTop&&top>best)best=top;
-  }
+  const float top=propPlatformTop(prop,info);
+  const float relativeTop=top-playerFloorOffset;
+  // Use the full visible crate footprint and a player-radius margin. This avoids
+  // landing on a tiny individual mesh fragment or on decorative handles.
+  if(!insideStoragePlatform(prop,info,.32f))continue;
+  if(relativeTop>.12f&&previousJumpOffset>relativeTop&&jumpOffset<=relativeTop&&top>best)best=top;
  }
  if(best>playerFloorOffset){playerFloorOffset=best;jumpOffset=0.f;jumpVelocity=0.f;}
 }
 static void updatePropSupport(){
- if(playerFloorOffset<=0.f||jumpOffset>0.f||jumpVelocity>0.f)return;
+ if(playerFloorOffset<=0.f||jumpOffset>.001f||jumpVelocity>.001f)return;
  bool supported=false;
  for(const auto& prop:worldProps){
-  if(prop.modelIndex==9||prop.modelIndex==10||prop.modelIndex==11)continue;
+  if(!isWalkableStorageBox(prop.modelIndex))continue;
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
-  const float scaleValue=info.baseScale*prop.scale,c=cosf(prop.yaw),sn=sinf(prop.yaw);
-  const float dx=px-prop.x,dz=pz-prop.z;
-  const float lx=(c*dx-sn*dz)/scaleValue+info.centerX;
-  const float lz=(sn*dx+c*dz)/scaleValue+info.centerZ;
-  for(int i=0;i<info.colliderCount;i++){
-   const auto& b=info.colliderBoxes[i];
-   const float top=(b.maxY-info.minY)*scaleValue;
-   if(fabsf(top-playerFloorOffset)<.10f&&lx>=b.minX-.12f&&lx<=b.maxX+.12f&&lz>=b.minZ-.12f&&lz<=b.maxZ+.12f){supported=true;break;}
-  }
-  if(supported)break;
+  const float top=propPlatformTop(prop,info);
+  // Hysteresis: keep support while the player's footprint is near the edge.
+  if(fabsf(top-playerFloorOffset)<.18f&&insideStoragePlatform(prop,info,.42f)){supported=true;break;}
  }
- if(!supported)playerFloorOffset=std::max(0.f,playerFloorOffset-.12f);
+ // Gravity-like descent instead of a large per-frame height snap. This removes
+ // visible bobbing when the player crosses a platform edge.
+ if(!supported)playerFloorOffset=std::max(0.f,playerFloorOffset-.025f);
 }
 static void movePlayer(float dx,float dz){
  // Small swept substeps; prefer the intended diagonal move, then slide along
