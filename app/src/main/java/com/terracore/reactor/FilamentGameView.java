@@ -86,7 +86,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int lastPickupEvent;
     private final List<List<int[]>> pendingEntitySets = new ArrayList<>();
     private int nextResourceAssetIndex;
-    private final List<FilamentInstance> animatedInstances = new ArrayList<>();
     private FilamentInstance weaponInstance;
     private boolean sceneLoaded;
     private boolean resourcesReady;
@@ -95,7 +94,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int muzzleLightEntity;
     private int lastShotEvent;
     private float muzzleFlashRemaining;
-    private long animationStartNanos;
     private long lastSimulationFrameNanos;
     private boolean firstFramePublished;
     private boolean asyncResourceLoadInFlight;
@@ -290,7 +288,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 int[] instanceEntities = instance.getEntities();
                 instanceEntitySets.add(instanceEntities);
                 worldPropEntities.put(Math.round(props[i]), instanceEntities);
-                if (model == 11) animatedInstances.add(instance);
             }
             if (!instanceEntitySets.isEmpty()) {
                 pendingResourceAssets.add(asset);
@@ -606,14 +603,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 engine.getLightManager().setIntensity(engine.getLightManager().getInstance(muzzleLightEntity), 0.0f);
             }
         }
-        if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
-        float elapsed = (frameTimeNanos - animationStartNanos) / 1_000_000_000.0f;
-        for (FilamentInstance instance : animatedInstances) {
-            if (instance.getAnimator() != null && instance.getAnimator().getAnimationCount() > 0) {
-                instance.getAnimator().applyAnimation(0, elapsed);
-                instance.getAnimator().updateBoneMatrices();
-            }
-        }
+        // Do not query Filament Animator handles from world-prop instances here.
+        // Some imported assets can lose their owning Asset during resource teardown /
+        // reload; even getAnimator() then throws "Using Animator on destroyed asset".
+        // World props are intentionally rendered in their authored static pose until
+        // animation ownership is managed by a dedicated, lifetime-safe runtime.
         if (renderer.beginFrame(swapChain, frameTimeNanos)) {
             renderer.render(filamentView);
             renderer.endFrame();
@@ -673,7 +667,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     try { scene.removeEntities(entities); } catch (Throwable ignored) { }
                 }
                 ownedEntitySets.clear();
-                animatedInstances.clear();
                 weaponInstance = null;
                 for (FilamentAsset asset : ownedAssets) {
                     try { assetLoader.destroyAsset(asset); } catch (Throwable ignored) { }
