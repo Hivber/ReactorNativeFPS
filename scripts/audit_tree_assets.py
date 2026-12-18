@@ -66,6 +66,19 @@ def inspect(path):
     positions = [a.get("count", 0) for a in accessors if a.get("type") == "VEC3"]
     indices = [a.get("count", 0) for a in accessors if a.get("type") == "SCALAR"]
     primitive_count = sum(len(m.get("primitives", [])) for m in meshes)
+    triangle_count = 0
+    alpha_primitive_counts = {}
+    for mesh in meshes:
+        for primitive in mesh.get("primitives", []):
+            mode = primitive.get("mode", 4)
+            if mode == 4:
+                index_count = (accessors[primitive["indices"]].get("count", 0)
+                               if "indices" in primitive else
+                               accessors[primitive["attributes"]["POSITION"]].get("count", 0))
+                triangle_count += index_count // 3
+            material = doc.get("materials", [])[primitive.get("material", 0)]
+            alpha_mode = material.get("alphaMode", "OPAQUE")
+            alpha_primitive_counts[alpha_mode] = alpha_primitive_counts.get(alpha_mode, 0) + 1
     material_rows = []
     for index, material in enumerate(doc.get("materials", [])):
         pbr = material.get("pbrMetallicRoughness", {})
@@ -85,6 +98,7 @@ def inspect(path):
             texture_rows.append((index, image.get("mimeType", "external"), None, 0))
     print(f"\n{path}: {path.stat().st_size:,} bytes")
     print(f"  meshes={len(meshes)} primitives={primitive_count} nodes={len(doc.get('nodes', []))}")
+    print(f"  triangles={triangle_count:,}; alpha primitive counts={alpha_primitive_counts}")
     print(f"  POSITION accessor counts={positions}; SCALAR accessor counts={indices}")
     print(f"  materials={len(material_rows)}")
     for row in material_rows:

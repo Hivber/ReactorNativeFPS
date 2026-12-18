@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <climits>
 #include <cmath>
+#include <limits>
 #include <chrono>
 #include <cstdint>
 #define GLBLOG(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS-GLB",__VA_ARGS__)
@@ -352,5 +353,42 @@ int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity){
   if(out&&count<capacity)out[count]=b;count++;
  }
  return count;
+}
+bool glbGetModelGroundAnchor(const char* name,float* outX,float* outY,float* outZ){
+ if(!name||!outX||!outY||!outZ)return false;
+ auto it=gModels.find(name);if(it==gModels.end())return false;
+ const auto& model=it->second;
+ std::vector<float> worlds(model.nodes.size()*16);
+ std::vector<unsigned char> done(model.nodes.size(),0);
+ for(size_t i=0;i<model.nodes.size();i++)worldNode((int)i,model.nodes,worlds,done);
+ float minY=std::numeric_limits<float>::infinity();
+ float maxY=-std::numeric_limits<float>::infinity();
+ for(const auto& part:model.parts){
+  float nodeWorld[16];
+  if(part.node>=0&&!model.nodes.empty())std::memcpy(nodeWorld,&worlds[part.node*16],sizeof(nodeWorld));
+  else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
+  for(const auto& vertex:part.sourceVertices){
+   float p[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,p,t);
+   if(!std::isfinite(t[0])||!std::isfinite(t[1])||!std::isfinite(t[2]))continue;
+   minY=std::min(minY,t[1]);maxY=std::max(maxY,t[1]);
+  }
+ }
+ if(!std::isfinite(minY)||!std::isfinite(maxY))return false;
+ const float contactTolerance=std::max(0.005f,(maxY-minY)*0.001f);
+ double sumX=0.0,sumZ=0.0;size_t contactCount=0;
+ for(const auto& part:model.parts){
+  float nodeWorld[16];
+  if(part.node>=0&&!model.nodes.empty())std::memcpy(nodeWorld,&worlds[part.node*16],sizeof(nodeWorld));
+  else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
+  for(const auto& vertex:part.sourceVertices){
+   float p[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,p,t);
+   if(std::isfinite(t[0])&&std::isfinite(t[1])&&std::isfinite(t[2])&&t[1]<=minY+contactTolerance){
+    sumX+=t[0];sumZ+=t[2];contactCount++;
+   }
+  }
+ }
+ if(contactCount==0)return false;
+ *outX=(float)(sumX/(double)contactCount);*outY=minY;*outZ=(float)(sumZ/(double)contactCount);
+ return std::isfinite(*outX)&&std::isfinite(*outY)&&std::isfinite(*outZ);
 }
 void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}}

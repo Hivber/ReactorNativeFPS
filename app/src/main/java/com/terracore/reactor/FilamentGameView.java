@@ -20,6 +20,7 @@ import com.google.android.filament.IndirectLight;
 import com.google.android.filament.Texture;
 import com.google.android.filament.Renderer;
 import com.google.android.filament.RenderableManager;
+import com.google.android.filament.MaterialInstance;
 import com.google.android.filament.Scene;
 import com.google.android.filament.Skybox;
 import com.google.android.filament.SwapChain;
@@ -73,13 +74,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb", "models/tree_animate.glb"
     };
 
-    // Conservative spatial cells for tree visibility; geometry, materials, shadows and
-    // the authored 140 m tree draw distance remain unchanged.
+    // Spatial cells are only a broad phase; every world model shares the same 100 m limit.
     private static final float TREE_CULL_CELL_SIZE = 24.0f;
-    private static final float TREE_DRAW_DISTANCE = 140.0f;
+    private static final float WORLD_MODEL_DRAW_DISTANCE = 100.0f;
+    private static final float WORLD_MODEL_DRAW_DISTANCE_SQUARED = 10000.0f;
     private static final class TreeCullCell {
         final ArrayList<Integer> propIds = new ArrayList<>();
         final ArrayList<int[]> entitySets = new ArrayList<>();
+        final ArrayList<float[]> propBounds = new ArrayList<>();
+        final ArrayList<Boolean> propVisible = new ArrayList<>();
         float minX = Float.POSITIVE_INFINITY, maxX = Float.NEGATIVE_INFINITY;
         float minZ = Float.POSITIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
         float maxPropRadius;
@@ -88,6 +91,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         boolean visible = true;
         void add(int id, int[] set, float x, float z, float radius) {
             propIds.add(id); entitySets.add(set);
+            propBounds.add(new float[]{x, z, radius, WORLD_MODEL_DRAW_DISTANCE});
+            propVisible.add(true);
             minX = Math.min(minX, x); maxX = Math.max(maxX, x);
             minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
             maxPropRadius = Math.max(maxPropRadius, radius);
@@ -104,11 +109,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             float cx = (minX + maxX) * 0.5f, cz = (minZ + maxZ) * 0.5f;
             float hx = (maxX - minX) * 0.5f, hz = (maxZ - minZ) * 0.5f;
             bounds = new float[]{cx, cz, (float) Math.sqrt(hx * hx + hz * hz) + maxPropRadius,
-                    TREE_DRAW_DISTANCE};
+                    WORLD_MODEL_DRAW_DISTANCE};
         }
         void remove(int id) {
             for (int i = 0; i < propIds.size(); i++) {
-                if (propIds.get(i) == id) { propIds.remove(i); entitySets.remove(i); break; }
+                if (propIds.get(i) == id) {
+                    propIds.remove(i); entitySets.remove(i);
+                    propBounds.remove(i); propVisible.remove(i);
+                    break;
+                }
             }
             if (!propIds.isEmpty()) finishBuild();
         }
@@ -173,6 +182,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private long frameStatsWindowStartNanos;
     private int frameStatsFrames;
     private int skippedVsyncCallbacks;
+    private long frameCpuNanosTotal;
+    private long frameCpuNanosMax;
+    private long treeCullNanosTotal;
+    private long treeCullNanosMax;
+    private long treeCullTransitionsTotal;
+    private int lastVisibleTreeCount;
+    private int lastTotalTreeCount;
+    private int lastTreeCullTransitions;
     private final float[] cameraStateBuffer = new float[8];
     private final float[] weaponTransformBuffer = new float[16];
 
@@ -180,9 +197,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         @Override public void doFrame(long frameTimeNanos) {
             if (shuttingDown || !resumed || swapChain == null || frameFailureLatched) return;
             lastRenderedFrameNanos = frameTimeNanos;
+            long callbackStartNanos = System.nanoTime();
             try {
-                if (renderFrame(frameTimeNanos)) frameStatsFrames++;
-                else {
+                boolean frameRendered = renderFrame(frameTimeNanos);
+                long callbackCpuNanos = System.nanoTime() - callbackStartNanos;
+                frameCpuNanosTotal += callbackCpuNanos;
+                frameCpuNanosMax = Math.max(frameCpuNanosMax, callbackCpuNanos);
+                if (frameRendered) {
+                    frameStatsFrames++;
+                } else {
                     skippedVsyncCallbacks++;
                     if (skippedVsyncCallbacks == 1 || skippedVsyncCallbacks % 30 == 0) {
                         Log.w(TAG, "Filament beginFrame rejected vsync callback; rejected=" + skippedVsyncCallbacks);
@@ -192,12 +215,26 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (frameTimeNanos - frameStatsWindowStartNanos >= 5_000_000_000L) {
                     double measuredFps = frameStatsFrames * 1_000_000_000.0
                             / (frameTimeNanos - frameStatsWindowStartNanos);
+                    double averageCpuMs = frameStatsFrames > 0
+                            ? frameCpuNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
+                    double averageTreeCullMs = frameStatsFrames > 0
+                            ? treeCullNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
                     Log.i(TAG, String.format(Locale.US,
-                            "Frame pacing: %.1f FPS, skipped vsync callbacks=%d",
-                            measuredFps, skippedVsyncCallbacks));
+                            "Frame pacing: %.1f FPS, CPU callback avg/max=%.2f/%.2f ms, "
+                                    + "tree cull avg/max=%.3f/%.3f ms, trees visible=%d/%d, "
+                                    + "scene visibility transitions=%d, skipped vsync=%d",
+                            measuredFps, averageCpuMs, frameCpuNanosMax / 1_000_000.0,
+                            averageTreeCullMs, treeCullNanosMax / 1_000_000.0,
+                            lastVisibleTreeCount, lastTotalTreeCount, treeCullTransitionsTotal,
+                            skippedVsyncCallbacks));
                     frameStatsWindowStartNanos = frameTimeNanos;
                     frameStatsFrames = 0;
                     skippedVsyncCallbacks = 0;
+                    frameCpuNanosTotal = 0L;
+                    frameCpuNanosMax = 0L;
+                    treeCullNanosTotal = 0L;
+                    treeCullNanosMax = 0L;
+                    treeCullTransitionsTotal = 0L;
                 }
             } catch (Throwable error) {
                 frameFailureLatched = true;
@@ -239,6 +276,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void initializeEngine() {
         engine = Engine.create(Engine.Backend.OPENGL);
+        // The default is disabled. Enable Filament's automatic GPU instancing so
+        // identical foliage primitives can share draw submissions.
+        engine.setAutomaticInstancingEnabled(true);
+        Log.i(TAG, "Filament automatic instancing enabled=" + engine.isAutomaticInstancingEnabled());
         renderer = engine.createRenderer();
         scene = engine.createScene();
         filamentView = engine.createView();
@@ -412,6 +453,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (instance == null) break;
                 instances.add(instance);
             }
+            if (model == 11 && instances.size() > 1) {
+                int sharedBindings = shareTreeMaterialInstances(instances);
+                Log.i(TAG, "Tree GPU instancing preparation: instances=" + instances.size()
+                        + ", shared material bindings=" + sharedBindings);
+            }
             ArrayList<int[]> instanceEntitySets = new ArrayList<>();
             int instanceIndex = 0;
             for (int i = 0; i + 9 < props.length; i += 10) {
@@ -435,7 +481,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     cell.add(propId, instanceEntities, props[i + 2], props[i + 4], radius);
                     treePropCellKeys.put(propId, cellKey);
                 } else {
-                    float maxDistance = model == 2 ? 52.0f : (model == 10 ? 65.0f : 92.0f);
+                    final float maxDistance = 100.0f;
                     worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
                     worldPropVisible.put(propId, true);
                     nonTreeWorldPropEntities.put(propId, instanceEntities);
@@ -456,15 +502,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (pistol != null) {
             pendingResourceAssets.add(pistol);
             weaponInstance = pistol.getInstance();
-            float[] weaponBoundsCenter = pistol.getBoundingBox().getCenter();
-            float[] weaponBoundsHalf = pistol.getBoundingBox().getHalfExtent();
             int muzzleTransform = engine.getTransformManager().getInstance(muzzleLightEntity);
             engine.getTransformManager().setParent(muzzleTransform,
                     engine.getTransformManager().getInstance(weaponInstance.getRoot()));
+            // The supplied M1911 GLB has a +90 degree X rotation on its mesh node.
+            // Its barrel tip was measured from the actual position accessor, then
+            // transformed into weapon-root coordinates so the flash light follows
+            // the real barrel axis rather than the unrotated bounding-box center.
+            final float muzzleX = 0.683f;
+            final float muzzleY = 0.594f;
+            final float muzzleZ = 0.002f;
             engine.getTransformManager().setTransform(muzzleTransform, new float[]{
                     1,0,0,0, 0,1,0,0, 0,0,1,0,
-                    weaponBoundsCenter[0] + weaponBoundsHalf[0], weaponBoundsCenter[1],
-                    weaponBoundsCenter[2], 1
+                    muzzleX, muzzleY, muzzleZ, 1
             });
             int[] weaponEntities = weaponInstance.getEntities();
             pendingEntitySets.add(java.util.Collections.singletonList(weaponEntities));
@@ -498,6 +548,50 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 tx, ty, tz, 1
         };
         engine.getTransformManager().setTransform(engine.getTransformManager().getInstance(root), matrix);
+    }
+
+    // gltfio creates a unique MaterialInstance for each FilamentInstance. Filament's
+    // automatic instancing only batches identical geometry that also shares the exact
+    // same MaterialInstance, so reuse the first tree's immutable material bindings.
+    // Entity ordering is stable for instances created from the same GLB hierarchy.
+    private int shareTreeMaterialInstances(List<FilamentInstance> instances) {
+        if (instances == null || instances.size() < 2) return 0;
+        RenderableManager renderables = engine.getRenderableManager();
+        int[] templateEntities = instances.get(0).getEntities();
+        MaterialInstance[][] templateMaterials = new MaterialInstance[templateEntities.length][];
+        for (int i = 0; i < templateEntities.length; i++) {
+            int entity = templateEntities[i];
+            if (!renderables.hasComponent(entity)) continue;
+            int renderable = renderables.getInstance(entity);
+            int primitiveCount = renderables.getPrimitiveCount(renderable);
+            MaterialInstance[] materials = new MaterialInstance[primitiveCount];
+            for (int p = 0; p < primitiveCount; p++) {
+                materials[p] = renderables.getMaterialInstanceAt(renderable, p);
+            }
+            templateMaterials[i] = materials;
+        }
+
+        int sharedBindings = 0;
+        for (int instanceIndex = 1; instanceIndex < instances.size(); instanceIndex++) {
+            int[] entities = instances.get(instanceIndex).getEntities();
+            if (entities.length != templateEntities.length) {
+                Log.w(TAG, "Tree instance hierarchy mismatch; skipping material sharing for instance " + instanceIndex);
+                continue;
+            }
+            for (int i = 0; i < entities.length; i++) {
+                MaterialInstance[] materials = templateMaterials[i];
+                if (materials == null || !renderables.hasComponent(entities[i])) continue;
+                int renderable = renderables.getInstance(entities[i]);
+                if (renderables.getPrimitiveCount(renderable) != materials.length) continue;
+                for (int p = 0; p < materials.length; p++) {
+                    if (materials[p] != null) {
+                        renderables.setMaterialInstanceAt(renderable, p, materials[p]);
+                        sharedBindings++;
+                    }
+                }
+            }
+        }
+        return sharedBindings;
     }
 
     private void disableShadowsForEntities(int[] entities) {
@@ -642,7 +736,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
             if (skybox != null) engine.destroySkybox(skybox);
             indirectLight = ibl.getIndirectLight();
-            indirectLight.setIntensity(30000.0f);
+            // The loaded IBL intensity also drives the environment skybox in Filament.
+            // Restore a brighter ambient fill while keeping the authored HDRI and sun intact.
+            indirectLight.setIntensity(45000.0f);
             iblCubemap = ibl.getCubemap();
             skybox = sky.getSkybox();
             skyboxCubemap = sky.getCubemap();
@@ -714,61 +810,75 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
-    private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ,
-                                             float forwardX, float forwardZ,
-                                             float rightX, float rightZ,
-                                             float cosHalfFov, float sinHalfFov) {
+    private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ) {
         final float dx = bounds[0] - eyeX, dz = bounds[1] - eyeZ;
-        final float radius = Math.max(0.05f, bounds[2]);
-        final float maxDistance = bounds[3] + radius;
-        final float distanceSquared = dx * dx + dz * dz;
-        if (distanceSquared > maxDistance * maxDistance) return false;
-        if (distanceSquared <= (radius + 0.01f) * (radius + 0.01f)) return true;
-
-        // Test the bounding circle against the two horizontal frustum side planes.
-        // This is conservative like the former angular-radius test, but avoids a
-        // per-object sqrt / atan2 / cos sequence on every rendered frame.
-        final float along = dx * forwardX + dz * forwardZ;
-        final float lateral = Math.abs(dx * rightX + dz * rightZ);
-        final float sideDistance = along * cosHalfFov - lateral * sinHalfFov;
-        return sideDistance >= -radius;
+        // The culling boundary is the model origin at exactly 100 m for every
+        // world prop; object size and camera direction do not extend or shrink it.
+        return dx * dx + dz * dz <= WORLD_MODEL_DRAW_DISTANCE_SQUARED;
     }
 
-    // Trees are attached/detached by conservative 24 m spatial cells rather than
-    // issuing one Scene operation per tree. Other props keep their existing culling.
+    // Tree visibility is distance-only: never remove foliage just because it is
+    // outside the camera frustum. Cells are only a conservative distance broad phase.
+    // Each tree then uses an exact 100 m horizontal center-distance test.
     private void updateWorldPropVisibility(float[] cameraState) {
         if (!resourcesReady || cameraState == null || cameraState.length < 7 || worldPropEntities.isEmpty()) return;
+        final long cullStartNanos = System.nanoTime();
+        int visibleTrees = 0;
+        int totalTrees = 0;
+        int sceneTransitions = 0;
         final float eyeX = cameraState[0], eyeZ = cameraState[2];
-        float forwardX = cameraState[3] - eyeX, forwardZ = cameraState[5] - eyeZ;
-        float forwardLength = (float) Math.sqrt(forwardX * forwardX + forwardZ * forwardZ);
-        if (forwardLength < 1.0e-5f) return;
-        forwardX /= forwardLength; forwardZ /= forwardLength;
-        final float aspect = (float) Math.max(1, getWidth()) / (float) Math.max(1, getHeight());
-        final float verticalFov = Math.max(0.2f, Math.min(2.4f, cameraState[6]));
-        final float halfHorizontalFov = (float) Math.atan(Math.tan(verticalFov * 0.5f) * aspect);
-        final float expandedHalfFov = Math.min(1.55f, halfHorizontalFov + 0.08f);
-        final float cosHalfFov = (float) Math.cos(expandedHalfFov);
-        final float sinHalfFov = (float) Math.sin(expandedHalfFov);
-        final float rightX = -forwardZ, rightZ = forwardX;
 
         for (TreeCullCell cell : treeCullCells.values()) {
             if (cell.bounds == null || cell.entities.length == 0) continue;
-            boolean visible = isWorldPropBoundsVisible(cell.bounds, eyeX, eyeZ,
-                    forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
-            if (visible != cell.visible) {
-                if (visible) scene.addEntities(cell.entities);
-                else scene.removeEntities(cell.entities);
-                cell.visible = visible;
+            final float cellDx = cell.bounds[0] - eyeX;
+            final float cellDz = cell.bounds[1] - eyeZ;
+            final float cellReach = WORLD_MODEL_DRAW_DISTANCE + cell.bounds[2];
+            final boolean cellWithinDistance =
+                    cellDx * cellDx + cellDz * cellDz <= cellReach * cellReach;
+            if (!cellWithinDistance) {
+                if (cell.visible) {
+                    scene.removeEntities(cell.entities);
+                    sceneTransitions++;
+                }
+                cell.visible = false;
+                totalTrees += cell.propVisible.size();
+                for (int i = 0; i < cell.propVisible.size(); i++) cell.propVisible.set(i, false);
+                continue;
+            }
+            cell.visible = true;
+            for (int i = 0; i < cell.entitySets.size(); i++) {
+                float[] treeBounds = cell.propBounds.get(i);
+                float treeDx = treeBounds[0] - eyeX;
+                float treeDz = treeBounds[1] - eyeZ;
+                final float maxDistance = WORLD_MODEL_DRAW_DISTANCE;
+                boolean visible = treeDx * treeDx + treeDz * treeDz <= WORLD_MODEL_DRAW_DISTANCE_SQUARED;
+                boolean wasVisible = cell.propVisible.get(i);
+                totalTrees++;
+                if (visible) visibleTrees++;
+                if (visible != wasVisible) {
+                    if (visible) scene.addEntities(cell.entitySets.get(i));
+                    else scene.removeEntities(cell.entitySets.get(i));
+                    cell.propVisible.set(i, visible);
+                    sceneTransitions++;
+                }
             }
         }
 
-        // This map contains only non-tree props, so trees are no longer traversed
-        // individually after their entities have been grouped into spatial cells.
+        lastVisibleTreeCount = visibleTrees;
+        lastTotalTreeCount = totalTrees;
+        lastTreeCullTransitions = sceneTransitions;
+        treeCullTransitionsTotal += sceneTransitions;
+        long cullElapsedNanos = System.nanoTime() - cullStartNanos;
+        treeCullNanosTotal += cullElapsedNanos;
+        treeCullNanosMax = Math.max(treeCullNanosMax, cullElapsedNanos);
+
+        // Every world model uses the same 100 m horizontal distance rule.
+        // Do not frustum-cull objects inside this radius: off-screen and edge-of-screen
+        // objects remain resident until they pass the distance boundary.
         for (Map.Entry<Integer, int[]> entry : nonTreeWorldPropEntities.entrySet()) {
             float[] bounds = worldPropCullData.get(entry.getKey());
             if (bounds == null) continue;
-            boolean visible = isWorldPropBoundsVisible(bounds, eyeX, eyeZ,
-                    forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
+            boolean visible = isWorldPropBoundsVisible(bounds, eyeX, eyeZ);
             boolean wasVisible = Boolean.TRUE.equals(worldPropVisible.get(entry.getKey()));
             if (visible != wasVisible) {
                 if (visible) scene.addEntities(entry.getValue());
