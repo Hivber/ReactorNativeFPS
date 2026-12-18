@@ -199,11 +199,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             lastRenderedFrameNanos = frameTimeNanos;
             long callbackStartNanos = System.nanoTime();
             try {
-                if (renderFrame(frameTimeNanos)) frameStatsFrames++;
+                boolean frameRendered = renderFrame(frameTimeNanos);
                 long callbackCpuNanos = System.nanoTime() - callbackStartNanos;
                 frameCpuNanosTotal += callbackCpuNanos;
                 frameCpuNanosMax = Math.max(frameCpuNanosMax, callbackCpuNanos);
-                else {
+                if (frameRendered) {
+                    frameStatsFrames++;
+                } else {
                     skippedVsyncCallbacks++;
                     if (skippedVsyncCallbacks == 1 || skippedVsyncCallbacks % 30 == 0) {
                         Log.w(TAG, "Filament beginFrame rejected vsync callback; rejected=" + skippedVsyncCallbacks);
