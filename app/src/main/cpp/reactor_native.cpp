@@ -377,14 +377,20 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_FilamentGame
  for(const auto& prop:worldProps){data.push_back((jfloat)prop.modelIndex);data.push_back(prop.x);data.push_back(prop.z);data.push_back(prop.yaw);data.push_back(prop.scale);data.push_back(prop.baseY);data.push_back(prop.useBaseY?1.f:0.f);}
  jfloatArray out=env->NewFloatArray((jsize)data.size());if(out&&!data.empty())env->SetFloatArrayRegion(out,0,(jsize)data.size(),data.data());return out;
 }
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_FilamentGameView_nativeGetPropModelInfo(JNIEnv* env,jclass){
+ std::lock_guard<std::mutex> stateLock(gameStateMutex);std::vector<jfloat> data;data.reserve(PROP_MODEL_COUNT*4);
+ for(const auto& info:propModelInfo){data.push_back(info.centerX);data.push_back(info.centerZ);data.push_back(info.minY);data.push_back(info.baseScale);}
+ jfloatArray out=env->NewFloatArray((jsize)data.size());if(out&&!data.empty())env->SetFloatArrayRegion(out,0,(jsize)data.size(),data.data());return out;
+}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_FilamentGameView_nativeSetGameViewport(JNIEnv*,jclass,jint w,jint h){std::lock_guard<std::mutex> stateLock(gameStateMutex);screenWidth=std::max(1,(int)w);screenHeight=std::max(1,(int)h);aspect=(float)screenWidth/(float)screenHeight;}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_FilamentGameView_nativeGetCameraState(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> stateLock(gameStateMutex);float eyeX=px,eyeY=landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,eyeZ=pz;
  float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
  float dx=-sinf(yaw)*cosf(renderPitch),dy=sinf(renderPitch),dz=-cosf(yaw)*cosf(renderPitch);
  float tx=eyeX+dx,ty=eyeY+dy,tz=eyeZ+dz;
  if(thirdPersonView){eyeX-=dx*3.6f;eyeY+=1.05f;eyeZ-=dz*3.6f;tx=px+dx*2.2f;ty=landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset+dy*1.45f;tz=pz+dz*2.2f;}
- jfloat values[10]={eyeX,eyeY,eyeZ,tx,ty,tz,0.f,1.f,0.f,(aimHeld&&!thirdPersonView)?.78f:1.18f};
- jfloatArray out=env->NewFloatArray(10);if(out)env->SetFloatArrayRegion(out,0,10,values);return out;
+ jfloat values[11]={eyeX,eyeY,eyeZ,tx,ty,tz,0.f,1.f,0.f,(aimHeld&&!thirdPersonView)?.78f:1.18f,thirdPersonView?1.f:0.f};
+ jfloatArray out=env->NewFloatArray(11);if(out)env->SetFloatArrayRegion(out,0,11,values);return out;
 }
 extern "C" JNIEXPORT jfloat JNICALL Java_com_terracore_reactor_FilamentGameView_nativeGetTerrainHeight(JNIEnv*,jclass,jfloat x,jfloat z){return landscapeHeight(x,z);}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_FilamentGameView_nativeGetTerrainVertices(JNIEnv* env,jclass){
