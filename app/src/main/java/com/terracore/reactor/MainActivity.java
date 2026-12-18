@@ -68,7 +68,8 @@ public final class MainActivity extends Activity {
   @Override public boolean onTouchEvent(MotionEvent e){int a=e.getActionMasked(),i=e.getActionIndex();switch(a){case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_POINTER_DOWN:send(0,i,e);break;case MotionEvent.ACTION_MOVE:for(int p=0;p<e.getPointerCount();p++)send(1,p,e);break;case MotionEvent.ACTION_POINTER_UP:case MotionEvent.ACTION_UP:send(2,i,e);break;case MotionEvent.ACTION_CANCEL:queueEvent(renderer::releaseAllTouches);break;default:break;}return true;}
   void releaseTouches(){queueEvent(renderer::releaseAllTouches);}
   void control(int id,boolean down){queueEvent(()->renderer.control(id,down));}
-  int[] hudStats(){return renderer.hudStats();}\n  float[] mapData(){return renderer.mapData();}
+  int[] hudStats(){return renderer.hudStats();}
+  float[] mapData(){return renderer.mapData();}
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
@@ -125,7 +126,8 @@ public final class MainActivity extends Activity {
   }
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);float w=getWidth(),h=getHeight(),r=radius();
-   drawMinimap(c,w,h);\n   p.setStyle(Paint.Style.FILL);p.setColor(0x38202b30);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
+   drawMinimap(c,w,h);
+   p.setStyle(Paint.Style.FILL);p.setColor(0x38202b30);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0x88d6e4df);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.FILL);p.setColor(0x665f7773);float sx=stickPointer>=0?stickX:w*.16f,sy=stickPointer>=0?stickY:h*.77f;c.drawCircle(sx,sy,r*.82f,p);
    button(c,w*.875f,h*.58f,r*1.35f,1,true);
@@ -226,7 +228,8 @@ public final class MainActivity extends Activity {
   @Override public void onDrawFrame(GL10 gl){nativeFrame();int events=nativeGetShotEventCount();if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}int reloads=nativeGetReloadEventCount();if(reloads!=lastReloadEvent){lastReloadEvent=reloads;if(soundPool!=null&&reloadSound!=0)soundPool.play(reloadSound,.9f,.9f,1,0,1f);}}
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
-  int[] hudStats(){return nativeGetHudStats();}\n  float[] mapData(){return nativeGetMapData();}
+  int[] hudStats(){return nativeGetHudStats();}
+  float[] mapData(){return nativeGetMapData();}
   void releaseAllTouches(){nativeReleaseTouches();}
   private static native float[] nativeGetMapData();private static native int nativeGetShotEventCount();private static native int nativeGetReloadEventCount();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
