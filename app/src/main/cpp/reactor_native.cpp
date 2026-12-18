@@ -336,8 +336,11 @@ static void advanceSimulation(float deltaSeconds){
  simulationAccumulator+=std::max(0.0f,std::min(deltaSeconds,0.10f));
  constexpr float fixedStep=1.0f/60.0f;
  int steps=0;
- while(simulationAccumulator>=fixedStep&&steps<3){updateGameSimulation();simulationAccumulator-=fixedStep;++steps;}
- // Drop excess accumulated time after a long frame instead of entering a catch-up spiral.
+ // deltaSeconds is clamped to 100 ms above, so six fixed ticks are sufficient
+ // to consume the entire accepted frame interval without silently slowing gameplay.
+ constexpr int maxCatchUpSteps=6;
+ while(simulationAccumulator>=fixedStep&&steps<maxCatchUpSteps){updateGameSimulation();simulationAccumulator-=fixedStep;++steps;}
+ // Bound catch-up work after stalls longer than the accepted 100 ms frame interval.
  if(simulationAccumulator>=fixedStep)simulationAccumulator=0.0f;
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSimulationTick(JNIEnv*,jclass,jfloat deltaSeconds){

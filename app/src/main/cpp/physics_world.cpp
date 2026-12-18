@@ -193,7 +193,8 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
     const bool grounded = gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround;
     if (jump && grounded) vertical = 5.6f;
     else if (grounded && vertical < 0.0f) vertical = 0.0f;
-    else vertical -= 9.81f * dt;
+    // CharacterVirtual::ExtendedUpdate integrates the supplied gravity vector.
+    // Applying gravity here as well would accelerate falling twice and shorten jumps.
     gPhysics.character->SetLinearVelocity(Vec3(velocityX, vertical, velocityZ));
     CharacterVirtual::ExtendedUpdateSettings updateSettings;
     updateSettings.mStickToFloorStepDown = Vec3(0.0f, -0.55f, 0.0f);
