@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <climits>
 #include <atomic>
+#include <mutex>
 #include <cstring>
 #include <cstdint>
 #include <chrono>
@@ -288,10 +289,11 @@ static void movePlayer(float dx,float dz){
 }
 struct BulletMark { V3 position; V3 normal; float spin; };
 static std::vector<BulletMark> bulletMarks;
+static std::mutex bulletMarksMutex;
 static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNormal){
  float bestDistance=100.0f;bool found=false;
  for(const auto& prop:worldProps){
-  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
+  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||prop.modelIndex==11)continue;
   const float sc=info.baseScale*prop.scale,c=cosf(prop.yaw),s=sinf(prop.yaw);
   const float tx=prop.x-sc*(c*info.centerX+s*info.centerZ);
   const float ty=landscapeHeight(prop.x,prop.z)-sc*info.minY;
@@ -353,6 +355,7 @@ static void shoot(){
  }
  V3 point{},normal{};
  if(raycastBulletImpact(origin,shotDirection,point,normal)){
+  std::lock_guard<std::mutex> lock(bulletMarksMutex);
   if(bulletMarks.size()>=5)bulletMarks.erase(bulletMarks.begin());
   bulletMarks.push_back({point,normal,std::fmod((float)event*2.3999632f,6.2831853f)});
  }
@@ -395,7 +398,7 @@ static void rebuildJoltWorld(){
  }
  LOGI("Jolt world ready: staticBodies=%d props=%zu",bodyCount,worldProps.size());
 }
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;bulletMarks.clear();generateWorldProps(activeWorldSeed);rebuildJoltWorld();}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;{std::lock_guard<std::mutex> lock(bulletMarksMutex);bulletMarks.clear();}generateWorldProps(activeWorldSeed);rebuildJoltWorld();}
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeResize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);glViewport(0,0,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetRenderSize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);}
@@ -513,6 +516,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  jfloatArray out=env->NewFloatArray(9);if(out)env->SetFloatArrayRegion(out,0,9,values);return out;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBulletMarks(JNIEnv* env,jclass){
+ std::lock_guard<std::mutex> lock(bulletMarksMutex);
  const jsize count=(jsize)bulletMarks.size();jfloatArray out=env->NewFloatArray(count*7);if(!out||count<=0)return out;
  std::vector<jfloat> values((size_t)count*7);
  for(jsize i=0;i<count;i++){const auto& mark=bulletMarks[(size_t)i];size_t at=(size_t)i*7;values[at]=mark.position.x;values[at+1]=mark.position.y;values[at+2]=mark.position.z;values[at+3]=mark.normal.x;values[at+4]=mark.normal.y;values[at+5]=mark.normal.z;values[at+6]=mark.spin;}
