@@ -58,7 +58,8 @@ struct PhysicsState {
     std::unique_ptr<TempAllocatorImpl> tempAllocator;
     bool initialized = false;
 };
-PhysicsState gPhysics;\nbool gJumpImpulseActive = false;
+PhysicsState gPhysics;
+bool gJumpImpulseActive = false;
 bool gJoltRegistered = false;
 float gTerrainMinX = -98.0f, gTerrainMaxX = 98.0f;
 float gTerrainMinZ = -98.0f, gTerrainMaxZ = 98.0f;
