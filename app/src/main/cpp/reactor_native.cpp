@@ -148,8 +148,8 @@ static PropModelInfo propModelInfo[12]={
  {"wooden_box",.82f,0,0,0,1,0,0,0,false},
  {"wooden_storage_box",.72f,0,0,0,1,0,0,0,false},
  {"bonfire",.58f,0,0,0,1,0,0,0,false},
- {"cliff_shrub",6.15f,0,0,0,1,0,0,0,false},
- {"dry_grass",.42f,0,0,0,1,0,0,0,false},
+ {"cliff_shrub",3.075f,0,0,0,1,0,0,0,false},
+ {"dry_grass",.462f,0,0,0,1,0,0,0,false},
  {"tree_animate",32.f,0,0,0,1,0,0,0,false}
 };
 static std::vector<WorldProp> worldProps;
@@ -252,8 +252,8 @@ static bool collidesAt(float x,float z){
  // Keep hard world limits, but do not let an unstable prop narrow-phase lock the player.
  // Prop collision will be re-enabled only after its shape queries are validated on-device.
  const float playerRadius=.42f;
- return x < -244.f+playerRadius || x > 244.f-playerRadius ||
-        z < -149.f+playerRadius || z > 149.f-playerRadius;
+ return x < -100.f+playerRadius || x > 100.f-playerRadius ||
+        z < -100.f+playerRadius || z > 100.f-playerRadius;
 }
 static void movePlayer(float dx,float dz){
  float nx=px+dx,nz=pz+dz;
@@ -276,9 +276,14 @@ static void rebuildJoltWorld(){
  if(!physicsWorldReady())return;
  physicsWorldClearStatic();
  float terrainSamples[129*129];int sampleCount=0;float originX=0.0f,originZ=0.0f,spacing=0.0f;
- if(landscapeCopyCollisionHeights(terrainSamples,129*129,&sampleCount,&originX,&originZ,&spacing)){
-  if(!physicsWorldSetTerrain(terrainSamples,(unsigned int)sampleCount,originX,originZ,spacing))LOGI("Jolt terrain heightfield creation failed");
- }else LOGI("Jolt terrain samples unavailable");
+ const bool terrainReady =
+     landscapeCopyCollisionHeights(terrainSamples,129*129,&sampleCount,&originX,&originZ,&spacing) &&
+     physicsWorldSetTerrain(terrainSamples,(unsigned int)sampleCount,originX,originZ,spacing);
+ if(!terrainReady){
+  LOGI("Jolt terrain unavailable; disabling incomplete physics world and using bounded fallback movement");
+  physicsWorldShutdown();
+  return;
+ }
  int bodyCount=0;
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];
@@ -287,7 +292,11 @@ static void rebuildJoltWorld(){
   const float centerY=landscapeHeight(prop.x,prop.z)+(info.targetHeight*prop.scale)*0.5f;
   if(physicsWorldAddStaticBox(prop.x,centerY,prop.z,info.halfX*s,info.targetHeight*prop.scale*0.5f,info.halfZ*s,prop.yaw,0.82f))++bodyCount;
  }
- if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz)+jumpOffset,pz))LOGI("Jolt character creation failed");
+ if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz)+jumpOffset,pz)){
+  LOGI("Jolt character creation failed; disabling incomplete physics world");
+  physicsWorldShutdown();
+  return;
+ }
  LOGI("Jolt world ready: staticBodies=%d props=%zu",bodyCount,worldProps.size());
 }
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;generateWorldProps(activeWorldSeed);rebuildJoltWorld();}
@@ -327,10 +336,18 @@ static void advanceSimulation(float deltaSeconds){
  simulationAccumulator+=std::max(0.0f,std::min(deltaSeconds,0.10f));
  constexpr float fixedStep=1.0f/60.0f;
  int steps=0;
- while(simulationAccumulator>=fixedStep&&steps<6){updateGameSimulation();simulationAccumulator-=fixedStep;++steps;}
+ // deltaSeconds is clamped to 100 ms above, so six fixed ticks are sufficient
+ // to consume the entire accepted frame interval without silently slowing gameplay.
+ constexpr int maxCatchUpSteps=6;
+ while(simulationAccumulator>=fixedStep&&steps<maxCatchUpSteps){updateGameSimulation();simulationAccumulator-=fixedStep;++steps;}
+ // Bound catch-up work after stalls longer than the accepted 100 ms frame interval.
+ if(simulationAccumulator>=fixedStep)simulationAccumulator=0.0f;
 }
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSimulationTick(JNIEnv*,jclass,jfloat deltaSeconds){
+extern "C" JNIEXPORT jlong JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSimulationTick(JNIEnv*,jclass,jfloat deltaSeconds){
  advanceSimulation(deltaSeconds);
+ const uint64_t shots=static_cast<uint32_t>(shotEvents.load(std::memory_order_relaxed));
+ const uint64_t reloads=static_cast<uint32_t>(reloadEvents.load(std::memory_order_relaxed));
+ return static_cast<jlong>((reloads<<32)|shots);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){
@@ -363,6 +380,22 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  const jfloat values[8]={eye.x,eye.y,eye.z,target.x,target.y,target.z,aimHeld&&!thirdPersonView?.78f:1.18f,thirdPersonView?1.f:0.f};
  jfloatArray out=env->NewFloatArray(8);if(out)env->SetFloatArrayRegion(out,0,8,values);return out;
 }
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWeaponTransformInto(JNIEnv* env,jclass,jfloatArray out){if(!out||env->GetArrayLength(out)<16)return;M4 m=currentWeaponTransform();env->SetFloatArrayRegion(out,0,16,m.v);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCameraStateInto(JNIEnv* env,jclass,jfloatArray out){
+ if(!out||env->GetArrayLength(out)<8)return;
+ float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
+ V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};
+ V3 eye=playerEye;V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
+ if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};target={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}
+ const jfloat values[8]={eye.x,eye.y,eye.z,target.x,target.y,target.z,aimHeld&&!thirdPersonView?.78f:1.18f,thirdPersonView?1.f:0.f};
+ env->SetFloatArrayRegion(out,0,8,values);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAudioEventState(JNIEnv*,jclass){
+ const uint64_t shots=static_cast<uint32_t>(shotEvents.load(std::memory_order_relaxed));
+ const uint64_t reloads=static_cast<uint32_t>(reloadEvents.load(std::memory_order_relaxed));
+ return static_cast<jlong>((reloads<<32)|shots);
+}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWorldProps(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(worldProps.size());
  jfloatArray out=env->NewFloatArray(count*10);if(!out||count<=0)return out;
@@ -372,6 +405,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[8]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load()};jintArray out=env->NewIntArray(8);if(out)env->SetIntArrayRegion(out,0,8,values);return out;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStatsInto(JNIEnv* env,jclass,jintArray out){if(!out||env->GetArrayLength(out)<8)return;jint values[8]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load()};env->SetIntArrayRegion(out,0,8,values);}
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainVertices(JNIEnv* env,jclass){size_t n=landscapeVertexFloatCount();jfloatArray out=env->NewFloatArray((jsize)n);if(out&&n) {std::vector<jfloat> data(n);landscapeCopyVertices(data.data(),n);env->SetFloatArrayRegion(out,0,(jsize)n,data.data());}return out;}
 

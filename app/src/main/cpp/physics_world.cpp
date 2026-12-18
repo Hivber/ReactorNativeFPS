@@ -59,6 +59,9 @@ struct PhysicsState {
     bool initialized = false;
 };
 PhysicsState gPhysics;
+bool gJumpImpulseActive = false;
+float gJumpStartY = 0.0f;
+float gJumpElapsed = 0.0f;
 bool gJoltRegistered = false;
 float gTerrainMinX = -98.0f, gTerrainMaxX = 98.0f;
 float gTerrainMinZ = -98.0f, gTerrainMaxZ = 98.0f;
@@ -131,12 +134,19 @@ bool physicsWorldAddStaticBox(float cx, float cy, float cz,
 bool physicsWorldSetTerrain(const float* samples, unsigned int sampleCount,
                             float originX, float originZ, float spacing) {
     if (!gPhysics.initialized || !gPhysics.system || !samples ||
-        sampleCount < 5 || sampleCount > 513 || !std::isfinite(spacing) || spacing <= 0.0f)
+        sampleCount < 5 || sampleCount > 513 ||
+        !std::isfinite(originX) || !std::isfinite(originZ) ||
+        !std::isfinite(spacing) || spacing <= 0.0f)
         return false;
-    gTerrainMinX = originX + 0.35f;
-    gTerrainMaxX = originX + (sampleCount - 1) * spacing - 0.35f;
-    gTerrainMinZ = originZ + 0.35f;
-    gTerrainMaxZ = originZ + (sampleCount - 1) * spacing - 0.35f;
+    const size_t sampleTotal = static_cast<size_t>(sampleCount) * sampleCount;
+    for (size_t i = 0; i < sampleTotal; ++i) {
+        if (!std::isfinite(samples[i])) return false;
+    }
+    constexpr float edgeMargin = 0.60f; // 0.55 m capsule radius + 0.025 m padding.
+    gTerrainMinX = originX + edgeMargin;
+    gTerrainMaxX = originX + (sampleCount - 1) * spacing - edgeMargin;
+    gTerrainMinZ = originZ + edgeMargin;
+    gTerrainMaxZ = originZ + (sampleCount - 1) * spacing - edgeMargin;
     HeightFieldShapeSettings shapeSettings(samples, Vec3(originX, 0.0f, originZ),
         Vec3(spacing, 1.0f, spacing), sampleCount);
     shapeSettings.mBlockSize = 2;
@@ -169,6 +179,9 @@ bool physicsWorldCreateCharacter(float x, float feetY, float z) {
     settings.mMaxNumHits = 64;
     gPhysics.character = new CharacterVirtual(&settings, RVec3(x, feetY, z),
         Quat::sIdentity(), &*gPhysics.system);
+    gJumpImpulseActive = false;
+    gJumpStartY = feetY;
+    gJumpElapsed = 0.0f;
     gPhysics.character->RefreshContacts(
         gPhysics.system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING),
         gPhysics.system->GetDefaultLayerFilter(Layers::MOVING),
@@ -182,11 +195,27 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
     if (!gPhysics.character || !gPhysics.system || !gPhysics.tempAllocator ||
         !outX || !outFeetY || !outZ || !outGrounded) return false;
     const float dt = std::max(1.0f / 120.0f, std::min(1.0f / 20.0f, deltaTime));
+    const RVec3 startPosition = gPhysics.character->GetPosition();
     float vertical = gPhysics.character->GetLinearVelocity().GetY();
     const bool grounded = gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround;
-    if (jump && grounded) vertical = 5.6f;
-    else if (grounded && vertical < 0.0f) vertical = 0.0f;
-    else vertical -= 9.81f * dt;
+    // A jump is a single edge-triggered impulse. Keep it locked until a real landing.
+    if (grounded && vertical <= 0.15f) {
+        gJumpImpulseActive = false;
+        gJumpElapsed = 0.0f;
+        gJumpStartY = (float)startPosition.GetY();
+    }
+    if (jump && grounded && !gJumpImpulseActive) {
+        vertical = 4.6f;
+        gJumpImpulseActive = true;
+        gJumpElapsed = 0.0f;
+        gJumpStartY = (float)startPosition.GetY();
+    } else if (grounded && vertical < 0.0f) {
+        vertical = 0.0f;
+    }
+    if (gJumpImpulseActive) gJumpElapsed += dt;
+    vertical = std::max(-18.0f, std::min(vertical, 4.6f));
+    // CharacterVirtual::ExtendedUpdate integrates the supplied gravity vector.
+    // Applying gravity here as well would accelerate falling twice and shorten jumps.
     gPhysics.character->SetLinearVelocity(Vec3(velocityX, vertical, velocityZ));
     CharacterVirtual::ExtendedUpdateSettings updateSettings;
     updateSettings.mStickToFloorStepDown = Vec3(0.0f, -0.55f, 0.0f);
@@ -197,7 +226,22 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
         gPhysics.system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING),
         gPhysics.system->GetDefaultLayerFilter(Layers::MOVING),
         BodyFilter(), ShapeFilter(), *gPhysics.tempAllocator);
-    const RVec3 position = gPhysics.character->GetPosition();
+    RVec3 position = gPhysics.character->GetPosition();
+    // Fail-safe against a lost floor contact / gravity integration regression: a normal
+    // 4.6 m/s jump must never rise more than 1.65 m or remain airborne over 1.25 s.
+    // Restore the launch height and refresh contacts instead of allowing an infinite ascent.
+    if (gJumpImpulseActive &&
+        ((float)position.GetY() - gJumpStartY > 1.65f || gJumpElapsed > 1.25f)) {
+        gPhysics.character->SetPosition(RVec3(position.GetX(), gJumpStartY, position.GetZ()));
+        gPhysics.character->SetLinearVelocity(Vec3::sZero());
+        gPhysics.character->RefreshContacts(
+            gPhysics.system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING),
+            gPhysics.system->GetDefaultLayerFilter(Layers::MOVING),
+            BodyFilter(), ShapeFilter(), *gPhysics.tempAllocator);
+        gJumpImpulseActive = false;
+        gJumpElapsed = 0.0f;
+        position = gPhysics.character->GetPosition();
+    }
     const float clampedX = std::max(gTerrainMinX, std::min(gTerrainMaxX, (float)position.GetX()));
     const float clampedZ = std::max(gTerrainMinZ, std::min(gTerrainMaxZ, (float)position.GetZ()));
     if (clampedX != (float)position.GetX() || clampedZ != (float)position.GetZ()) {

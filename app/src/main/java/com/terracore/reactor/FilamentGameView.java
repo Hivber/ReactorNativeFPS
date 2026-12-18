@@ -1,6 +1,9 @@
 package com.terracore.reactor;
 
 import android.content.Context;
+import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.view.Choreographer;
 import android.view.Surface;
 import android.view.SurfaceView;
@@ -16,13 +19,13 @@ import com.google.android.filament.LightManager;
 import com.google.android.filament.IndirectLight;
 import com.google.android.filament.Texture;
 import com.google.android.filament.Renderer;
+import com.google.android.filament.RenderableManager;
 import com.google.android.filament.Scene;
 import com.google.android.filament.Skybox;
 import com.google.android.filament.SwapChain;
 import com.google.android.filament.Viewport;
 import com.google.android.filament.View;
 import com.google.android.filament.android.UiHelper;
-import com.google.android.filament.android.FramePacer;
 import com.google.android.filament.gltfio.AssetLoader;
 import com.google.android.filament.gltfio.FilamentAsset;
 import com.google.android.filament.gltfio.FilamentInstance;
@@ -45,6 +48,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
 
 /**
  * Main game renderer. Filament owns the primary Android surface; native code supplies
@@ -52,6 +56,12 @@ import java.util.Locale;
  */
 final class FilamentGameView extends SurfaceView implements UiHelper.RendererCallback {
     private static final String TAG = "ReactorFilament";
+    private static final boolean ENABLE_SHADOWS = true;
+    private static final boolean ENABLE_POST_PROCESSING = false;
+    private static final boolean ENABLE_DYNAMIC_RESOLUTION = true;
+    private static final int SHADOW_MAP_SIZE = 1024;
+    private static final int SHADOW_CASCADES = 1;
+    private static final float SHADOW_DISTANCE = 50.0f;
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
             "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass", "tree_animate"
@@ -63,16 +73,66 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb", "models/tree_animate.glb"
     };
 
+    // Conservative spatial cells for tree visibility; geometry, materials, shadows and
+    // the authored 140 m tree draw distance remain unchanged.
+    private static final float TREE_CULL_CELL_SIZE = 24.0f;
+    private static final float TREE_DRAW_DISTANCE = 140.0f;
+    private static final class TreeCullCell {
+        final ArrayList<Integer> propIds = new ArrayList<>();
+        final ArrayList<int[]> entitySets = new ArrayList<>();
+        float minX = Float.POSITIVE_INFINITY, maxX = Float.NEGATIVE_INFINITY;
+        float minZ = Float.POSITIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
+        float maxPropRadius;
+        int[] entities = new int[0];
+        float[] bounds;
+        boolean visible = true;
+        void add(int id, int[] set, float x, float z, float radius) {
+            propIds.add(id); entitySets.add(set);
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+            maxPropRadius = Math.max(maxPropRadius, radius);
+        }
+        void finishBuild() {
+            int total = 0;
+            for (int[] set : entitySets) total += set.length;
+            entities = new int[total];
+            int offset = 0;
+            for (int[] set : entitySets) {
+                System.arraycopy(set, 0, entities, offset, set.length);
+                offset += set.length;
+            }
+            float cx = (minX + maxX) * 0.5f, cz = (minZ + maxZ) * 0.5f;
+            float hx = (maxX - minX) * 0.5f, hz = (maxZ - minZ) * 0.5f;
+            bounds = new float[]{cx, cz, (float) Math.sqrt(hx * hx + hz * hz) + maxPropRadius,
+                    TREE_DRAW_DISTANCE};
+        }
+        void remove(int id) {
+            for (int i = 0; i < propIds.size(); i++) {
+                if (propIds.get(i) == id) { propIds.remove(i); entitySets.remove(i); break; }
+            }
+            if (!propIds.isEmpty()) finishBuild();
+        }
+        boolean isEmpty() { return propIds.isEmpty(); }
+    }
+    private static long treeCellKey(float x, float z) {
+        int cx = (int) Math.floor(x / TREE_CULL_CELL_SIZE);
+        int cz = (int) Math.floor(z / TREE_CULL_CELL_SIZE);
+        return (((long) cx) << 32) ^ (cz & 0xffffffffL);
+    }
+
     private final MainActivity activity;
     private final UiHelper uiHelper;
+    private final HandlerThread renderThread;
+    private final Handler renderHandler;
+    private volatile boolean shuttingDown;
+    private Choreographer renderChoreographer;
     private Engine engine;
     private Renderer renderer;
-    private FramePacer framePacer;
-    private long vsyncPeriodNanos = 16_666_667L;
     private Scene scene;
     private View filamentView;
     private Camera camera;
     private int cameraEntity;
+    private int sunLightEntity;
     private SwapChain swapChain;
     private AssetLoader assetLoader;
     private ResourceLoader resourceLoader;
@@ -85,10 +145,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<int[]> ownedEntitySets = new ArrayList<>();
     private final List<FilamentAsset> pendingResourceAssets = new ArrayList<>();
     private final Map<Integer, int[]> worldPropEntities = new HashMap<>();
+    // World-space X/Z, conservative horizontal bounding radius, and draw distance.
+    private final Map<Integer, float[]> worldPropCullData = new HashMap<>();
+    private final Map<Integer, Boolean> worldPropVisible = new HashMap<>();
+    private final Map<Long, TreeCullCell> treeCullCells = new HashMap<>();
+    private final Map<Integer, Long> treePropCellKeys = new HashMap<>();
     private int lastPickupEvent;
     private final List<List<int[]>> pendingEntitySets = new ArrayList<>();
     private int nextResourceAssetIndex;
-    private final List<FilamentInstance> animatedInstances = new ArrayList<>();
     private FilamentInstance weaponInstance;
     private boolean sceneLoaded;
     private boolean resourcesReady;
@@ -97,18 +161,53 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int muzzleLightEntity;
     private int lastShotEvent;
     private float muzzleFlashRemaining;
-    private long animationStartNanos;
     private long lastSimulationFrameNanos;
+    private boolean firstFramePublished;
+    private boolean asyncResourceLoadInFlight;
+    private boolean frameFailureLatched;
+    private long lastRenderedFrameNanos;
+    private double lastProjectionFov = Double.NaN;
+    private double lastProjectionAspect = Double.NaN;
+    private long frameStatsWindowStartNanos;
+    private int frameStatsFrames;
+    private int skippedVsyncCallbacks;
+    private final float[] cameraStateBuffer = new float[8];
+    private final float[] weaponTransformBuffer = new float[16];
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
-            if (!resumed) return;
+            if (shuttingDown || !resumed || swapChain == null || frameFailureLatched) return;
+            lastRenderedFrameNanos = frameTimeNanos;
             try {
-                renderFrame(frameTimeNanos);
+                if (renderFrame(frameTimeNanos)) frameStatsFrames++;
+                else {
+                    skippedVsyncCallbacks++;
+                    if (skippedVsyncCallbacks == 1 || skippedVsyncCallbacks % 30 == 0) {
+                        Log.w(TAG, "Filament beginFrame rejected vsync callback; rejected=" + skippedVsyncCallbacks);
+                    }
+                }
+                if (frameStatsWindowStartNanos == 0L) frameStatsWindowStartNanos = frameTimeNanos;
+                if (frameTimeNanos - frameStatsWindowStartNanos >= 5_000_000_000L) {
+                    double measuredFps = frameStatsFrames * 1_000_000_000.0
+                            / (frameTimeNanos - frameStatsWindowStartNanos);
+                    Log.i(TAG, String.format(Locale.US,
+                            "Frame pacing: %.1f FPS, skipped vsync callbacks=%d",
+                            measuredFps, skippedVsyncCallbacks));
+                    frameStatsWindowStartNanos = frameTimeNanos;
+                    frameStatsFrames = 0;
+                    skippedVsyncCallbacks = 0;
+                }
             } catch (Throwable error) {
-                Log.e(TAG, "Main Filament frame failed", error);
+                frameFailureLatched = true;
+                resumed = false;
+                Log.e(TAG, "Main Filament frame failed; render loop stopped to prevent repeated invalid-state access", error);
+                String detail = error.getMessage();
+                activity.publishFilamentLoading(100, "渲染帧异常：" + error.getClass().getSimpleName()
+                        + (detail == null || detail.isEmpty() ? "" : "：" + detail));
             }
-            if (resumed) Choreographer.getInstance().postFrameCallback(this);
+            if (resumed && swapChain != null && !frameFailureLatched) {
+                renderChoreographer.postFrameCallback(this);
+            }
         }
     };
 
@@ -120,45 +219,59 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         Utils.init();
         uiHelper = new UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK);
         uiHelper.setRenderCallback(this);
-        initializeEngine();
-        uiHelper.attachTo(this);
-        addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(android.view.View v) { }
-            @Override public void onViewDetachedFromWindow(android.view.View v) { destroyFilament(); }
+        renderThread = new HandlerThread("ReactorFilamentRender");
+        renderThread.start();
+        renderHandler = new Handler(renderThread.getLooper());
+        renderHandler.post(() -> {
+            renderChoreographer = Choreographer.getInstance();
+            try {
+                initializeEngine();
+            } catch (Throwable error) {
+                frameFailureLatched = true;
+                Log.e(TAG, "Filament engine initialization failed on render thread", error);
+                activity.publishFilamentLoading(100, "渲染初始化失败：" + error.getClass().getSimpleName());
+            }
         });
+        uiHelper.attachTo(this);
     }
 
     private void initializeEngine() {
         engine = Engine.create(Engine.Backend.OPENGL);
         renderer = engine.createRenderer();
-        framePacer = new FramePacer.Builder().targetFrameRate(120.0f).latencyFrames(2).build(engine);
         scene = engine.createScene();
         filamentView = engine.createView();
         filamentView.setScene(scene);
         cameraEntity = EntityManager.get().create();
         camera = engine.createCamera(cameraEntity);
         filamentView.setCamera(camera);
-        filamentView.setPostProcessingEnabled(true);
-        filamentView.setShadowingEnabled(true);
+        filamentView.setPostProcessingEnabled(ENABLE_POST_PROCESSING);
+        filamentView.setAntiAliasing(View.AntiAliasing.NONE);
+        View.DynamicResolutionOptions dynamicResolution = new View.DynamicResolutionOptions();
+        dynamicResolution.enabled = ENABLE_DYNAMIC_RESOLUTION;
+        dynamicResolution.minScale = 0.6f;
+        dynamicResolution.maxScale = 1.0f;
+        dynamicResolution.quality = View.QualityLevel.LOW;
+        filamentView.setDynamicResolutionOptions(dynamicResolution);
+        filamentView.setShadowingEnabled(ENABLE_SHADOWS);
         materialProvider = new UbershaderProvider(engine);
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
         resourceLoader = new ResourceLoader(engine, true);
 
-        int sun = EntityManager.get().create();
+        sunLightEntity = EntityManager.get().create();
         LightManager.ShadowOptions sunShadows = new LightManager.ShadowOptions();
-        sunShadows.mapSize = 2048;
-        sunShadows.shadowCascades = 2;
-        sunShadows.cascadeSplitPositions = new float[]{0.12f, 0.42f, 0.75f};
-        sunShadows.shadowFar = 120.0f;
-        sunShadows.shadowFarHint = 120.0f;
+        sunShadows.mapSize = SHADOW_MAP_SIZE;
+        sunShadows.shadowCascades = SHADOW_CASCADES;
+        sunShadows.cascadeSplitPositions = new float[]{0.5f};
+        sunShadows.shadowFar = SHADOW_DISTANCE;
+        sunShadows.shadowFarHint = SHADOW_DISTANCE;
         new LightManager.Builder(LightManager.Type.SUN)
                 .color(1.0f, 0.97f, 0.91f)
                 .intensity(110000.0f)
                 .direction(-0.42f, -0.82f, 0.31f)
                 .shadowOptions(sunShadows)
                 .castShadows(true)
-                .build(engine, sun);
-        scene.addEntity(sun);
+                .build(engine, sunLightEntity);
+        scene.addEntity(sunLightEntity);
         muzzleLightEntity = EntityManager.get().create();
         new LightManager.Builder(LightManager.Type.POINT)
                 .color(1.0f, 0.68f, 0.32f)
@@ -171,21 +284,47 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     @Override public void onNativeWindowChanged(Surface surface) {
-        if (swapChain != null) engine.destroySwapChain(swapChain);
+        if (surface == null || shuttingDown) return;
+        renderHandler.post(() -> handleNativeWindowChanged(surface));
+    }
+
+    private synchronized void handleNativeWindowChanged(Surface surface) {
+        if (shuttingDown || engine == null || surface == null || !surface.isValid()) return;
+        if (Build.VERSION.SDK_INT >= 30) {
+            // Clear any app-imposed frame-rate preference. Choreographer remains vsync-driven,
+            // allowing Android to schedule at the display's active refresh rate (90/120/144Hz).
+            surface.setFrameRate(0.0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+        }
+        if (swapChain != null) {
+            engine.destroySwapChain(swapChain);
+            engine.flushAndWait();
+        }
         swapChain = engine.createSwapChain(surface);
         if (!sceneLoaded) {
             try {
                 loadGameScene();
                 sceneLoaded = true;
             } catch (Throwable error) {
+                frameFailureLatched = true;
                 Log.e(TAG, "Filament scene initialization failed", error);
-                activity.publishFilamentLoading(100, "渲染初始化失败：" + error.getClass().getSimpleName());
+                activity.publishFilamentLoading(100, "渲染初始化失败：" + error.getClass().getSimpleName()
+                        + (error.getMessage() == null ? "" : "：" + error.getMessage()));
             }
+        }
+        if (resumed && !frameFailureLatched && renderChoreographer != null) {
+            renderChoreographer.removeFrameCallback(frameCallback);
+            renderChoreographer.postFrameCallback(frameCallback);
         }
     }
 
     @Override public void onDetachedFromSurface() {
-        if (swapChain != null) {
+        if (shuttingDown) return;
+        renderHandler.post(this::handleDetachedFromSurface);
+    }
+
+    private synchronized void handleDetachedFromSurface() {
+        if (renderChoreographer != null) renderChoreographer.removeFrameCallback(frameCallback);
+        if (swapChain != null && engine != null) {
             engine.destroySwapChain(swapChain);
             engine.flushAndWait();
             swapChain = null;
@@ -193,11 +332,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     @Override public void onResized(int width, int height) {
-        if (width <= 0 || height <= 0 || filamentView == null) return;
-        filamentView.setViewport(new Viewport(0, 0, width, height));
-        MainActivity.filamentSetRenderSize(width, height);
-        updateCameraProjection();
+        if (width <= 0 || height <= 0 || shuttingDown) return;
+        renderHandler.post(() -> {
+            if (shuttingDown || filamentView == null) return;
+            filamentView.setViewport(new Viewport(0, 0, width, height));
+            MainActivity.filamentSetRenderSize(width, height);
+            updateCameraProjection();
+        });
     }
+
 
     private byte[] readAsset(String path) throws Exception {
         try (InputStream input = activity.getAssets().open(path);
@@ -259,6 +402,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         for (int model = 0; model < PROP_FILES.length; model++) {
             if (counts[model] == 0) { modelAssets[model].releaseSourceData(); continue; }
             FilamentAsset asset = modelAssets[model];
+            float[] modelHalf = asset.getBoundingBox().getHalfExtent();
             ArrayList<FilamentInstance> instances = new ArrayList<>(counts[model]);
             instances.add(asset.getInstance());
             for (int i = 1; i < counts[model]; i++) {
@@ -274,9 +418,24 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 setWorldTransform(instance.getRoot(), props[i + 2], props[i + 3], props[i + 4],
                         props[i + 5], props[i + 6], props[i + 7], props[i + 8], props[i + 9]);
                 int[] instanceEntities = instance.getEntities();
+                if (model == 3 || model == 4 || model == 5 || model == 6 || model == 7
+                        || model == 9 || model == 10) {
+                    disableShadowsForEntities(instanceEntities);
+                }
                 instanceEntitySets.add(instanceEntities);
-                worldPropEntities.put(Math.round(props[i]), instanceEntities);
-                if (model == 11) animatedInstances.add(instance);
+                int propId = Math.round(props[i]);
+                worldPropEntities.put(propId, instanceEntities);
+                float radius = (float) Math.sqrt(modelHalf[0] * modelHalf[0] + modelHalf[2] * modelHalf[2]) * props[i + 6];
+                float maxDistance = model == 2 ? 52.0f : (model == 11 ? 140.0f : (model == 10 ? 65.0f : 92.0f));
+                worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
+                worldPropVisible.put(propId, true);
+                if (model == 11) {
+                    long cellKey = treeCellKey(props[i + 2], props[i + 4]);
+                    TreeCullCell cell = treeCullCells.get(cellKey);
+                    if (cell == null) { cell = new TreeCullCell(); treeCullCells.put(cellKey, cell); }
+                    cell.add(propId, instanceEntities, props[i + 2], props[i + 4], radius);
+                    treePropCellKeys.put(propId, cellKey);
+                }
             }
             if (!instanceEntitySets.isEmpty()) {
                 pendingResourceAssets.add(asset);
@@ -284,6 +443,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
             activity.publishFilamentLoading(15 + (model + 1) * 6, "正在接入世界模型  " + (model + 1) + " / " + total);
         }
+
+        for (TreeCullCell cell : treeCullCells.values()) cell.finishBuild();
 
         // Keep the supplied M1911 as a camera-space first-person weapon, using its existing basis.
         byte[] pistolBytes = readAsset("models/m1911.glb");
@@ -298,7 +459,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     engine.getTransformManager().getInstance(weaponInstance.getRoot()));
             engine.getTransformManager().setTransform(muzzleTransform, new float[]{
                     1,0,0,0, 0,1,0,0, 0,0,1,0,
-                    weaponBoundsCenter[0] - weaponBoundsHalf[0], weaponBoundsCenter[1],
+                    weaponBoundsCenter[0] + weaponBoundsHalf[0], weaponBoundsCenter[1],
                     weaponBoundsCenter[2], 1
             });
             int[] weaponEntities = weaponInstance.getEntities();
@@ -335,10 +496,20 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         engine.getTransformManager().setTransform(engine.getTransformManager().getInstance(root), matrix);
     }
 
+    private void disableShadowsForEntities(int[] entities) {
+        RenderableManager renderables = engine.getRenderableManager();
+        for (int entity : entities) {
+            if (renderables.hasComponent(entity)) {
+                renderables.setCastShadows(renderables.getInstance(entity), false);
+            }
+        }
+    }
+
     private void setWeaponTransform(float ignoredRecoil) {
         if (weaponInstance == null) return;
-        float[] matrix = MainActivity.filamentWeaponTransform();
-        if (matrix != null && matrix.length == 16) {
+        MainActivity.filamentWeaponTransformInto(weaponTransformBuffer);
+        float[] matrix = weaponTransformBuffer;
+        if (matrix.length == 16) {
             engine.getTransformManager().setTransform(
                     engine.getTransformManager().getInstance(weaponInstance.getRoot()), matrix);
         }
@@ -481,9 +652,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void updateCameraProjection() {
         if (camera == null || getWidth() <= 0 || getHeight() <= 0) return;
-        float[] state = MainActivity.filamentCameraState();
-        double fov = state != null && state.length > 6 ? Math.toDegrees(state[6]) : 67.0;
-        camera.setProjection(fov, (double) getWidth() / getHeight(), 0.08, 700.0, Camera.Fov.VERTICAL);
+        MainActivity.filamentCameraStateInto(cameraStateBuffer);
+        double fov = Math.toDegrees(cameraStateBuffer[6]);
+        double projectionAspect = (double) getWidth() / getHeight();
+        camera.setProjection(fov, projectionAspect, 0.08, 700.0, Camera.Fov.VERTICAL);
+        lastProjectionFov = fov;
+        lastProjectionAspect = projectionAspect;
     }
 
 
@@ -501,7 +675,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             beginNextResourceLoad();
             return;
         }
-        asset.releaseSourceData();
+        asyncResourceLoadInFlight = true;
     }
 
     private void syncCollectedWorldProps() {
@@ -520,31 +694,90 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             Map.Entry<Integer, int[]> entry = iterator.next();
             if (!activeIds.contains(entry.getKey())) {
                 scene.removeEntities(entry.getValue());
+                worldPropCullData.remove(entry.getKey());
+                worldPropVisible.remove(entry.getKey());
+                Long cellKey = treePropCellKeys.remove(entry.getKey());
+                if (cellKey != null) {
+                    TreeCullCell cell = treeCullCells.get(cellKey);
+                    if (cell != null) {
+                        cell.remove(entry.getKey());
+                        if (cell.isEmpty()) treeCullCells.remove(cellKey);
+                    }
+                }
                 iterator.remove();
             }
         }
     }
 
-    private void renderFrame(long frameTimeNanos) {
-        if (swapChain == null || renderer == null || filamentView == null) return;
-        android.view.Display display = getDisplay();
-        if (display != null && display.getRefreshRate() > 1.0f) {
-            vsyncPeriodNanos = Math.round(1_000_000_000.0 / display.getRefreshRate());
+    private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ,
+                                             float forwardX, float forwardZ, float halfHorizontalFov) {
+        float dx = bounds[0] - eyeX, dz = bounds[1] - eyeZ;
+        float distance = (float) Math.sqrt(dx * dx + dz * dz);
+        float radius = Math.max(0.05f, bounds[2]);
+        if (distance > bounds[3] + radius) return false;
+        if (distance > radius + 0.01f) {
+            float along = (dx * forwardX + dz * forwardZ) / distance;
+            float angularRadius = (float) Math.atan2(radius, distance);
+            float limit = (float) Math.cos(Math.min(3.05f, halfHorizontalFov + angularRadius + 0.08f));
+            return along >= limit;
         }
-        FramePacer.FrameStatus frameStatus = framePacer.setupFrame(frameTimeNanos, vsyncPeriodNanos);
-        if (frameStatus != FramePacer.FrameStatus.ACCEPTED) return;
-        if (framePacer.hasGpuFallenBehind(renderer)) {
-            renderer.skipFrame(frameTimeNanos);
-            return;
+        return true;
+    }
+
+    // Trees are attached/detached by conservative 24 m spatial cells rather than
+    // issuing one Scene operation per tree. Other props keep their existing culling.
+    private void updateWorldPropVisibility(float[] cameraState) {
+        if (!resourcesReady || cameraState == null || cameraState.length < 7 || worldPropEntities.isEmpty()) return;
+        final float eyeX = cameraState[0], eyeZ = cameraState[2];
+        float forwardX = cameraState[3] - eyeX, forwardZ = cameraState[5] - eyeZ;
+        float forwardLength = (float) Math.sqrt(forwardX * forwardX + forwardZ * forwardZ);
+        if (forwardLength < 1.0e-5f) return;
+        forwardX /= forwardLength; forwardZ /= forwardLength;
+        final float aspect = (float) Math.max(1, getWidth()) / (float) Math.max(1, getHeight());
+        final float verticalFov = Math.max(0.2f, Math.min(2.4f, cameraState[6]));
+        final float halfHorizontalFov = (float) Math.atan(Math.tan(verticalFov * 0.5f) * aspect);
+
+        for (TreeCullCell cell : treeCullCells.values()) {
+            if (cell.bounds == null || cell.entities.length == 0) continue;
+            boolean visible = isWorldPropBoundsVisible(cell.bounds, eyeX, eyeZ,
+                    forwardX, forwardZ, halfHorizontalFov);
+            if (visible != cell.visible) {
+                if (visible) scene.addEntities(cell.entities);
+                else scene.removeEntities(cell.entities);
+                cell.visible = visible;
+            }
         }
-        if (framePacer.getPacingStatus() == FramePacer.PacingStatus.DISPLAY_STUFFED) {
-            framePacer.resetPacing();
-            return;
+
+        for (Map.Entry<Integer, int[]> entry : worldPropEntities.entrySet()) {
+            if (treePropCellKeys.containsKey(entry.getKey())) continue;
+            float[] bounds = worldPropCullData.get(entry.getKey());
+            if (bounds == null) continue;
+            boolean visible = isWorldPropBoundsVisible(bounds, eyeX, eyeZ,
+                    forwardX, forwardZ, halfHorizontalFov);
+            boolean wasVisible = Boolean.TRUE.equals(worldPropVisible.get(entry.getKey()));
+            if (visible != wasVisible) {
+                if (visible) scene.addEntities(entry.getValue());
+                else scene.removeEntities(entry.getValue());
+                worldPropVisible.put(entry.getKey(), visible);
+            }
         }
+    }
+
+    // Serialize frame work with surface teardown and Activity shutdown. Removing a
+    // Choreographer callback does not wait for a callback that is already executing.
+    private synchronized boolean renderFrame(long frameTimeNanos) {
+        if (swapChain == null || renderer == null || filamentView == null) return false;
+        // Choreographer is the actual frame scheduler and follows the display's vsync.
+        // This does not force 120 FPS: the delivered rate depends on the device/display.
         if (!resourcesReady && resourceLoader != null && nextResourceAssetIndex < pendingResourceAssets.size()) {
             resourceLoader.asyncUpdateLoad();
             float progress = resourceLoader.asyncGetLoadProgress();
             if (progress >= 1.0f) {
+                // Source glTF data must remain alive until ResourceLoader finishes all
+                // async decoding / upload work. Releasing it immediately after
+                // asyncBeginLoad can invalidate data still consumed by the loader.
+                pendingResourceAssets.get(nextResourceAssetIndex).releaseSourceData();
+                asyncResourceLoadInFlight = false;
                 List<int[]> readySets = pendingEntitySets.get(nextResourceAssetIndex);
                 for (int[] entities : readySets) {
                     scene.addEntities(entities);
@@ -562,10 +795,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         float deltaSeconds = lastSimulationFrameNanos == 0L ? (1.0f / 60.0f)
                 : Math.max(0.0f, Math.min(0.10f, (frameTimeNanos - lastSimulationFrameNanos) / 1_000_000_000.0f));
         lastSimulationFrameNanos = frameTimeNanos;
-        MainActivity.filamentSimulationTick(deltaSeconds);
+        long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
         syncCollectedWorldProps();
-        float[] state = MainActivity.filamentCameraState();
-        if (state != null && state.length >= 7) {
+        MainActivity.filamentCameraStateInto(cameraStateBuffer);
+        float[] state = cameraStateBuffer;
+        if (state.length >= 7) {
             if (state.length >= 8) {
                 boolean showWeapon = state[7] < 0.5f;
                 if (showWeapon != weaponVisible && weaponInstance != null) {
@@ -575,11 +809,23 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 }
             }
             camera.lookAt(state[0], state[1], state[2], state[3], state[4], state[5], 0.0, 1.0, 0.0);
-            camera.setProjection(Math.toDegrees(state[6]), (double) Math.max(1, getWidth()) / Math.max(1, getHeight()), 0.08, 700.0, Camera.Fov.VERTICAL);
+            double fov = Math.toDegrees(state[6]);
+            double projectionAspect = (double) Math.max(1, getWidth()) / Math.max(1, getHeight());
+            if (Math.abs(fov - lastProjectionFov) > 0.01
+                    || Math.abs(projectionAspect - lastProjectionAspect) > 0.0001) {
+                camera.setProjection(fov, projectionAspect, 0.08, 700.0, Camera.Fov.VERTICAL);
+                lastProjectionFov = fov;
+                lastProjectionAspect = projectionAspect;
+            }
         }
-        if (assetLoader != null) assetLoader.gc();
+        updateWorldPropVisibility(state);
+        // Do not call AssetLoader.gc() while the scene is alive.
+        // Filament's asset GC can invalidate Animator handles that are still reachable
+        // through retained FilamentInstance objects; renderFrame() must never query
+        // an Animator after its owning asset has been collected. All assets are retained
+        // in ownedAssets and explicitly destroyed during destroyFilament().
         if (weaponInstance != null && weaponVisible) setWeaponTransform(0.0f);
-        int shotEvents = MainActivity.filamentShotEventCount();
+        int shotEvents = (int) audioEventState;
         if (shotEvents != lastShotEvent) {
             lastShotEvent = shotEvents;
             if (weaponVisible) {
@@ -593,61 +839,120 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 engine.getLightManager().setIntensity(engine.getLightManager().getInstance(muzzleLightEntity), 0.0f);
             }
         }
-        if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
-        float elapsed = (frameTimeNanos - animationStartNanos) / 1_000_000_000.0f;
-        for (FilamentInstance instance : animatedInstances) {
-            if (instance.getAnimator() != null && instance.getAnimator().getAnimationCount() > 0) {
-                instance.getAnimator().applyAnimation(0, elapsed);
-                instance.getAnimator().updateBoneMatrices();
-            }
-        }
-        framePacer.applyPresentationTime(renderer);
-        if (renderer.beginFrame(swapChain, frameTimeNanos)) {
+        // Do not query Filament Animator handles from world-prop instances here.
+        // Some imported assets can lose their owning Asset during resource teardown /
+        // reload; even getAnimator() then throws "Using Animator on destroyed asset".
+        // World props are intentionally rendered in their authored static pose until
+        // animation ownership is managed by a dedicated, lifetime-safe runtime.
+        boolean frameStarted = renderer.beginFrame(swapChain, frameTimeNanos);
+        if (frameStarted) {
             renderer.render(filamentView);
             renderer.endFrame();
+            if (!firstFramePublished) {
+                firstFramePublished = true;
+                activity.runOnUiThread(() -> activity.publishFilamentFirstFrame());
+                Log.i(TAG, "First Filament frame presented");
+            }
         }
-        activity.pollAudio();
+        activity.pollAudio(audioEventState);
+        return frameStarted;
     }
 
     void touch(int id, int action, float x, float y, int width, int height) {
-        MainActivity.filamentTouch(id, action, x, y, Math.max(1, width), Math.max(1, height));
+        if (shuttingDown) return;
+        int safeWidth = Math.max(1, width), safeHeight = Math.max(1, height);
+        renderHandler.post(() -> {
+            if (!shuttingDown) MainActivity.filamentTouch(id, action, x, y, safeWidth, safeHeight);
+        });
     }
     void touchExternal(int id, int action, float x, float y) {
         touch(id, action, x, y, getWidth(), getHeight());
     }
-    void control(int id, boolean down) { MainActivity.filamentControl(id, down); }
-    int[] hudStats() { return MainActivity.filamentHudStats(); }
-    int shotEventCount() { return MainActivity.filamentShotEventCount(); }
-    void releaseTouches() { MainActivity.filamentReleaseTouches(); }
-    void onPause() {
-        resumed = false;
-        Choreographer.getInstance().removeFrameCallback(frameCallback);
-        releaseTouches();
+    void control(int id, boolean down) {
+        if (shuttingDown) return;
+        renderHandler.post(() -> { if (!shuttingDown) MainActivity.filamentControl(id, down); });
     }
-    void onResume() {
-        if (resumed) return;
-        resumed = true;
-        Choreographer.getInstance().postFrameCallback(frameCallback);
+    int[] hudStats() { return MainActivity.filamentHudStats(); }
+    void hudStatsInto(int[] out) { MainActivity.filamentHudStatsInto(out); }
+    int shotEventCount() { return MainActivity.filamentShotEventCount(); }
+    void releaseTouches() {
+        if (shuttingDown) return;
+        renderHandler.post(() -> { if (!shuttingDown) MainActivity.filamentReleaseTouches(); });
+    }
+    void onPause() {
+        if (shuttingDown) return;
+        renderHandler.post(() -> {
+            resumed = false;
+            lastRenderedFrameNanos = 0L;
+            if (renderChoreographer != null) renderChoreographer.removeFrameCallback(frameCallback);
+            MainActivity.filamentReleaseTouches();
+        });
     }
 
-    private void destroyFilament() {
+    void onResume() {
+        if (shuttingDown) return;
+        renderHandler.post(() -> {
+            if (shuttingDown || resumed) return;
+            resumed = true;
+            lastRenderedFrameNanos = 0L;
+            if (swapChain != null && !frameFailureLatched && renderChoreographer != null) {
+                renderChoreographer.postFrameCallback(frameCallback);
+            }
+        });
+    }
+
+    void shutdown() {
+        if (shuttingDown) return;
+        shuttingDown = true;
+        if (uiHelper != null) uiHelper.detach();
+        CountDownLatch destroyed = new CountDownLatch(1);
+        if (!renderHandler.post(() -> {
+            try {
+                destroyFilament();
+            } finally {
+                destroyed.countDown();
+                renderThread.quitSafely();
+            }
+        })) {
+            renderThread.quitSafely();
+            return;
+        }
+        boolean interrupted = false;
+        while (true) {
+            try {
+                destroyed.await();
+                break;
+            } catch (InterruptedException ignored) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+    }
+
+    // Surface events, frame submission, and Filament destruction are serialized on this render thread.
+    private synchronized void destroyFilament() {
         resumed = false;
-        Choreographer.getInstance().removeFrameCallback(frameCallback);
+        if (renderChoreographer != null) renderChoreographer.removeFrameCallback(frameCallback);
+        if (engine == null) return;
         try {
-            if (uiHelper != null) uiHelper.detach();
             if (engine != null) {
+                // Stop asynchronous decoder jobs before destroying any asset they may
+                // still reference. The old order destroyed assets first and cancelled
+                // the loader afterward, leaving a teardown race on surface detachment.
+                if (resourceLoader != null && asyncResourceLoadInFlight) {
+                    resourceLoader.asyncCancelLoad();
+                    asyncResourceLoadInFlight = false;
+                }
                 for (int[] entities : ownedEntitySets) {
                     try { scene.removeEntities(entities); } catch (Throwable ignored) { }
                 }
                 ownedEntitySets.clear();
+                weaponInstance = null;
                 for (FilamentAsset asset : ownedAssets) {
                     try { assetLoader.destroyAsset(asset); } catch (Throwable ignored) { }
                 }
                 ownedAssets.clear();
-                if (resourceLoader != null) {
-                    if (!resourcesReady) resourceLoader.asyncCancelLoad();
-                    resourceLoader.destroy();
-                }
+                if (resourceLoader != null) resourceLoader.destroy();
                 if (assetLoader != null) assetLoader.destroy();
                 if (materialProvider != null) materialProvider.destroy();
                 if (indirectLight != null) engine.destroyIndirectLight(indirectLight);
@@ -656,12 +961,37 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (skyboxCubemap != null) engine.destroyTexture(skyboxCubemap);
                 if (filamentView != null) engine.destroyView(filamentView);
                 if (scene != null) engine.destroyScene(scene);
-                if (framePacer != null) framePacer.destroy(engine);
                 if (renderer != null) engine.destroyRenderer(renderer);
                 if (camera != null) engine.destroyCameraComponent(cameraEntity);
+                if (sunLightEntity != 0) {
+                    engine.destroyEntity(sunLightEntity);
+                    EntityManager.get().destroy(sunLightEntity);
+                    sunLightEntity = 0;
+                }
+                if (muzzleLightEntity != 0) {
+                    engine.destroyEntity(muzzleLightEntity);
+                    EntityManager.get().destroy(muzzleLightEntity);
+                    muzzleLightEntity = 0;
+                }
+                if (cameraEntity != 0) {
+                    EntityManager.get().destroy(cameraEntity);
+                    cameraEntity = 0;
+                }
                 if (swapChain != null) engine.destroySwapChain(swapChain);
                 engine.destroy();
                 engine = null;
+                renderer = null;
+                scene = null;
+                filamentView = null;
+                camera = null;
+                swapChain = null;
+                resourceLoader = null;
+                assetLoader = null;
+                materialProvider = null;
+                indirectLight = null;
+                iblCubemap = null;
+                skybox = null;
+                skyboxCubemap = null;
             }
         } catch (Throwable error) {
             Log.w(TAG, "Filament cleanup incomplete", error);

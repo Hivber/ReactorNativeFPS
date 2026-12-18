@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics, core-gameplay-foundation]
+    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics, core-gameplay-foundation, fix-black-screen-circular-hud-vfx]
   workflow_dispatch:
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -10,6 +10,36 @@ permissions:
   contents: read
   actions: read
 jobs:
+  audit-tree-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Inspect approved tree GLB geometry, alpha modes and texture dimensions
+        run: python3 scripts/audit_tree_assets.py
+
+  tree-render-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce tree quality and visibility invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=app/src/main/java/com/terracore/reactor/FilamentGameView.java
+          grep -Fq 'private static final boolean ENABLE_SHADOWS = true;' "$source"
+          grep -Fq 'private static final float TREE_DRAW_DISTANCE = 140.0f;' "$source"
+          grep -Fq 'private static final float TREE_CULL_CELL_SIZE = 24.0f;' "$source"
+          if grep -Eq 'model == 11[^;]*(disableShadowsForEntities|setCastShadows)' "$source"; then
+            echo "::error::Tree shadow casting must remain enabled."
+            exit 1
+          fi
+          echo "Tree shadows, 140 m draw distance and spatial-cell culling contracts passed."
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -31,12 +61,12 @@ jobs:
             magic="$(head -c 4 "$file")"
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified $file ($(wc -c < "$file") bytes)"
+          done
           hdr=app/src/main/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr
           test -s "$hdr" || { echo "::error::Missing Kloofendal HDRI asset"; exit 1; }
           head -c 10 "$hdr" | grep -Eq '^#\?RADIANCE|^#\?RGBE' || { echo "::error::Invalid Radiance HDR header"; exit 1; }
           echo "Verified Kloofendal HDRI ($(wc -c < "$hdr") bytes)"
 
-          done
           model_pack_required=(
             stone.glb
             iron_ore_free.glb
@@ -63,11 +93,25 @@ jobs:
           test -s app/src/main/cpp/physics_world.h
           test -s app/src/main/assets/licenses/Jolt-MIT.txt
           grep -q 'JoltPhysics.git' app/src/main/cpp/CMakeLists.txt
-          grep -q 'GIT_TAG v5.7.0' app/src/main/cpp/CMakeLists.txt
+          grep -q 'GIT_TAG cf16769bb0ede9c45d57d06068ff0689e9702f5c' app/src/main/cpp/CMakeLists.txt
           grep -q 'physics_world.cpp' app/src/main/cpp/CMakeLists.txt
           echo "Jolt Physics 5.7.0 source integration and MIT license verified."
 
-      - name: Enforce asset-only scene geometry and no fog
+      - name: Verify downloaded Kenney VFX assets and CC0 license
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
+            file="app/src/main/assets/vfx/kenney/$name.png"
+            test -s "$file" || { echo "::error::Missing VFX texture: $file"; exit 1; }
+            signature="$(head -c 8 "$file" | od -An -tx1 | tr -d ' \n')"
+            test "$signature" = "89504e470d0a1a0a" || { echo "::error::Invalid PNG: $file"; exit 1; }
+            echo "Verified Kenney VFX texture $name"
+          done
+          test -s app/src/main/assets/licenses/Kenney-Particle-Pack-CC0.txt
+          echo "Kenney Particle Pack CC0 license verified."
+
+      - name: Check scene-object geometry and no fog
         shell: bash
         run: |
           set -euo pipefail
@@ -79,7 +123,10 @@ jobs:
             echo "::error::Fog/haze code is forbidden."
             exit 1
           fi
-          echo "Asset-only scene geometry and no-fog policy passed."
+          if grep -En 'static float terrain\(|buildTerrainTextureData\(|void landscapeBuildMesh\(' app/src/main/cpp/landscape.cpp; then
+            echo "::warning::Procedural terrain mesh/texture generation is still active and remains an unresolved user requirement."
+          fi
+          echo "Scene-object geometry and no-fog checks passed; terrain generation remains unresolved."
 
       - uses: actions/setup-java@v4
         with:
@@ -127,6 +174,11 @@ jobs:
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
           echo "HDRI source and Filament IBL/skybox packaging verification passed."
+          unzip -l "$APK" | grep -F "assets/licenses/Kenney-Particle-Pack-CC0.txt"
+          for vfx in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
+            unzip -l "$APK" | grep -F "assets/vfx/kenney/$vfx.png"
+          done
+          echo "Imported Kenney VFX textures and CC0 license packaging verified."
           echo "APK packaging verification passed for all approved models."
 
       - uses: actions/upload-artifact@v4

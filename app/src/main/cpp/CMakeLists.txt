@@ -9,8 +9,9 @@ set(PROFILER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     JoltPhysics
     GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git
-    GIT_TAG v5.7.0
-    GIT_SHALLOW TRUE
+    # Jolt Physics v5.7.0, pinned to its immutable source commit.
+    GIT_TAG cf16769bb0ede9c45d57d06068ff0689e9702f5c
+    GIT_SHALLOW FALSE
 )
 FetchContent_GetProperties(JoltPhysics)
 if(NOT joltphysics_POPULATED)

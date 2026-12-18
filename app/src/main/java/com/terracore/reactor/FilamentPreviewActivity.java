@@ -69,7 +69,7 @@ public final class FilamentPreviewActivity extends Activity {
                 lastSpringFrameNanos = frameTimeNanos;
                 if (vrmaRuntime != null) {
                     vrmaRuntime.update(seconds, true);
-                } else if (viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
+                } else if (importedVrmBytes == null && viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
                     viewer.getAnimator().applyAnimation(0, seconds);
                     viewer.getAnimator().updateBoneMatrices();
                 }
@@ -327,6 +327,9 @@ public final class FilamentPreviewActivity extends Activity {
             int count;
             while ((count = input.read(chunk)) != -1) output.write(chunk, 0, count);
             byte[] bytes = output.toByteArray();
+            if (vrmaRuntime != null) { vrmaRuntime.destroy(); vrmaRuntime = null; }
+            springBoneRuntime = null;
+            importedVrmBytes = null;
             viewer.loadModelGlb(ByteBuffer.wrap(bytes));
             viewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
             animationStartNanos = 0L;
@@ -343,6 +346,8 @@ public final class FilamentPreviewActivity extends Activity {
         super.onResume();
         resumed = true;
         animationStartNanos = 0L;
+        lastSpringFrameNanos = 0L;
+        if (springBoneRuntime != null) springBoneRuntime.reset();
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         Choreographer.getInstance().postFrameCallback(frameCallback);
     }

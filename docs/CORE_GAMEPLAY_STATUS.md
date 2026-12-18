@@ -41,6 +41,13 @@ The legacy `nativeFrame()` path now measures elapsed wall-clock time with `std::
 
 The simulation step remains capped at six updates per rendered frame and elapsed time is clamped to 100 ms to avoid an unbounded catch-up spiral after stalls.
 
+## Startup rendering and touch HUD correction
+
+- The loading overlay now waits for both resource completion and a successful Filament `beginFrame` / `render` / `endFrame` cycle before dismissing. A scene initialization or frame exception stays visible as an error instead of being hidden after a fixed timeout.
+- The active render loop uses Choreographer vsync callbacks directly; FramePacer rejection heuristics no longer gate frames, avoiding a possible first-frame starvation path on devices where the pacing status repeatedly rejects presentation.
+- All action buttons are translucent circles again; the movement joystick remains circular and the backpack/panel layout remains rectangular.
+- This is a source-level correction. Device-specific black-screen reproduction and visual quality still require phone testing.
+
 ## Validation boundary
 
 - CI can validate Android ARM64 compilation and APK packaging.
@@ -50,6 +57,8 @@ The simulation step remains capped at six updates per rendered frame and elapsed
 ## UI visual direction
 
 - The HUD and backpack overlay use a consistent Rust-inspired survival-game visual language: dark translucent rectangular panels, square corners, thin desaturated green-gray borders, muted text and restrained amber highlights.
-- Action buttons are square translucent controls with simple white line icons; the movement joystick remains circular because it is an analog input surface.
+- Action buttons are translucent circular controls with simple white line icons; the movement joystick remains circular because it is an analog input surface.
+- Loading overlay dismissal is gated on both resource completion and a successfully presented first Filament frame. Render initialization/frame exceptions remain visible instead of being hidden as a completed load.
+- Choreographer already supplies display-vsync callbacks; FramePacer heuristics no longer gate rendering because repeated frame rejection could leave the primary SurfaceView black on some devices.
 - The backpack overlay includes a 6-column item grid, equipment-slot layout and bottom quickbar. Current resource/ammunition counts are displayed; equipment slots and quickbar are visual placeholders and are not yet connected to item drag/drop or equipment logic.
 - Loading progress and the model-preview entry use the same square, subdued treatment.

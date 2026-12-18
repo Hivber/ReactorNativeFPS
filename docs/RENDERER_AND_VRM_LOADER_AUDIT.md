@@ -6,23 +6,25 @@
 
 - 主游戏窗口已从旧 `GLSurfaceView` 主渲染切换为 Filament 1.75.0 `SurfaceView` + OpenGL ES 后端。
 - 主场景使用 Filament `Engine / Renderer / Scene / View / Camera` 和 gltfio `AssetLoader`，已接入仓库内批准的 GLB 世界模型，并通过实例共享模型资源。
-- 原有地形的顶点、法线、索引和既有纹理数据通过 JNI 导出；运行时将这些既有数据封装为 glTF/GLB 资源交给 Filament。没有增加新的地形形状或场景装饰几何体。
+- 当前地形并非导入的既有地形资产：`landscape.cpp` 通过噪声/三角函数生成 129×129 高度场网格，并合成 base-color、normal、ORM 纹理；JNI 将这些数据交给 Java，Java 再封装成运行时 GLB。该做法违反当前“不得程序生成地形/几何体”的要求，已登记为未解决阻塞项。
 - 既有 Kloofendal HDRI 通过同版本 Filament `cmgen` 生成 IBL / Skybox KTX；主场景使用 `KTX1Loader` 加载环境光和天空盒。
 - 主场景启用方向光、级联实时阴影；M1911 接入第一人称相机空间，第三人称时隐藏；开火事件驱动枪口点光和 HUD 屏幕闪光。
 - 游戏模拟通过固定 60 Hz 步进更新，与渲染帧率分离，避免 120 Hz 屏幕下移动速度翻倍。
-- 旧 GLES renderer 代码暂时保留作回退/对照，但 MainActivity 当前不再创建旧 GLSurfaceView，也不再调用旧 nativeFrame 主绘制入口。
+- 旧 GLES renderer、旧 cgltf GLB loader 和原生 VRM parser 仍编译在 so 中，但当前 MainActivity 不创建旧 GLSurfaceView，旧 `nativeFrame()` / `nativeLoadModel()` 入口没有接入活动游戏路径；它们不是已验证的可用回退。活动游戏画面由 Filament 渲染，C++ 负责模拟/Jolt 与地形数据供应。
 - CI 成功只证明 ARM64 APK 编译、资产生成和打包；尚不能代替真实 Android 设备的画面、触控、阴影、温度、内存和帧率验证。
 
 ### 当前仍未完成的验证/功能
 
 - 必须在真实 Android 设备上检查主场景是否正常显示、地形 UV/法线方向、模型位置与朝向、HDRI 曝光、阴影质量、Surface 重建和内存占用。
-- Filament 独立预览页现已重新开放 VRM 静态导入、VRMA 动作导入和 Humanoid 重定向；VRM 静态导入时保持静止，只有加载 VRMA 后才启用 Spring Bone。
+- Filament 预览页支持 VRM 静态导入、VRMA 骨骼动作重定向及 Spring Bone。当前已修正 VRM 静态模型不自动播放内嵌动画、VRM 1.0 Spring Bone 末端真实关节的虚拟尾节点，以及切换模型时旧运行时引用未释放的问题；这些改动仍需真实设备与 VRM/VRMA 样本验证。
 - VRM/VRMA 预览代码尚未经过真实设备验证；MToon、Expression 完整材质/表情驱动以及角色进入主游戏世界的入口仍需单独完成。
 - 实时枪口闪光目前包含短时点光和 HUD 屏幕闪光；尚未接入完整粒子系统。
 
-审计日期：2026-12-16  
+审计日期：2026-12-18  
 仓库：`Hivber/ReactorNativeFPS`  
-当前构建路线：Android 原生 C++ / GLES 3 + Filament 独立验证器 + 原生 VRM 扩展解析层。
+当前构建路线：Android Java/Filament 1.75.0 主渲染 + C++17/Jolt 5.7.0 游戏模拟/物理 + 当前仍待替换的程序生成地形数据。原生 cgltf/VRM 解析层属于旧 GLES 路径，尚未接入活动 Filament 角色运行时。
+
+> 以下第 1 节及其后部分内容保留为早期迁移记录；其中“GLSurfaceView 主渲染”“Filament 仅为预览”等历史描述已被本节第 0 节覆盖，不代表当前分支状态。
 
 ## 1. 工程基线
 
