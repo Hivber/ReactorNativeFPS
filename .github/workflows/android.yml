@@ -35,7 +35,12 @@ jobs:
           grep -Fq 'private static final float TREE_DRAW_DISTANCE = 100.0f;' "$source"
           if grep -Fq 'TREE_DRAW_DISTANCE = 140.0f' "$source"; then echo "::error::Obsolete 140 m tree draw distance"; exit 1; fi
           grep -Fq 'cellDx * cellDx + cellDz * cellDz <= cellReach * cellReach' "$source"
-          grep -Fq 'final float maxDistance = TREE_DRAW_DISTANCE + treeBounds[2];' "$source"
+          grep -Fq 'final float maxDistance = TREE_DRAW_DISTANCE;' "$source"
+          grep -Fq 'final float maxDistance = 100.0f;' "$source"
+          grep -Fq 'return distanceSquared <= TREE_DRAW_DISTANCE * TREE_DRAW_DISTANCE;' "$source"
+          grep -Fq 'Every world model uses the same 100 m horizontal distance rule.' "$source"
+          grep -Fq 'private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ)' "$source"
+          if grep -Fq 'halfHorizontalFov' "$source"; then echo "::error::World props must not be frustum-culled inside 100 m"; exit 1; fi
           if grep -Fq 'isWorldPropBoundsVisible(cell.bounds' "$source"; then echo "::error::Tree cells must not be frustum-culled"; exit 1; fi
           grep -Fq 'private static final float TREE_CULL_CELL_SIZE = 24.0f;' "$source"
           grep -Fq 'engine.setAutomaticInstancingEnabled(true);' "$source"
@@ -45,9 +50,7 @@ jobs:
           grep -Fq 'tree cull avg/max=' "$source"
           grep -Fq 'trees visible=%d/%d' "$source"
           grep -Fq 'scene visibility transitions=%d' "$source"
-          grep -Fq 'final float maxDistance = TREE_DRAW_DISTANCE + radius;' "$source"
           if grep -Fq 'halfHorizontalFov' "$source"; then echo "::error::World props must not be frustum-culled"; exit 1; fi
-          grep -Fq 'treeMaxDistance * treeMaxDistance' "$source"
           grep -Fq 'indirectLight.setIntensity(45000.0f)' "$source"
           physics=app/src/main/cpp/physics_world.cpp
           grep -Fq 'updateSettings.mStickToFloorStepDown = gJumpImpulseActive' "$physics"
@@ -61,13 +64,15 @@ jobs:
             echo "::error::Tree shadow casting must remain enabled."
             exit 1
           fi
-          grep -Fq 'weaponBoundsCenter[0] + weaponBoundsHalf[0] * 1.0f' "$source"
-          grep -Fq 'TREE_DRAW_DISTANCE + treeBounds[2]' "$source"
-          grep -Fq 'final float radius = Math.max(0.05f, bounds[2]);' "$source"
+          grep -Fq 'final float muzzleX = 0.683f;' "$source"
+          grep -Fq 'final float muzzleY = 0.594f;' "$source"
+          grep -Fq 'final float muzzleZ = 0.002f;' "$source"
           native=app/src/main/cpp/reactor_native.cpp
           if grep -Fq 'groundSeat' "$native"; then echo "::error::Fixed tree ground offset must not be used"; exit 1; fi
+          grep -Fq 'constexpr float maxDistance=100.0f;' "$native"
           grep -Fq 'landscapeHeight(prop.x,prop.z)' "$native"
-          grep -Fq 'fx+fz<=1.0f' app/src/main/cpp/landscape.cpp
+          landscape=app/src/main/cpp/landscape.cpp
+          grep -Fq 'Match the mesh index order: (a,c,b) and (b,c,d)' "$landscape"
           echo "Tree shadows, distance-only 100 m tree culling, muzzle anchor and terrain-grounding contracts passed."
 
   build:
