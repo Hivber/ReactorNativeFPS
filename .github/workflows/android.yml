@@ -60,10 +60,13 @@ jobs:
             echo "::error::Tree shadow casting must remain enabled."
             exit 1
           fi
-          grep -Fq 'weaponBoundsCenter[0] + weaponBoundsHalf[0] * 1.06f' "$source"
+          grep -Fq 'weaponBoundsCenter[0] + weaponBoundsHalf[0] * 1.0f' "$source"
+          grep -Fq 'TREE_DRAW_DISTANCE + treeBounds[2]' "$source"
+          grep -Fq 'final float radius = Math.max(0.05f, bounds[2]);' "$source"
           native=app/src/main/cpp/reactor_native.cpp
           if grep -Fq 'groundSeat' "$native"; then echo "::error::Fixed tree ground offset must not be used"; exit 1; fi
           grep -Fq 'landscapeHeight(prop.x,prop.z)' "$native"
+          grep -Fq 'fx+fz<=1.0f' app/src/main/cpp/landscape.cpp
           echo "Tree shadows, distance-only 100 m tree culling, muzzle anchor and terrain-grounding contracts passed."
 
   build:
