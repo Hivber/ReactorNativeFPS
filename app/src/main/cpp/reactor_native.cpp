@@ -191,7 +191,7 @@ static void preparePropModels(){
   float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
   for(int i=0;i<std::min(count,64);i++){minX=std::min(minX,boxes[i].minX);maxX=std::max(maxX,boxes[i].maxX);minY=std::min(minY,boxes[i].minY);maxY=std::max(maxY,boxes[i].maxY);minZ=std::min(minZ,boxes[i].minZ);maxZ=std::max(maxZ,boxes[i].maxZ);}
   float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("world prop model has invalid bounds: %s",info.name);continue;}
-  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfZ=(maxZ-minZ)*.5f;info.halfX=halfX;info.halfZ=halfZ;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.ready=true;
+  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;if(glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ)){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfZ=(maxZ-minZ)*.5f;info.halfX=halfX;info.halfZ=halfZ;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.ready=true;
   LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
  }
 }
