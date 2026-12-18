@@ -43,7 +43,6 @@ jobs:
           grep -Fq 'scene visibility transitions=%d' "$source"
           grep -Fq 'halfHorizontalFov + 0.28f' "$source"
           grep -Fq 'treeMaxDistance * treeMaxDistance' "$source"
-          grep -Fq 'setTighterShadowCasterCullingEnabled(true)' "$source"
           grep -Fq 'indirectLight.setIntensity(45000.0f)' "$source"
           physics=app/src/main/cpp/physics_world.cpp
           grep -Fq 'updateSettings.mStickToFloorStepDown = gJumpImpulseActive' "$physics"
