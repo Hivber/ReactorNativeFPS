@@ -9,6 +9,7 @@ import android.view.Surface;
 import android.view.SurfaceView;
 import android.util.Log;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 
 import com.google.android.filament.Box;
@@ -20,6 +21,10 @@ import com.google.android.filament.EntityManager;
 import com.google.android.filament.LightManager;
 import com.google.android.filament.IndirectLight;
 import com.google.android.filament.Texture;
+import com.google.android.filament.TextureSampler;
+import com.google.android.filament.Material;
+import com.google.android.filament.IndexBuffer;
+import com.google.android.filament.VertexBuffer;
 import com.google.android.filament.Renderer;
 import com.google.android.filament.RenderableManager;
 import com.google.android.filament.MaterialInstance;
@@ -174,6 +179,22 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private boolean weaponVisible = true;
     private int muzzleLightEntity;
     private int lastShotEvent;
+    private int lastBulletDecalShotEvent = -1;
+    private Material bulletDecalMaterial;
+    private MaterialInstance bulletDecalMaterialInstance;
+    private Texture bulletDecalTexture;
+    private final List<BulletDecal> bulletDecals = new ArrayList<>();
+
+    private static final class BulletDecal {
+        final int entity;
+        final VertexBuffer vertices;
+        final IndexBuffer indices;
+        BulletDecal(int entity, VertexBuffer vertices, IndexBuffer indices) {
+            this.entity = entity;
+            this.vertices = vertices;
+            this.indices = indices;
+        }
+    }
     private float muzzleFlashRemaining;
     private long lastSimulationFrameNanos;
     private long lastTargetPollNanos;
@@ -332,6 +353,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         materialProvider = new UbershaderProvider(engine);
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
         resourceLoader = new ResourceLoader(engine, true);
+        initializeBulletDecalResources();
 
         sunLightEntity = EntityManager.get().create();
         LightManager.ShadowOptions sunShadows = new LightManager.ShadowOptions();
@@ -425,6 +447,170 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             int count;
             while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
             return output.toByteArray();
+        }
+    }
+
+    private void initializeBulletDecalResources() {
+        try {
+            byte[] materialBytes = readAsset("filament/materials/bullet_hole.filamat");
+            bulletDecalMaterial = new Material.Builder()
+                    .payload(ByteBuffer.wrap(materialBytes), materialBytes.length)
+                    .build(engine);
+            bulletDecalMaterialInstance = bulletDecalMaterial.createInstance();
+
+            byte[] png = readAsset("vfx/bullet_hole.png");
+            Bitmap bitmap = BitmapFactory.decodeByteArray(png, 0, png.length);
+            if (bitmap == null) throw new IllegalStateException("bullet_hole.png decode failed");
+            int width = bitmap.getWidth(), height = bitmap.getHeight();
+            int[] argb = new int[width * height];
+            bitmap.getPixels(argb, 0, width, 0, 0, width, height);
+            ByteBuffer rgba = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder());
+            for (int color : argb) {
+                rgba.put((byte) ((color >> 16) & 0xff));
+                rgba.put((byte) ((color >> 8) & 0xff));
+                rgba.put((byte) (color & 0xff));
+                rgba.put((byte) ((color >>> 24) & 0xff));
+            }
+            rgba.flip();
+            bulletDecalTexture = new Texture.Builder()
+                    .width(width).height(height).levels(1)
+                    .sampler(Texture.Sampler.SAMPLER_2D)
+                    .format(Texture.InternalFormat.SRGB8_A8)
+                    .build(engine);
+            bulletDecalTexture.setImage(engine, 0,
+                    new Texture.PixelBufferDescriptor(rgba, Texture.Format.RGBA, Texture.Type.UBYTE));
+            bitmap.recycle();
+            bulletDecalMaterialInstance.setParameter("decalTexture", bulletDecalTexture, new TextureSampler());
+            Log.i(TAG, "World-space bullet decal material and texture ready");
+        } catch (Throwable error) {
+            Log.e(TAG, "World-space bullet decal initialization failed", error);
+            if (bulletDecalTexture != null) { engine.destroyTexture(bulletDecalTexture); bulletDecalTexture = null; }
+            if (bulletDecalMaterialInstance != null) {
+                engine.destroyMaterialInstance(bulletDecalMaterialInstance);
+                bulletDecalMaterialInstance = null;
+            }
+            if (bulletDecalMaterial != null) { engine.destroyMaterial(bulletDecalMaterial); bulletDecalMaterial = null; }
+        }
+    }
+
+    private static float[] cross3(float ax, float ay, float az, float bx, float by, float bz) {
+        return new float[]{ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx};
+    }
+
+    private static float[] normalize3(float x, float y, float z) {
+        float length = (float) Math.sqrt(x * x + y * y + z * z);
+        if (length < 1.0e-6f) return new float[]{0.0f, 1.0f, 0.0f};
+        return new float[]{x / length, y / length, z / length};
+    }
+
+    private void clearBulletDecals() {
+        for (BulletDecal decal : bulletDecals) {
+            try { scene.remove(decal.entity); } catch (Throwable ignored) { }
+            try { engine.destroyEntity(decal.entity); } catch (Throwable ignored) { }
+            try { EntityManager.get().destroy(decal.entity); } catch (Throwable ignored) { }
+            try { engine.destroyVertexBuffer(decal.vertices); } catch (Throwable ignored) { }
+            try { engine.destroyIndexBuffer(decal.indices); } catch (Throwable ignored) { }
+        }
+        bulletDecals.clear();
+    }
+
+    private void syncBulletDecals(int shotEvents) {
+        if (shotEvents == lastBulletDecalShotEvent) return;
+        lastBulletDecalShotEvent = shotEvents;
+        if (bulletDecalMaterialInstance == null || bulletDecalTexture == null) return;
+        float[] marks = MainActivity.filamentBulletMarks();
+        clearBulletDecals();
+        if (marks == null) return;
+        int count = Math.min(5, marks.length / 7);
+        for (int i = 0; i < count; i++) {
+            int at = i * 7;
+            createBulletDecal(marks[at], marks[at + 1], marks[at + 2],
+                    marks[at + 3], marks[at + 4], marks[at + 5], marks[at + 6]);
+        }
+    }
+
+    private void createBulletDecal(float px, float py, float pz,
+            float nx, float ny, float nz, float spin) {
+        if (!Float.isFinite(px) || !Float.isFinite(py) || !Float.isFinite(pz)
+                || !Float.isFinite(nx) || !Float.isFinite(ny) || !Float.isFinite(nz)
+                || !Float.isFinite(spin)) return;
+        float[] normal = normalize3(nx, ny, nz);
+        float rx = Math.abs(normal[1]) < 0.9f ? 0.0f : 1.0f;
+        float ry = Math.abs(normal[1]) < 0.9f ? 1.0f : 0.0f;
+        float[] tangent = normalize3(
+                ry * normal[2] - 0.0f * normal[1],
+                0.0f * rx - rx * normal[2],
+                rx * normal[1] - ry * normal[0]);
+        float[] bitangent = cross3(normal[0], normal[1], normal[2],
+                tangent[0], tangent[1], tangent[2]);
+        float cs = (float) Math.cos(spin), sn = (float) Math.sin(spin);
+        float tx = tangent[0] * cs + bitangent[0] * sn;
+        float ty = tangent[1] * cs + bitangent[1] * sn;
+        float tz = tangent[2] * cs + bitangent[2] * sn;
+        float bx = bitangent[0] * cs - tangent[0] * sn;
+        float by = bitangent[1] * cs - tangent[1] * sn;
+        float bz = bitangent[2] * cs - tangent[2] * sn;
+
+        final float halfSize = 0.055f;
+        final float offset = 0.004f;
+        float cx = px + normal[0] * offset, cy = py + normal[1] * offset, cz = pz + normal[2] * offset;
+        float[][] corners = {
+                {-1.0f, -1.0f, 0.0f, 1.0f},
+                { 1.0f, -1.0f, 1.0f, 1.0f},
+                { 1.0f,  1.0f, 1.0f, 0.0f},
+                {-1.0f,  1.0f, 0.0f, 0.0f}
+        };
+        ByteBuffer vertexData = ByteBuffer.allocateDirect(4 * 5 * 4).order(ByteOrder.nativeOrder());
+        float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY, minZ = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
+        for (float[] corner : corners) {
+            float x = cx + (tx * corner[0] + bx * corner[1]) * halfSize;
+            float y = cy + (ty * corner[0] + by * corner[1]) * halfSize;
+            float z = cz + (tz * corner[0] + bz * corner[1]) * halfSize;
+            vertexData.putFloat(x).putFloat(y).putFloat(z).putFloat(corner[2]).putFloat(corner[3]);
+            minX = Math.min(minX, x); minY = Math.min(minY, y); minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); maxZ = Math.max(maxZ, z);
+        }
+        vertexData.flip();
+        VertexBuffer vertexBuffer = null;
+        IndexBuffer indexBuffer = null;
+        int entity = 0;
+        try {
+            vertexBuffer = new VertexBuffer.Builder()
+                    .vertexCount(4).bufferCount(1)
+                    .attribute(VertexBuffer.VertexAttribute.POSITION, 0,
+                            VertexBuffer.AttributeType.FLOAT3, 0, 20)
+                    .attribute(VertexBuffer.VertexAttribute.UV0, 0,
+                            VertexBuffer.AttributeType.FLOAT2, 12, 20)
+                    .build(engine);
+            vertexBuffer.setBufferAt(engine, 0, vertexData);
+            ByteBuffer indexData = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder());
+            indexData.putShort((short) 0).putShort((short) 1).putShort((short) 2)
+                    .putShort((short) 0).putShort((short) 2).putShort((short) 3).flip();
+            indexBuffer = new IndexBuffer.Builder().indexCount(6)
+                    .bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine);
+            indexBuffer.setBuffer(engine, indexData);
+            entity = EntityManager.get().create();
+            new RenderableManager.Builder(1)
+                    .boundingBox(new Box((minX + maxX) * 0.5f, (minY + maxY) * 0.5f,
+                            (minZ + maxZ) * 0.5f,
+                            Math.max(0.01f, (maxX - minX) * 0.5f),
+                            Math.max(0.01f, (maxY - minY) * 0.5f),
+                            Math.max(0.01f, (maxZ - minZ) * 0.5f)))
+                    .material(0, bulletDecalMaterialInstance)
+                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, 0, 6)
+                    .culling(false).castShadows(false).receiveShadows(false)
+                    .build(engine, entity);
+            scene.addEntity(entity);
+            bulletDecals.add(new BulletDecal(entity, vertexBuffer, indexBuffer));
+        } catch (Throwable error) {
+            Log.w(TAG, "Unable to create one world-space bullet decal", error);
+            if (entity != 0) {
+                try { engine.destroyEntity(entity); } catch (Throwable ignored) { }
+                try { EntityManager.get().destroy(entity); } catch (Throwable ignored) { }
+            }
+            if (vertexBuffer != null) try { engine.destroyVertexBuffer(vertexBuffer); } catch (Throwable ignored) { }
+            if (indexBuffer != null) try { engine.destroyIndexBuffer(indexBuffer); } catch (Throwable ignored) { }
         }
     }
 
@@ -962,6 +1148,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 : Math.max(0.0f, Math.min(0.10f, (frameTimeNanos - lastSimulationFrameNanos) / 1_000_000_000.0f));
         lastSimulationFrameNanos = frameTimeNanos;
         long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
+        syncBulletDecals(MainActivity.filamentShotEventCount());
         syncCollectedWorldProps();
         if (lastTargetPollNanos == 0L || frameTimeNanos - lastTargetPollNanos >= 100_000_000L) {
             lastTargetPollNanos = frameTimeNanos;
@@ -1114,6 +1301,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     resourceLoader.asyncCancelLoad();
                     asyncResourceLoadInFlight = false;
                 }
+                clearBulletDecals();
                 for (int[] entities : ownedEntitySets) {
                     try { scene.removeEntities(entities); } catch (Throwable ignored) { }
                 }
@@ -1126,6 +1314,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (resourceLoader != null) resourceLoader.destroy();
                 if (assetLoader != null) assetLoader.destroy();
                 if (materialProvider != null) materialProvider.destroy();
+                if (bulletDecalMaterialInstance != null) engine.destroyMaterialInstance(bulletDecalMaterialInstance);
+                if (bulletDecalMaterial != null) engine.destroyMaterial(bulletDecalMaterial);
+                if (bulletDecalTexture != null) engine.destroyTexture(bulletDecalTexture);
+                bulletDecalMaterialInstance = null; bulletDecalMaterial = null; bulletDecalTexture = null;
                 if (indirectLight != null) engine.destroyIndirectLight(indirectLight);
                 if (iblCubemap != null) engine.destroyTexture(iblCubemap);
                 if (skybox != null) engine.destroySkybox(skybox);
