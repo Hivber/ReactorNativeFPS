@@ -19,7 +19,23 @@ static float clampf(float v,float a,float b){return std::max(a,std::min(b,v));}
 static float hash(float x,float z){float v=sinf(x*127.1f+z*311.7f)*43758.5453f;return v-floorf(v);}
 static float noise(float x,float z){float ix=floorf(x),iz=floorf(z),fx=x-ix,fz=z-iz;fx=fx*fx*(3-2*fx);fz=fz*fz*(3-2*fz);return (hash(ix,iz)*(1-fx)+hash(ix+1,iz)*fx)*(1-fz)+(hash(ix,iz+1)*(1-fx)+hash(ix+1,iz+1)*fx)*fz;}
 static float terrain(float x,float z){float broad=noise(x*.018f+20,z*.018f+30)-.5f;float hills=sinf(x*.043f+z*.019f)*1.65f+cosf(z*.052f-x*.014f)*1.15f;float ridges=fabsf(sinf(x*.027f+z*.035f))*.8f;return hills+broad*5.2f+ridges-1.1f;}
-float landscapeHeight(float x,float z){return terrain(x,z);}
+// Sample the exact triangulated surface rendered by the terrain mesh. Sampling the
+// analytic height function directly can place props between grid vertices above or
+// below the visible triangles, which is especially noticeable at tree roots.
+float landscapeHeight(float x,float z){
+ const float spacing=200.0f/(GRID-1);
+ const float gx=clampf((x+100.0f)/spacing,0.0f,(float)(GRID-1));
+ const float gz=clampf((z+100.0f)/spacing,0.0f,(float)(GRID-1));
+ const int ix=std::min(GRID-2,(int)floorf(gx));
+ const int iz=std::min(GRID-2,(int)floorf(gz));
+ const float fx=gx-(float)ix,fz=gz-(float)iz;
+ const float x0=-100.0f+(float)ix*spacing,z0=-100.0f+(float)iz*spacing;
+ const float h00=terrain(x0,z0),h10=terrain(x0+spacing,z0);
+ const float h01=terrain(x0,z0+spacing),h11=terrain(x0+spacing,z0+spacing);
+ // Match the mesh index order: (a,c,b) and (b,c,d), split along b-c.
+ if(fx+fz<=1.0f) return h00+fx*(h10-h00)+fz*(h01-h00);
+ return h11+(1.0f-fx)*(h01-h11)+(1.0f-fz)*(h10-h11);
+}
 bool landscapeCopyCollisionHeights(float* outSamples,int capacity,int* outCount,
                                    float* outOriginX,float* outOriginZ,float* outSpacing){
  if(!outSamples||capacity<GRID*GRID||!outCount||!outOriginX||!outOriginZ||!outSpacing)return false;
