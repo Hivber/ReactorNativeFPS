@@ -100,6 +100,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<int[]> ownedEntitySets = new ArrayList<>();
     private final List<FilamentAsset> pendingResourceAssets = new ArrayList<>();
     private final Map<Integer, int[]> worldPropEntities = new HashMap<>();
+    // World-space X/Z, conservative horizontal bounding radius, and draw distance.
+    private final Map<Integer, float[]> worldPropCullData = new HashMap<>();
+    private final Map<Integer, Boolean> worldPropVisible = new HashMap<>();
     private int lastPickupEvent;
     private final List<List<int[]>> pendingEntitySets = new ArrayList<>();
     private int nextResourceAssetIndex;
@@ -371,7 +374,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     disableShadowsForEntities(instanceEntities);
                 }
                 instanceEntitySets.add(instanceEntities);
-                worldPropEntities.put(Math.round(props[i]), instanceEntities);
+                int propId = Math.round(props[i]);
+                worldPropEntities.put(propId, instanceEntities);
+                float radius = (float) Math.sqrt(half[0] * half[0] + half[2] * half[2]) * props[i + 6];
+                float maxDistance = model == 2 ? 52.0f : (model == 11 ? 140.0f : (model == 10 ? 65.0f : 92.0f));
+                worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
+                worldPropVisible.put(propId, true);
             }
             if (!instanceEntitySets.isEmpty()) {
                 pendingResourceAssets.add(asset);
@@ -628,7 +636,48 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             Map.Entry<Integer, int[]> entry = iterator.next();
             if (!activeIds.contains(entry.getKey())) {
                 scene.removeEntities(entry.getValue());
+                worldPropCullData.remove(entry.getKey());
+                worldPropVisible.remove(entry.getKey());
                 iterator.remove();
+            }
+        }
+    }
+
+    // Conservative CPU-side culling for existing GLB instances. This does not alter
+    // their transforms, counts, assets, materials, or authored geometry; it only
+    // detaches instances that cannot contribute to the current camera view.
+    private void updateWorldPropVisibility(float[] cameraState) {
+        if (!resourcesReady || cameraState == null || cameraState.length < 7 || worldPropEntities.isEmpty()) return;
+        final float eyeX = cameraState[0], eyeZ = cameraState[2];
+        float forwardX = cameraState[3] - eyeX;
+        float forwardZ = cameraState[5] - eyeZ;
+        float forwardLength = (float) Math.sqrt(forwardX * forwardX + forwardZ * forwardZ);
+        if (forwardLength < 1.0e-5f) return;
+        forwardX /= forwardLength;
+        forwardZ /= forwardLength;
+        final float aspect = (float) Math.max(1, getWidth()) / (float) Math.max(1, getHeight());
+        final float verticalFov = Math.max(0.2f, Math.min(2.4f, cameraState[6]));
+        final float halfHorizontalFov = (float) Math.atan(Math.tan(verticalFov * 0.5f) * aspect);
+        for (Map.Entry<Integer, int[]> entry : worldPropEntities.entrySet()) {
+            float[] bounds = worldPropCullData.get(entry.getKey());
+            if (bounds == null) continue;
+            float dx = bounds[0] - eyeX;
+            float dz = bounds[1] - eyeZ;
+            float distanceSquared = dx * dx + dz * dz;
+            float distance = (float) Math.sqrt(distanceSquared);
+            float radius = Math.max(0.05f, bounds[2]);
+            boolean visible = distance <= bounds[3] + radius;
+            if (visible && distance > radius + 0.01f) {
+                float along = (dx * forwardX + dz * forwardZ) / distance;
+                float angularRadius = (float) Math.atan2(radius, distance);
+                float limit = (float) Math.cos(Math.min(3.05f, halfHorizontalFov + angularRadius + 0.08f));
+                visible = along >= limit;
+            }
+            boolean wasVisible = Boolean.TRUE.equals(worldPropVisible.get(entry.getKey()));
+            if (visible != wasVisible) {
+                if (visible) scene.addEntities(entry.getValue());
+                else scene.removeEntities(entry.getValue());
+                worldPropVisible.put(entry.getKey(), visible);
             }
         }
     }
@@ -688,6 +737,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 lastProjectionAspect = projectionAspect;
             }
         }
+        updateWorldPropVisibility(state);
         // Do not call AssetLoader.gc() while the scene is alive.
         // Filament's asset GC can invalidate Animator handles that are still reachable
         // through retained FilamentInstance objects; renderFrame() must never query

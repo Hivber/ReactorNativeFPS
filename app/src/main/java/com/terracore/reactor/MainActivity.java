@@ -34,7 +34,7 @@ import java.security.SecureRandom;
 
 public final class MainActivity extends Activity {
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
- private FilamentGameView game;private HudView hud;private LoadingView loading;private GameRenderer audioBridge;
+ private FilamentGameView game;private HudView hud;private LoadingView loading;private GameRenderer audioBridge;private long lastHudRefreshNanos;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
  @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
  @Override protected void onDestroy(){if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
- void pollAudio(long audioState){int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB)hud.refreshIfChanged(shotEvent);}
+ void pollAudio(long audioState){int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;long now=System.nanoTime();if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB&&(lastHudRefreshNanos==0L||now-lastHudRefreshNanos>=100_000_000L)){lastHudRefreshNanos=now;hud.refreshIfChanged(shotEvent);}}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
  static void filamentPrepareTerrain(){GameRenderer.nativePrepareFilament();}
