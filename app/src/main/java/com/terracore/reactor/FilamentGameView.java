@@ -481,7 +481,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     cell.add(propId, instanceEntities, props[i + 2], props[i + 4], radius);
                     treePropCellKeys.put(propId, cellKey);
                 } else {
-                    float maxDistance = 100.0f;
+                    final float maxDistance = 100.0f;
                     worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
                     worldPropVisible.put(propId, true);
                     nonTreeWorldPropEntities.put(propId, instanceEntities);
