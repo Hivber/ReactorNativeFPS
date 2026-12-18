@@ -10,6 +10,36 @@ permissions:
   contents: read
   actions: read
 jobs:
+  audit-tree-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Inspect approved tree GLB geometry, alpha modes and texture dimensions
+        run: python3 scripts/audit_tree_assets.py
+
+  tree-render-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce tree quality and visibility invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=app/src/main/java/com/terracore/reactor/FilamentGameView.java
+          grep -Fq 'private static final boolean ENABLE_SHADOWS = true;' "$source"
+          grep -Fq 'private static final float TREE_DRAW_DISTANCE = 140.0f;' "$source"
+          grep -Fq 'private static final float TREE_CULL_CELL_SIZE = 24.0f;' "$source"
+          if grep -Eq 'model == 11[^;]*(disableShadowsForEntities|setCastShadows)' "$source"; then
+            echo "::error::Tree shadow casting must remain enabled."
+            exit 1
+          fi
+          echo "Tree shadows, 140 m draw distance and spatial-cell culling contracts passed."
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
