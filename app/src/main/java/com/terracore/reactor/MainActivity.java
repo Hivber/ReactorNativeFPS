@@ -212,7 +212,7 @@ public final class MainActivity extends Activity {
    inventoryText(c,"角色",charL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
    inventoryText(c,"装备状态",charL+w*.014f,bodyTop+h*.069f,h*.016f,0xff91a39a,false,Paint.Align.LEFT);
    // neutral stylized silhouette; no unprovided character asset is fabricated
-   float cx=(charL+charR)*.52f,cy=bodyTop+(bodyBottom-bodyTop)*.54f,unit=h*.105f;
+   float cx=(charL+charR)*.52f,cy=bodyTop+(bodyBottom-bodyTop)*.54f,unit=h*.078f;
    p.setStyle(Paint.Style.FILL);p.setColor(0xff718078);c.drawCircle(cx,cy-unit*1.70f,unit*.34f,p);
    rounded(c,cx-unit*.42f,cy-unit*1.28f,cx+unit*.42f,cy+unit*.42f,unit*.22f,0xff58655f,false);
    rounded(c,cx-unit*.88f,cy-unit*1.18f,cx-unit*.48f,cy+unit*.18f,unit*.16f,0xff58655f,false);
@@ -222,8 +222,8 @@ public final class MainActivity extends Activity {
    // equipment chips on both sides of the silhouette
    String[] gear={"头部","胸部","腿部","主武器","副武器","背包"};
    for(int i=0;i<gear.length;i++){
-    int col=i%2,row=i/2;float gx=charL+w*(col==0?.014f:.205f),gy=bodyTop+h*(.105f+row*.185f);
-    float gw=w*.174f,gh=h*.105f;
+    int col=i%2,row=i/2;float gx=charL+w*(col==0?.012f:.255f),gy=bodyTop+h*(.105f+row*.185f);
+    float gw=w*.115f,gh=h*.105f;
     rounded(c,gx,gy,gx+gw,gy+gh,h*.009f,0x663d4b45,false);
     rounded(c,gx,gy,gx+gw,gy+gh,h*.009f,0x66849388,true);
     inventoryText(c,gear[i],gx+gw*.5f,gy+gh*.60f,h*.018f,0xffcbd5ce,false,Paint.Align.CENTER);
