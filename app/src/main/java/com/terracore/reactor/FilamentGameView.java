@@ -850,7 +850,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 float[] treeBounds = cell.propBounds.get(i);
                 float treeDx = treeBounds[0] - eyeX;
                 float treeDz = treeBounds[1] - eyeZ;
-                final float maxDistance = TREE_DRAW_DISTANCE + treeBounds[2];
+                final float maxDistance = TREE_DRAW_DISTANCE;
                 boolean visible = treeDx * treeDx + treeDz * treeDz <= maxDistance * maxDistance;
                 boolean wasVisible = cell.propVisible.get(i);
                 totalTrees++;
