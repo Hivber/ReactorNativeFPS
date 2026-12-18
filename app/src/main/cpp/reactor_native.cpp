@@ -404,7 +404,16 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetRenderSize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);}
 static void updateGameSimulation(){
  float moveVX=0.0f,moveVZ=0.0f;
- if(moving){const float speed=crouched?3.3f:6.3f,fx=-sinf(yaw),fz=-cosf(yaw),rx=cosf(yaw),rz=-sinf(yaw);moveVX=(joyY*fx+joyX*rx)*speed;moveVZ=(joyY*fz+joyX*rz)*speed;}
+ if(moving){
+  const float speed=crouched?3.3f:6.3f;
+  // Normalize the virtual stick so diagonal movement never exceeds straight-line speed.
+  const float inputLength=std::sqrt(joyX*joyX+joyY*joyY);
+  const float inputScale=inputLength>1.0f?1.0f/inputLength:1.0f;
+  const float inputX=joyX*inputScale,inputY=joyY*inputScale;
+  const float fx=-sinf(yaw),fz=-cosf(yaw),rx=cosf(yaw),rz=-sinf(yaw);
+  moveVX=(inputY*fx+inputX*rx)*speed;
+  moveVZ=(inputY*fz+inputX*rz)*speed;
+ }
  const bool requestJump=jumpRequested.exchange(false,std::memory_order_relaxed);
  float physicsX=px,physicsFeetY=landscapeHeight(px,pz)+jumpOffset,physicsZ=pz;bool grounded=false;
  if(physicsWorldMoveCharacter(moveVX,moveVZ,requestJump,1.0f/60.0f,&physicsX,&physicsFeetY,&physicsZ,&grounded)){
