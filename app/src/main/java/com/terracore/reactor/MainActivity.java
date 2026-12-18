@@ -286,7 +286,7 @@ public final class MainActivity extends Activity {
    int shot=game.shotEventCount();
    if(shot!=lastShotFlashEvent){lastShotFlashEvent=shot;flashUntilMs=System.currentTimeMillis()+105;smokeUntilMs=System.currentTimeMillis()+310;}
    long now=System.currentTimeMillis(),remaining=flashUntilMs-now,smokeRemaining=smokeUntilMs-now;
-   float cx=w*.80f,cy=h*.70f,unit=Math.min(w,h);
+   float cx=w*.66f,cy=h*.62f,unit=Math.min(w,h);
    p.setStyle(Paint.Style.FILL);p.setShader(null);p.setFilterBitmap(true);
    if(remaining>0){
     float fade=Math.min(1f,remaining/105f),size=unit*.205f;
