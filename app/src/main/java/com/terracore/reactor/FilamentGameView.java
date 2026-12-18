@@ -65,13 +65,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private static final float SHADOW_DISTANCE = 100.0f;
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
-            "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass", "tree"
+            "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass", "tree_animate"
     };
     private static final String[] PROP_FILES = {
             "models/barrel.glb", "models/ammo_box.glb", "models/treasure_chest.glb",
             "models/stone.glb", "models/iron_ore_free.glb", "models/coal_burlap.glb",
             "models/wooden_box.glb", "models/wooden_storage_box.glb", "models/lowpoly_bonfire.glb",
-            "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb", "models/tree.glb"
+            "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb", "models/tree_animate.glb"
     };
 
     // Spatial cells are only a broad phase; every world model shares the same 100 m limit.
