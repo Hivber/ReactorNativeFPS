@@ -14,6 +14,9 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.Color;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.util.SparseIntArray;
 import android.view.Gravity;
 import android.widget.FrameLayout;
@@ -28,14 +31,15 @@ import android.media.SoundPool;
 import java.security.SecureRandom;
 
 public final class MainActivity extends Activity {
- private GameView game;private HudView hud;private LoadingView loading;
+ private FilamentGameView game;private HudView hud;private LoadingView loading;private GameRenderer audioBridge;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
   FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
-  game=new GameView();root.addView(game,new FrameLayout.LayoutParams(-1,-1));
+  audioBridge=new GameRenderer(this);
+  game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
   TextView preview=new TextView(this);preview.setText("3D模型预览");preview.setTextColor(Color.WHITE);preview.setTextSize(12);preview.setPadding(16,10,16,10);preview.setBackgroundColor(0xCC203234);preview.setClickable(true);preview.setOnClickListener(v->startActivity(new Intent(MainActivity.this,FilamentPreviewActivity.class)));FrameLayout.LayoutParams previewParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);previewParams.topMargin=18;previewParams.rightMargin=22;root.addView(preview,previewParams);
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
@@ -43,6 +47,25 @@ public final class MainActivity extends Activity {
  }
  @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
+ void pollAudio(){if(audioBridge!=null)audioBridge.pollAudio();}
+ void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
+ static void filamentPrepareTerrain(){GameRenderer.nativePrepareFilament();}
+ static boolean filamentLoadModel(String name,byte[] bytes){return GameRenderer.nativeLoadModel(name,bytes);}
+ static void filamentSetWorldSeed(long seed){GameRenderer.nativeSetWorldSeed(seed);}
+ static void filamentSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ){GameRenderer.nativeSetModelBounds(name,minX,minY,minZ,maxX,maxY,maxZ);}
+ static float[] filamentWorldProps(){return GameRenderer.nativeGetWorldProps();}
+ static void filamentCameraState(float[] out){GameRenderer.nativeGetCameraState(out);}
+ static void filamentWeaponTransform(float[] out){GameRenderer.nativeGetWeaponTransform(out);}
+ static float[] filamentTerrainVertices(){return GameRenderer.nativeGetTerrainVertices();}
+ static int[] filamentTerrainIndices(){return GameRenderer.nativeGetTerrainIndices();}
+ static byte[] filamentTerrainTexture(int index){return GameRenderer.nativeGetTerrainTexture(index);}
+ static int[] filamentHudStats(){return GameRenderer.nativeGetHudStats();}
+ static int filamentShotEventCount(){return GameRenderer.nativeGetShotEventCount();}
+ static void filamentSimulationTick(float deltaSeconds){GameRenderer.nativeSimulationTick(deltaSeconds);}
+ static void filamentSetRenderSize(int w,int h){GameRenderer.nativeSetRenderSize(w,h);}
+ static void filamentTouch(int id,int action,float x,float y,int w,int h){GameRenderer.nativeTouch(id,action,x,y,w,h);}
+ static void filamentControl(int id,boolean down){GameRenderer.nativeControl(id,down);}
+ static void filamentReleaseTouches(){GameRenderer.nativeReleaseTouches();}
 
  private final class LoadingView extends View {
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int progress=0;private String message="正在准备战场";private long finishAt=0;
@@ -61,9 +84,9 @@ public final class MainActivity extends Activity {
    if(progress>=100){if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);return;}postInvalidateDelayed(80);}
   }
  }
- private final class GameView extends GLSurfaceView {
+ private final class LegacyGameView extends GLSurfaceView {
   private final GameRenderer renderer;
-  GameView(){super(MainActivity.this);setEGLContextClientVersion(3);setPreserveEGLContextOnPause(true);renderer=new GameRenderer(MainActivity.this);setRenderer(renderer);setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);}
+  LegacyGameView(){super(MainActivity.this);setEGLContextClientVersion(3);setPreserveEGLContextOnPause(true);renderer=new GameRenderer(MainActivity.this);setRenderer(renderer);setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);}
   private void send(int action,int i,MotionEvent e){final int id=e.getPointerId(i);final float x=e.getX(i),y=e.getY(i);final int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
   @Override public boolean onTouchEvent(MotionEvent e){int a=e.getActionMasked(),i=e.getActionIndex();switch(a){case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_POINTER_DOWN:send(0,i,e);break;case MotionEvent.ACTION_MOVE:for(int p=0;p<e.getPointerCount();p++)send(1,p,e);break;case MotionEvent.ACTION_POINTER_UP:case MotionEvent.ACTION_UP:send(2,i,e);break;case MotionEvent.ACTION_CANCEL:queueEvent(renderer::releaseAllTouches);break;default:break;}return true;}
   void releaseTouches(){queueEvent(renderer::releaseAllTouches);}
@@ -72,7 +95,7 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false;private int lastShotFlashEvent=0;private long flashUntilMs=0;
   HudView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
@@ -126,7 +149,23 @@ public final class MainActivity extends Activity {
    p.setColor(reloading?0xffffd27a:0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.018f);c.drawText(reloading?"换弹中":"弹药",w*.815f,h*.845f,p);
    p.setColor(0xcc0d171b);c.drawRoundRect(w*.025f,h*.045f,w*.205f,h*.105f,10,10,p);p.setColor(0xffdce8e2);p.setTextSize(h*.019f);c.drawText("生命值  "+health+"%",w*.04f,h*.073f,p);p.setColor(0xff34423e);c.drawRoundRect(w*.04f,h*.082f,w*.19f,h*.093f,5,5,p);p.setColor(health<=25?0xffed6558:0xff78c79a);c.drawRoundRect(w*.04f,h*.082f,w*(.04f+.15f*Math.max(0,Math.min(100,health))/100f),h*.093f,5,5,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
-   postInvalidateDelayed(120);
+   drawMuzzleFlash(c,w,h);
+   postInvalidateDelayed(System.currentTimeMillis()<flashUntilMs?16:33);
+  }
+  private void drawMuzzleFlash(Canvas c,float w,float h){
+   if(thirdPersonMode)return;
+   int shot=game.shotEventCount();
+   if(shot!=lastShotFlashEvent){lastShotFlashEvent=shot;flashUntilMs=System.currentTimeMillis()+75;}
+   long remaining=flashUntilMs-System.currentTimeMillis();if(remaining<=0)return;
+   float fade=Math.min(1f,remaining/75f),cx=w*.80f,cy=h*.70f,r=Math.min(w,h)*(.075f+.02f*fade);
+   p.setStyle(Paint.Style.FILL);p.setShader(new RadialGradient(cx,cy,r,new int[]{0xffffffff,0xffffe3a0,0xffff9b32,0x00ff6a00},null,Shader.TileMode.CLAMP));
+   c.drawCircle(cx,cy,r,p);p.setShader(null);
+   Path flash=new Path();int spikes=10;
+   for(int i=0;i<spikes*2;i++){double a=-Math.PI/2.0+i*Math.PI/spikes;float rr=(i&1)==0?r:r*.22f;float x=cx+(float)Math.cos(a)*rr;float y=cy+(float)Math.sin(a)*rr;if(i==0)flash.moveTo(x,y);else flash.lineTo(x,y);}
+   flash.close();p.setColor(0xfffff5cf);p.setAlpha((int)(255*fade));c.drawPath(flash,p);p.setAlpha(255);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,r*.055f));p.setColor(0xffffc36b);
+   for(int i=0;i<6;i++){double a=-Math.PI/2.0+i*Math.PI/3.0;float x1=cx+(float)Math.cos(a)*r*.72f,y1=cy+(float)Math.sin(a)*r*.72f;float x2=cx+(float)Math.cos(a)*r*1.35f,y2=cy+(float)Math.sin(a)*r*1.35f;c.drawLine(x1,y1,x2,y2,p);}
+   p.setStyle(Paint.Style.FILL);
   }
   void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();stickPointer=-1;invalidate();}
   @Override public boolean onTouchEvent(MotionEvent e){
@@ -149,7 +188,7 @@ public final class MainActivity extends Activity {
    return true;
   }
  }
- private static final class GameRenderer implements GLSurfaceView.Renderer {
+ static final class GameRenderer implements GLSurfaceView.Renderer {
   private final Context context;private final MainActivity activity;private SoundPool soundPool;private int shotSound=0,lastShotEvent=0;
   GameRenderer(MainActivity activity){this.activity=activity;this.context=activity.getApplicationContext();setupAudio();}
   private void setupAudio(){
@@ -184,16 +223,26 @@ public final class MainActivity extends Activity {
    };
    int completed=0;for(String[] item:files){try(InputStream in=context.getAssets().open(item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadModel(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","GLB rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","GLB load failed: "+item[1],ex);}completed++;publishLoading(5+(completed*90/files.length),"正在加载资源  "+completed+" / "+files.length);}
    long worldSeed=context.getSharedPreferences("reactor_world",Context.MODE_PRIVATE).getLong("seed",0L);if(worldSeed==0L){worldSeed=new SecureRandom().nextLong();if(worldSeed==0L)worldSeed=1L;context.getSharedPreferences("reactor_world",Context.MODE_PRIVATE).edit().putLong("seed",worldSeed).apply();}nativeSetWorldSeed(worldSeed);android.util.Log.i("ReactorFPS","Persistent world prop seed: "+worldSeed);
-   String[][] terrainMaps={{"forest_ground_basecolor","forest_ground_basecolor.jpg"},{"forest_ground_normal","forest_ground_normal.jpg"},{"forest_ground_roughness","forest_ground_roughness.jpg"},{"forest_ground_ao","forest_ground_ao.jpg"},{"cloud_layers_hdri","cloud_layers_hdri.jpg"}};
+   String[][] terrainMaps={{"forest_ground_basecolor","forest_ground_basecolor.jpg"},{"forest_ground_normal","forest_ground_normal.jpg"},{"forest_ground_roughness","forest_ground_roughness.jpg"},{"forest_ground_ao","forest_ground_ao.jpg"}};
    int mapDone=0;for(String[] item:terrainMaps){try(InputStream in=context.getAssets().open("environment/polyhaven/"+item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadLandscapeTexture(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","PBR map rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","PBR map load failed: "+item[1],ex);}mapDone++;publishLoading(95+(mapDone*5/terrainMaps.length),"正在加载地表 PBR 贴图  "+mapDone+" / "+terrainMaps.length);}
+   try(InputStream in=context.getAssets().open("hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+    byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);
+    if(!nativeLoadLandscapeTexture("kloofendal_48d_puresky",out.toByteArray()))android.util.Log.e("ReactorFPS-HDRI","Kloofendal HDRI decode/upload rejected");
+    else android.util.Log.i("ReactorFPS-HDRI","Kloofendal 48d HDRI environment active");
+   }catch(Exception ex){android.util.Log.e("ReactorFPS-HDRI","HDRI asset load failed",ex);}
+
    publishLoading(100,"部署完成");
   }
   @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
-  @Override public void onDrawFrame(GL10 gl){nativeFrame();int events=nativeGetShotEventCount();if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}int reloads=nativeGetReloadEventCount();if(reloads!=lastReloadEvent){lastReloadEvent=reloads;if(soundPool!=null&&reloadSound!=0)soundPool.play(reloadSound,.9f,.9f,1,0,1f);}}
+  @Override public void onDrawFrame(GL10 gl){nativeFrame();pollAudio();}
+  void pollAudio(){int events=nativeGetShotEventCount();if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}int reloads=nativeGetReloadEventCount();if(reloads!=lastReloadEvent){lastReloadEvent=reloads;if(soundPool!=null&&reloadSound!=0)soundPool.play(reloadSound,.9f,.9f,1,0,1f);}}
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
   int[] hudStats(){return nativeGetHudStats();}
+  float[] cameraState(){float[] out=new float[8];nativeGetCameraState(out);return out;}
+  float[] worldProps(){return nativeGetWorldProps();}
+  void setRenderSize(int w,int h){nativeSetRenderSize(w,h);}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native int nativeGetShotEventCount();private static native int nativeGetReloadEventCount();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native void nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native void nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native int nativeGetReloadEventCount();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeGetCameraState(float[] out);private static native void nativeGetWeaponTransform(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }

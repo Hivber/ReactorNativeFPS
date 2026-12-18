@@ -1,4 +1,14 @@
-plugins { id 'com.android.application' }
+plugins {
+ id 'com.android.application'
+ id 'com.google.android.filament-tools' version '0.1.0'
+}
+
+filament {
+ iblInputFile = project.layout.projectDirectory.file('src/main/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr')
+ iblOutputDir = project.layout.projectDirectory.dir('src/main/assets/filament/ibl')
+ cmgenArgs = '-q -x ' + project.layout.projectDirectory.dir('src/main/assets/filament/ibl').asFile.absolutePath + ' --format=ktx --size=256 --extract-blur=0.08'
+ cmgen { artifact = 'com.google.android.filament:cmgen:1.75.0' }
+}
 
 def modelPackAssetNames = [
  'stone.glb',

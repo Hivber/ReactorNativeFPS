@@ -33,14 +33,14 @@ import java.nio.ByteOrder;
 import java.util.Locale;
 
 /**
- * GLB-only model preview. VRM/VRMA runtimes remain in the source tree but are
- * intentionally not connected to the application runtime.
+ * Filament model preview for GLB and static VRM assets, with optional VRMA retargeting and Spring Bone.
  */
 public final class FilamentPreviewActivity extends Activity {
     private static final String TAG = "FilamentPreview";
     private static final String[] MODEL_IDS = {"m1911", "barrel"};
     private static final String[] MODEL_FILES = {"m1911.glb", "barrel.glb"};
     private static final int REQUEST_IMPORT_MODEL = 4107;
+    private static final int REQUEST_IMPORT_VRMA = 4108;
     private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
 
     static { Utils.init(); }
@@ -53,17 +53,27 @@ public final class FilamentPreviewActivity extends Activity {
     private int[] previewLights = new int[0];
     private com.google.android.filament.Skybox previewSkybox;
     private long animationStartNanos = 0L;
+    private long lastSpringFrameNanos = 0L;
+    private byte[] importedVrmBytes;
+    private VRMSpringBoneRuntime springBoneRuntime;
+    private VRMAPlaybackRuntime vrmaRuntime;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
             if (!resumed || viewer == null) return;
             try {
                 if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
-                if (viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
-                    float seconds = (frameTimeNanos - animationStartNanos) / 1_000_000_000f;
+                float seconds = (frameTimeNanos - animationStartNanos) / 1_000_000_000f;
+                float delta = lastSpringFrameNanos == 0L ? 1.0f / 60.0f
+                        : Math.max(0.0f, Math.min(0.10f, (frameTimeNanos - lastSpringFrameNanos) / 1_000_000_000f));
+                lastSpringFrameNanos = frameTimeNanos;
+                if (vrmaRuntime != null) {
+                    vrmaRuntime.update(seconds, true);
+                } else if (viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
                     viewer.getAnimator().applyAnimation(0, seconds);
                     viewer.getAnimator().updateBoneMatrices();
                 }
+                if (springBoneRuntime != null && vrmaRuntime != null) springBoneRuntime.update(delta);
                 viewer.render(frameTimeNanos);
             } catch (Throwable error) {
                 Log.e(TAG, "GLB preview frame failed", error);
@@ -103,9 +113,14 @@ public final class FilamentPreviewActivity extends Activity {
         panel.addView(barrel);
 
         Button importModel = new Button(this);
-        importModel.setText("导入 GLB 人物/模型");
+        importModel.setText("导入 VRM/GLB 人物");
         importModel.setOnClickListener(v -> openModelPicker());
         panel.addView(importModel);
+
+        Button importVrma = new Button(this);
+        importVrma.setText("导入 VRMA 动作");
+        importVrma.setOnClickListener(v -> openVrmaPicker());
+        panel.addView(importVrma);
 
         Button back = new Button(this);
         back.setText("返回游戏");
@@ -124,7 +139,7 @@ public final class FilamentPreviewActivity extends Activity {
         status.setTypeface(Typeface.MONOSPACE);
         status.setPadding(12, 7, 12, 7);
         status.setBackgroundColor(0xAA10191D);
-        status.setText("Filament 1.75.0 / GLB 加载器初始化");
+        status.setText("Filament 1.75.0 / GLB + VRM / VRMA");
         FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -140,6 +155,7 @@ public final class FilamentPreviewActivity extends Activity {
                     .viewport(Math.max(1, surfaceView.getWidth()), Math.max(1, surfaceView.getHeight()))
                     .build(Manipulator.Mode.ORBIT);
             viewer = new ModelViewer(surfaceView, engine, uiHelper, camera);
+            viewer.setAutoPlayAnimations(false);
             configurePreviewStudioLights(engine);
             surfaceView.setOnTouchListener((view, event) -> {
                 if (viewer != null) viewer.onTouchEvent(event);
@@ -187,14 +203,18 @@ public final class FilamentPreviewActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_IMPORT_MODEL && resultCode == RESULT_OK &&
                 data != null && data.getData() != null) importGlbModel(data.getData());
+        if (requestCode == REQUEST_IMPORT_VRMA && resultCode == RESULT_OK &&
+                data != null && data.getData() != null) importVrma(data.getData());
     }
 
     private void importGlbModel(Uri uri) {
         if (viewer == null) return;
         String name = uri.getLastPathSegment();
-        if (name == null) name = "character.glb";
-        if (!name.toLowerCase(Locale.ROOT).endsWith(".glb")) {
-            status.setText("仅支持 .glb 人物模型；VRM/VRMA 入口已停用");
+        if (name == null) name = "character.vrm";
+        String lowerName = name.toLowerCase(Locale.ROOT);
+        boolean isVrm = lowerName.endsWith(".vrm");
+        if (!isVrm && !lowerName.endsWith(".glb")) {
+            status.setText("请选择 .vrm 或 .glb 人物文件");
             return;
         }
         try (InputStream input = getContentResolver().openInputStream(uri);
@@ -209,16 +229,82 @@ public final class FilamentPreviewActivity extends Activity {
             }
             byte[] bytes = output.toByteArray();
             validateGlb(bytes);
+            if (vrmaRuntime != null) { vrmaRuntime.destroy(); vrmaRuntime = null; }
+            springBoneRuntime = null;
+            importedVrmBytes = isVrm ? bytes : null;
             viewer.loadModelGlb(ByteBuffer.wrap(bytes));
             viewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
             animationStartNanos = 0L;
+            lastSpringFrameNanos = 0L;
             int clips = viewer.getAnimator() == null ? 0 : viewer.getAnimator().getAnimationCount();
-            status.setText("GLB 人物模型加载成功 | " + name + " | " +
-                    bytes.length / 1024 + " KB | 动画片段 " + clips);
-            Log.i(TAG, "Imported GLB " + name + " bytes=" + bytes.length + " clips=" + clips);
+            if (isVrm && viewer.getAsset() != null) {
+                try {
+                    springBoneRuntime = new VRMSpringBoneRuntime(viewer.getEngine(), viewer.getAsset(), bytes);
+                    status.setText("VRM 静态姿态加载成功 | " + name + " | Spring Bone 已预备 " +
+                            springBoneRuntime.getJointCount() + " joints / " + springBoneRuntime.getChainCount() + " chains（VRMA 导入后启用）");
+                } catch (Throwable springError) {
+                    Log.e(TAG, "VRM Spring Bone initialization failed", springError);
+                    status.setText("VRM 静态模型已加载 | Spring Bone 初始化失败：" + springError.getMessage());
+                }
+            } else {
+                status.setText("GLB 人物模型加载成功 | " + name + " | " +
+                        bytes.length / 1024 + " KB | 动画片段 " + clips);
+            }
+            Log.i(TAG, "Imported " + (isVrm ? "VRM " : "GLB ") + name + " bytes=" + bytes.length + " clips=" + clips);
         } catch (Throwable error) {
             Log.e(TAG, "GLB import failed: " + name, error);
             status.setText("GLB 导入失败 | " + error.getMessage());
+        }
+    }
+
+
+    private void openVrmaPicker() {
+        if (importedVrmBytes == null || viewer == null || viewer.getAsset() == null) {
+            status.setText("请先导入 VRM 人物，再导入 VRMA 动作");
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                new String[] {"model/gltf-binary", "application/octet-stream"});
+        startActivityForResult(intent, REQUEST_IMPORT_VRMA);
+    }
+
+    private void importVrma(Uri uri) {
+        if (viewer == null || importedVrmBytes == null || viewer.getAsset() == null) return;
+        String name = uri.getLastPathSegment();
+        if (name == null) name = "motion.vrma";
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".vrma")) {
+            status.setText("请选择 .vrma 动作文件");
+            return;
+        }
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            if (input == null) throw new IllegalStateException("无法读取 VRMA 文件");
+            byte[] chunk = new byte[16384];
+            int count;
+            while ((count = input.read(chunk)) != -1) {
+                if (output.size() + count > MAX_IMPORT_BYTES)
+                    throw new IllegalArgumentException("VRMA 超过 128 MB 导入上限");
+                output.write(chunk, 0, count);
+            }
+            byte[] bytes = output.toByteArray();
+            validateGlb(bytes);
+            VRMAPlaybackRuntime next = new VRMAPlaybackRuntime(
+                    viewer.getEngine(), viewer.getAsset(), importedVrmBytes, bytes);
+            if (vrmaRuntime != null) vrmaRuntime.destroy();
+            vrmaRuntime = next;
+            animationStartNanos = 0L;
+            lastSpringFrameNanos = 0L;
+            if (springBoneRuntime != null) springBoneRuntime.reset();
+            status.setText("VRMA 重定向成功 | " + name + " | " +
+                    vrmaRuntime.getMappedBoneCount() + " bones | " +
+                    String.format(Locale.ROOT, "%.2f", vrmaRuntime.getDuration()) + " s");
+            Log.i(TAG, "Imported VRMA " + name + " mappedBones=" + vrmaRuntime.getMappedBoneCount());
+        } catch (Throwable error) {
+            Log.e(TAG, "VRMA import failed: " + name, error);
+            status.setText("VRMA 导入失败 | " + error.getMessage());
         }
     }
 
@@ -274,6 +360,9 @@ public final class FilamentPreviewActivity extends Activity {
     @Override protected void onDestroy() {
         resumed = false;
         Choreographer.getInstance().removeFrameCallback(frameCallback);
+        if (vrmaRuntime != null) { try { vrmaRuntime.destroy(); } catch (Throwable ignored) {} vrmaRuntime = null; }
+        springBoneRuntime = null;
+        importedVrmBytes = null;
         if (viewer != null) {
             try {
                 Engine engine = viewer.getEngine();

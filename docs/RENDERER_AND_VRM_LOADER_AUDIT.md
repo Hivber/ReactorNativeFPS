@@ -1,5 +1,25 @@
 # 渲染器与 VRM 加载器审计及实现记录
 
+## 0. 当前主渲染迁移状态（2026-12-18）
+
+本节优先于下文早期 PoC 记录；旧章节保留作为迁移前的审计历史。
+
+- 主游戏窗口已从旧 `GLSurfaceView` 主渲染切换为 Filament 1.75.0 `SurfaceView` + OpenGL ES 后端。
+- 主场景使用 Filament `Engine / Renderer / Scene / View / Camera` 和 gltfio `AssetLoader`，已接入仓库内批准的 GLB 世界模型，并通过实例共享模型资源。
+- 原有地形的顶点、法线、索引和既有纹理数据通过 JNI 导出；运行时将这些既有数据封装为 glTF/GLB 资源交给 Filament。没有增加新的地形形状或场景装饰几何体。
+- 既有 Kloofendal HDRI 通过同版本 Filament `cmgen` 生成 IBL / Skybox KTX；主场景使用 `KTX1Loader` 加载环境光和天空盒。
+- 主场景启用方向光、级联实时阴影；M1911 接入第一人称相机空间，第三人称时隐藏；开火事件驱动枪口点光和 HUD 屏幕闪光。
+- 游戏模拟通过固定 60 Hz 步进更新，与渲染帧率分离，避免 120 Hz 屏幕下移动速度翻倍。
+- 旧 GLES renderer 代码暂时保留作回退/对照，但 MainActivity 当前不再创建旧 GLSurfaceView，也不再调用旧 nativeFrame 主绘制入口。
+- CI 成功只证明 ARM64 APK 编译、资产生成和打包；尚不能代替真实 Android 设备的画面、触控、阴影、温度、内存和帧率验证。
+
+### 当前仍未完成的验证/功能
+
+- 必须在真实 Android 设备上检查主场景是否正常显示、地形 UV/法线方向、模型位置与朝向、HDRI 曝光、阴影质量、Surface 重建和内存占用。
+- Filament 独立预览页现已重新开放 VRM 静态导入、VRMA 动作导入和 Humanoid 重定向；VRM 静态导入时保持静止，只有加载 VRMA 后才启用 Spring Bone。
+- VRM/VRMA 预览代码尚未经过真实设备验证；MToon、Expression 完整材质/表情驱动以及角色进入主游戏世界的入口仍需单独完成。
+- 实时枪口闪光目前包含短时点光和 HUD 屏幕闪光；尚未接入完整粒子系统。
+
 审计日期：2026-12-16  
 仓库：`Hivber/ReactorNativeFPS`  
 当前构建路线：Android 原生 C++ / GLES 3 + Filament 独立验证器 + 原生 VRM 扩展解析层。
