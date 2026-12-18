@@ -812,11 +812,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ) {
         final float dx = bounds[0] - eyeX, dz = bounds[1] - eyeZ;
-        // Keep the whole object's visible footprint until its nearest edge has
-        // passed the 100 m range; center-only tests clipped large foliage early.
-        final float radius = Math.max(0.05f, bounds[2]);
-        final float maxDistance = TREE_DRAW_DISTANCE + radius;
-        return dx * dx + dz * dz <= maxDistance * maxDistance;
+        // The culling boundary is the model origin at exactly 100 m for every
+        // world prop; object size and camera direction do not extend or shrink it.
+        return dx * dx + dz * dz <= TREE_DRAW_DISTANCE * TREE_DRAW_DISTANCE;
     }
 
     // Tree visibility is distance-only: never remove foliage just because it is
