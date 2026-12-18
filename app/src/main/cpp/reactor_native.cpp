@@ -109,6 +109,7 @@ static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false
 static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0};static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=true;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;
 static float simulationAccumulator=0.f;
+static float fallbackVelocityX=0.0f,fallbackVelocityZ=0.0f;
 static std::chrono::steady_clock::time_point lastFrameTimestamp{};
 struct TouchState{bool active=false;int mode=0;float originX=0,originY=0,lastX=0,lastY=0;};static TouchState touches[32];
 static void clearTouches(){for(auto &t:touches)t=TouchState{};moving=lookActive=false;fireHeld=hudFireHeld;aimHeld=false;joyX=joyY=0;}
@@ -419,7 +420,15 @@ static void updateGameSimulation(){
  if(physicsWorldMoveCharacter(moveVX,moveVZ,requestJump,1.0f/60.0f,&physicsX,&physicsFeetY,&physicsZ,&grounded)){
   px=physicsX;pz=physicsZ;jumpOffset=std::max(0.0f,physicsFeetY-landscapeHeight(px,pz));if(grounded&&jumpOffset<0.02f)jumpOffset=0.0f;jumpVelocity=0.0f;
  }else{
-  if(moving)movePlayer(moveVX/60.0f,moveVZ/60.0f);
+  const float dx=moveVX-fallbackVelocityX,dz=moveVZ-fallbackVelocityZ;
+  const float difference=std::sqrt(dx*dx+dz*dz);
+  const bool hasInput=moveVX*moveVX+moveVZ*moveVZ>1.0e-4f;
+  const float maxChange=(hasInput?34.0f:38.0f)/60.0f;
+  if(difference>maxChange&&difference>1.0e-5f){
+   const float scale=maxChange/difference;
+   fallbackVelocityX+=dx*scale;fallbackVelocityZ+=dz*scale;
+  }else{fallbackVelocityX=moveVX;fallbackVelocityZ=moveVZ;}
+  movePlayer(fallbackVelocityX/60.0f,fallbackVelocityZ/60.0f);
   if(requestJump&&jumpOffset<=0.001f)jumpVelocity=.13f;
   if(jumpOffset>0.0f||jumpVelocity>0.0f){jumpOffset+=jumpVelocity;jumpVelocity-=.012f;if(jumpOffset<=0.0f){jumpOffset=0.0f;jumpVelocity=0.0f;}}
  }
