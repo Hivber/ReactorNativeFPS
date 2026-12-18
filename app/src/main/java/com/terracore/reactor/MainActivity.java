@@ -171,7 +171,7 @@ public final class MainActivity extends Activity {
    p.setColor(0xb30b1113);c.drawRect(w*.025f,h*.12f,w*.245f,h*.165f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.025f,h*.12f,w*.245f,h*.165f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextSize(h*.018f);c.drawText("石 "+stone+"   铁 "+iron+"   煤 "+coal,w*.04f,h*.148f,p);p.setColor(0xff34423e);c.drawRect(w*.04f,h*.082f,w*.19f,h*.093f,p);p.setColor(health<=25?0xffed6558:0xff78c79a);c.drawRect(w*.04f,h*.082f,w*(.04f+.15f*Math.max(0,Math.min(100,health))/100f),h*.093f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
    drawMuzzleFlash(c,w,h);
-   if(inventoryOpen)drawInventory(c,w,h,stone,iron,coal,magazine,reserve);
+   if(inventoryOpen)drawInventory(c,w,h,health,stone,iron,coal,magazine,reserve);
    
   }
   private void panel(Canvas c,float l,float t,float r,float b,boolean accent){
@@ -200,7 +200,7 @@ public final class MainActivity extends Activity {
    else if(type==3){p.setColor(0xffb5a078);c.drawRoundRect(cx-size*.22f,cy-size*.42f,cx+size*.22f,cy+size*.42f,size*.08f,size*.08f,p);p.setColor(0xff4a4c49);c.drawRect(cx-size*.22f,cy-size*.08f,cx+size*.22f,cy+size*.02f,p);p.setColor(0xffd7c49b);c.drawCircle(cx,cy-size*.29f,size*.08f,p);}
    else if(type==4){p.setColor(0xffb6a06c);c.drawRoundRect(cx-size*.28f,cy-size*.36f,cx+size*.28f,cy+size*.36f,size*.16f,size*.16f,p);p.setColor(0xff555b56);c.drawRect(cx-size*.20f,cy-size*.08f,cx+size*.20f,cy+size*.02f,p);p.setColor(0xffe0c98c);c.drawCircle(cx,cy-size*.23f,size*.06f,p);}
   }
-  private void drawInventory(Canvas c,float w,float h,int stone,int iron,int coal,int mag,int reserve){
+  private void drawInventory(Canvas c,float w,float h,int health,int stone,int iron,int coal,int mag,int reserve){
    p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(0x68030a0d);c.drawRect(0,0,w,h,p);
    float l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f,rad=h*.018f;
    inventoryBox(c,l,t,r,b,rad,0x8f1a2020,false);inventoryBox(c,l,t,r,b,rad,0x99a8b6ad,true);
@@ -216,28 +216,23 @@ public final class MainActivity extends Activity {
    // Character card
    inventoryBox(c,charL,bodyTop,charR,bodyBottom,h*.012f,0x33394340,false);
    inventoryText(c,"角色",charL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
-   inventoryText(c,"装备状态",charL+w*.014f,bodyTop+h*.069f,h*.016f,0xffaebbb3,false,Paint.Align.LEFT);
-   // neutral stylized silhouette; no unprovided character asset is fabricated
-   float cx=charL+w*.095f,cy=bodyTop+(bodyBottom-bodyTop)*.54f,unit=h*.078f;
-   p.setStyle(Paint.Style.FILL);p.setColor(0xff718078);c.drawCircle(cx,cy-unit*1.70f,unit*.34f,p);
-   rounded(c,cx-unit*.42f,cy-unit*1.28f,cx+unit*.42f,cy+unit*.42f,unit*.22f,0xff58655f,false);
-   rounded(c,cx-unit*.88f,cy-unit*1.18f,cx-unit*.48f,cy+unit*.18f,unit*.16f,0xff58655f,false);
-   rounded(c,cx+unit*.48f,cy-unit*1.18f,cx+unit*.88f,cy+unit*.18f,unit*.16f,0xff58655f,false);
-   rounded(c,cx-unit*.36f,cy+unit*.30f,cx-unit*.06f,cy+unit*1.72f,unit*.12f,0xff4d5953,false);
-   rounded(c,cx+unit*.06f,cy+unit*.30f,cx+unit*.36f,cy+unit*1.72f,unit*.12f,0xff4d5953,false);
-   // equipment chips on both sides of the silhouette
+   inventoryText(c,"装备状态",charL+w*.014f,bodyTop+h*.069f,h*.016f,0xffaebbb3,false,P   // No player model is supplied: keep the character preview area empty and show only real equipment slots.
+   inventoryText(c,"角色模型未导入",charL+w*.014f,bodyTop+h*.125f,h*.017f,0xff91a39a,false,Paint.Align.LEFT);
    String[] gear={"头部","胸部","腿部","主武器","副武器","背包"};
    for(int i=0;i<gear.length;i++){
-    float gx=charL+w*.235f,gy=bodyTop+h*(.105f+i*.12f);
-    float gw=w*.135f,gh=h*.09f;
+    int col=i%2,row=i/2;
+    float gx=charL+w*(.014f+col*.188f),gy=bodyTop+h*(.22f+row*.17f);
+    float gw=w*.176f,gh=h*.125f;
     inventoryBox(c,gx,gy,gx+gw,gy+gh,h*.009f,0x443f4944,false);
     inventoryBox(c,gx,gy,gx+gw,gy+gh,h*.009f,0x667f9187,true);
     inventoryText(c,gear[i],gx+gw*.5f,gy+gh*.60f,h*.018f,0xffd4ddd7,false,Paint.Align.CENTER);
    }
+   int safeHealth=Math.max(0,Math.min(100,health));
    inventoryText(c,"生命状态",charL+w*.014f,bodyBottom-h*.072f,h*.017f,0xff9eaea5,false,Paint.Align.LEFT);
    inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charR-w*.014f,bodyBottom-h*.040f,h*.006f,0xff34443e,false);
-   inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charL+w*.014f+w*.145f,bodyBottom-h*.040f,h*.006f,0xff79b98d,false);
-   inventoryText(c,"100%",charR-w*.014f,bodyBottom-h*.064f,h*.017f,0xffd7e2da,true,Paint.Align.RIGHT);
+   inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charL+w*.014f+(charR-charL-w*.028f)*(safeHealth/100f),bodyBottom-h*.040f,h*.006f,0xff79b98d,false);
+   inventoryText(c,safeHealth+"%",charR-w*.014f,bodyBottom-h*.064f,h*.017f,0xffd7e2da,true,Paint.Align.RIGHT);
+int.Align.RIGHT);
    // restrained muted-green equipment divider
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,w*.0017f));p.setColor(0x997ea98b);
    c.drawLine(charL+w*.392f,bodyTop+h*.02f,charL+w*.392f,bodyBottom-h*.02f,p);p.setStyle(Paint.Style.FILL);
