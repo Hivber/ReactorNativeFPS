@@ -56,8 +56,6 @@ import java.util.concurrent.CountDownLatch;
  */
 final class FilamentGameView extends SurfaceView implements UiHelper.RendererCallback {
     private static final String TAG = "ReactorFilament";
-    private static final float TARGET_FRAME_RATE = 60.0f;
-    private static final long TARGET_FRAME_INTERVAL_NANOS = 1_000_000_000L / 60L;
     private static final boolean ENABLE_SHADOWS = true;
     private static final boolean ENABLE_POST_PROCESSING = true;
     private static final boolean ENABLE_DYNAMIC_RESOLUTION = true;
@@ -130,12 +128,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
             if (shuttingDown || !resumed || swapChain == null || frameFailureLatched) return;
-            if (lastRenderedFrameNanos != 0L
-                    && frameTimeNanos - lastRenderedFrameNanos < TARGET_FRAME_INTERVAL_NANOS) {
-                skippedVsyncCallbacks++;
-                renderChoreographer.postFrameCallback(this);
-                return;
-            }
             lastRenderedFrameNanos = frameTimeNanos;
             try {
                 renderFrame(frameTimeNanos);
@@ -245,7 +237,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private synchronized void handleNativeWindowChanged(Surface surface) {
         if (shuttingDown || engine == null || surface == null || !surface.isValid()) return;
         if (Build.VERSION.SDK_INT >= 30) {
-            surface.setFrameRate(TARGET_FRAME_RATE, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+            // Clear any app-imposed frame-rate preference. Choreographer remains vsync-driven,
+            // allowing Android to schedule at the display's active refresh rate (90/120/144Hz).
+            surface.setFrameRate(0.0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
         }
         if (swapChain != null) {
             engine.destroySwapChain(swapChain);
