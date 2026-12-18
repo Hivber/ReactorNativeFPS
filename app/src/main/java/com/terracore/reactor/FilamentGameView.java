@@ -505,7 +505,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void clearBulletDecals() {
         for (BulletDecal decal : bulletDecals) {
-            try { scene.remove(decal.entity); } catch (Throwable ignored) { }
+            try { scene.removeEntity(decal.entity); } catch (Throwable ignored) { }
             try { engine.destroyEntity(decal.entity); } catch (Throwable ignored) { }
             try { EntityManager.get().destroy(decal.entity); } catch (Throwable ignored) { }
             try { engine.destroyVertexBuffer(decal.vertices); } catch (Throwable ignored) { }
