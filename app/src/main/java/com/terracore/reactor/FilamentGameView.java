@@ -710,18 +710,23 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ,
-                                             float forwardX, float forwardZ, float halfHorizontalFov) {
-        float dx = bounds[0] - eyeX, dz = bounds[1] - eyeZ;
-        float distance = (float) Math.sqrt(dx * dx + dz * dz);
-        float radius = Math.max(0.05f, bounds[2]);
-        if (distance > bounds[3] + radius) return false;
-        if (distance > radius + 0.01f) {
-            float along = (dx * forwardX + dz * forwardZ) / distance;
-            float angularRadius = (float) Math.atan2(radius, distance);
-            float limit = (float) Math.cos(Math.min(3.05f, halfHorizontalFov + angularRadius + 0.08f));
-            return along >= limit;
-        }
-        return true;
+                                             float forwardX, float forwardZ,
+                                             float rightX, float rightZ,
+                                             float cosHalfFov, float sinHalfFov) {
+        final float dx = bounds[0] - eyeX, dz = bounds[1] - eyeZ;
+        final float radius = Math.max(0.05f, bounds[2]);
+        final float maxDistance = bounds[3] + radius;
+        final float distanceSquared = dx * dx + dz * dz;
+        if (distanceSquared > maxDistance * maxDistance) return false;
+        if (distanceSquared <= (radius + 0.01f) * (radius + 0.01f)) return true;
+
+        // Test the bounding circle against the two horizontal frustum side planes.
+        // This is conservative like the former angular-radius test, but avoids a
+        // per-object sqrt / atan2 / cos sequence on every rendered frame.
+        final float along = dx * forwardX + dz * forwardZ;
+        final float lateral = Math.abs(dx * rightX + dz * rightZ);
+        final float sideDistance = along * cosHalfFov - lateral * sinHalfFov;
+        return sideDistance >= -radius;
     }
 
     // Trees are attached/detached by conservative 24 m spatial cells rather than
@@ -736,11 +741,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         final float aspect = (float) Math.max(1, getWidth()) / (float) Math.max(1, getHeight());
         final float verticalFov = Math.max(0.2f, Math.min(2.4f, cameraState[6]));
         final float halfHorizontalFov = (float) Math.atan(Math.tan(verticalFov * 0.5f) * aspect);
+        final float expandedHalfFov = Math.min(1.55f, halfHorizontalFov + 0.08f);
+        final float cosHalfFov = (float) Math.cos(expandedHalfFov);
+        final float sinHalfFov = (float) Math.sin(expandedHalfFov);
+        final float rightX = -forwardZ, rightZ = forwardX;
 
         for (TreeCullCell cell : treeCullCells.values()) {
             if (cell.bounds == null || cell.entities.length == 0) continue;
             boolean visible = isWorldPropBoundsVisible(cell.bounds, eyeX, eyeZ,
-                    forwardX, forwardZ, halfHorizontalFov);
+                    forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
             if (visible != cell.visible) {
                 if (visible) scene.addEntities(cell.entities);
                 else scene.removeEntities(cell.entities);
@@ -753,7 +762,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             float[] bounds = worldPropCullData.get(entry.getKey());
             if (bounds == null) continue;
             boolean visible = isWorldPropBoundsVisible(bounds, eyeX, eyeZ,
-                    forwardX, forwardZ, halfHorizontalFov);
+                    forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
             boolean wasVisible = Boolean.TRUE.equals(worldPropVisible.get(entry.getKey()));
             if (visible != wasVisible) {
                 if (visible) scene.addEntities(entry.getValue());
