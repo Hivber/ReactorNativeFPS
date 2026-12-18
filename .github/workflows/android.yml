@@ -122,7 +122,7 @@ jobs:
             lowpoly_bonfire.glb
             cliff_shrub_for_terrain.glb
             dry_grass.glb
-            tree_animate.glb
+            tree.glb
           )
           for name in "${model_pack_required[@]}"; do
             file="assets/model-pack/$name"
@@ -208,11 +208,11 @@ jobs:
           unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
           unzip -l "$APK" | grep -F "assets/licenses/Jolt-MIT.txt"
-          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass tree_animate; do
+          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass tree; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
           done
-          if unzip -l "$APK" | grep -E 'assets/models/(ak-47|ak-47_red_graffiti_skull|dzj-08_rocket_launcher|c4_explosive|sci-fi_rocket|tree)[.]glb'; then
+          if unzip -l "$APK" | grep -E 'assets/models/(ak-47|ak-47_red_graffiti_skull|dzj-08_rocket_launcher|c4_explosive|sci-fi_rocket)[.]glb'; then
             echo "::error::An unapproved model was packaged"
             exit 1
           fi
