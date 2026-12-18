@@ -171,20 +171,17 @@ static void preparePropModels(){
  for(size_t modelIndex=0;modelIndex<PROP_MODEL_COUNT;modelIndex++){
   auto& info=propModelInfo[modelIndex];
   info.colliderBoxes.clear();
+  GLBModelBounds bounds{};
+  if(!glbGetModelBounds(info.name,&bounds)){info.ready=false;LOGI("world prop render bounds unavailable: %s",info.name);continue;}
   int count=glbGetModelColliderBoxes(info.name,nullptr,0);
-  if(count<=0){info.ready=false;LOGI("world prop model bounds unavailable: %s",info.name);continue;}
-  info.colliderBoxes.resize((size_t)count);
-  int written=glbGetModelColliderBoxes(info.name,info.colliderBoxes.data(),count);
-  if(written<=0){info.colliderBoxes.clear();info.ready=false;LOGI("world prop model collider extraction failed: %s",info.name);continue;}
-  info.colliderBoxes.resize((size_t)std::min(written,count));
-  float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
-  for(const auto& box:info.colliderBoxes){minX=std::min(minX,box.minX);maxX=std::max(maxX,box.maxX);minY=std::min(minY,box.minY);maxY=std::max(maxY,box.maxY);minZ=std::min(minZ,box.minZ);maxZ=std::max(maxZ,box.maxZ);}
-  float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;info.colliderBoxes.clear();LOGI("world prop model has invalid bounds: %s",info.name);continue;}
-  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.halfX=(maxX-minX)*.5f;info.halfZ=(maxZ-minZ)*.5f;info.baseScale=info.targetHeight/height;
-  // Keep solid geometry collidable; exclude only foliage, shrubs and small pickup items.
-  info.solid=(modelIndex<=8)||(modelIndex>=11&&modelIndex<=15)||(modelIndex>=23&&modelIndex<=25);
+  if(count>0){info.colliderBoxes.resize((size_t)count);int written=glbGetModelColliderBoxes(info.name,info.colliderBoxes.data(),count);if(written>0)info.colliderBoxes.resize((size_t)std::min(written,count));else info.colliderBoxes.clear();}
+  float height=bounds.maxY-bounds.minY;
+  if(!(height>.001f)||!std::isfinite(height)){info.ready=false;info.colliderBoxes.clear();LOGI("world prop model has invalid render bounds: %s",info.name);continue;}
+  info.centerX=(bounds.minX+bounds.maxX)*.5f;info.centerZ=(bounds.minZ+bounds.maxZ)*.5f;info.minY=bounds.minY;info.halfX=(bounds.maxX-bounds.minX)*.5f;info.halfZ=(bounds.maxZ-bounds.minZ)*.5f;info.baseScale=info.targetHeight/height;
+  // Rendering and collision readiness are independent: decorative foliage may have no solid collider.
+  info.solid=((modelIndex<=8)||(modelIndex>=11&&modelIndex<=15)||(modelIndex>=23&&modelIndex<=25))&&!info.colliderBoxes.empty();
   info.ready=true;
-  LOGI("world prop model ready: %s height=%.3f scale=%.4f colliders=%zu bounds=(%.2f,%.2f)",info.name,height,info.baseScale,info.colliderBoxes.size(),info.halfX,info.halfZ);
+  LOGI("world prop render-ready: %s height=%.3f scale=%.4f colliders=%zu bounds=(%.2f,%.2f)",info.name,height,info.baseScale,info.colliderBoxes.size(),info.halfX,info.halfZ);
  }
 }
 static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,float maxX,float minZ,float maxZ){
@@ -200,7 +197,7 @@ static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,flo
    for(const auto& old:worldProps){
     const auto& oldInfo=propModelInfo[old.modelIndex];
     float oldRadius=std::max(oldInfo.halfX,oldInfo.halfZ)*oldInfo.baseScale*old.scale;
-    float spacing=std::max(4.f,newRadius+oldRadius+1.0f);
+    float spacing=std::max(2.4f,newRadius+oldRadius+.65f);
     float dx=x-old.x,dz=z-old.z;if(dx*dx+dz*dz<spacing*spacing){clear=false;break;}
    }
    if(!clear)continue;
@@ -226,18 +223,26 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,6,5,-35.f,-20.f,20.f,48.f);
  addPropRegion(rng,7,4,20.f,35.f,20.f,48.f);
  addPropRegion(rng,8,2,-12.f,12.f,36.f,52.f);
- addPropRegion(rng,9,8,-44.f,-36.f,-10.f,45.f);
- addPropRegion(rng,9,8,36.f,44.f,-10.f,45.f);
- addPropRegion(rng,10,10,-42.f,42.f,-45.f,48.f);
+ addPropRegion(rng,9,14,-58.f,-34.f,-30.f,65.f);
+ addPropRegion(rng,9,14,34.f,58.f,-30.f,65.f);
+ addPropRegion(rng,10,18,-105.f,105.f,-120.f,120.f);
+ addPropRegion(rng,10,12,-225.f,-175.f,-125.f,125.f);
+ addPropRegion(rng,10,12,175.f,225.f,-125.f,125.f);
  // Authored structures occupy separate districts on the expanded terrain.
  addPropFixed(11,-122.f,-66.f,0.f);
  addPropFixed(12,122.f,-66.f,1.5707963f);
  addPropFixed(13,0.f,112.f,0.f);
- // Four outer woodland groups; the supplied GLB pack is reused without procedural foliage.
- addPropFixed(15,-205.f,-105.f,0.f);
- addPropFixed(15,205.f,-105.f,1.2f);
- addPropFixed(15,-205.f,105.f,2.1f);
- addPropFixed(15,205.f,105.f,3.0f);
+ // Distribute the supplied forest-tree pack across several natural belts instead of four isolated map corners.
+ addPropFixed(15,-205.f,-105.f,0.f,1.10f);addPropFixed(15,205.f,-105.f,1.2f,1.10f);
+ addPropFixed(15,-205.f,105.f,2.1f,1.10f);addPropFixed(15,205.f,105.f,3.0f,1.10f);
+ addPropFixed(15,-165.f,-18.f,.35f,1.0f);addPropFixed(15,-165.f,42.f,1.05f,1.0f);
+ addPropFixed(15,165.f,-18.f,2.3f,1.0f);addPropFixed(15,165.f,42.f,2.8f,1.0f);
+ addPropFixed(15,-78.f,-118.f,.8f,.92f);addPropFixed(15,78.f,-118.f,2.4f,.92f);
+ addPropFixed(15,-78.f,118.f,1.7f,.92f);addPropFixed(15,78.f,118.f,3.2f,.92f);
+ // Reuse the approved building assets to make the industrial zone read as a district.
+ addPropFixed(11,-145.f,-70.f,.15f,.88f);addPropFixed(11,-102.f,-78.f,-.2f,.92f);
+ addPropFixed(12,145.f,-70.f,1.45f,.92f);addPropFixed(12,105.f,-80.f,1.55f,.82f);
+ addPropFixed(13,34.f,112.f,.12f,.86f);
  // Service-yard props, food, and loot placed around the authored buildings.
  addPropRegion(rng,14,3,-155.f,-95.f,-95.f,-35.f);
  addPropRegion(rng,14,3,95.f,155.f,-95.f,-35.f);
@@ -249,9 +254,9 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,21,3,92.f,145.f,-82.f,-38.f);
  addPropRegion(rng,22,2,92.f,145.f,-82.f,-38.f);
  // Natural rock clusters use the supplied GLB assets and ground-height sampling.
- addPropRegion(rng,23,5,-220.f,220.f,-135.f,135.f);
- addPropRegion(rng,24,5,-220.f,220.f,-135.f,135.f);
- addPropRegion(rng,25,5,-220.f,220.f,-135.f,135.f);
+ addPropRegion(rng,23,7,-220.f,220.f,-135.f,135.f);
+ addPropRegion(rng,24,7,-220.f,220.f,-135.f,135.f);
+ addPropRegion(rng,25,7,-220.f,220.f,-135.f,135.f);
  LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
 }
 static void drawWorldProps(M4 vp,V3 eye){
@@ -315,3 +320,9 @@ extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetReloadEventCount(JNIEnv*,jclass){return reloadEvents.load();}
 
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[5]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load()};jintArray out=env->NewIntArray(5);if(out)env->SetIntArrayRegion(out,0,5,values);return out;}
+
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetMapData(JNIEnv* env,jclass){
+ std::vector<jfloat> data;data.reserve(4+worldProps.size()*3);data.push_back(px);data.push_back(pz);data.push_back(yaw);data.push_back((jfloat)worldProps.size());
+ for(const auto& prop:worldProps){data.push_back(prop.x);data.push_back(prop.z);data.push_back((jfloat)prop.modelIndex);}
+ jfloatArray out=env->NewFloatArray((jsize)data.size());if(out&&!data.empty())env->SetFloatArrayRegion(out,0,(jsize)data.size(),data.data());return out;
+}

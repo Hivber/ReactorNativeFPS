@@ -68,11 +68,11 @@ public final class MainActivity extends Activity {
   @Override public boolean onTouchEvent(MotionEvent e){int a=e.getActionMasked(),i=e.getActionIndex();switch(a){case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_POINTER_DOWN:send(0,i,e);break;case MotionEvent.ACTION_MOVE:for(int p=0;p<e.getPointerCount();p++)send(1,p,e);break;case MotionEvent.ACTION_POINTER_UP:case MotionEvent.ACTION_UP:send(2,i,e);break;case MotionEvent.ACTION_CANCEL:queueEvent(renderer::releaseAllTouches);break;default:break;}return true;}
   void releaseTouches(){queueEvent(renderer::releaseAllTouches);}
   void control(int id,boolean down){queueEvent(()->renderer.control(id,down));}
-  int[] hudStats(){return renderer.hudStats();}
+  int[] hudStats(){return renderer.hudStats();}\n  float[] mapData(){return renderer.mapData();}
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false;private float[] mapData=new float[0];
   HudView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
@@ -103,9 +103,29 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,r*.055f));p.setColor(down?0xffffd27a:0xbbe2ece9);c.drawCircle(x,y,r,p);
    icon(c,x,y,r*.78f,type);
   }
+  private void drawMinimap(Canvas c,float w,float h){
+   mapData=game.mapData();if(mapData==null||mapData.length<4)return;
+   float cx=w*.105f,cy=h*.235f,r=Math.min(w,h)*.105f;
+   p.setStyle(Paint.Style.FILL);p.setColor(0xd91a2928);c.drawCircle(cx,cy,r,p);
+   c.save();android.graphics.Path clip=new android.graphics.Path();clip.addCircle(cx,cy,r-3,android.graphics.Path.Direction.CW);c.clipPath(clip);
+   p.setColor(0xff344b3d);c.drawRect(cx-r,cy-r,cx+r,cy+r,p);
+   p.setColor(0xff52624a);p.setStrokeWidth(r*.12f);p.setStyle(Paint.Style.STROKE);
+   c.drawLine(cx-r*.9f,cy+r*.45f,cx+r*.9f,cy-r*.35f,p);c.drawLine(cx-r*.65f,cy-r*.85f,cx+r*.7f,cy+r*.85f,p);
+   p.setColor(0xff6a6954);p.setStrokeWidth(r*.055f);c.drawLine(cx-r*.9f,cy+r*.45f,cx+r*.9f,cy-r*.35f,p);
+   float px=mapData[0],pz=mapData[1],yaw=mapData[2],scale=r/90f;
+   for(int i=4;i+2<mapData.length;i+=3){float dx=mapData[i]-px,dz=mapData[i+1]-pz;float mx=cx+dx*scale,my=cy+dz*scale;if(mx<cx-r||mx>cx+r||my<cy-r||my>cy+r)continue;
+    int type=(int)mapData[i+2];p.setStyle(Paint.Style.FILL);
+    p.setColor(type==15?0xff8fba79:(type>=11&&type<=13?0xffd3b58a:(type>=23&&type<=25?0xff9ca39a:0xffc1b28a)));
+    float sz=type==15?r*.055f:(type>=11&&type<=13?r*.075f:r*.035f);c.drawCircle(mx,my,sz,p);
+   }
+   p.setStyle(Paint.Style.FILL);p.setColor(0xffffd36e);c.drawCircle(cx,cy,r*.045f,p);
+   c.save();c.rotate((float)Math.toDegrees(yaw),cx,cy);p.setColor(0xffffe8a3);android.graphics.Path arrow=new android.graphics.Path();arrow.moveTo(cx,cy-r*.22f);arrow.lineTo(cx-r*.10f,cy+r*.12f);arrow.lineTo(cx,cy+r*.07f);arrow.lineTo(cx+r*.10f,cy+r*.12f);arrow.close();c.drawPath(arrow,p);c.restore();
+   c.restore();p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0xdde5d9c0);c.drawCircle(cx,cy,r,p);
+   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.max(10,h*.016f));p.setColor(0xffe8eee8);c.drawText("地图",cx,cy-r-h*.009f,p);
+  }
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);float w=getWidth(),h=getHeight(),r=radius();
-   p.setStyle(Paint.Style.FILL);p.setColor(0x38202b30);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
+   drawMinimap(c,w,h);\n   p.setStyle(Paint.Style.FILL);p.setColor(0x38202b30);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0x88d6e4df);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.FILL);p.setColor(0x665f7773);float sx=stickPointer>=0?stickX:w*.16f,sy=stickPointer>=0?stickY:h*.77f;c.drawCircle(sx,sy,r*.82f,p);
    button(c,w*.875f,h*.58f,r*1.35f,1,true);
@@ -206,8 +226,8 @@ public final class MainActivity extends Activity {
   @Override public void onDrawFrame(GL10 gl){nativeFrame();int events=nativeGetShotEventCount();if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}int reloads=nativeGetReloadEventCount();if(reloads!=lastReloadEvent){lastReloadEvent=reloads;if(soundPool!=null&&reloadSound!=0)soundPool.play(reloadSound,.9f,.9f,1,0,1f);}}
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
-  int[] hudStats(){return nativeGetHudStats();}
+  int[] hudStats(){return nativeGetHudStats();}\n  float[] mapData(){return nativeGetMapData();}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native int nativeGetShotEventCount();private static native int nativeGetReloadEventCount();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native float[] nativeGetMapData();private static native int nativeGetShotEventCount();private static native int nativeGetReloadEventCount();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }
