@@ -57,7 +57,7 @@ import java.util.concurrent.CountDownLatch;
 final class FilamentGameView extends SurfaceView implements UiHelper.RendererCallback {
     private static final String TAG = "ReactorFilament";
     private static final boolean ENABLE_SHADOWS = true;
-    private static final boolean ENABLE_POST_PROCESSING = true;
+    private static final boolean ENABLE_POST_PROCESSING = false;
     private static final boolean ENABLE_DYNAMIC_RESOLUTION = true;
     private static final int SHADOW_MAP_SIZE = 1024;
     private static final int SHADOW_CASCADES = 1;
@@ -370,14 +370,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                         props[i + 5], props[i + 6], props[i + 7], props[i + 8], props[i + 9]);
                 int[] instanceEntities = instance.getEntities();
                 if (model == 3 || model == 4 || model == 5 || model == 6 || model == 7
-                        || model == 9 || model == 10) {
+                        || model == 9 || model == 10 || model == 11) {
                     disableShadowsForEntities(instanceEntities);
                 }
                 instanceEntitySets.add(instanceEntities);
                 int propId = Math.round(props[i]);
                 worldPropEntities.put(propId, instanceEntities);
                 float radius = (float) Math.sqrt(modelHalf[0] * modelHalf[0] + modelHalf[2] * modelHalf[2]) * props[i + 6];
-                float maxDistance = model == 2 ? 52.0f : (model == 11 ? 140.0f : (model == 10 ? 65.0f : 92.0f));
+                float maxDistance = model == 2 ? 52.0f : (model == 11 ? 88.0f : (model == 10 ? 65.0f : 92.0f));
                 worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
                 worldPropVisible.put(propId, true);
             }
@@ -401,7 +401,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     engine.getTransformManager().getInstance(weaponInstance.getRoot()));
             engine.getTransformManager().setTransform(muzzleTransform, new float[]{
                     1,0,0,0, 0,1,0,0, 0,0,1,0,
-                    weaponBoundsCenter[0] - weaponBoundsHalf[0], weaponBoundsCenter[1],
+                    weaponBoundsCenter[0] + weaponBoundsHalf[0], weaponBoundsCenter[1],
                     weaponBoundsCenter[2], 1
             });
             int[] weaponEntities = weaponInstance.getEntities();
