@@ -47,6 +47,12 @@ jobs:
           grep -Fq 'indirectLight.setIntensity(45000.0f)' "$source"
           physics=app/src/main/cpp/physics_world.cpp
           grep -Fq 'updateSettings.mStickToFloorStepDown = gJumpImpulseActive' "$physics"
+          grep -Fq 'constexpr float airAcceleration = 18.0f' "$physics"
+          grep -Fq 'gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround' "$physics"
+          if grep -Eq 'gJumpElapsed|gJumpStartY|1\.65f|1\.25f' "$physics"; then
+            echo "::error::Jump logic must not teleport the character using a height/time failsafe."
+            exit 1
+          fi
           if grep -Eq 'model == 11[^;]*(disableShadowsForEntities|setCastShadows)' "$source"; then
             echo "::error::Tree shadow casting must remain enabled."
             exit 1
