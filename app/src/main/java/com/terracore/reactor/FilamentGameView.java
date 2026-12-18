@@ -509,7 +509,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     engine.getTransformManager().getInstance(weaponInstance.getRoot()));
             engine.getTransformManager().setTransform(muzzleTransform, new float[]{
                     1,0,0,0, 0,1,0,0, 0,0,1,0,
-                    weaponBoundsCenter[0] + weaponBoundsHalf[0] * 1.06f, weaponBoundsCenter[1],
+                    weaponBoundsCenter[0] + weaponBoundsHalf[0] * 1.0f, weaponBoundsCenter[1],
                     weaponBoundsCenter[2], 1
             });
             int[] weaponEntities = weaponInstance.getEntities();
@@ -808,8 +808,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ) {
         final float dx = bounds[0] - eyeX, dz = bounds[1] - eyeZ;
-        final float distanceSquared = dx * dx + dz * dz;
-        return distanceSquared <= TREE_DRAW_DISTANCE * TREE_DRAW_DISTANCE;
+        // Keep the whole object's visible footprint until its nearest edge has
+        // passed the 100 m range; center-only tests clipped large foliage early.
+        final float radius = Math.max(0.05f, bounds[2]);
+        final float maxDistance = TREE_DRAW_DISTANCE + radius;
+        return dx * dx + dz * dz <= maxDistance * maxDistance;
     }
 
     // Tree visibility is distance-only: never remove foliage just because it is
@@ -845,7 +848,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 float[] treeBounds = cell.propBounds.get(i);
                 float treeDx = treeBounds[0] - eyeX;
                 float treeDz = treeBounds[1] - eyeZ;
-                final float maxDistance = TREE_DRAW_DISTANCE;
+                final float maxDistance = TREE_DRAW_DISTANCE + treeBounds[2];
                 boolean visible = treeDx * treeDx + treeDz * treeDz <= maxDistance * maxDistance;
                 boolean wasVisible = cell.propVisible.get(i);
                 totalTrees++;
