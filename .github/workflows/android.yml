@@ -37,6 +37,10 @@ jobs:
           grep -Fq 'engine.setAutomaticInstancingEnabled(true);' "$source"
           grep -Fq 'shareTreeMaterialInstances(instances)' "$source"
           grep -Fq 'renderables.setMaterialInstanceAt(renderable, p, materials[p]);' "$source"
+          grep -Fq 'CPU callback avg/max=' "$source"
+          grep -Fq 'tree cull avg/max=' "$source"
+          grep -Fq 'trees visible=%d/%d' "$source"
+          grep -Fq 'scene visibility transitions=%d' "$source"
           if grep -Eq 'model == 11[^;]*(disableShadowsForEntities|setCastShadows)' "$source"; then
             echo "::error::Tree shadow casting must remain enabled."
             exit 1
