@@ -354,6 +354,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         for (int model = 0; model < PROP_FILES.length; model++) {
             if (counts[model] == 0) { modelAssets[model].releaseSourceData(); continue; }
             FilamentAsset asset = modelAssets[model];
+            float[] modelHalf = asset.getBoundingBox().getHalfExtent();
             ArrayList<FilamentInstance> instances = new ArrayList<>(counts[model]);
             instances.add(asset.getInstance());
             for (int i = 1; i < counts[model]; i++) {
@@ -376,7 +377,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 instanceEntitySets.add(instanceEntities);
                 int propId = Math.round(props[i]);
                 worldPropEntities.put(propId, instanceEntities);
-                float radius = (float) Math.sqrt(half[0] * half[0] + half[2] * half[2]) * props[i + 6];
+                float radius = (float) Math.sqrt(modelHalf[0] * modelHalf[0] + modelHalf[2] * modelHalf[2]) * props[i + 6];
                 float maxDistance = model == 2 ? 52.0f : (model == 11 ? 140.0f : (model == 10 ? 65.0f : 92.0f));
                 worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
                 worldPropVisible.put(propId, true);
