@@ -530,7 +530,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         for (int i = 0; i < templateEntities.length; i++) {
             int entity = templateEntities[i];
             if (!renderables.hasComponent(entity)) continue;
-            RenderableManager.Instance renderable = renderables.getInstance(entity);
+            int renderable = renderables.getInstance(entity);
             int primitiveCount = renderables.getPrimitiveCount(renderable);
             MaterialInstance[] materials = new MaterialInstance[primitiveCount];
             for (int p = 0; p < primitiveCount; p++) {
@@ -549,7 +549,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             for (int i = 0; i < entities.length; i++) {
                 MaterialInstance[] materials = templateMaterials[i];
                 if (materials == null || !renderables.hasComponent(entities[i])) continue;
-                RenderableManager.Instance renderable = renderables.getInstance(entities[i]);
+                int renderable = renderables.getInstance(entities[i]);
                 if (renderables.getPrimitiveCount(renderable) != materials.length) continue;
                 for (int p = 0; p < materials.length; p++) {
                     if (materials[p] != null) {
