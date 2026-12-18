@@ -80,6 +80,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private static final class TreeCullCell {
         final ArrayList<Integer> propIds = new ArrayList<>();
         final ArrayList<int[]> entitySets = new ArrayList<>();
+        final ArrayList<float[]> propBounds = new ArrayList<>();
+        final ArrayList<Boolean> propVisible = new ArrayList<>();
         float minX = Float.POSITIVE_INFINITY, maxX = Float.NEGATIVE_INFINITY;
         float minZ = Float.POSITIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
         float maxPropRadius;
@@ -88,6 +90,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         boolean visible = true;
         void add(int id, int[] set, float x, float z, float radius) {
             propIds.add(id); entitySets.add(set);
+            propBounds.add(new float[]{x, z, radius, TREE_DRAW_DISTANCE});
+            propVisible.add(true);
             minX = Math.min(minX, x); maxX = Math.max(maxX, x);
             minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
             maxPropRadius = Math.max(maxPropRadius, radius);
@@ -108,7 +112,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
         void remove(int id) {
             for (int i = 0; i < propIds.size(); i++) {
-                if (propIds.get(i) == id) { propIds.remove(i); entitySets.remove(i); break; }
+                if (propIds.get(i) == id) {
+                    propIds.remove(i); entitySets.remove(i);
+                    propBounds.remove(i); propVisible.remove(i);
+                    break;
+                }
             }
             if (!propIds.isEmpty()) finishBuild();
         }
@@ -753,12 +761,26 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         for (TreeCullCell cell : treeCullCells.values()) {
             if (cell.bounds == null || cell.entities.length == 0) continue;
-            boolean visible = isWorldPropBoundsVisible(cell.bounds, eyeX, eyeZ,
+            boolean cellVisible = isWorldPropBoundsVisible(cell.bounds, eyeX, eyeZ,
                     forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
-            if (visible != cell.visible) {
-                if (visible) scene.addEntities(cell.entities);
-                else scene.removeEntities(cell.entities);
-                cell.visible = visible;
+            if (!cellVisible) {
+                if (cell.visible) scene.removeEntities(cell.entities);
+                cell.visible = false;
+                for (int i = 0; i < cell.propVisible.size(); i++) cell.propVisible.set(i, false);
+                continue;
+            }
+            cell.visible = true;
+            // The cell test is a broad phase only. Cull each tree inside a visible cell
+            // so a nearby visible tree does not keep every neighboring tree drawing.
+            for (int i = 0; i < cell.entitySets.size(); i++) {
+                boolean visible = isWorldPropBoundsVisible(cell.propBounds.get(i), eyeX, eyeZ,
+                        forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
+                boolean wasVisible = cell.propVisible.get(i);
+                if (visible != wasVisible) {
+                    if (visible) scene.addEntities(cell.entitySets.get(i));
+                    else scene.removeEntities(cell.entitySets.get(i));
+                    cell.propVisible.set(i, visible);
+                }
             }
         }
 
