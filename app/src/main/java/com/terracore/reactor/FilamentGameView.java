@@ -130,8 +130,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (shuttingDown || !resumed || swapChain == null || frameFailureLatched) return;
             lastRenderedFrameNanos = frameTimeNanos;
             try {
-                renderFrame(frameTimeNanos);
-                frameStatsFrames++;
+                if (renderFrame(frameTimeNanos)) frameStatsFrames++;
+                else {
+                    skippedVsyncCallbacks++;
+                    if (skippedVsyncCallbacks == 1 || skippedVsyncCallbacks % 30 == 0) {
+                        Log.w(TAG, "Filament beginFrame rejected vsync callback; rejected=" + skippedVsyncCallbacks);
+                    }
+                }
                 if (frameStatsWindowStartNanos == 0L) frameStatsWindowStartNanos = frameTimeNanos;
                 if (frameTimeNanos - frameStatsWindowStartNanos >= 5_000_000_000L) {
                     double measuredFps = frameStatsFrames * 1_000_000_000.0
@@ -679,8 +684,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     // Serialize frame work with surface teardown and Activity shutdown. Removing a
     // Choreographer callback does not wait for a callback that is already executing.
-    private synchronized void renderFrame(long frameTimeNanos) {
-        if (swapChain == null || renderer == null || filamentView == null) return;
+    private synchronized boolean renderFrame(long frameTimeNanos) {
+        if (swapChain == null || renderer == null || filamentView == null) return false;
         // Choreographer is the actual frame scheduler and follows the display's vsync.
         // This does not force 120 FPS: the delivered rate depends on the device/display.
         if (!resourcesReady && resourceLoader != null && nextResourceAssetIndex < pendingResourceAssets.size()) {
@@ -758,7 +763,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // reload; even getAnimator() then throws "Using Animator on destroyed asset".
         // World props are intentionally rendered in their authored static pose until
         // animation ownership is managed by a dedicated, lifetime-safe runtime.
-        if (renderer.beginFrame(swapChain, frameTimeNanos)) {
+        boolean frameStarted = renderer.beginFrame(swapChain, frameTimeNanos);
+        if (frameStarted) {
             renderer.render(filamentView);
             renderer.endFrame();
             if (!firstFramePublished) {
@@ -768,6 +774,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
         activity.pollAudio(audioEventState);
+        return frameStarted;
     }
 
     void touch(int id, int action, float x, float y, int width, int height) {
