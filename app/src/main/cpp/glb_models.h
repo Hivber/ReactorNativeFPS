@@ -21,3 +21,5 @@ bool glbGetModelBounds(const char* name,GLBModelBounds* out,const int* nodeFilte
 void glbSetShadowMap(GLuint texture,const float* lightViewProjection,bool enabled);
 void glbSetEnvironmentTexture(GLuint texture);
 bool glbDrawModelShadow(const char* name,const float* lightViewProjection,const float* world,const int* nodeFilter=nullptr,int nodeFilterCount=0);
+
+void glbReleaseGpuResources();

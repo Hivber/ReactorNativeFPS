@@ -389,4 +389,16 @@ int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity,c
  }
  return count;
 }
+void glbReleaseGpuResources(){
+ for(auto& entry:gModels)for(auto& part:entry.second.parts){
+  if(part.vao){glDeleteVertexArrays(1,&part.vao);part.vao=0;}
+  if(part.vbo){glDeleteBuffers(1,&part.vbo);part.vbo=0;}
+  if(part.ebo){glDeleteBuffers(1,&part.ebo);part.ebo=0;}
+ }
+ for(auto& entry:gTextureCache)if(entry.second)glDeleteTextures(1,&entry.second);
+ gTextureCache.clear();
+ if(gProgram){glDeleteProgram(gProgram);gProgram=0;}
+ if(gDepthProgram){glDeleteProgram(gDepthProgram);gDepthProgram=0;}
+ gShadowTexture=0;gEnvironmentTexture=0;gShadowEnabled=false;
+}
 void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}if(gDepthProgram){glDeleteProgram(gDepthProgram);gDepthProgram=0;}gShadowTexture=0;gEnvironmentTexture=0;gShadowEnabled=false;}

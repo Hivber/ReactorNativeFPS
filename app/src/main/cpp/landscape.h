@@ -8,3 +8,7 @@ unsigned int landscapeSkyTexture();
 void landscapeDraw(const float* viewProjection,const float* lightViewProjection,unsigned int shadowTexture);
 void landscapeDrawShadow(const float* lightViewProjection);
 float landscapeHeight(float x,float z);
+
+size_t landscapeVertexFloatCount();
+size_t landscapeIndexCount();
+void landscapeCopyMesh(float* vertices,size_t vertexCapacity,unsigned int* indices,size_t indexCapacity);
