@@ -642,10 +642,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             minZ = Math.min(minZ, vertices[i + 2]); maxZ = Math.max(maxZ, vertices[i + 2]);
         }
 
-        byte[][] images = new byte[3][];
+        // Use the uploaded 1K PBR maps in the actual Filament terrain GLB.
+        // Preserve the existing terrain mesh, indices, UV scale, and collision data.
+        byte[][] images = new byte[4][];
+        images[0] = readAsset("environment/grass/coast_sand_rocks_02_diff_1k.png");
+        images[1] = readAsset("environment/grass/coast_sand_rocks_02_nor_gl_1k.png");
+        images[2] = readAsset("environment/grass/coast_sand_rocks_02_rough_1k.png");
+        images[3] = readAsset("environment/grass/coast_sand_rocks_02_ao_1k.png");
         for (int i = 0; i < images.length; i++) {
-            byte[] rgba = MainActivity.filamentTerrainTexture(i);
-            images[i] = rgbaToPng(rgba);
+            if (images[i] == null || images[i].length < 24
+                    || (images[i][0] & 255) != 0x89 || images[i][1] != 0x50
+                    || images[i][2] != 0x4e || images[i][3] != 0x47) {
+                throw new IllegalStateException("草地 PBR 贴图缺失或 PNG 无效，索引：" + i);
+            }
         }
 
         ByteArrayOutputStream binary = new ByteArrayOutputStream();
@@ -706,7 +715,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 + "\"images\":[" + imageJson + "],"
                 + "\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987,\"wrapS\":10497,\"wrapT\":10497}],"
                 + "\"textures\":[" + textures + "],"
-                + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicRoughnessTexture\":{\"index\":2},\"metallicFactor\":0.0,\"roughnessFactor\":1.0},\"normalTexture\":{\"index\":1},\"occlusionTexture\":{\"index\":2}}],"
+                + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicRoughnessTexture\":{\"index\":2},\"metallicFactor\":0.0,\"roughnessFactor\":1.0},\"normalTexture\":{\"index\":1},\"occlusionTexture\":{\"index\":3}}],"
                 + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":0}]}],"
                 + "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
         byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
