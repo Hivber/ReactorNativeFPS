@@ -218,7 +218,10 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
     // Applying gravity here as well would accelerate falling twice and shorten jumps.
     gPhysics.character->SetLinearVelocity(Vec3(velocityX, vertical, velocityZ));
     CharacterVirtual::ExtendedUpdateSettings updateSettings;
-    updateSettings.mStickToFloorStepDown = Vec3(0.0f, -0.55f, 0.0f);
+    // Stick-to-floor is a walking aid, not a jump constraint. Disable it for the
+    // entire airborne phase so the capsule cannot be snapped back onto the launch floor.
+    updateSettings.mStickToFloorStepDown = gJumpImpulseActive
+        ? Vec3::sZero() : Vec3(0.0f, -0.55f, 0.0f);
     updateSettings.mWalkStairsStepUp = Vec3(0.0f, 0.38f, 0.0f);
     updateSettings.mWalkStairsStepForwardTest = 0.16f;
     updateSettings.mWalkStairsMinStepForward = 0.025f;
