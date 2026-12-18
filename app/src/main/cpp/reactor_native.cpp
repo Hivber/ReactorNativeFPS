@@ -310,9 +310,15 @@ static void updateGameSimulation(){
  if(physicsWorldMoveCharacter(moveVX,moveVZ,requestJump,1.0f/60.0f,&physicsX,&physicsFeetY,&physicsZ,&grounded)){
   px=physicsX;pz=physicsZ;jumpOffset=std::max(0.0f,physicsFeetY-landscapeHeight(px,pz));if(grounded&&jumpOffset<0.02f)jumpOffset=0.0f;jumpVelocity=0.0f;
  }else{
+  // Fallback controller keeps full directional air steering without adding
+  // vertical impulse more than once per grounded jump.
   if(moving)movePlayer(moveVX/60.0f,moveVZ/60.0f);
-  if(requestJump&&jumpOffset<=0.001f)jumpVelocity=.13f;
-  if(jumpOffset>0.0f||jumpVelocity>0.0f){jumpOffset+=jumpVelocity;jumpVelocity-=.012f;if(jumpOffset<=0.0f){jumpOffset=0.0f;jumpVelocity=0.0f;}}
+  if(requestJump&&jumpOffset<=0.001f&&jumpVelocity<=0.0f)jumpVelocity=.13f;
+  if(jumpOffset>0.0f||jumpVelocity>0.0f){
+   jumpOffset=std::max(0.0f,jumpOffset+jumpVelocity);
+   jumpVelocity=std::max(-.18f,jumpVelocity-.012f);
+   if(jumpOffset<=0.0f){jumpOffset=0.0f;jumpVelocity=0.0f;}
+  }
  }
  if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;else if(playerHealth<100&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;
 }
