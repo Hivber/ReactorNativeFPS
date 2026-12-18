@@ -5,5 +5,6 @@ inline constexpr float LANDSCAPE_HALF_DEPTH = 149.0f;
 void landscapeInit();
 bool landscapeLoadTexture(const char* name,const unsigned char* bytes,size_t size);
 unsigned int landscapeSkyTexture();
-void landscapeDraw(const float* viewProjection);
+void landscapeDraw(const float* viewProjection,const float* lightViewProjection,unsigned int shadowTexture);
+void landscapeDrawShadow(const float* lightViewProjection);
 float landscapeHeight(float x,float z);
