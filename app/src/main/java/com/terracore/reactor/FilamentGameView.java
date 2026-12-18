@@ -292,18 +292,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         camera = engine.createCamera(cameraEntity);
         filamentView.setCamera(camera);
         filamentView.setPostProcessingEnabled(ENABLE_POST_PROCESSING);
-        // Restrained AgX grading: smoother highlights and readable PBR materials.
+        // Vivid-realistic grading: neutral white balance, stronger natural colors,
+        // and restrained contrast without darkening exposure or changing scene lighting.
         colorGrading = new ColorGrading.Builder()
                 .quality(ColorGrading.QualityLevel.MEDIUM)
                 .toneMapper(new ToneMapper.Agx())
                 .exposure(0.0f)
-                .whiteBalance(-0.02f, 0.0f)
-                .contrast(1.035f)
-                .vibrance(1.045f)
-                .saturation(1.02f)
+                .whiteBalance(0.0f, 0.0f)
+                .contrast(1.04f)
+                .vibrance(1.18f)
+                .saturation(1.12f)
                 .build(engine);
         filamentView.setColorGrading(colorGrading);
-        Log.i(TAG, "Modern realistic AgX color grading enabled");
+        Log.i(TAG, "Vivid realistic AgX color grading enabled");
         View.BloomOptions bloom = new View.BloomOptions();
         bloom.enabled = true;
         bloom.strength = 0.16f;
