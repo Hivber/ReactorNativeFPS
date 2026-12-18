@@ -11,7 +11,7 @@
 static GLuint groundProgram=0,groundFallbackProgram=0,groundVao=0,groundVbo=0,groundEbo=0;
 static GLuint groundBase=0,groundNormal=0,groundOrm=0,groundRoughness=0,groundAO=0,skyHdri=0;
 static GLsizei groundIndexCount=0;
-static constexpr int GRID=257, TEX=512;
+static constexpr int GRID=385, TEX=512;
 static float clampf(float v,float a,float b){return std::max(a,std::min(b,v));}
 static float hash(float x,float z){float v=sinf(x*127.1f+z*311.7f)*43758.5453f;return v-floorf(v);}
 static float noise(float x,float z){float ix=floorf(x),iz=floorf(z),fx=x-ix,fz=z-iz;fx=fx*fx*(3-2*fx);fz=fz*fz*(3-2*fz);return (hash(ix,iz)*(1-fx)+hash(ix+1,iz)*fx)*(1-fz)+(hash(ix,iz+1)*(1-fx)+hash(ix+1,iz+1)*fx)*fz;}
