@@ -732,7 +732,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
             if (skybox != null) engine.destroySkybox(skybox);
             indirectLight = ibl.getIndirectLight();
-            indirectLight.setIntensity(30000.0f);
+            // The loaded IBL intensity also drives the environment skybox in Filament.
+            // Restore a brighter ambient fill while keeping the authored HDRI and sun intact.
+            indirectLight.setIntensity(45000.0f);
             iblCubemap = ibl.getCubemap();
             skybox = sky.getSkybox();
             skyboxCubemap = sky.getCubemap();
@@ -840,7 +842,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         final float aspect = (float) Math.max(1, getWidth()) / (float) Math.max(1, getHeight());
         final float verticalFov = Math.max(0.2f, Math.min(2.4f, cameraState[6]));
         final float halfHorizontalFov = (float) Math.atan(Math.tan(verticalFov * 0.5f) * aspect);
-        final float expandedHalfFov = Math.min(1.55f, halfHorizontalFov + 0.08f);
+        // Keep a generous angular guard band: the planar approximation is intentionally
+        // conservative when the camera pitches up or down, preventing edge-of-screen pop-out.
+        final float expandedHalfFov = Math.min(1.55f, halfHorizontalFov + 0.28f);
         final float cosHalfFov = (float) Math.cos(expandedHalfFov);
         final float sinHalfFov = (float) Math.sin(expandedHalfFov);
         final float rightX = -forwardZ, rightZ = forwardX;
@@ -860,11 +864,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 continue;
             }
             cell.visible = true;
-            // The cell test is a broad phase only. Cull each tree inside a visible cell
-            // so a nearby visible tree does not keep every neighboring tree drawing.
+            // The cell test is the foliage frustum broad phase. Do not run a second
+            // per-tree frustum test: its ground-plane approximation can reject crowns
+            // that are still visible at the screen edge, especially while looking up/down.
+            // Retain the authored per-tree draw distance without edge-based popping.
             for (int i = 0; i < cell.entitySets.size(); i++) {
-                boolean visible = isWorldPropBoundsVisible(cell.propBounds.get(i), eyeX, eyeZ,
-                        forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
+                float[] treeBounds = cell.propBounds.get(i);
+                float treeDx = treeBounds[0] - eyeX, treeDz = treeBounds[1] - eyeZ;
+                float treeMaxDistance = treeBounds[3] + Math.max(0.05f, treeBounds[2]);
+                boolean visible = treeDx * treeDx + treeDz * treeDz <= treeMaxDistance * treeMaxDistance;
                 boolean wasVisible = cell.propVisible.get(i);
                 totalTrees++;
                 if (visible) visibleTrees++;
