@@ -20,6 +20,7 @@ import com.google.android.filament.IndirectLight;
 import com.google.android.filament.Texture;
 import com.google.android.filament.Renderer;
 import com.google.android.filament.RenderableManager;
+import com.google.android.filament.MaterialInstance;
 import com.google.android.filament.Scene;
 import com.google.android.filament.Skybox;
 import com.google.android.filament.SwapChain;
@@ -247,6 +248,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void initializeEngine() {
         engine = Engine.create(Engine.Backend.OPENGL);
+        // The default is disabled. Enable Filament's automatic GPU instancing so
+        // identical foliage primitives can share draw submissions.
+        engine.setAutomaticInstancingEnabled(true);
+        Log.i(TAG, "Filament automatic instancing enabled=" + engine.isAutomaticInstancingEnabled());
         renderer = engine.createRenderer();
         scene = engine.createScene();
         filamentView = engine.createView();
@@ -420,6 +425,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (instance == null) break;
                 instances.add(instance);
             }
+            if (model == 11 && instances.size() > 1) {
+                int sharedBindings = shareTreeMaterialInstances(instances);
+                Log.i(TAG, "Tree GPU instancing preparation: instances=" + instances.size()
+                        + ", shared material bindings=" + sharedBindings);
+            }
             ArrayList<int[]> instanceEntitySets = new ArrayList<>();
             int instanceIndex = 0;
             for (int i = 0; i + 9 < props.length; i += 10) {
@@ -506,6 +516,50 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 tx, ty, tz, 1
         };
         engine.getTransformManager().setTransform(engine.getTransformManager().getInstance(root), matrix);
+    }
+
+    // gltfio creates a unique MaterialInstance for each FilamentInstance. Filament's
+    // automatic instancing only batches identical geometry that also shares the exact
+    // same MaterialInstance, so reuse the first tree's immutable material bindings.
+    // Entity ordering is stable for instances created from the same GLB hierarchy.
+    private int shareTreeMaterialInstances(List<FilamentInstance> instances) {
+        if (instances == null || instances.size() < 2) return 0;
+        RenderableManager renderables = engine.getRenderableManager();
+        int[] templateEntities = instances.get(0).getEntities();
+        MaterialInstance[][] templateMaterials = new MaterialInstance[templateEntities.length][];
+        for (int i = 0; i < templateEntities.length; i++) {
+            int entity = templateEntities[i];
+            if (!renderables.hasComponent(entity)) continue;
+            RenderableManager.Instance renderable = renderables.getInstance(entity);
+            int primitiveCount = renderables.getPrimitiveCount(renderable);
+            MaterialInstance[] materials = new MaterialInstance[primitiveCount];
+            for (int p = 0; p < primitiveCount; p++) {
+                materials[p] = renderables.getMaterialInstanceAt(renderable, p);
+            }
+            templateMaterials[i] = materials;
+        }
+
+        int sharedBindings = 0;
+        for (int instanceIndex = 1; instanceIndex < instances.size(); instanceIndex++) {
+            int[] entities = instances.get(instanceIndex).getEntities();
+            if (entities.length != templateEntities.length) {
+                Log.w(TAG, "Tree instance hierarchy mismatch; skipping material sharing for instance " + instanceIndex);
+                continue;
+            }
+            for (int i = 0; i < entities.length; i++) {
+                MaterialInstance[] materials = templateMaterials[i];
+                if (materials == null || !renderables.hasComponent(entities[i])) continue;
+                RenderableManager.Instance renderable = renderables.getInstance(entities[i]);
+                if (renderables.getPrimitiveCount(renderable) != materials.length) continue;
+                for (int p = 0; p < materials.length; p++) {
+                    if (materials[p] != null) {
+                        renderables.setMaterialInstanceAt(renderable, p, materials[p]);
+                        sharedBindings++;
+                    }
+                }
+            }
+        }
+        return sharedBindings;
     }
 
     private void disableShadowsForEntities(int[] entities) {
