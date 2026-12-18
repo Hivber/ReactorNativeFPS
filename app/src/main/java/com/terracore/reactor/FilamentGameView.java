@@ -58,11 +58,11 @@ import java.util.concurrent.CountDownLatch;
 final class FilamentGameView extends SurfaceView implements UiHelper.RendererCallback {
     private static final String TAG = "ReactorFilament";
     private static final boolean ENABLE_SHADOWS = true;
-    private static final boolean ENABLE_POST_PROCESSING = false;
+    private static final boolean ENABLE_POST_PROCESSING = true;
     private static final boolean ENABLE_DYNAMIC_RESOLUTION = true;
-    private static final int SHADOW_MAP_SIZE = 1024;
-    private static final int SHADOW_CASCADES = 1;
-    private static final float SHADOW_DISTANCE = 50.0f;
+    private static final int SHADOW_MAP_SIZE = 2048;
+    private static final int SHADOW_CASCADES = 2;
+    private static final float SHADOW_DISTANCE = 100.0f;
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
             "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass", "tree_animate"
@@ -288,6 +288,22 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         camera = engine.createCamera(cameraEntity);
         filamentView.setCamera(camera);
         filamentView.setPostProcessingEnabled(ENABLE_POST_PROCESSING);
+        View.BloomOptions bloom = new View.BloomOptions();
+        bloom.enabled = true;
+        bloom.strength = 0.16f;
+        bloom.resolution = 256;
+        bloom.levels = 5;
+        bloom.threshold = true;
+        bloom.highlight = 1000.0f;
+        bloom.lensFlare = true;
+        bloom.starburst = true;
+        bloom.ghostCount = 4;
+        bloom.ghostSpacing = 0.6f;
+        bloom.ghostThreshold = 10.0f;
+        bloom.haloThickness = 0.08f;
+        bloom.haloRadius = 0.30f;
+        bloom.haloThreshold = 10.0f;
+        filamentView.setBloomOptions(bloom);
         filamentView.setAntiAliasing(View.AntiAliasing.NONE);
         View.DynamicResolutionOptions dynamicResolution = new View.DynamicResolutionOptions();
         dynamicResolution.enabled = ENABLE_DYNAMIC_RESOLUTION;
@@ -304,7 +320,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         LightManager.ShadowOptions sunShadows = new LightManager.ShadowOptions();
         sunShadows.mapSize = SHADOW_MAP_SIZE;
         sunShadows.shadowCascades = SHADOW_CASCADES;
-        sunShadows.cascadeSplitPositions = new float[]{0.5f};
+        sunShadows.cascadeSplitPositions = new float[]{0.25f};
         sunShadows.shadowFar = SHADOW_DISTANCE;
         sunShadows.shadowFarHint = SHADOW_DISTANCE;
         new LightManager.Builder(LightManager.Type.SUN)
@@ -466,8 +482,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 setWorldTransform(instance.getRoot(), props[i + 2], props[i + 3], props[i + 4],
                         props[i + 5], props[i + 6], props[i + 7], props[i + 8], props[i + 9]);
                 int[] instanceEntities = instance.getEntities();
-                if (model == 3 || model == 4 || model == 5 || model == 6 || model == 7
-                        || model == 9 || model == 10) {
+                if (model == 9 || model == 10) {
                     disableShadowsForEntities(instanceEntities);
                 }
                 instanceEntitySets.add(instanceEntities);
