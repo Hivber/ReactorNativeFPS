@@ -150,7 +150,7 @@ static PropModelInfo propModelInfo[12]={
  {"bonfire",.58f,0,0,0,1,0,0,0,false},
  {"cliff_shrub",3.075f,0,0,0,1,0,0,0,false},
  {"dry_grass",.462f,0,0,0,1,0,0,0,false},
- {"tree_animate",32.f,0,0,0,1,0,0,0,false}
+ {"tree",32.f,0,0,0,1,0,0,0,false}
 };
 static std::vector<WorldProp> worldProps;
 static uint32_t nextWorldPropId=1;
@@ -241,8 +241,8 @@ static void drawWorldProps(M4 vp,V3 eye){
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
   // Snap each authored model's bounding-box base to the sampled terrain height.
   M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
-  const bool animatedTree=prop.modelIndex==11;
-  glbDrawModel(info.name,vp.v,world.v,viewPos,animatedTree?animClock:0.f,animatedTree?0:-1,true);
+  // Use the supplied static tree.glb; do not evaluate an animation clip.
+  glbDrawModel(info.name,vp.v,world.v,viewPos,0.0f,-1,true);
  }
 }
 
