@@ -109,7 +109,7 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[8];private final int[] currentHudStats=new int[8];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx,bulletHoleVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[9];private boolean hasTargetProp=false;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[8];private final int[] currentHudStats=new int[8];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx,bulletHoleVfx;private float[] bulletMarkCache=new float[0];private int lastBulletMarkShotEvent=-1;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[9];private boolean hasTargetProp=false;
   HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");bulletHoleVfx=loadVfx("vfx/bullet_hole.png");}
   void setTargetProp(float[] target){boolean valid=target!=null&&target.length>=9&&(int)target[0]==7&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<9;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,9);}hasTargetProp=valid;if(changed)postInvalidate();}
   void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
@@ -312,7 +312,9 @@ public final class MainActivity extends Activity {
   }
   private void drawBulletMarks(Canvas c,float w,float h){
    if(bulletHoleVfx==null||w<=0||h<=0)return;
-   float[] marks=MainActivity.filamentBulletMarks();if(marks==null||marks.length<7)return;
+   int shotEvent=MainActivity.filamentShotEventCount();
+   if(shotEvent!=lastBulletMarkShotEvent){bulletMarkCache=MainActivity.filamentBulletMarks();if(bulletMarkCache==null)bulletMarkCache=new float[0];lastBulletMarkShotEvent=shotEvent;}
+   float[] marks=bulletMarkCache;if(marks.length<7)return;
    MainActivity.filamentCameraStateInto(muzzleCameraState);
    float ex=muzzleCameraState[0],ey=muzzleCameraState[1],ez=muzzleCameraState[2];
    float fx=muzzleCameraState[3]-ex,fy=muzzleCameraState[4]-ey,fz=muzzleCameraState[5]-ez;
