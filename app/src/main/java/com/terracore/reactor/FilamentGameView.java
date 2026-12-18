@@ -173,6 +173,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int lastShotEvent;
     private float muzzleFlashRemaining;
     private long lastSimulationFrameNanos;
+    private long lastTargetPollNanos;
     private boolean firstFramePublished;
     private boolean asyncResourceLoadInFlight;
     private boolean frameFailureLatched;
@@ -946,6 +947,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         lastSimulationFrameNanos = frameTimeNanos;
         long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
         syncCollectedWorldProps();
+        if (lastTargetPollNanos == 0L || frameTimeNanos - lastTargetPollNanos >= 100_000_000L) {
+            lastTargetPollNanos = frameTimeNanos;
+            activity.publishFilamentTargetProp(MainActivity.filamentTargetProp());
+        }
         MainActivity.filamentCameraStateInto(cameraStateBuffer);
         float[] state = cameraStateBuffer;
         if (state.length >= 7) {
