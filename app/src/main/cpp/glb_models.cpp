@@ -57,13 +57,13 @@ void main(){
  vec3 spec=(D*Gv*Gl*F)/(4.0*ndotv*max(ndotl,.001)+.001);
  vec3 diffuse=(1.0-F)*(1.0-metal)*base.rgb/3.14159265;
  // Metallic-roughness workflow: metals contribute no diffuse ambient; keep fill light restrained.
- float materialAO=uHasAo?texture(uAoTex,uv).r:1.0;vec3 ambient=base.rgb*(1.0-metal)*(.11+.035*max(N.y,0.0))*mix(1.0,materialAO,clamp(uAoStrength,0.0,1.0));
- vec3 environmentSpec=mix(vec3(.028),base.rgb*.095,metal);
+ vec3 ambient=base.rgb*(1.0-metal)*(.075+.025*max(N.y,0.0));
+ vec3 environmentSpec=mix(vec3(.018),base.rgb*.07,metal);
  vec3 reflected=reflect(-V,N);vec2 envUV=vec2(atan(reflected.z,reflected.x)*0.15915494+0.5,asin(clamp(reflected.y,-1.0,1.0))*0.31830989+0.5);
  vec3 envReflection=uHasEnvironment?textureLod(uEnvironment,envUV,rough*5.0).rgb:vec3(0.0);
  float shadow=1.0;
  if(uHasShadow){vec3 sc=vShadowCoord.xyz/vShadowCoord.w;sc=sc*0.5+0.5;if(sc.x>0.002&&sc.x<0.998&&sc.y>0.002&&sc.y<0.998&&sc.z>0.0&&sc.z<1.0){float bias=max(0.00045,0.0018*(1.0-ndotl));vec2 texel=1.0/vec2(textureSize(uShadowMap,0));float sum=0.0;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){float depth=texture(uShadowMap,sc.xy+vec2(float(x),float(y))*texel).r;sum+=sc.z-bias<=depth?1.0:0.0;}shadow=sum/9.0;}}
- vec3 color=ambient+environmentSpec+envReflection*F*(0.25+0.55*(1.0-rough))+(diffuse+spec)*ndotl*1.08*shadow;
+ vec3 color=ambient+environmentSpec+(diffuse+spec)*ndotl*1.08;
  if(uUseMtoon){float width=max(.025,1.0-clamp(uToony,0.0,1.0));float shade=smoothstep(uShift-width*.5,uShift+width*.5,ndotl);float rim=pow(1.0-max(dot(N,V),0.0),max(1.0,uRimPower));color=mix(uShadeColor,base.rgb,shade)+base.rgb*rim*max(0.0,uRimLift);}
  // ACES fitted tone mapping keeps bright albedo and metal highlights from washing out.
  color=clamp((color*(2.51*color+0.03))/(color*(2.43*color+0.59)+0.14),0.0,1.0);
