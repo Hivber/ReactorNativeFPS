@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
  }
  @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();if(filamentGame!=null)filamentGame.pauseRenderer();}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();if(filamentGame!=null)filamentGame.resumeRenderer();}
+ @Override protected void onDestroy(){if(filamentGame!=null)filamentGame.destroyRenderer();super.onDestroy();}
 
  private final class LoadingView extends View {
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int progress=0;private String message="正在准备战场";private long finishAt=0;
@@ -72,7 +73,7 @@ public final class MainActivity extends Activity {
    return null;
   }
  }
- private final class GameView extends GLSurfaceView {
+ final class GameView extends GLSurfaceView {
   private final GameRenderer renderer;
   GameView(){super(MainActivity.this);setEGLContextClientVersion(3);setEGLConfigChooser(new BestConfigChooser());setPreserveEGLContextOnPause(true);renderer=new GameRenderer(MainActivity.this);setRenderer(renderer);setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);}
   private void send(int action,int i,MotionEvent e){final int id=e.getPointerId(i);final float x=e.getX(i),y=e.getY(i);final int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
