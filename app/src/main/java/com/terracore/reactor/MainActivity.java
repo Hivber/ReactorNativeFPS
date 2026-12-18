@@ -304,9 +304,9 @@ public final class MainActivity extends Activity {
        &&out[0]>=-w*.1f&&out[0]<=w*1.1f&&out[1]>=-h*.1f&&out[1]<=h*1.1f;
   }
   private void drawMuzzleFlash(Canvas c,float w,float h){
-   if(!projectMuzzleToScreen(w,h,muzzleScreenPoint))return;
    int shot=MainActivity.filamentShotEventCount();
    if(shot!=lastShotFlashEvent){lastShotFlashEvent=shot;flashUntilMs=System.currentTimeMillis()+105;smokeUntilMs=System.currentTimeMillis()+310;}
+   if(!projectMuzzleToScreen(w,h,muzzleScreenPoint))return;
    long now=System.currentTimeMillis(),remaining=flashUntilMs-now,smokeRemaining=smokeUntilMs-now;
    float cx=muzzleScreenPoint[0],cy=muzzleScreenPoint[1],unit=Math.min(w,h);
    p.setStyle(Paint.Style.FILL);p.setShader(null);p.setFilterBitmap(true);
