@@ -180,7 +180,6 @@ public final class MainActivity extends Activity {
     {"bonfire","models/lowpoly_bonfire.glb"},
     {"cliff_shrub","models/cliff_shrub_for_terrain.glb"},
     {"dry_grass","models/dry_grass.glb"},
-    {"tree_animate","models/tree_animate.glb"}
    };
    int completed=0;for(String[] item:files){try(InputStream in=context.getAssets().open(item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadModel(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","GLB rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","GLB load failed: "+item[1],ex);}completed++;publishLoading(5+(completed*90/files.length),"正在加载资源  "+completed+" / "+files.length);}
    long worldSeed=context.getSharedPreferences("reactor_world",Context.MODE_PRIVATE).getLong("seed",0L);if(worldSeed==0L){worldSeed=new SecureRandom().nextLong();if(worldSeed==0L)worldSeed=1L;context.getSharedPreferences("reactor_world",Context.MODE_PRIVATE).edit().putLong("seed",worldSeed).apply();}nativeSetWorldSeed(worldSeed);android.util.Log.i("ReactorFPS","Persistent world prop seed: "+worldSeed);
