@@ -204,7 +204,6 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(0x68030a0d);c.drawRect(0,0,w,h,p);
    float l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f,rad=h*.018f;
    inventoryBox(c,l,t,r,b,rad,0x8f1a2020,false);inventoryBox(c,l,t,r,b,rad,0x99a8b6ad,true);
-   // Header
    inventoryText(c,"物资与装备",l+w*.022f,t+h*.052f,h*.034f,0xffedf2ed,true,Paint.Align.LEFT);
    inventoryText(c,"生存装备  /  背包",l+w*.022f,t+h*.082f,h*.018f,0xff9eaea5,false,Paint.Align.LEFT);
    float closeL=r-w*.095f,closeT=t+h*.018f,closeR=r-w*.018f,closeB=t+h*.078f;
@@ -213,10 +212,10 @@ public final class MainActivity extends Activity {
    p.setColor(0x557d9187);p.setStrokeWidth(1.4f);c.drawLine(l+w*.018f,t+h*.105f,r-w*.018f,t+h*.105f,p);
    float bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
    float charL=l+w*.018f,charR=l+w*.405f,invL=l+w*.425f,invR=r-w*.018f;
-   // Character card
    inventoryBox(c,charL,bodyTop,charR,bodyBottom,h*.012f,0x33394340,false);
    inventoryText(c,"角色",charL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
-   inventoryText(c,"装备状态",charL+w*.014f,bodyTop+h*.069f,h*.016f,0xffaebbb3,false,P   // No player model is supplied: keep the character preview area empty and show only real equipment slots.
+   inventoryText(c,"装备状态",charL+w*.014f,bodyTop+h*.069f,h*.016f,0xffaebbb3,false,Paint.Align.LEFT);
+   // No character model has been supplied; keep this preview area empty.
    inventoryText(c,"角色模型未导入",charL+w*.014f,bodyTop+h*.125f,h*.017f,0xff91a39a,false,Paint.Align.LEFT);
    String[] gear={"头部","胸部","腿部","主武器","副武器","背包"};
    for(int i=0;i<gear.length;i++){
@@ -230,22 +229,21 @@ public final class MainActivity extends Activity {
    int safeHealth=Math.max(0,Math.min(100,health));
    inventoryText(c,"生命状态",charL+w*.014f,bodyBottom-h*.072f,h*.017f,0xff9eaea5,false,Paint.Align.LEFT);
    inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charR-w*.014f,bodyBottom-h*.040f,h*.006f,0xff34443e,false);
-   inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charL+w*.014f+(charR-charL-w*.028f)*(safeHealth/100f),bodyBottom-h*.040f,h*.006f,0xff79b98d,false);
+   float healthWidth=(charR-charL-w*.028f)*(safeHealth/100f);
+   if(healthWidth>0)inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charL+w*.014f+healthWidth,bodyBottom-h*.040f,h*.006f,0xff79b98d,false);
    inventoryText(c,safeHealth+"%",charR-w*.014f,bodyBottom-h*.064f,h*.017f,0xffd7e2da,true,Paint.Align.RIGHT);
-int.Align.RIGHT);
-   // restrained muted-green equipment divider
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,w*.0017f));p.setColor(0x997ea98b);
    c.drawLine(charL+w*.392f,bodyTop+h*.02f,charL+w*.392f,bodyBottom-h*.02f,p);p.setStyle(Paint.Style.FILL);
-   // Inventory grid
    inventoryBox(c,invL,bodyTop,invR,bodyBottom,h*.012f,0x55303c39,false);
    inventoryText(c,"背包物品",invL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
-   inventoryText(c,"点击物品查看",invR-w*.014f,bodyTop+h*.040f,h*.016f,0xff91a39a,false,Paint.Align.RIGHT);
+   inventoryText(c,"弹匣 "+mag+"  /  备用 "+reserve,invR-w*.014f,bodyTop+h*.040f,h*.016f,0xff91a39a,false,Paint.Align.RIGHT);
    float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f;
    float gap=w*.006f,cellW=(gridR-gridL-gap*5)/6f,cellH=(bodyBottom-gridTop-h*.018f-gap*3)/4f;
-   int[] counts=new int[3];String[] names=new String[3];int[] glyphs=new int[3];int itemCount=0;
+   int[] counts=new int[4];String[] names=new String[4];int[] glyphs=new int[4];int itemCount=0;
    if(stone>0){counts[itemCount]=stone;names[itemCount]="石头";glyphs[itemCount]=0;itemCount++;}
    if(iron>0){counts[itemCount]=iron;names[itemCount]="铁矿";glyphs[itemCount]=1;itemCount++;}
    if(coal>0){counts[itemCount]=coal;names[itemCount]="煤炭";glyphs[itemCount]=2;itemCount++;}
+   if(reserve>0){counts[itemCount]=reserve;names[itemCount]="弹药";glyphs[itemCount]=3;itemCount++;}
    inventoryVisibleCount=itemCount;
    if(selectedInventorySlot>=inventoryVisibleCount)selectedInventorySlot=-1;
    for(int i=0;i<24;i++){
@@ -259,7 +257,6 @@ int.Align.RIGHT);
      inventoryText(c,String.valueOf(counts[i]),x+cellW*.91f,y+cellH*.94f,h*.016f,0xfff0d49b,true,Paint.Align.RIGHT);
     }
    }
-   // Bottom quick bar, kept within the panel and large enough for touch
    float qy=b-h*.125f,qx=charL;
    inventoryText(c,"快捷栏",qx,qy-h*.018f,h*.018f,0xffc9d8cd,true,Paint.Align.LEFT);
    float qw=w*.047f,qgap=w*.009f,qh=h*.075f;
@@ -269,8 +266,7 @@ int.Align.RIGHT);
     inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,0x66849388,true);
     inventoryText(c,String.valueOf(i+1),x+qw*.5f,qy+qh*.76f,h*.018f,0xffdce6df,true,Paint.Align.CENTER);
    }
-   // Context hint
-   inventoryText(c,selectedInventorySlot>=0&&selectedInventorySlot<itemCount?names[selectedInventorySlot]+"  ×"+counts[selectedInventorySlot]:"仅显示已获得的物品",invL, b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
+   inventoryText(c,selectedInventorySlot>=0&&selectedInventorySlot<itemCount?names[selectedInventorySlot]+"  ×"+counts[selectedInventorySlot]:"仅显示已获得的物品",invL,b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
   }
   private void handleInventoryTap(float x,float y){
    float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
