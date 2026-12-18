@@ -8,6 +8,8 @@ import android.opengl.GLSurfaceView;
 import android.content.pm.ActivityInfo;
 import android.content.Intent;
 import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.egl.EGL10;
+import javax.microedition.khronos.egl.EGLDisplay;
 import javax.microedition.khronos.opengles.GL10;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -61,9 +63,17 @@ public final class MainActivity extends Activity {
    if(progress>=100){if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);return;}postInvalidateDelayed(80);}
   }
  }
+ private static final class BestConfigChooser implements GLSurfaceView.EGLConfigChooser {
+  @Override public EGLConfig chooseConfig(EGL10 egl,EGLDisplay display){
+   int[] base={EGL10.EGL_RED_SIZE,8,EGL10.EGL_GREEN_SIZE,8,EGL10.EGL_BLUE_SIZE,8,EGL10.EGL_ALPHA_SIZE,8,EGL10.EGL_DEPTH_SIZE,24,0x3040,0x0040};
+   int[][] samples={{0x3032,1,0x3031,4},{0x3032,1,0x3031,2},{0x3032,0,0x3031,0}};
+   for(int[] sample:samples){int[] attrs=new int[base.length+sample.length+1];System.arraycopy(base,0,attrs,0,base.length);System.arraycopy(sample,0,attrs,base.length,sample.length);attrs[attrs.length-1]=EGL10.EGL_NONE;EGLConfig[] found=new EGLConfig[1];int[] count=new int[1];if(egl.eglChooseConfig(display,attrs,found,1,count)&&count[0]>0)return found[0];}
+   return null;
+  }
+ }
  private final class GameView extends GLSurfaceView {
   private final GameRenderer renderer;
-  GameView(){super(MainActivity.this);setEGLContextClientVersion(3);setPreserveEGLContextOnPause(true);renderer=new GameRenderer(MainActivity.this);setRenderer(renderer);setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);}
+  GameView(){super(MainActivity.this);setEGLContextClientVersion(3);setEGLConfigChooser(new BestConfigChooser());setPreserveEGLContextOnPause(true);renderer=new GameRenderer(MainActivity.this);setRenderer(renderer);setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);}
   private void send(int action,int i,MotionEvent e){final int id=e.getPointerId(i);final float x=e.getX(i),y=e.getY(i);final int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
   @Override public boolean onTouchEvent(MotionEvent e){int a=e.getActionMasked(),i=e.getActionIndex();switch(a){case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_POINTER_DOWN:send(0,i,e);break;case MotionEvent.ACTION_MOVE:for(int p=0;p<e.getPointerCount();p++)send(1,p,e);break;case MotionEvent.ACTION_POINTER_UP:case MotionEvent.ACTION_UP:send(2,i,e);break;case MotionEvent.ACTION_CANCEL:queueEvent(renderer::releaseAllTouches);break;default:break;}return true;}
   void releaseTouches(){queueEvent(renderer::releaseAllTouches);}
