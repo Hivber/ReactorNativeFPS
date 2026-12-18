@@ -665,7 +665,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         float deltaSeconds = lastSimulationFrameNanos == 0L ? (1.0f / 60.0f)
                 : Math.max(0.0f, Math.min(0.10f, (frameTimeNanos - lastSimulationFrameNanos) / 1_000_000_000.0f));
         lastSimulationFrameNanos = frameTimeNanos;
-        MainActivity.filamentSimulationTick(deltaSeconds);
+        long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
         syncCollectedWorldProps();
         MainActivity.filamentCameraStateInto(cameraStateBuffer);
         float[] state = cameraStateBuffer;
@@ -694,7 +694,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // an Animator after its owning asset has been collected. All assets are retained
         // in ownedAssets and explicitly destroyed during destroyFilament().
         if (weaponInstance != null && weaponVisible) setWeaponTransform(0.0f);
-        int shotEvents = MainActivity.filamentShotEventCount();
+        int shotEvents = (int) audioEventState;
         if (shotEvents != lastShotEvent) {
             lastShotEvent = shotEvents;
             if (weaponVisible) {
@@ -722,7 +722,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 Log.i(TAG, "First Filament frame presented");
             }
         }
-        activity.pollAudio();
+        activity.pollAudio(audioEventState);
     }
 
     void touch(int id, int action, float x, float y, int width, int height) {

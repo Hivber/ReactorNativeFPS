@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
  @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
  @Override protected void onDestroy(){if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
- void pollAudio(){int shotEvent=audioBridge!=null?audioBridge.pollAudio():-1;if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB)hud.refreshIfChanged(shotEvent);}
+ void pollAudio(long audioState){int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB)hud.refreshIfChanged(shotEvent);}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
  static void filamentPrepareTerrain(){GameRenderer.nativePrepareFilament();}
@@ -71,7 +71,7 @@ public final class MainActivity extends Activity {
  static void filamentHudStatsInto(int[] out){GameRenderer.nativeGetHudStatsInto(out);}
  static int filamentShotEventCount(){return GameRenderer.nativeGetShotEventCount();}
  static int filamentPickupEventCount(){return GameRenderer.nativeGetPickupEventCount();}
- static void filamentSimulationTick(float deltaSeconds){GameRenderer.nativeSimulationTick(deltaSeconds);}
+ static long filamentSimulationTick(float deltaSeconds){return GameRenderer.nativeSimulationTick(deltaSeconds);}
  static void filamentSetRenderSize(int w,int h){GameRenderer.nativeSetRenderSize(w,h);}
  static void filamentTouch(int id,int action,float x,float y,int w,int h){GameRenderer.nativeTouch(id,action,x,y,w,h);}
  static void filamentControl(int id,boolean down){GameRenderer.nativeControl(id,down);}
@@ -290,7 +290,7 @@ public final class MainActivity extends Activity {
   @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
   @Override public void onDrawFrame(GL10 gl){nativeFrame();pollAudio();}
   void release(){if(soundPool!=null){soundPool.release();soundPool=null;}}
-  int pollAudio(){long state=nativeGetAudioEventState();int events=(int)state;int reloads=(int)(state>>>32);if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}if(reloads!=lastReloadEvent){lastReloadEvent=reloads;if(soundPool!=null&&reloadSound!=0)soundPool.play(reloadSound,.9f,.9f,1,0,1f);}return events;}
+  int pollAudio(){return pollAudio(nativeGetAudioEventState());}\n  int pollAudio(long state){int events=(int)state;int reloads=(int)(state>>>32);if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}if(reloads!=lastReloadEvent){lastReloadEvent=reloads;if(soundPool!=null&&reloadSound!=0)soundPool.play(reloadSound,.9f,.9f,1,0,1f);}return events;}
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
   int[] hudStats(){return nativeGetHudStats();}
@@ -298,6 +298,6 @@ public final class MainActivity extends Activity {
   float[] worldProps(){return nativeGetWorldProps();}
   void setRenderSize(int w,int h){nativeSetRenderSize(w,h);}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native void nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native void nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native int nativeGetPickupEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native void nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native int nativeGetPickupEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }

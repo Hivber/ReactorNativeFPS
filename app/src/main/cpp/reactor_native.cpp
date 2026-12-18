@@ -340,8 +340,11 @@ static void advanceSimulation(float deltaSeconds){
  // Drop excess accumulated time after a long frame instead of entering a catch-up spiral.
  if(simulationAccumulator>=fixedStep)simulationAccumulator=0.0f;
 }
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSimulationTick(JNIEnv*,jclass,jfloat deltaSeconds){
+extern "C" JNIEXPORT jlong JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSimulationTick(JNIEnv*,jclass,jfloat deltaSeconds){
  advanceSimulation(deltaSeconds);
+ const uint64_t shots=static_cast<uint32_t>(shotEvents.load(std::memory_order_relaxed));
+ const uint64_t reloads=static_cast<uint32_t>(reloadEvents.load(std::memory_order_relaxed));
+ return static_cast<jlong>((reloads<<32)|shots);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeFrame(JNIEnv*,jclass){
