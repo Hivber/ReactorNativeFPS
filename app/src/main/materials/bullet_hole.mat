@@ -1,0 +1,17 @@
+material {
+    name : BulletHoleDecal,
+    shadingModel : unlit,
+    blendingMode : transparent,
+    depthWrite : false,
+    culling : none,
+    parameters : [
+        { type : sampler2d, name : decalTexture }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = texture(materialParams_decalTexture, getUV0());
+    }
+}
