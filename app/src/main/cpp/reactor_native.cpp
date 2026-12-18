@@ -133,7 +133,7 @@ static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGME
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,pitch);glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 struct WorldProp{int modelIndex;float x,z,yaw,scale;};
 static constexpr int PROP_MODEL_COUNT=26;
-struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;float halfX=0.f,halfZ=0.f;bool solid=false;};
+struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;float halfX=0.f,halfZ=0.f;bool solid=false;std::vector<GLBColliderBox> colliderBoxes;};
 static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"barrel",1.25f,0,0,0,1,false},
  {"ammo_box",.62f,0,0,0,1,false},
@@ -170,14 +170,21 @@ static float propRange(uint64_t& state,float lo,float hi){return lo+(hi-lo)*prop
 static void preparePropModels(){
  for(size_t modelIndex=0;modelIndex<PROP_MODEL_COUNT;modelIndex++){
   auto& info=propModelInfo[modelIndex];
-  GLBColliderBox boxes[64];int count=glbGetModelColliderBoxes(info.name,boxes,64);if(count<=0){info.ready=false;LOGI("world prop model bounds unavailable: %s",info.name);continue;}
+  info.colliderBoxes.clear();
+  int count=glbGetModelColliderBoxes(info.name,nullptr,0);
+  if(count<=0){info.ready=false;LOGI("world prop model bounds unavailable: %s",info.name);continue;}
+  info.colliderBoxes.resize((size_t)count);
+  int written=glbGetModelColliderBoxes(info.name,info.colliderBoxes.data(),count);
+  if(written<=0){info.colliderBoxes.clear();info.ready=false;LOGI("world prop model collider extraction failed: %s",info.name);continue;}
+  info.colliderBoxes.resize((size_t)std::min(written,count));
   float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
-  for(int i=0;i<std::min(count,64);i++){minX=std::min(minX,boxes[i].minX);maxX=std::max(maxX,boxes[i].maxX);minY=std::min(minY,boxes[i].minY);maxY=std::max(maxY,boxes[i].maxY);minZ=std::min(minZ,boxes[i].minZ);maxZ=std::max(maxZ,boxes[i].maxZ);}
-  float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("world prop model has invalid bounds: %s",info.name);continue;}
+  for(const auto& box:info.colliderBoxes){minX=std::min(minX,box.minX);maxX=std::max(maxX,box.maxX);minY=std::min(minY,box.minY);maxY=std::max(maxY,box.maxY);minZ=std::min(minZ,box.minZ);maxZ=std::max(maxZ,box.maxZ);}
+  float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;info.colliderBoxes.clear();LOGI("world prop model has invalid bounds: %s",info.name);continue;}
   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.halfX=(maxX-minX)*.5f;info.halfZ=(maxZ-minZ)*.5f;info.baseScale=info.targetHeight/height;
-  info.solid=(modelIndex==0|| (modelIndex>=11&&modelIndex<=14)||modelIndex==20||modelIndex==22);
+  // Keep solid geometry collidable; exclude only foliage, shrubs and small pickup items.
+  info.solid=(modelIndex<=8)||(modelIndex>=11&&modelIndex<=15)||(modelIndex>=23&&modelIndex<=25);
   info.ready=true;
-  LOGI("world prop model ready: %s height=%.3f scale=%.4f bounds=(%.2f,%.2f)",info.name,height,info.baseScale,info.halfX,info.halfZ);
+  LOGI("world prop model ready: %s height=%.3f scale=%.4f colliders=%zu bounds=(%.2f,%.2f)",info.name,height,info.baseScale,info.colliderBoxes.size(),info.halfX,info.halfZ);
  }
 }
 static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,float maxX,float minZ,float maxZ){
@@ -272,7 +279,12 @@ static bool collidesAt(float x,float z){
   float dx=x-prop.x,dz=z-prop.z,c=cosf(prop.yaw),s=sinf(prop.yaw);
   float localX=(dx*c-dz*s)/worldScale,localZ=(dx*s+dz*c)/worldScale;
   float padding=radius/worldScale;
-  if(fabsf(localX)<=info.halfX+padding&&fabsf(localZ)<=info.halfZ+padding)return true;
+  // Test each solid GLB primitive bound independently. A single merged box
+  // incorrectly fills gaps (doors/interiors) and overstates model dimensions.
+  for(const auto& box:info.colliderBoxes){
+   if(localX>=box.minX-info.centerX-padding&&localX<=box.maxX-info.centerX+padding&&
+      localZ>=box.minZ-info.centerZ-padding&&localZ<=box.maxZ-info.centerZ+padding)return true;
+  }
  }
  return false;
 }
