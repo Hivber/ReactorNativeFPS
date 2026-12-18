@@ -183,6 +183,11 @@ public final class MainActivity extends Activity {
   private void rounded(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
    p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);p.setStrokeWidth(stroke?Math.max(1.5f,getHeight()*.0022f):1f);p.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,p);p.setStyle(Paint.Style.FILL);
   }
+  private void inventoryBox(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
+   p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);
+   p.setStrokeWidth(stroke?Math.max(1.2f,getHeight()*.0018f):1f);
+   p.setColor(color);c.drawRect(l,t,r,b,p);p.setStyle(Paint.Style.FILL);
+  }
   private void inventoryText(Canvas c,String value,float x,float y,float size,int color,boolean bold,Paint.Align align){
    p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextAlign(align);p.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));p.setTextSize(size);c.drawText(value,x,y,p);
   }
@@ -197,20 +202,20 @@ public final class MainActivity extends Activity {
   private void drawInventory(Canvas c,float w,float h,int stone,int iron,int coal,int mag,int reserve){
    p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(0x68030a0d);c.drawRect(0,0,w,h,p);
    float l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f,rad=h*.018f;
-   rounded(c,l,t,r,b,rad,0xe5121b1e,false);rounded(c,l,t,r,b,rad,0x99a8b6ad,true);
+   inventoryBox(c,l,t,r,b,rad,0xb51a2020,false);inventoryBox(c,l,t,r,b,rad,0x99a8b6ad,true);
    // Header
    inventoryText(c,"物资与装备",l+w*.022f,t+h*.052f,h*.034f,0xffedf2ed,true,Paint.Align.LEFT);
    inventoryText(c,"生存装备  /  背包",l+w*.022f,t+h*.082f,h*.018f,0xff9eaea5,false,Paint.Align.LEFT);
    float closeL=r-w*.095f,closeT=t+h*.018f,closeR=r-w*.018f,closeB=t+h*.078f;
-   rounded(c,closeL,closeT,closeR,closeB,h*.012f,0x553b4945,false);
+   inventoryBox(c,closeL,closeT,closeR,closeB,h*.012f,0x553b4945,false);
    inventoryText(c,"关闭  ×",(closeL+closeR)*.5f,closeT+h*.041f,h*.021f,0xffe4eae5,true,Paint.Align.CENTER);
    p.setColor(0x557d9187);p.setStrokeWidth(1.4f);c.drawLine(l+w*.018f,t+h*.105f,r-w*.018f,t+h*.105f,p);
    float bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
    float charL=l+w*.018f,charR=l+w*.405f,invL=l+w*.425f,invR=r-w*.018f;
    // Character card
-   rounded(c,charL,bodyTop,charR,bodyBottom,h*.012f,0x55303c39,false);
+   inventoryBox(c,charL,bodyTop,charR,bodyBottom,h*.012f,0x55394340,false);
    inventoryText(c,"角色",charL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
-   inventoryText(c,"装备状态",charL+w*.014f,bodyTop+h*.069f,h*.016f,0xff91a39a,false,Paint.Align.LEFT);
+   inventoryText(c,"装备状态",charL+w*.014f,bodyTop+h*.069f,h*.016f,0xffaebbb3,false,Paint.Align.LEFT);
    // neutral stylized silhouette; no unprovided character asset is fabricated
    float cx=(charL+charR)*.52f,cy=bodyTop+(bodyBottom-bodyTop)*.54f,unit=h*.078f;
    p.setStyle(Paint.Style.FILL);p.setColor(0xff718078);c.drawCircle(cx,cy-unit*1.70f,unit*.34f,p);
@@ -224,16 +229,19 @@ public final class MainActivity extends Activity {
    for(int i=0;i<gear.length;i++){
     int col=i%2,row=i/2;float gx=charL+w*(col==0?.012f:.255f),gy=bodyTop+h*(.105f+row*.185f);
     float gw=w*.115f,gh=h*.105f;
-    rounded(c,gx,gy,gx+gw,gy+gh,h*.009f,0x663d4b45,false);
-    rounded(c,gx,gy,gx+gw,gy+gh,h*.009f,0x66849388,true);
-    inventoryText(c,gear[i],gx+gw*.5f,gy+gh*.60f,h*.018f,0xffcbd5ce,false,Paint.Align.CENTER);
+    inventoryBox(c,gx,gy,gx+gw,gy+gh,h*.009f,0x55434e48,false);
+    inventoryBox(c,gx,gy,gx+gw,gy+gh,h*.009f,0x667f9187,true);
+    inventoryText(c,gear[i],gx+gw*.5f,gy+gh*.60f,h*.018f,0xffd4ddd7,false,Paint.Align.CENTER);
    }
    inventoryText(c,"生命状态",charL+w*.014f,bodyBottom-h*.072f,h*.017f,0xff9eaea5,false,Paint.Align.LEFT);
-   rounded(c,charL+w*.014f,bodyBottom-h*.056f,charR-w*.014f,bodyBottom-h*.040f,h*.006f,0xff34443e,false);
-   rounded(c,charL+w*.014f,bodyBottom-h*.056f,charL+w*.014f+w*.145f,bodyBottom-h*.040f,h*.006f,0xff79b98d,false);
+   inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charR-w*.014f,bodyBottom-h*.040f,h*.006f,0xff34443e,false);
+   inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charL+w*.014f+w*.145f,bodyBottom-h*.040f,h*.006f,0xff79b98d,false);
    inventoryText(c,"100%",charR-w*.014f,bodyBottom-h*.064f,h*.017f,0xffd7e2da,true,Paint.Align.RIGHT);
+   // restrained muted-green equipment divider
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,w*.0017f));p.setColor(0x997ea98b);
+   c.drawLine(charL+w*.392f,bodyTop+h*.02f,charL+w*.392f,bodyBottom-h*.02f,p);p.setStyle(Paint.Style.FILL);
    // Inventory grid
-   rounded(c,invL,bodyTop,invR,bodyBottom,h*.012f,0x55303c39,false);
+   inventoryBox(c,invL,bodyTop,invR,bodyBottom,h*.012f,0x55303c39,false);
    inventoryText(c,"背包物品",invL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
    inventoryText(c,"点击物品查看",invR-w*.014f,bodyTop+h*.040f,h*.016f,0xff91a39a,false,Paint.Align.RIGHT);
    float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f;
@@ -245,10 +253,10 @@ public final class MainActivity extends Activity {
    for(int i=0;i<24;i++){
     int row=i/6,col=i%6;float x=gridL+col*(cellW+gap),y=gridTop+row*(cellH+gap);
     boolean selected=i==selectedInventorySlot;
-    rounded(c,x,y,x+cellW,y+cellH,h*.008f,selected?0x99536c60:0x77414e49,false);
-    rounded(c,x,y,x+cellW,y+cellH,h*.008f,selected?0xffc6d7c8:0x667f9187,true);
-    if(i<5){
-     drawItemGlyph(c,x+cellW*.5f,y+cellH*.43f,Math.min(cellW,cellH)*.48f,i);
+    inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,selected?0x99536c60:0x6647504b,false);
+    inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,selected?0xffb4d0b9:0x667d8b82,true);
+    if(i<itemCount){
+     drawItemGlyph(c,x+cellW*.5f,y+cellH*.43f,Math.min(cellW,cellH)*.48f,glyphs[i]);
      inventoryText(c,names[i],x+cellW*.5f,y+cellH*.79f,h*.0155f,0xffd5dfd8,false,Paint.Align.CENTER);
      inventoryText(c,String.valueOf(counts[i]),x+cellW*.91f,y+cellH*.94f,h*.016f,0xfff0d49b,true,Paint.Align.RIGHT);
     }
@@ -259,8 +267,8 @@ public final class MainActivity extends Activity {
    float qw=w*.047f,qgap=w*.009f,qh=h*.075f;
    for(int i=0;i<6;i++){
     float x=qx+i*(qw+qgap);
-    rounded(c,x,qy,x+qw,qy+qh,h*.009f,0x66313e39,false);
-    rounded(c,x,qy,x+qw,qy+qh,h*.009f,0x66849388,true);
+    inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,0x553b4640,false);
+    inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,0x66849388,true);
     inventoryText(c,String.valueOf(i+1),x+qw*.5f,qy+qh*.76f,h*.018f,0xffdce6df,true,Paint.Align.CENTER);
    }
    // Context hint
