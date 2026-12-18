@@ -30,21 +30,22 @@ import android.media.SoundPool;
 import java.security.SecureRandom;
 
 public final class MainActivity extends Activity {
- private GameView game;private HudView hud;private LoadingView loading;
+ private GameView game;private FilamentGameView filamentGame;private HudView hud;private LoadingView loading;
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
   FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
-  game=new GameView();root.addView(game,new FrameLayout.LayoutParams(-1,-1));
+  game=new GameView();game.setAlpha(0f);root.addView(game,new FrameLayout.LayoutParams(1,1));
+  filamentGame=new FilamentGameView(this,game);root.addView(filamentGame,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
   TextView preview=new TextView(this);preview.setText("3D模型预览");preview.setTextColor(Color.WHITE);preview.setTextSize(12);preview.setPadding(16,10,16,10);preview.setBackgroundColor(0xCC203234);preview.setClickable(true);preview.setOnClickListener(v->startActivity(new Intent(MainActivity.this,FilamentPreviewActivity.class)));FrameLayout.LayoutParams previewParams=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);previewParams.topMargin=18;previewParams.rightMargin=22;root.addView(preview,previewParams);
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
- @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
- @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
+ @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();if(filamentGame!=null)filamentGame.pauseRenderer();}
+ @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();if(filamentGame!=null)filamentGame.resumeRenderer();}
 
  private final class LoadingView extends View {
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int progress=0;private String message="正在准备战场";private long finishAt=0;
@@ -77,6 +78,7 @@ public final class MainActivity extends Activity {
   private void send(int action,int i,MotionEvent e){final int id=e.getPointerId(i);final float x=e.getX(i),y=e.getY(i);final int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
   @Override public boolean onTouchEvent(MotionEvent e){int a=e.getActionMasked(),i=e.getActionIndex();switch(a){case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_POINTER_DOWN:send(0,i,e);break;case MotionEvent.ACTION_MOVE:for(int p=0;p<e.getPointerCount();p++)send(1,p,e);break;case MotionEvent.ACTION_POINTER_UP:case MotionEvent.ACTION_UP:send(2,i,e);break;case MotionEvent.ACTION_CANCEL:queueEvent(renderer::releaseAllTouches);break;default:break;}return true;}
   void releaseTouches(){queueEvent(renderer::releaseAllTouches);}
+  void enableFilamentMode(){queueEvent(()->FilamentGameView.nativeSetFilamentSceneMode(true));}
   void control(int id,boolean down){queueEvent(()->renderer.control(id,down));}
   int[] hudStats(){return renderer.hudStats();}
   float[] mapData(){return renderer.mapData();}
