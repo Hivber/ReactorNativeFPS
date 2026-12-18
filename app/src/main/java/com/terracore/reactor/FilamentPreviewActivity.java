@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.content.Intent;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.graphics.Color;
@@ -38,8 +39,36 @@ import java.util.Locale;
  */
 public final class FilamentPreviewActivity extends Activity {
     private static final String TAG = "FilamentPreview";
-    private static final String[] MODEL_IDS = {"m1911", "barrel"};
-    private static final String[] MODEL_FILES = {"m1911.glb", "barrel.glb"};
+    private static final String[] MODEL_IDS = {
+            "m1911", "barrel", "ammo_box", "treasure_chest",
+            "001wa_high_explosive_grenade", "001wc_em_grenade", "an_abandoned_garage", "apple",
+            "chicken_-_stylized_3d_model", "coyote_-_stylized_3d_model", "flashbang_grenade",
+            "half_life_inspired_explosive_barrel", "low_poly_-_dumpster",
+            "low_poly_-_industrial_warehouse", "low_poly_-_soviet__apartment_building_8k",
+            "low_poly_forest_tree_pack", "lowpoly_-_remington_shotgun_-_ps1__psx_style",
+            "m67_fragmentation_grenade", "medieval_sword", "military_style_grenade_crate",
+            "mossy_rocks_10_3d_model_free", "mossy_rocks_5_3d_model_free",
+            "mossy_rocks_7_3d_model_free", "pigeon_-_stylized_3d_model",
+            "polarbear_-_stylized_3d_model", "soldier"
+    };
+    private static final String[] MODEL_FILES = {
+            "m1911.glb", "barrel.glb", "ammo_box.glb", "treasure_chest.glb",
+            "001wa_high_explosive_grenade.glb", "001wc_em_grenade.glb", "an_abandoned_garage.glb", "apple.glb",
+            "chicken_-_stylized_3d_model.glb", "coyote_-_stylized_3d_model.glb", "flashbang_grenade.glb",
+            "half_life_inspired_explosive_barrel.glb", "low_poly_-_dumpster.glb",
+            "low_poly_-_industrial_warehouse.glb", "low_poly_-_soviet__apartment_building_8k.glb",
+            "low_poly_forest_tree_pack.glb", "lowpoly_-_remington_shotgun_-_ps1__psx_style.glb",
+            "m67_fragmentation_grenade.glb", "medieval_sword.glb", "military_style_grenade_crate.glb",
+            "mossy_rocks_10_3d_model_free.glb", "mossy_rocks_5_3d_model_free.glb",
+            "mossy_rocks_7_3d_model_free.glb", "pigeon_-_stylized_3d_model.glb",
+            "polarbear_-_stylized_3d_model.glb", "soldier.glb"
+    };
+    private static final String[] MODEL_LABELS = {
+            "M1911", "油桶", "弹药箱", "宝箱", "高爆手雷", "电磁手雷", "废弃车库", "苹果",
+            "鸡", "郊狼", "闪光弹", "爆炸桶", "垃圾箱", "工业仓库", "公寓楼", "森林树木",
+            "霰弹枪", "M67手雷", "剑", "手雷箱", "苔藓岩石10", "苔藓岩石5",
+            "苔藓岩石7", "鸽子", "北极熊", "士兵"
+    };
     private static final int REQUEST_IMPORT_MODEL = 4107;
     private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
 
@@ -92,15 +121,20 @@ public final class FilamentPreviewActivity extends Activity {
         panel.setPadding(12, 8, 12, 8);
         panel.setBackgroundColor(0xCC10191D);
 
-        Button pistol = new Button(this);
-        pistol.setText("M1911");
-        pistol.setOnClickListener(v -> loadModel(0));
-        panel.addView(pistol);
-
-        Button barrel = new Button(this);
-        barrel.setText("油桶");
-        barrel.setOnClickListener(v -> loadModel(1));
-        panel.addView(barrel);
+        HorizontalScrollView modelScroll = new HorizontalScrollView(this);
+        modelScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout modelChoices = new LinearLayout(this);
+        modelChoices.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < MODEL_IDS.length; i++) {
+            final int modelIndex = i;
+            Button choice = new Button(this);
+            choice.setText(MODEL_LABELS[i]);
+            choice.setOnClickListener(v -> loadModel(modelIndex));
+            modelChoices.addView(choice);
+        }
+        modelScroll.addView(modelChoices);
+        panel.addView(modelScroll, new LinearLayout.LayoutParams(
+                Math.max(240, getResources().getDisplayMetrics().widthPixels * 55 / 100), -2));
 
         Button importModel = new Button(this);
         importModel.setText("导入 GLB 人物/模型");

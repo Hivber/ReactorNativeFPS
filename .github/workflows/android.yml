@@ -38,7 +38,29 @@ jobs:
             lowpoly_bonfire.glb
             cliff_shrub_for_terrain.glb
             dry_grass.glb
-                      )
+            001wa_high_explosive_grenade.glb
+            001wc_em_grenade.glb
+            an_abandoned_garage.glb
+            apple.glb
+            chicken_-_stylized_3d_model.glb
+            coyote_-_stylized_3d_model.glb
+            flashbang_grenade.glb
+            half_life_inspired_explosive_barrel.glb
+            low_poly_-_dumpster.glb
+            low_poly_-_industrial_warehouse.glb
+            low_poly_-_soviet__apartment_building_8k.glb
+            low_poly_forest_tree_pack.glb
+            lowpoly_-_remington_shotgun_-_ps1__psx_style.glb
+            m67_fragmentation_grenade.glb
+            medieval_sword.glb
+            military_style_grenade_crate.glb
+            mossy_rocks_10_3d_model_free.glb
+            mossy_rocks_5_3d_model_free.glb
+            mossy_rocks_7_3d_model_free.glb
+            pigeon_-_stylized_3d_model.glb
+            polarbear_-_stylized_3d_model.glb
+            soldier.glb
+          )
           for name in "${model_pack_required[@]}"; do
             file="assets/model-pack/$name"
             test -s "$file" || { echo "::error::Missing selected model-pack asset: $file"; exit 1; }
@@ -98,7 +120,7 @@ jobs:
           echo "Filament preview activity and ARM64 native libraries verified."
           unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
-          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass ; do
+          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass 001wa_high_explosive_grenade 001wc_em_grenade an_abandoned_garage apple chicken_-_stylized_3d_model coyote_-_stylized_3d_model flashbang_grenade half_life_inspired_explosive_barrel low_poly_-_dumpster low_poly_-_industrial_warehouse low_poly_-_soviet__apartment_building_8k low_poly_forest_tree_pack lowpoly_-_remington_shotgun_-_ps1__psx_style m67_fragmentation_grenade medieval_sword military_style_grenade_crate mossy_rocks_10_3d_model_free mossy_rocks_5_3d_model_free mossy_rocks_7_3d_model_free pigeon_-_stylized_3d_model polarbear_-_stylized_3d_model soldier ; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
           done

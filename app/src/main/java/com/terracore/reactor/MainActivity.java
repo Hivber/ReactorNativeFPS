@@ -180,6 +180,21 @@ public final class MainActivity extends Activity {
     {"bonfire","models/lowpoly_bonfire.glb"},
     {"cliff_shrub","models/cliff_shrub_for_terrain.glb"},
     {"dry_grass","models/dry_grass.glb"},
+    {"abandoned_garage","models/an_abandoned_garage.glb"},
+    {"industrial_warehouse","models/low_poly_-_industrial_warehouse.glb"},
+    {"apartment_building","models/low_poly_-_soviet__apartment_building_8k.glb"},
+    {"dumpster","models/low_poly_-_dumpster.glb"},
+    {"forest_tree_pack","models/low_poly_forest_tree_pack.glb"},
+    {"apple","models/apple.glb"},
+    {"high_explosive_grenade","models/001wa_high_explosive_grenade.glb"},
+    {"em_grenade","models/001wc_em_grenade.glb"},
+    {"flashbang","models/flashbang_grenade.glb"},
+    {"explosive_barrel","models/half_life_inspired_explosive_barrel.glb"},
+    {"m67_grenade","models/m67_fragmentation_grenade.glb"},
+    {"grenade_crate","models/military_style_grenade_crate.glb"},
+    {"mossy_rocks_10","models/mossy_rocks_10_3d_model_free.glb"},
+    {"mossy_rocks_5","models/mossy_rocks_5_3d_model_free.glb"},
+    {"mossy_rocks_7","models/mossy_rocks_7_3d_model_free.glb"},
    };
    int completed=0;for(String[] item:files){try(InputStream in=context.getAssets().open(item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadModel(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","GLB rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","GLB load failed: "+item[1],ex);}completed++;publishLoading(5+(completed*90/files.length),"正在加载资源  "+completed+" / "+files.length);}
    long worldSeed=context.getSharedPreferences("reactor_world",Context.MODE_PRIVATE).getLong("seed",0L);if(worldSeed==0L){worldSeed=new SecureRandom().nextLong();if(worldSeed==0L)worldSeed=1L;context.getSharedPreferences("reactor_world",Context.MODE_PRIVATE).edit().putLong("seed",worldSeed).apply();}nativeSetWorldSeed(worldSeed);android.util.Log.i("ReactorFPS","Persistent world prop seed: "+worldSeed);
