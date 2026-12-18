@@ -79,6 +79,7 @@ public final class FilamentPreviewActivity extends Activity {
     private TextView status;
     private int selectedModel = 0;
     private boolean resumed = false;
+    private boolean staticVrmPreview = false;
     private int[] previewLights = new int[0];
     private com.google.android.filament.Skybox previewSkybox;
     private long animationStartNanos = 0L;
@@ -88,7 +89,7 @@ public final class FilamentPreviewActivity extends Activity {
             if (!resumed || viewer == null) return;
             try {
                 if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
-                if (viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
+                if (!staticVrmPreview && viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
                     float seconds = (frameTimeNanos - animationStartNanos) / 1_000_000_000f;
                     viewer.getAnimator().applyAnimation(0, seconds);
                     viewer.getAnimator().updateBoneMatrices();
@@ -137,7 +138,7 @@ public final class FilamentPreviewActivity extends Activity {
                 Math.max(240, getResources().getDisplayMetrics().widthPixels * 55 / 100), -2));
 
         Button importModel = new Button(this);
-        importModel.setText("导入 GLB 人物/模型");
+        importModel.setText("导入 GLB / VRM 模型");
         importModel.setOnClickListener(v -> openModelPicker());
         panel.addView(importModel);
 
@@ -213,7 +214,7 @@ public final class FilamentPreviewActivity extends Activity {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_MIME_TYPES,
-                new String[] {"model/gltf-binary", "application/octet-stream"});
+                new String[] {"model/gltf-binary", "model/vrm", "application/octet-stream"});
         startActivityForResult(intent, REQUEST_IMPORT_MODEL);
     }
 
@@ -227,8 +228,10 @@ public final class FilamentPreviewActivity extends Activity {
         if (viewer == null) return;
         String name = uri.getLastPathSegment();
         if (name == null) name = "character.glb";
-        if (!name.toLowerCase(Locale.ROOT).endsWith(".glb")) {
-            status.setText("仅支持 .glb 人物模型；VRM/VRMA 入口已停用");
+        String lowerName = name.toLowerCase(Locale.ROOT);
+        boolean isVrm = lowerName.endsWith(".vrm");
+        if (!isVrm && !lowerName.endsWith(".glb")) {
+            status.setText("当前支持 GLB 与 VRM 静态模型；VRMA 动画入口尚未接入");
             return;
         }
         try (InputStream input = getContentResolver().openInputStream(uri);
@@ -245,10 +248,12 @@ public final class FilamentPreviewActivity extends Activity {
             validateGlb(bytes);
             viewer.loadModelGlb(ByteBuffer.wrap(bytes));
             viewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
+            staticVrmPreview = isVrm;
             animationStartNanos = 0L;
             int clips = viewer.getAnimator() == null ? 0 : viewer.getAnimator().getAnimationCount();
-            status.setText("GLB 人物模型加载成功 | " + name + " | " +
-                    bytes.length / 1024 + " KB | 动画片段 " + clips);
+            status.setText((isVrm ? "VRM 静态模型已提交 Filament 加载" : "GLB 人物模型加载成功") +
+                    " | " + name + " | " + bytes.length / 1024 + " KB | 动画片段 " + clips +
+                    (isVrm ? " | 暂不运行骨骼动画与 Spring Bone" : ""));
             Log.i(TAG, "Imported GLB " + name + " bytes=" + bytes.length + " clips=" + clips);
         } catch (Throwable error) {
             Log.e(TAG, "GLB import failed: " + name, error);
@@ -269,6 +274,7 @@ public final class FilamentPreviewActivity extends Activity {
     private void loadModel(int index) {
         if (viewer == null) return;
         selectedModel = Math.max(0, Math.min(MODEL_FILES.length - 1, index));
+        staticVrmPreview = false;
         try (InputStream input = getAssets().open("models/" + MODEL_FILES[selectedModel]);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] chunk = new byte[16384];
