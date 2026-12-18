@@ -106,7 +106,7 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[8];private final int[] currentHudStats=new int[8];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[8];private final int[] currentHudStats=new int[8];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];
   HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
   void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
@@ -281,12 +281,34 @@ public final class MainActivity extends Activity {
     selectedInventorySlot=slot<inventoryVisibleCount?slot:-1;invalidate();
    }
   }
+  private boolean projectMuzzleToScreen(float w,float h,float[] out){
+   if(w<=0||h<=0||thirdPersonMode)return false;
+   MainActivity.filamentWeaponTransformInto(muzzleWeaponTransform);
+   MainActivity.filamentCameraStateInto(muzzleCameraState);
+   if(muzzleCameraState[7]>.5f)return false;
+   final float mx=.683f,my=.594f,mz=.002f;
+   final float[] m=muzzleWeaponTransform;
+   float x=m[0]*mx+m[4]*my+m[8]*mz+m[12];
+   float y=m[1]*mx+m[5]*my+m[9]*mz+m[13];
+   float z=m[2]*mx+m[6]*my+m[10]*mz+m[14];
+   float depth=-z,fov=muzzleCameraState[6];
+   if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(depth)
+       ||!Float.isFinite(fov)||depth<.05f||fov<=.05f||fov>=3.0f)return false;
+   float tanHalf=(float)Math.tan(fov*.5f),aspect=w/h;
+   if(tanHalf<=1.0e-5f||aspect<=0)return false;
+   float ndcX=x/(depth*tanHalf*aspect);
+   float ndcY=y/(depth*tanHalf);
+   out[0]=(ndcX*.5f+.5f)*w;
+   out[1]=(.5f-ndcY*.5f)*h;
+   return Float.isFinite(out[0])&&Float.isFinite(out[1])
+       &&out[0]>=-w*.1f&&out[0]<=w*1.1f&&out[1]>=-h*.1f&&out[1]<=h*1.1f;
+  }
   private void drawMuzzleFlash(Canvas c,float w,float h){
-   if(thirdPersonMode)return;
-   int shot=game.shotEventCount();
+   if(!projectMuzzleToScreen(w,h,muzzleScreenPoint))return;
+   int shot=MainActivity.filamentShotEventCount();
    if(shot!=lastShotFlashEvent){lastShotFlashEvent=shot;flashUntilMs=System.currentTimeMillis()+105;smokeUntilMs=System.currentTimeMillis()+310;}
    long now=System.currentTimeMillis(),remaining=flashUntilMs-now,smokeRemaining=smokeUntilMs-now;
-   float cx=w*.66f,cy=h*.62f,unit=Math.min(w,h);
+   float cx=muzzleScreenPoint[0],cy=muzzleScreenPoint[1],unit=Math.min(w,h);
    p.setStyle(Paint.Style.FILL);p.setShader(null);p.setFilterBitmap(true);
    if(remaining>0){
     float fade=Math.min(1f,remaining/105f),size=unit*.205f;
