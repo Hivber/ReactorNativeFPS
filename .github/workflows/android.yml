@@ -35,11 +35,10 @@ jobs:
           grep -Fq 'private static final float TREE_DRAW_DISTANCE = 100.0f;' "$source"
           if grep -Fq 'TREE_DRAW_DISTANCE = 140.0f' "$source"; then echo "::error::Obsolete 140 m tree draw distance"; exit 1; fi
           grep -Fq 'cellDx * cellDx + cellDz * cellDz <= cellReach * cellReach' "$source"
-          grep -Fq 'final float maxDistance = TREE_DRAW_DISTANCE;' "$source"
-          grep -Fq 'final float maxDistance = 100.0f;' "$source"
-          grep -Fq 'return distanceSquared <= TREE_DRAW_DISTANCE * TREE_DRAW_DISTANCE;' "$source"
           grep -Fq 'Every world model uses the same 100 m horizontal distance rule.' "$source"
           grep -Fq 'private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ)' "$source"
+          grep -Fq 'final float maxDistance = TREE_DRAW_DISTANCE + radius;' "$source"
+          grep -Fq 'final float maxDistance = TREE_DRAW_DISTANCE + treeBounds[2];' "$source"
           if grep -Fq 'halfHorizontalFov' "$source"; then echo "::error::World props must not be frustum-culled inside 100 m"; exit 1; fi
           if grep -Fq 'isWorldPropBoundsVisible(cell.bounds' "$source"; then echo "::error::Tree cells must not be frustum-culled"; exit 1; fi
           grep -Fq 'private static final float TREE_CULL_CELL_SIZE = 24.0f;' "$source"
