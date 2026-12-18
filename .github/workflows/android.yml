@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics, core-gameplay-foundation, fix-black-screen-circular-hud-vfx]
+    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics, core-gameplay-foundation, fix-black-screen-circular-hud-vfx, perf/tree-asset-analysis]
   workflow_dispatch:
 concurrency:
   group: android-apk-${{ github.ref }}
