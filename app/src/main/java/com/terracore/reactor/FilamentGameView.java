@@ -182,6 +182,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private long frameStatsWindowStartNanos;
     private int frameStatsFrames;
     private int skippedVsyncCallbacks;
+    private long frameCpuNanosTotal;
+    private long frameCpuNanosMax;
+    private long treeCullNanosTotal;
+    private long treeCullNanosMax;
+    private long treeCullTransitionsTotal;
+    private int lastVisibleTreeCount;
+    private int lastTotalTreeCount;
+    private int lastTreeCullTransitions;
     private final float[] cameraStateBuffer = new float[8];
     private final float[] weaponTransformBuffer = new float[16];
 
@@ -189,8 +197,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         @Override public void doFrame(long frameTimeNanos) {
             if (shuttingDown || !resumed || swapChain == null || frameFailureLatched) return;
             lastRenderedFrameNanos = frameTimeNanos;
+            long callbackStartNanos = System.nanoTime();
             try {
                 if (renderFrame(frameTimeNanos)) frameStatsFrames++;
+                long callbackCpuNanos = System.nanoTime() - callbackStartNanos;
+                frameCpuNanosTotal += callbackCpuNanos;
+                frameCpuNanosMax = Math.max(frameCpuNanosMax, callbackCpuNanos);
                 else {
                     skippedVsyncCallbacks++;
                     if (skippedVsyncCallbacks == 1 || skippedVsyncCallbacks % 30 == 0) {
@@ -201,12 +213,26 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (frameTimeNanos - frameStatsWindowStartNanos >= 5_000_000_000L) {
                     double measuredFps = frameStatsFrames * 1_000_000_000.0
                             / (frameTimeNanos - frameStatsWindowStartNanos);
+                    double averageCpuMs = frameStatsFrames > 0
+                            ? frameCpuNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
+                    double averageTreeCullMs = frameStatsFrames > 0
+                            ? treeCullNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
                     Log.i(TAG, String.format(Locale.US,
-                            "Frame pacing: %.1f FPS, skipped vsync callbacks=%d",
-                            measuredFps, skippedVsyncCallbacks));
+                            "Frame pacing: %.1f FPS, CPU callback avg/max=%.2f/%.2f ms, "
+                                    + "tree cull avg/max=%.3f/%.3f ms, trees visible=%d/%d, "
+                                    + "scene visibility transitions=%d, skipped vsync=%d",
+                            measuredFps, averageCpuMs, frameCpuNanosMax / 1_000_000.0,
+                            averageTreeCullMs, treeCullNanosMax / 1_000_000.0,
+                            lastVisibleTreeCount, lastTotalTreeCount, treeCullTransitionsTotal,
+                            skippedVsyncCallbacks));
                     frameStatsWindowStartNanos = frameTimeNanos;
                     frameStatsFrames = 0;
                     skippedVsyncCallbacks = 0;
+                    frameCpuNanosTotal = 0L;
+                    frameCpuNanosMax = 0L;
+                    treeCullNanosTotal = 0L;
+                    treeCullNanosMax = 0L;
+                    treeCullTransitionsTotal = 0L;
                 }
             } catch (Throwable error) {
                 frameFailureLatched = true;
@@ -800,6 +826,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     // issuing one Scene operation per tree. Other props keep their existing culling.
     private void updateWorldPropVisibility(float[] cameraState) {
         if (!resourcesReady || cameraState == null || cameraState.length < 7 || worldPropEntities.isEmpty()) return;
+        final long cullStartNanos = System.nanoTime();
+        int visibleTrees = 0;
+        int totalTrees = 0;
+        int sceneTransitions = 0;
         final float eyeX = cameraState[0], eyeZ = cameraState[2];
         float forwardX = cameraState[3] - eyeX, forwardZ = cameraState[5] - eyeZ;
         float forwardLength = (float) Math.sqrt(forwardX * forwardX + forwardZ * forwardZ);
@@ -818,8 +848,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             boolean cellVisible = isWorldPropBoundsVisible(cell.bounds, eyeX, eyeZ,
                     forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
             if (!cellVisible) {
-                if (cell.visible) scene.removeEntities(cell.entities);
+                if (cell.visible) {
+                    scene.removeEntities(cell.entities);
+                    sceneTransitions++;
+                }
                 cell.visible = false;
+                totalTrees += cell.propVisible.size();
                 for (int i = 0; i < cell.propVisible.size(); i++) cell.propVisible.set(i, false);
                 continue;
             }
@@ -830,16 +864,27 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 boolean visible = isWorldPropBoundsVisible(cell.propBounds.get(i), eyeX, eyeZ,
                         forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
                 boolean wasVisible = cell.propVisible.get(i);
+                totalTrees++;
+                if (visible) visibleTrees++;
                 if (visible != wasVisible) {
                     if (visible) scene.addEntities(cell.entitySets.get(i));
                     else scene.removeEntities(cell.entitySets.get(i));
                     cell.propVisible.set(i, visible);
+                    sceneTransitions++;
                 }
             }
         }
 
         // This map contains only non-tree props, so trees are no longer traversed
         // individually after their entities have been grouped into spatial cells.
+        lastVisibleTreeCount = visibleTrees;
+        lastTotalTreeCount = totalTrees;
+        lastTreeCullTransitions = sceneTransitions;
+        treeCullTransitionsTotal += sceneTransitions;
+        long cullElapsedNanos = System.nanoTime() - cullStartNanos;
+        treeCullNanosTotal += cullElapsedNanos;
+        treeCullNanosMax = Math.max(treeCullNanosMax, cullElapsedNanos);
+
         for (Map.Entry<Integer, int[]> entry : nonTreeWorldPropEntities.entrySet()) {
             float[] bounds = worldPropCullData.get(entry.getKey());
             if (bounds == null) continue;
