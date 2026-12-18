@@ -55,6 +55,7 @@ public final class MainActivity extends Activity {
  void pollAudio(long audioState){int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;long now=System.nanoTime();if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB&&(lastHudRefreshNanos==0L||now-lastHudRefreshNanos>=100_000_000L)){lastHudRefreshNanos=now;hud.refreshIfChanged(shotEvent);}}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
+ void publishFilamentTargetProp(float[] state){runOnUiThread(()->{if(hud!=null)hud.setTargetProp(state);});}
  static void filamentPrepareTerrain(){GameRenderer.nativePrepareFilament();}
  static boolean filamentLoadModel(String name,byte[] bytes){return GameRenderer.nativeLoadModel(name,bytes);}
  static void filamentSetWorldSeed(long seed){GameRenderer.nativeSetWorldSeed(seed);}
@@ -109,7 +110,8 @@ public final class MainActivity extends Activity {
  private final class HudView extends View {
   private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[8];private final int[] currentHudStats=new int[8];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[9];private boolean hasTargetProp=false;
   HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
-  void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;float[] target=filamentTargetProp();boolean targetValid=target!=null&&target.length>=9&&target[0]>=0;if(targetValid!=hasTargetProp)changed=true;if(targetValid){for(int i=0;i<9;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,9);}hasTargetProp=targetValid;synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
+  void setTargetProp(float[] target){boolean valid=target!=null&&target.length>=9&&target[0]>=0;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<9;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,9);}hasTargetProp=valid;if(changed)postInvalidate();}
+  void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
@@ -308,7 +310,7 @@ public final class MainActivity extends Activity {
   private void drawTargetOutline(Canvas c,float w,float h){
    filamentCameraStateInto(muzzleCameraState);float ex=muzzleCameraState[0],ey=muzzleCameraState[1],ez=muzzleCameraState[2];
    float fx=muzzleCameraState[3]-ex,fy=muzzleCameraState[4]-ey,fz=muzzleCameraState[5]-ez;float fl=(float)Math.sqrt(fx*fx+fy*fy+fz*fz);if(fl<1.0e-4f)return;fx/=fl;fy/=fl;fz/=fl;
-   float rx=fz,ry=0,rz=-fx;float rl=(float)Math.sqrt(rx*rx+rz*rz);if(rl<1.0e-4f)return;rx/=rl;rz/=rl;
+   float rx=-fz,ry=0,rz=fx;float rl=(float)Math.sqrt(rx*rx+rz*rz);if(rl<1.0e-4f)return;rx/=rl;rz/=rl;
    float ux=ry*fz-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy-ry*fx;
    float fov=muzzleCameraState[6],tan=(float)Math.tan(fov*.5f),aspect=w/h;if(tan<=1.0e-4f)return;
    float cx=targetPropState[1],cy=targetPropState[2],cz=targetPropState[3],hx=targetPropState[4],hy=targetPropState[5],hz=targetPropState[6],a=targetPropState[7];
