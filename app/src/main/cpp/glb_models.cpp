@@ -27,18 +27,30 @@ struct SpringState{float current[3]={0,0,0};float previous[3]={0,0,0};float last
 struct GLBModel{std::vector<GLBPrimitive> parts;std::vector<GLBNode> nodes;std::vector<GLBSkin> skins;std::vector<GLBClip> clips;VRMInfo vrm;std::unordered_map<std::string,float> expressionWeights;std::vector<GLBNode> externalPose;bool externalPoseActive=false;std::vector<std::vector<SpringState>> springStates;std::chrono::steady_clock::time_point lastSpringUpdate{};bool springClockInitialized=false;};
 static std::unordered_map<std::string,GLBModel> gModels;
 static std::unordered_map<std::string,GLuint> gTextureCache;
-static GLuint gProgram=0;static GLint gMvp=-1,gModel=-1,gColor=-1,gMetallic=-1,gRoughness=-1,gViewPos=-1,gBaseTex=-1,gMrTex=-1,gNormalTex=-1,gHasBase=-1,gHasMr=-1,gHasNormal=-1,gNormalScale=-1,gUseMtoon=-1,gToony=-1,gShift=-1,gShadeColor=-1,gRimPower=-1,gRimLift=-1,gUvScale=-1,gUvOffset=-1,gAlphaMode=-1,gAlphaCutoff=-1;
+static GLuint gProgram=0,gShadowProgram=0,gShadowTexture=0;static float gShadowLightVP[16]={};static GLint gShadowMvp=-1,gShadowBase=-1,gShadowHasBase=-1,gShadowAlphaMode=-1,gShadowAlphaCutoff=-1,gShadowColorAlpha=-1;static GLint gShadowLightVPUniform=-1,gShadowMapUniform=-1,gShadowEnabledUniform=-1;static GLint gMvp=-1,gModel=-1,gColor=-1,gMetallic=-1,gRoughness=-1,gViewPos=-1,gBaseTex=-1,gMrTex=-1,gNormalTex=-1,gHasBase=-1,gHasMr=-1,gHasNormal=-1,gNormalScale=-1,gUseMtoon=-1,gToony=-1,gShift=-1,gShadeColor=-1,gRimPower=-1,gRimLift=-1,gUvScale=-1,gUvOffset=-1,gAlphaMode=-1,gAlphaCutoff=-1;
 static const char* GVS=R"(#version 300 es
 layout(location=0) in vec3 aPos;layout(location=1) in vec3 aNormal;layout(location=2) in vec2 aUV;layout(location=3) in vec4 aColor;
-uniform mat4 uMVP;uniform mat4 uModel;out vec3 vNormal;out vec3 vWorld;out vec2 vUV;out vec4 vColor;
-void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;vNormal=transpose(inverse(mat3(uModel)))*aNormal;vUV=aUV;vColor=aColor;gl_Position=uMVP*vec4(aPos,1.0);})";
+uniform mat4 uMVP;uniform mat4 uModel;uniform mat4 uLightVP;out vec4 vShadowCoord;out vec3 vNormal;out vec3 vWorld;out vec2 vUV;out vec4 vColor;
+void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;vNormal=transpose(inverse(mat3(uModel)))*aNormal;vUV=aUV;vColor=aColor;vShadowCoord=uLightVP*w;gl_Position=uMVP*vec4(aPos,1.0);})";
 static const char* GFS=R"(#version 300 es
 precision highp float;
-in vec3 vNormal;in vec3 vWorld;in vec2 vUV;in vec4 vColor;
-uniform vec4 uColor;uniform float uMetallic;uniform float uRoughness;uniform vec3 uViewPos;
+in vec3 vNormal;in vec3 vWorld;in vec2 vUV;in vec4 vColor;in vec4 vShadowCoord;
+uniform sampler2DShadow uShadowMap;uniform bool uShadowEnabled;uniform vec4 uColor;uniform float uMetallic;uniform float uRoughness;uniform vec3 uViewPos;
 uniform sampler2D uBaseTex;uniform sampler2D uMrTex;uniform sampler2D uNormalTex;
 uniform bool uHasBase;uniform bool uHasMr;uniform bool uHasNormal;uniform float uNormalScale;uniform int uAlphaMode;uniform float uAlphaCutoff;uniform bool uUseMtoon;uniform float uToony;uniform float uShift;uniform vec3 uShadeColor;uniform float uRimPower;uniform float uRimLift;uniform vec2 uUvScale;uniform vec2 uUvOffset;
 out vec4 fragColor;
+float calcShadow(vec3 n){
+ if(!uShadowEnabled)return 1.0;
+ vec3 p=vShadowCoord.xyz/max(vShadowCoord.w,0.0001)*0.5+0.5;
+ if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0||p.z<0.0||p.z>1.0)return 1.0;
+ vec3 L=normalize(vec3(-.42,.82,.31));
+ float bias=max(.00025,.0011*(1.0-max(dot(normalize(n),L),0.0)));
+ vec2 texel=1.0/vec2(textureSize(uShadowMap,0));
+ float sum=0.0;
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)
+  sum+=texture(uShadowMap,vec3(p.xy+vec2(float(x),float(y))*texel,p.z-bias));
+ return sum/9.0;
+}
 void main(){
  vec2 uv=vUV*uUvScale+uUvOffset;
  vec4 base=uColor*vColor;if(uHasBase)base*=texture(uBaseTex,uv);
@@ -46,7 +58,7 @@ void main(){
  if(uAlphaMode==0)base.a=1.0;
  vec3 N=normalize(vNormal);if(!gl_FrontFacing)N=-N;
  if(uHasNormal){vec3 mapN=texture(uNormalTex,uv).xyz*2.0-1.0;mapN.xy*=uNormalScale;vec3 Q1=dFdx(vWorld),Q2=dFdy(vWorld);vec2 st1=dFdx(uv),st2=dFdy(uv);vec3 T=normalize(Q1*st2.y-Q2*st1.y);vec3 B=normalize(-Q1*st2.x+Q2*st1.x);mat3 TBN=mat3(T,B,N);N=normalize(TBN*mapN);}
- vec3 L=normalize(vec3(-.35,.82,.42));vec3 V=normalize(uViewPos-vWorld);vec3 H=normalize(L+V);
+ vec3 L=normalize(vec3(-.42,.82,.31));vec3 V=normalize(uViewPos-vWorld);vec3 H=normalize(L+V);
  float metal=clamp(uMetallic,0.0,1.0),rough=clamp(uRoughness,.08,1.0);
  if(uHasMr){vec4 mr=texture(uMrTex,uv);rough*=mr.g;metal*=mr.b;}
  rough=clamp(rough,.08,1.0);float ndotl=max(dot(N,L),0.0);
@@ -59,7 +71,7 @@ void main(){
  // Metallic-roughness workflow: metals contribute no diffuse ambient; keep fill light restrained.
  vec3 ambient=base.rgb*(1.0-metal)*(.075+.025*max(N.y,0.0));
  vec3 environmentSpec=mix(vec3(.018),base.rgb*.07,metal);
- vec3 color=ambient+environmentSpec+(diffuse+spec)*ndotl*1.08;
+ float shadow=calcShadow(N);vec3 color=ambient+environmentSpec+(diffuse+spec)*ndotl*1.08*shadow;
  if(uUseMtoon){float width=max(.025,1.0-clamp(uToony,0.0,1.0));float shade=smoothstep(uShift-width*.5,uShift+width*.5,ndotl);float rim=pow(1.0-max(dot(N,V),0.0),max(1.0,uRimPower));color=mix(uShadeColor,base.rgb,shade)+base.rgb*rim*max(0.0,uRimLift);}
  // ACES fitted tone mapping keeps bright albedo and metal highlights from washing out.
  color=clamp((color*(2.51*color+0.03))/(color*(2.43*color+0.59)+0.14),0.0,1.0);
@@ -68,7 +80,7 @@ void main(){
  fragColor=vec4(color,base.a);
 })";
 static GLuint compile(GLenum type,const char* source){GLuint s=glCreateShader(type);glShaderSource(s,1,&source,nullptr);glCompileShader(s);GLint ok=0;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);if(!ok){char log[1024];glGetShaderInfoLog(s,sizeof(log),nullptr,log);GLBLOG("shader compile: %s",log);glDeleteShader(s);return 0;}return s;}
-static bool ensureProgram(){if(gProgram)return true;GLuint vs=compile(GL_VERTEX_SHADER,GVS),fs=compile(GL_FRAGMENT_SHADER,GFS);if(!vs||!fs)return false;gProgram=glCreateProgram();glAttachShader(gProgram,vs);glAttachShader(gProgram,fs);glLinkProgram(gProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(gProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(gProgram,sizeof(log),nullptr,log);GLBLOG("program link: %s",log);glDeleteProgram(gProgram);gProgram=0;return false;}gMvp=glGetUniformLocation(gProgram,"uMVP");gModel=glGetUniformLocation(gProgram,"uModel");gColor=glGetUniformLocation(gProgram,"uColor");gMetallic=glGetUniformLocation(gProgram,"uMetallic");gRoughness=glGetUniformLocation(gProgram,"uRoughness");gViewPos=glGetUniformLocation(gProgram,"uViewPos");gBaseTex=glGetUniformLocation(gProgram,"uBaseTex");gMrTex=glGetUniformLocation(gProgram,"uMrTex");gNormalTex=glGetUniformLocation(gProgram,"uNormalTex");gHasBase=glGetUniformLocation(gProgram,"uHasBase");gHasMr=glGetUniformLocation(gProgram,"uHasMr");gHasNormal=glGetUniformLocation(gProgram,"uHasNormal");gNormalScale=glGetUniformLocation(gProgram,"uNormalScale");gUseMtoon=glGetUniformLocation(gProgram,"uUseMtoon");gToony=glGetUniformLocation(gProgram,"uToony");gShift=glGetUniformLocation(gProgram,"uShift");gShadeColor=glGetUniformLocation(gProgram,"uShadeColor");gRimPower=glGetUniformLocation(gProgram,"uRimPower");gRimLift=glGetUniformLocation(gProgram,"uRimLift");gUvScale=glGetUniformLocation(gProgram,"uUvScale");gUvOffset=glGetUniformLocation(gProgram,"uUvOffset");gAlphaMode=glGetUniformLocation(gProgram,"uAlphaMode");gAlphaCutoff=glGetUniformLocation(gProgram,"uAlphaCutoff");return true;}
+static bool ensureProgram(){if(gProgram)return true;GLuint vs=compile(GL_VERTEX_SHADER,GVS),fs=compile(GL_FRAGMENT_SHADER,GFS);if(!vs||!fs)return false;gProgram=glCreateProgram();glAttachShader(gProgram,vs);glAttachShader(gProgram,fs);glLinkProgram(gProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(gProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(gProgram,sizeof(log),nullptr,log);GLBLOG("program link: %s",log);glDeleteProgram(gProgram);gProgram=0;return false;}gMvp=glGetUniformLocation(gProgram,"uMVP");gShadowLightVPUniform=glGetUniformLocation(gProgram,"uLightVP");gShadowMapUniform=glGetUniformLocation(gProgram,"uShadowMap");gShadowEnabledUniform=glGetUniformLocation(gProgram,"uShadowEnabled");gModel=glGetUniformLocation(gProgram,"uModel");gColor=glGetUniformLocation(gProgram,"uColor");gMetallic=glGetUniformLocation(gProgram,"uMetallic");gRoughness=glGetUniformLocation(gProgram,"uRoughness");gViewPos=glGetUniformLocation(gProgram,"uViewPos");gBaseTex=glGetUniformLocation(gProgram,"uBaseTex");gMrTex=glGetUniformLocation(gProgram,"uMrTex");gNormalTex=glGetUniformLocation(gProgram,"uNormalTex");gHasBase=glGetUniformLocation(gProgram,"uHasBase");gHasMr=glGetUniformLocation(gProgram,"uHasMr");gHasNormal=glGetUniformLocation(gProgram,"uHasNormal");gNormalScale=glGetUniformLocation(gProgram,"uNormalScale");gUseMtoon=glGetUniformLocation(gProgram,"uUseMtoon");gToony=glGetUniformLocation(gProgram,"uToony");gShift=glGetUniformLocation(gProgram,"uShift");gShadeColor=glGetUniformLocation(gProgram,"uShadeColor");gRimPower=glGetUniformLocation(gProgram,"uRimPower");gRimLift=glGetUniformLocation(gProgram,"uRimLift");gUvScale=glGetUniformLocation(gProgram,"uUvScale");gUvOffset=glGetUniformLocation(gProgram,"uUvOffset");gAlphaMode=glGetUniformLocation(gProgram,"uAlphaMode");gAlphaCutoff=glGetUniformLocation(gProgram,"uAlphaCutoff");return true;}
 static void multiply(const float* a,const float* b,float* out){float r[16]{};for(int c=0;c<4;c++)for(int row=0;row<4;row++)for(int k=0;k<4;k++)r[c*4+row]+=a[k*4+row]*b[c*4+k];std::memcpy(out,r,sizeof(r));}
 static GLuint loadTexture(cgltf_texture_view* view,bool srgb=false){if(!view||!view->texture||!view->texture->image)return 0;cgltf_image* image=view->texture->image;const GLint wrapS=view->texture->sampler?(GLint)view->texture->sampler->wrap_s:GL_REPEAT;const GLint wrapT=view->texture->sampler?(GLint)view->texture->sampler->wrap_t:GL_REPEAT;const std::string key=std::to_string(reinterpret_cast<uintptr_t>(image))+":"+(srgb?"s":"l")+":"+std::to_string(wrapS)+":"+std::to_string(wrapT);auto cached=gTextureCache.find(key);if(cached!=gTextureCache.end()){GLBLOG("texture cache hit: %s",image->name?image->name:"unnamed");return cached->second;}const unsigned char* bytes=nullptr;cgltf_size size=0;if(image->buffer_view){bytes=cgltf_buffer_view_data(image->buffer_view);size=image->buffer_view->size;}if(!bytes||size==0||size>static_cast<cgltf_size>(INT_MAX)){GLBLOG("texture image not embedded or invalid");return 0;}const auto decodeStart=std::chrono::steady_clock::now();int w=0,h=0,channels=0;stbi_uc* pixels=stbi_load_from_memory(bytes,(int)size,&w,&h,&channels,4);const auto decodeEnd=std::chrono::steady_clock::now();if(!pixels||w<=0||h<=0){GLBLOG("texture decode failed: %s",image->name?image->name:"unnamed");if(pixels)stbi_image_free(pixels);return 0;}const int originalW=w,originalH=h;GLint maxTextureSize=2048;glGetIntegerv(GL_MAX_TEXTURE_SIZE,&maxTextureSize);maxTextureSize=std::max(256,std::min(maxTextureSize,2048));const unsigned char* uploadPixels=pixels;std::vector<unsigned char> reduced,next;while(w>maxTextureSize||h>maxTextureSize){int nw=std::max(1,w/2),nh=std::max(1,h/2);next.resize((size_t)nw*nh*4);for(int y=0;y<nh;y++)for(int x=0;x<nw;x++)for(int ch=0;ch<4;ch++){unsigned int sum=0,count=0;for(int oy=0;oy<2;oy++)for(int ox=0;ox<2;ox++){int sx=std::min(w-1,x*2+ox),sy=std::min(h-1,y*2+oy);sum+=uploadPixels[((size_t)sy*w+sx)*4+ch];count++;}next[((size_t)y*nw+x)*4+ch]=(unsigned char)(sum/count);}reduced.swap(next);next.clear();uploadPixels=reduced.data();w=nw;h=nh;}GLuint tex=0;glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,wrapS);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,wrapT);glPixelStorei(GL_UNPACK_ALIGNMENT,1);const auto uploadStart=std::chrono::steady_clock::now();glTexImage2D(GL_TEXTURE_2D,0,srgb?GL_SRGB8_ALPHA8:GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,uploadPixels);glGenerateMipmap(GL_TEXTURE_2D);const auto uploadEnd=std::chrono::steady_clock::now();GLenum uploadError=glGetError();stbi_image_free(pixels);const auto decodeMs=std::chrono::duration_cast<std::chrono::milliseconds>(decodeEnd-decodeStart).count();const auto uploadMs=std::chrono::duration_cast<std::chrono::milliseconds>(uploadEnd-uploadStart).count();GLBLOG("texture %s: %dx%d -> %dx%d decode=%lldms upload+mipmap=%lldms glError=0x%x",image->name?image->name:"unnamed",originalW,originalH,w,h,(long long)decodeMs,(long long)uploadMs,(unsigned)uploadError);if(uploadError!=GL_NO_ERROR){glDeleteTextures(1,&tex);return 0;}gTextureCache.emplace(key,tex);return tex;}
 static bool buildPrimitive(cgltf_primitive* src,int nodeIndex,int skinIndex,GLBPrimitive& out){
@@ -325,9 +337,58 @@ static void applyNodeConstraints(const GLBModel& model,std::vector<GLBNode>& nod
  else if(constraint.type=="roll"){float axis[3]={constraint.axis[0],constraint.axis[1],constraint.axis[2]};springV3Normalize(axis);float projected=desiredLocal[0]*axis[0]+desiredLocal[1]*axis[1]+desiredLocal[2]*axis[2];float twist[4]={axis[0]*projected,axis[1]*projected,axis[2]*projected,desiredLocal[3]};normalizeQuat(twist);std::memcpy(desired,twist,sizeof(desired));}
  else if(constraint.type=="aim"){float targetPos[3]={world[(size_t)target*16+12],world[(size_t)target*16+13],world[(size_t)target*16+14]},sourcePos[3]={world[(size_t)source*16+12],world[(size_t)source*16+13],world[(size_t)source*16+14]},direction[3]={sourcePos[0]-targetPos[0],sourcePos[1]-targetPos[1],sourcePos[2]-targetPos[2]};springV3Normalize(direction);float desiredParent[3];springQuatRotate(invParent,direction,desiredParent);float currentAxis[3];springQuatRotate(current,constraint.axis,currentAxis);springV3Normalize(currentAxis);float delta[4];springQuatFromTo(currentAxis,desiredParent,delta);quatMul(delta,current,desired);}
  else continue;float result[4];slerp(current,desired,weight,result);ensureNodeTRS(nodes[(size_t)target]);std::memcpy(nodes[(size_t)target].q,result,sizeof(result));}}
+
+static bool ensureShadowProgram(){
+ if(gShadowProgram)return true;
+ const char* vs=R"(#version 300 es
+ precision highp float;layout(location=0)in vec3 aPos;layout(location=2)in vec2 aUV;
+ uniform mat4 uMVP;out vec2 vUV;
+ void main(){vUV=aUV;gl_Position=uMVP*vec4(aPos,1.0);})";
+ const char* fs=R"(#version 300 es
+ precision highp float;in vec2 vUV;uniform sampler2D uBaseTex;uniform bool uHasBase;
+ uniform int uAlphaMode;uniform float uAlphaCutoff;uniform float uColorAlpha;
+ void main(){float a=uColorAlpha;if(uHasBase)a*=texture(uBaseTex,vUV).a;
+ if(uAlphaMode==1&&a<uAlphaCutoff)discard;if(uAlphaMode==2&&a<0.5)discard;})";
+ GLuint v=compile(GL_VERTEX_SHADER,vs),f=compile(GL_FRAGMENT_SHADER,fs);
+ if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);return false;}
+ gShadowProgram=glCreateProgram();glAttachShader(gShadowProgram,v);glAttachShader(gShadowProgram,f);
+ glLinkProgram(gShadowProgram);glDeleteShader(v);glDeleteShader(f);GLint ok=0;
+ glGetProgramiv(gShadowProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024]={};glGetProgramInfoLog(gShadowProgram,1024,nullptr,log);GLBLOG("shadow program link: %s",log);glDeleteProgram(gShadowProgram);gShadowProgram=0;return false;}
+ gShadowMvp=glGetUniformLocation(gShadowProgram,"uMVP");gShadowBase=glGetUniformLocation(gShadowProgram,"uBaseTex");
+ gShadowHasBase=glGetUniformLocation(gShadowProgram,"uHasBase");gShadowAlphaMode=glGetUniformLocation(gShadowProgram,"uAlphaMode");
+ gShadowAlphaCutoff=glGetUniformLocation(gShadowProgram,"uAlphaCutoff");gShadowColorAlpha=glGetUniformLocation(gShadowProgram,"uColorAlpha");
+ return true;
+}
+void glbSetShadowMap(const float* lightVP,unsigned int texture){
+ if(lightVP)std::memcpy(gShadowLightVP,lightVP,sizeof(gShadowLightVP));
+ gShadowTexture=(GLuint)texture;
+}
+bool glbDrawModelShadow(const char* name,const float* lightVP,const float* world,float animTime,int clipIndex,bool loop){
+ if(!name||!lightVP||!world||!ensureShadowProgram())return false;
+ auto it=gModels.find(name);if(it==gModels.end())return false;
+ auto& model=it->second;std::vector<GLBNode> nodes;
+ if(model.externalPoseActive)nodes=model.externalPose;else sampleClip(model,clipIndex,animTime,loop,nodes);
+ applyNodeConstraints(model,nodes);updateSpringBones(model,nodes);
+ std::vector<float> worlds(nodes.size()*16);std::vector<unsigned char> done(nodes.size(),0);
+ for(size_t i=0;i<nodes.size();i++)worldNode((int)i,nodes,worlds,done);
+ glUseProgram(gShadowProgram);glUniform1i(gShadowBase,0);
+ for(const auto& p:model.parts){
+  float nodeWorld[16];if(p.node>=0&&!nodes.empty())std::memcpy(nodeWorld,&worlds[(size_t)p.node*16],sizeof(nodeWorld));
+  else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
+  float m[16],mvp[16];multiply(world,nodeWorld,m);multiply(lightVP,m,mvp);
+  glUniformMatrix4fv(gShadowMvp,1,GL_FALSE,mvp);
+  glUniform1i(gShadowHasBase,p.baseTex?1:0);glUniform1i(gShadowAlphaMode,p.alphaMode);
+  glUniform1f(gShadowAlphaCutoff,p.alphaCutoff);glUniform1f(gShadowColorAlpha,p.color[3]);
+  glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,p.baseTex);
+  if(p.doubleSided)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);
+  glBindVertexArray(p.vao);glDrawElements(GL_TRIANGLES,p.count,GL_UNSIGNED_INT,0);
+ }
+ glEnable(GL_CULL_FACE);return true;
+}
+
 bool glbDrawModel(const char* name,const float* vp,const float* world,const float* viewPos,float animTime,int clipIndex,bool loop){
  auto it=gModels.find(name?name:"");if(it==gModels.end()){GLBLOG("draw skipped: model not loaded: %s",name?name:"(null)");return false;}if(!vp||!world||!viewPos||!ensureProgram()){GLBLOG("draw skipped: invalid matrices or GLB shader unavailable for %s",name);return false;}auto& model=it->second;std::vector<GLBNode> nodes;if(model.externalPoseActive)nodes=model.externalPose;else sampleClip(model,clipIndex,animTime,loop,nodes);applyNodeConstraints(model,nodes);updateSpringBones(model,nodes);if(model.externalPoseActive)model.externalPose=nodes;std::vector<float> worlds(nodes.size()*16);std::vector<unsigned char> done(nodes.size(),0);for(size_t i=0;i<nodes.size();i++)worldNode((int)i,nodes,worlds,done);
- glUseProgram(gProgram);glUniform1i(gBaseTex,0);glUniform1i(gMrTex,1);glUniform1i(gNormalTex,2);
+ glUseProgram(gProgram);glUniformMatrix4fv(gShadowLightVPUniform,1,GL_FALSE,gShadowLightVP);glUniform1i(gShadowMapUniform,6);glUniform1i(gShadowEnabledUniform,gShadowTexture?1:0);glActiveTexture(GL_TEXTURE6);glBindTexture(GL_TEXTURE_2D,gShadowTexture);glActiveTexture(GL_TEXTURE0);glUniform1i(gBaseTex,0);glUniform1i(gMrTex,1);glUniform1i(gNormalTex,2);
  std::vector<const GLBPrimitive*> drawParts;drawParts.reserve(model.parts.size());for(const auto& part:model.parts)drawParts.push_back(&part);auto partDistance=[&](const GLBPrimitive* part){float x=0.f,y=0.f,z=0.f;if(part->node>=0&&(size_t)part->node<nodes.size()){x=worlds[(size_t)part->node*16+12];y=worlds[(size_t)part->node*16+13];z=worlds[(size_t)part->node*16+14];}float wx=world[0]*x+world[4]*y+world[8]*z+world[12],wy=world[1]*x+world[5]*y+world[9]*z+world[13],wz=world[2]*x+world[6]*y+world[10]*z+world[14];float dx=wx-viewPos[0],dy=wy-viewPos[1],dz=wz-viewPos[2];return dx*dx+dy*dy+dz*dz;};std::stable_sort(drawParts.begin(),drawParts.end(),[&](const GLBPrimitive* a,const GLBPrimitive* b){bool ab=a->alphaMode==cgltf_alpha_mode_blend,bb=b->alphaMode==cgltf_alpha_mode_blend;if(ab!=bb)return !ab;return ab?partDistance(a)>partDistance(b):false;});for(const auto* partPtr:drawParts){const auto& p=*partPtr;float drawColor[4],drawShadeColor[3],uvScale[2]={1.f,1.f},uvOffset[2]={0.f,0.f};std::memcpy(drawColor,p.color,sizeof(drawColor));std::memcpy(drawShadeColor,p.shadeColor,sizeof(drawShadeColor));for(const auto& ex:model.vrm.expressions){auto wi=model.expressionWeights.find(ex.name);if(wi==model.expressionWeights.end()||wi->second<=0.f)continue;float ew=ex.isBinary?(wi->second>.5f?1.f:0.f):std::max(0.f,std::min(1.f,wi->second));for(const auto& bind:ex.materialColorBinds)if(bind.material==p.materialIndex){if(bind.type=="color")for(int k=0;k<4;k++)drawColor[k]+=(bind.targetValue[k]-p.color[k])*ew;else if(bind.type=="shadeColor")for(int k=0;k<3;k++)drawShadeColor[k]+=(bind.targetValue[k]-p.shadeColor[k])*ew;}for(const auto& bind:ex.textureTransformBinds)if(bind.material==p.materialIndex){for(int k=0;k<2;k++){uvScale[k]+=(bind.scale[k]-1.f)*ew;uvOffset[k]+=bind.offset[k]*ew;}}}if(p.doubleSided)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);float nodeWorld[16],m[16],mvp[16];if(p.node>=0&&!nodes.empty())std::memcpy(nodeWorld,&worlds[p.node*16],sizeof(nodeWorld));else{for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;}bool hasMorph=false;for(const auto& bind:model.vrm.expressions)for(const auto& mb:bind.morphBinds){auto w=model.expressionWeights.find(bind.name);if(w!=model.expressionWeights.end()&&w->second>0.f&&(mb.node==p.node||(mb.legacyMeshBinding&&mb.mesh==p.meshIndex))&&mb.targetIndex>=0&&(size_t)mb.targetIndex<p.morphTargets.size())hasMorph=true;}bool hasSkin=p.skin>=0&&p.skin<(int)model.skins.size()&&p.node>=0;if(hasMorph||hasSkin){std::vector<GLBVertex> deformed=p.sourceVertices;if(hasMorph){for(const auto& ex:model.vrm.expressions){auto wi=model.expressionWeights.find(ex.name);if(wi==model.expressionWeights.end()||wi->second<=0.f)continue;float ew=ex.isBinary?(wi->second>.5f?1.f:0.f):std::max(0.f,std::min(1.f,wi->second));for(const auto& bind:ex.morphBinds){if((bind.node!=p.node&&!(bind.legacyMeshBinding&&bind.mesh==p.meshIndex))||bind.targetIndex<0||(size_t)bind.targetIndex>=p.morphTargets.size())continue;const auto& target=p.morphTargets[(size_t)bind.targetIndex];float weight=ew*bind.weight;if(weight<=0.f)continue;for(size_t vi=0;vi<deformed.size();vi++){if(target[0].size()==deformed.size()*3)for(int k=0;k<3;k++)deformed[vi].p[k]+=target[0][vi*3+k]*weight;if(target[1].size()==deformed.size()*3)for(int k=0;k<3;k++)deformed[vi].n[k]+=target[1][vi*3+k]*weight;}}}}if(hasSkin){float invMesh[16];if(invert4(nodeWorld,invMesh)){const auto& skin=model.skins[p.skin];for(size_t vi=0;vi<deformed.size();vi++){float pos[4]={0,0,0,0},normal[4]={0,0,0,0};for(int k=0;k<4;k++){float w=deformed[vi].weights[k];int ji=deformed[vi].joints[k];if(w<=0||ji<0||ji>=(int)skin.joints.size())continue;int jointNode=skin.joints[ji];if(jointNode<0||jointNode>=(int)nodes.size())continue;float temp[16],sm[16];multiply(&worlds[jointNode*16],&skin.inverseBind[ji*16],temp);multiply(invMesh,temp,sm);float v[4]={deformed[vi].p[0],deformed[vi].p[1],deformed[vi].p[2],1},n[4]={deformed[vi].n[0],deformed[vi].n[1],deformed[vi].n[2],0},tv[4],tn[4];transform4(sm,v,tv);transform4(sm,n,tn);for(int q=0;q<3;q++){pos[q]+=tv[q]*w;normal[q]+=tn[q]*w;}}float nl=sqrtf(normal[0]*normal[0]+normal[1]*normal[1]+normal[2]*normal[2]);for(int q=0;q<3;q++){deformed[vi].p[q]=pos[q];deformed[vi].n[q]=nl>1e-6f?normal[q]/nl:deformed[vi].n[q];}}}}glBindBuffer(GL_ARRAY_BUFFER,p.vbo);glBufferSubData(GL_ARRAY_BUFFER,0,deformed.size()*sizeof(GLBVertex),deformed.data());}multiply(world,nodeWorld,m);multiply(vp,m,mvp);glUniformMatrix4fv(gMvp,1,GL_FALSE,mvp);glUniformMatrix4fv(gModel,1,GL_FALSE,m);glUniform4fv(gColor,1,drawColor);glUniform1f(gMetallic,p.metallic);glUniform1f(gRoughness,p.roughness);glUniform1f(gNormalScale,p.normalScale);glUniform1i(gUseMtoon,p.useMtoon?1:0);glUniform1f(gToony,p.toony);glUniform1f(gShift,p.shift);glUniform3fv(gShadeColor,1,drawShadeColor);glUniform2fv(gUvScale,1,uvScale);glUniform2fv(gUvOffset,1,uvOffset);glUniform1f(gRimPower,p.rimPower);glUniform1f(gRimLift,p.rimLift);glUniform1i(gAlphaMode,p.alphaMode);glUniform1f(gAlphaCutoff,p.alphaCutoff);glUniform3fv(gViewPos,1,viewPos);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,p.baseTex);glUniform1i(gHasBase,p.baseTex?1:0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,p.mrTex);glUniform1i(gHasMr,p.mrTex?1:0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,p.normalTex);glUniform1i(gHasNormal,p.normalTex?1:0);if(p.alphaMode==cgltf_alpha_mode_blend){glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);}else{glDisable(GL_BLEND);glDepthMask(GL_TRUE);}glBindVertexArray(p.vao);glDrawElements(GL_TRIANGLES,p.count,GL_UNSIGNED_INT,0);glDepthMask(GL_TRUE);glDisable(GL_BLEND);}
  glActiveTexture(GL_TEXTURE0);glEnable(GL_CULL_FACE);return true;
 }
@@ -339,14 +400,38 @@ int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity){
  int count=0;
  for(const auto& part:model.parts){
   if(part.sourceVertices.empty())continue;
+  // tree_animate: mesh 0 is the Bark_9_2 trunk; meshes 1/2 are Leaf_6_3 foliage.
+  // Keep foliage render-only so the tree collision matches its visible trunk.
+  if(name&&std::strcmp(name,"tree_animate")==0&&part.meshIndex!=0)continue;
   float nodeWorld[16];if(part.node>=0&&!nodes.empty())std::memcpy(nodeWorld,&worlds[part.node*16],sizeof(nodeWorld));else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
   GLBColliderBox b{1e30f,-1e30f,1e30f,-1e30f,1e30f,-1e30f};
   for(const auto& vertex:part.sourceVertices){float v[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,v,t);b.minX=std::min(b.minX,t[0]);b.maxX=std::max(b.maxX,t[0]);b.minY=std::min(b.minY,t[1]);b.maxY=std::max(b.maxY,t[1]);b.minZ=std::min(b.minZ,t[2]);b.maxZ=std::max(b.maxZ,t[2]);}
   float sx=b.maxX-b.minX,sy=b.maxY-b.minY,sz=b.maxZ-b.minZ;
   // Ignore ground planes and paper-thin decorative surfaces; retain solid mesh bounds.
-  if((sx>80.f&&sz>80.f)||sy<.12f||sx<.18f||sz<.18f)continue;
+  if(std::strcmp(name?name:"","tree_animate")==0){
+   // The supplied tree asset is authored as mesh 0 = trunk and meshes 1/2 = foliage.
+   // Do not apply a size heuristic here: a narrow or tapered trunk must still block.
+   if(sy<.01f||sx<.001f||sz<.001f)continue;
+  }else{
+   if((sx>80.f&&sz>80.f)||sy<.12f||sx<.18f||sz<.18f)continue;
+  }
   if(out&&count<capacity)out[count]=b;count++;
  }
  return count;
 }
-void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}}
+bool glbGetModelBounds(const char* name,GLBColliderBox* out){
+ if(!name||!out)return false;
+ auto it=gModels.find(name);if(it==gModels.end())return false;
+ const auto& model=it->second;std::vector<GLBNode> nodes=model.nodes;
+ std::vector<float> worlds(nodes.size()*16);std::vector<unsigned char> done(nodes.size(),0);
+ for(size_t i=0;i<nodes.size();i++)worldNode((int)i,nodes,worlds,done);
+ GLBColliderBox bounds{1e30f,-1e30f,1e30f,-1e30f,1e30f,-1e30f};
+ for(const auto& part:model.parts){
+  if(part.sourceVertices.empty())continue;
+  float nodeWorld[16];if(part.node>=0&&!nodes.empty())std::memcpy(nodeWorld,&worlds[(size_t)part.node*16],sizeof(nodeWorld));else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
+  for(const auto& vertex:part.sourceVertices){float v[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,v,t);bounds.minX=std::min(bounds.minX,t[0]);bounds.maxX=std::max(bounds.maxX,t[0]);bounds.minY=std::min(bounds.minY,t[1]);bounds.maxY=std::max(bounds.maxY,t[1]);bounds.minZ=std::min(bounds.minZ,t[2]);bounds.maxZ=std::max(bounds.maxZ,t[2]);}
+ }
+ if(!(bounds.maxX>bounds.minX&&bounds.maxY>bounds.minY&&bounds.maxZ>bounds.minZ))return false;
+ *out=bounds;return true;
+}
+void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}if(gShadowProgram){glDeleteProgram(gShadowProgram);gShadowProgram=0;}}
