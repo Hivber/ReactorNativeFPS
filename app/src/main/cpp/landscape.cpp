@@ -54,3 +54,5 @@ GLuint landscapeSkyTexture(){return skyHdri;}
 size_t landscapeVertexFloatCount(){return groundVertices.size();}
 size_t landscapeIndexCount(){return groundIndices.size();}
 void landscapeCopyMesh(float* vertices,size_t vertexCapacity,unsigned int* indices,size_t indexCapacity){if(vertices&&vertexCapacity>=groundVertices.size())std::copy(groundVertices.begin(),groundVertices.end(),vertices);if(indices&&indexCapacity>=groundIndices.size())std::copy(groundIndices.begin(),groundIndices.end(),indices);}
+
+void landscapeReleaseGpuResources(){if(groundVao)glDeleteVertexArrays(1,&groundVao);if(groundVbo)glDeleteBuffers(1,&groundVbo);if(groundEbo)glDeleteBuffers(1,&groundEbo);groundVao=groundVbo=groundEbo=0;GLuint textures[]={groundBase,groundNormal,groundOrm,groundRoughness,groundAO,skyHdri};for(GLuint texture:textures)if(texture)glDeleteTextures(1,&texture);groundBase=groundNormal=groundOrm=groundRoughness=groundAO=skyHdri=0;if(groundProgram)glDeleteProgram(groundProgram);if(groundFallbackProgram)glDeleteProgram(groundFallbackProgram);if(groundDepthProgram)glDeleteProgram(groundDepthProgram);groundProgram=groundFallbackProgram=groundDepthProgram=0;}

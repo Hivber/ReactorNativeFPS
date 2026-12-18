@@ -12,3 +12,5 @@ float landscapeHeight(float x,float z);
 size_t landscapeVertexFloatCount();
 size_t landscapeIndexCount();
 void landscapeCopyMesh(float* vertices,size_t vertexCapacity,unsigned int* indices,size_t indexCapacity);
+
+void landscapeReleaseGpuResources();
