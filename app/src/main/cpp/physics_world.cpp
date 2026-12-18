@@ -210,6 +210,11 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
     } else if (grounded && vertical < 0.0f) {
         vertical = 0.0f;
     }
+
+    // CharacterVirtual::ExtendedUpdate does NOT integrate gravity while airborne.
+    // Jolt's gravity argument is used for support against moving platforms; the
+    // application must integrate airborne velocity explicitly every fixed step.
+    vertical -= 9.81f * dt;
     vertical = std::max(-18.0f, std::min(vertical, 4.6f));
 
     // Ground movement follows input directly. In the air, accelerate toward the
