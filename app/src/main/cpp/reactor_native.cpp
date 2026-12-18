@@ -235,7 +235,7 @@ static void drawWorldProps(M4 vp,V3 eye){
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
   float dx=prop.x-eye.x,dz=prop.z-eye.z;
-  float maxDistance=prop.modelIndex==2?52.f:(prop.modelIndex==11?140.f:(prop.modelIndex==10?65.f:92.f));
+  constexpr float maxDistance=100.0f;
   if(dx*dx+dz*dz>maxDistance*maxDistance)continue;
   float s=info.baseScale*prop.scale;
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
