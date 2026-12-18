@@ -14,3 +14,5 @@ void glbClearVRMA(const char* targetModelName);
 
 struct GLBColliderBox{float minX,maxX,minY,maxY,minZ,maxZ;};
 int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity);
+// Detect the transformed mesh's actual ground-contact centroid and lowest height.
+bool glbGetModelGroundAnchor(const char* name,float* outX,float* outY,float* outZ);
