@@ -35,6 +35,7 @@ import java.security.SecureRandom;
 public final class MainActivity extends Activity {
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
  private FilamentGameView game;private HudView hud;private LoadingView loading;private GameRenderer audioBridge;private long lastHudRefreshNanos;
+ private volatile float[] renderedCameraState=new float[8];
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -56,6 +57,8 @@ public final class MainActivity extends Activity {
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
  void publishFilamentTargetProp(float[] state){runOnUiThread(()->{if(hud!=null)hud.setTargetProp(state);});}
+ void publishRenderedCameraState(float[] state){if(state!=null&&state.length>=8)renderedCameraState=state.clone();}
+ void copyRenderedCameraState(float[] out){if(out==null||out.length<8)return;float[] state=renderedCameraState;System.arraycopy(state,0,out,0,8);}
  static void filamentPrepareTerrain(){GameRenderer.nativePrepareFilament();}
  static boolean filamentLoadModel(String name,byte[] bytes){return GameRenderer.nativeLoadModel(name,bytes);}
  static void filamentSetWorldSeed(long seed){GameRenderer.nativeSetWorldSeed(seed);}
@@ -291,7 +294,7 @@ public final class MainActivity extends Activity {
   private boolean projectMuzzleToScreen(float w,float h,float[] out){
    if(w<=0||h<=0||thirdPersonMode)return false;
    MainActivity.filamentWeaponTransformInto(muzzleWeaponTransform);
-   MainActivity.filamentCameraStateInto(muzzleCameraState);
+   MainActivity.this.copyRenderedCameraState(muzzleCameraState);
    if(muzzleCameraState[7]>.5f)return false;
    final float mx=.683f,my=.594f,mz=.002f;
    final float[] m=muzzleWeaponTransform;

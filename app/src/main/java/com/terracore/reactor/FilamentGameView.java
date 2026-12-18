@@ -969,6 +969,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
         MainActivity.filamentCameraStateInto(cameraStateBuffer);
         float[] state = cameraStateBuffer;
+        activity.publishRenderedCameraState(state);
         if (state.length >= 7) {
             if (state.length >= 8) {
                 boolean showWeapon = state[7] < 0.5f;
