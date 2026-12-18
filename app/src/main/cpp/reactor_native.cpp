@@ -127,7 +127,7 @@ static void hudControl(int control,bool down){
  case 5: if(down&&ammo<30&&reserveAmmo>0&&reloadTicks==0){reloadTicks=72;reloadEvents.fetch_add(1);hudReloadTicks.store(reloadTicks);}break;
  case 6: if(down)pistolSelected=true;break;
  case 7: if(down)thirdPersonView=!thirdPersonView;break;
- case 8: if(down)tryPickupNearby();break;
+ case 8: if(down)tryInteractTarget();break;
  default:break;
  }
 }
@@ -136,8 +136,8 @@ static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSourc
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(1.25f,std::max(-1.25f,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 
-struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;};
-struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;};
+struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;};
+struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;};
 static PropModelInfo propModelInfo[12]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
  {"ammo_box",.62f,0,0,0,1,0,0,0,false},
@@ -156,29 +156,68 @@ static std::vector<WorldProp> worldProps;
 static uint32_t nextWorldPropId=1;
 static std::atomic<int> pickupEventCount{0};
 static void rebuildJoltWorld();
-static void tryPickupNearby(){
- const float fx=-sinf(yaw),fz=-cosf(yaw);
- size_t best=worldProps.size();float bestDistance=2.8f*2.8f;
- for(size_t i=0;i<worldProps.size();++i){
-  const int model=worldProps[i].modelIndex;
-  if(model!=1&&model!=3&&model!=4&&model!=5)continue;
-  const float dx=worldProps[i].x-px,dz=worldProps[i].z-pz;
-  const float d2=dx*dx+dz*dz;
-  if(d2>bestDistance||d2<0.01f)continue;
-  const float inv=1.0f/sqrtf(d2);
-  if((dx*fx+dz*fz)*inv<0.35f)continue;
-  best=i;bestDistance=d2;
+static bool isInteractableModel(int model){return model>=0&&model<=7;}
+static bool findTargetProp(size_t& best,float& bestDistance){
+ best=worldProps.size();bestDistance=5.5f;
+ const float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
+ V3 rayOrigin=playerEye;
+ V3 rayDir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};
+ if(thirdPersonView){
+  rayOrigin={playerEye.x-rayDir.x*3.6f,playerEye.y+1.05f,playerEye.z-rayDir.z*3.6f};
+  V3 target{playerEye.x+rayDir.x*2.2f,playerEye.y+rayDir.y*1.45f,playerEye.z+rayDir.z*2.2f};
+  rayDir=norm(sub(target,rayOrigin));
  }
- if(best==worldProps.size())return;
- const int model=worldProps[best].modelIndex;
- if(model==1){reserveAmmo=std::min(300,reserveAmmo+30);hudReserve.store(reserveAmmo);}
- else if(model==3){++inventoryStone;hudStone.store(inventoryStone);}
+ for(size_t i=0;i<worldProps.size();++i){
+  const WorldProp& prop=worldProps[i];const int model=prop.modelIndex;
+  if(!isInteractableModel(model))continue;
+  const PropModelInfo& info=propModelInfo[model];if(!info.ready)continue;
+  const float scaleValue=info.baseScale*prop.scale;
+  const float c=cosf(prop.yaw),s=sinf(prop.yaw);
+  const float tx=prop.x-scaleValue*(c*info.centerX+s*info.centerZ);
+  const float ty=landscapeHeight(prop.x,prop.z)-scaleValue*info.minY;
+  const float tz=prop.z-scaleValue*(-s*info.centerX+c*info.centerZ);
+  const float ox=(c*(rayOrigin.x-tx)-s*(rayOrigin.z-tz))/scaleValue;
+  const float oy=(rayOrigin.y-ty)/scaleValue;
+  const float oz=(s*(rayOrigin.x-tx)+c*(rayOrigin.z-tz))/scaleValue;
+  const float dx=(c*rayDir.x-s*rayDir.z)/scaleValue;
+  const float dy=rayDir.y/scaleValue;
+  const float dz=(s*rayDir.x+c*rayDir.z)/scaleValue;
+  const float mins[3]={info.boundsCenterX-info.halfX,info.boundsCenterY-info.halfY,info.boundsCenterZ-info.halfZ};
+  const float maxs[3]={info.boundsCenterX+info.halfX,info.boundsCenterY+info.halfY,info.boundsCenterZ+info.halfZ};
+  const float origins[3]={ox,oy,oz},dirs[3]={dx,dy,dz};
+  float nearT=0.f,farT=bestDistance;bool hit=true;
+  for(int axis=0;axis<3;axis++){
+   if(std::fabs(dirs[axis])<1.0e-7f){if(origins[axis]<mins[axis]||origins[axis]>maxs[axis]){hit=false;break;}continue;}
+   float t1=(mins[axis]-origins[axis])/dirs[axis],t2=(maxs[axis]-origins[axis])/dirs[axis];
+   if(t1>t2)std::swap(t1,t2);nearT=std::max(nearT,t1);farT=std::min(farT,t2);
+   if(nearT>farT){hit=false;break;}
+  }
+  if(hit&&nearT>=0.f&&nearT<bestDistance){best=i;bestDistance=nearT;}
+ }
+ return best<worldProps.size();
+}
+static void tryInteractTarget(){
+ size_t best;float hitDistance;if(!findTargetProp(best,hitDistance))return;
+ WorldProp& prop=worldProps[best];const int model=prop.modelIndex;
+ if(model==0||model==1||model==2||model==6||model==7){
+  if(prop.opened)return;prop.opened=true;
+  if(model==0){reserveAmmo=std::min(300,reserveAmmo+15);hudReserve.store(reserveAmmo);}
+  else if(model==1){reserveAmmo=std::min(300,reserveAmmo+30);hudReserve.store(reserveAmmo);}
+  else if(model==2){++inventoryStone;++inventoryIronOre;++inventoryCoal;hudStone.store(inventoryStone);hudIronOre.store(inventoryIronOre);hudCoal.store(inventoryCoal);}
+  else if(model==6){inventoryStone+=2;hudStone.store(inventoryStone);}
+  else if(model==7){inventoryIronOre+=2;inventoryCoal+=1;hudIronOre.store(inventoryIronOre);hudCoal.store(inventoryCoal);}
+  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
+  LOGI("container opened by crosshair: model=%d distance=%.2f",model,hitDistance);
+  return;
+ }
+ if(model==3){++inventoryStone;hudStone.store(inventoryStone);}
  else if(model==4){++inventoryIronOre;hudIronOre.store(inventoryIronOre);}
  else if(model==5){++inventoryCoal;hudCoal.store(inventoryCoal);}
+ else return;
  worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
- pickupEventCount.fetch_add(1,std::memory_order_relaxed);
- rebuildJoltWorld();
- LOGI("pickup collected: model=%d stone=%d iron=%d coal=%d reserve=%d",model,inventoryStone,inventoryIronOre,inventoryCoal,reserveAmmo);
+ pickupEventCount.fetch_add(1,std::memory_order_relaxed);rebuildJoltWorld();
+ LOGI("resource collected by crosshair: model=%d distance=%.2f",model,hitDistance);
 }
 static uint64_t activeWorldSeed=0;
 static uint64_t nextPropRandom(uint64_t& state){if(state==0)state=0x9e3779b97f4a7c15ULL;state^=state>>12;state^=state<<25;state^=state>>27;return state*2685821657736338717ULL;}
@@ -191,7 +230,7 @@ static void preparePropModels(){
   float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
   for(int i=0;i<std::min(count,64);i++){minX=std::min(minX,boxes[i].minX);maxX=std::max(maxX,boxes[i].maxX);minY=std::min(minY,boxes[i].minY);maxY=std::max(maxY,boxes[i].maxY);minZ=std::min(minZ,boxes[i].minZ);maxZ=std::max(maxZ,boxes[i].maxZ);}
   float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("world prop model has invalid bounds: %s",info.name);continue;}
-  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;if(glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ)){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfZ=(maxZ-minZ)*.5f;info.halfX=halfX;info.halfZ=halfZ;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.ready=true;
+  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;if(glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ)){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfY=(maxY-minY)*.5f,halfZ=(maxZ-minZ)*.5f;info.halfX=halfX;info.halfY=halfY;info.halfZ=halfZ;info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.ready=true;
   LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
  }
 }
@@ -267,7 +306,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetModelBounds(JNIEnv* env,jclass,jstring jname,jfloat minX,jfloat minY,jfloat minZ,jfloat maxX,jfloat maxY,jfloat maxZ){
  if(!jname)return;const char* name=env->GetStringUTFChars(jname,nullptr);if(!name)return;
- for(auto& info:propModelInfo){if(strcmp(info.name,name)==0){float height=maxY-minY;if(height>.001f&&std::isfinite(height)){info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.baseScale=info.targetHeight/height;info.halfX=(maxX-minX)*.5f;info.halfZ=(maxZ-minZ)*.5f;info.radiusXZ=sqrtf(info.halfX*info.halfX+info.halfZ*info.halfZ);info.ready=true;LOGI("Filament model bounds registered: %s height=%.3f scale=%.4f",name,height,info.baseScale);}break;}}
+ for(auto& info:propModelInfo){if(strcmp(info.name,name)==0){float height=maxY-minY;if(height>.001f&&std::isfinite(height)){info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.baseScale=info.targetHeight/height;info.halfX=(maxX-minX)*.5f;info.halfY=(maxY-minY)*.5f;info.halfZ=(maxZ-minZ)*.5f;info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;info.radiusXZ=sqrtf(info.halfX*info.halfX+info.halfZ*info.halfZ);info.ready=true;LOGI("Filament model bounds registered: %s height=%.3f scale=%.4f",name,height,info.baseScale);}break;}}
  env->ReleaseStringUTFChars(jname,name);
 }
 
@@ -401,6 +440,19 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  std::vector<jfloat> values(static_cast<size_t>(count)*10);
  for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const auto& info=propModelInfo[prop.modelIndex];size_t at=static_cast<size_t>(i)*10;values[at]=(jfloat)prop.id;values[at+1]=(jfloat)prop.modelIndex;values[at+2]=prop.x;values[at+3]=landscapeHeight(prop.x,prop.z);values[at+4]=prop.z;values[at+5]=prop.yaw;values[at+6]=info.baseScale*prop.scale;values[at+7]=info.centerX;values[at+8]=info.minY;values[at+9]=info.centerZ;}
  env->SetFloatArrayRegion(out,0,count*10,values.data());return out;
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTargetProp(JNIEnv* env,jclass){
+ jfloat values[9]={-1.f,0,0,0,0,0,0,0,0};size_t best;float distance;
+ if(findTargetProp(best,distance)){
+  const WorldProp& prop=worldProps[best];const PropModelInfo& info=propModelInfo[prop.modelIndex];
+  const float sc=info.baseScale*prop.scale,c=cosf(prop.yaw),s=sinf(prop.yaw);
+  values[0]=(jfloat)prop.modelIndex;
+  values[1]=prop.x+sc*(c*(info.boundsCenterX-info.centerX)+s*(info.boundsCenterZ-info.centerZ));
+  values[2]=landscapeHeight(prop.x,prop.z)+sc*(info.boundsCenterY-info.minY);
+  values[3]=prop.z+sc*(-s*(info.boundsCenterX-info.centerX)+c*(info.boundsCenterZ-info.centerZ));
+  values[4]=info.halfX*sc;values[5]=info.halfY*sc;values[6]=info.halfZ*sc;values[7]=prop.yaw;values[8]=prop.opened?1.f:0.f;
+ }
+ jfloatArray out=env->NewFloatArray(9);if(out)env->SetFloatArrayRegion(out,0,9,values);return out;
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[8]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load()};jintArray out=env->NewIntArray(8);if(out)env->SetIntArrayRegion(out,0,8,values);return out;}
