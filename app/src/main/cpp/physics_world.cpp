@@ -60,6 +60,7 @@ struct PhysicsState {
 };
 PhysicsState gPhysics;
 bool gJumpImpulseActive = false;
+int gJumpGroundLockTicks = 0;
 bool gJoltRegistered = false;
 float gTerrainMinX = -98.0f, gTerrainMaxX = 98.0f;
 float gTerrainMinZ = -98.0f, gTerrainMaxZ = 98.0f;
@@ -178,6 +179,7 @@ bool physicsWorldCreateCharacter(float x, float feetY, float z) {
     gPhysics.character = new CharacterVirtual(&settings, RVec3(x, feetY, z),
         Quat::sIdentity(), &*gPhysics.system);
     gJumpImpulseActive = false;
+    gJumpGroundLockTicks = 0;
     gPhysics.character->RefreshContacts(
         gPhysics.system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING),
         gPhysics.system->GetDefaultLayerFilter(Layers::MOVING),
@@ -197,39 +199,51 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
     const bool grounded =
         gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround;
 
-    // A jump is edge-triggered and remains active until Jolt reports a real landing.
-    // Never use a height or elapsed-time threshold to reposition the character.
-    if (grounded && currentVelocity.GetY() <= 0.15f) {
+    // Keep the jump latch through the first contact frames after takeoff.
+    // CharacterVirtual can still report the previous grounded state briefly.
+    if (gJumpGroundLockTicks > 0) --gJumpGroundLockTicks;
+    if (grounded && gJumpGroundLockTicks == 0 &&
+        gJumpImpulseActive && currentVelocity.GetY() <= 0.15f) {
         gJumpImpulseActive = false;
     }
 
     float vertical = currentVelocity.GetY();
     if (jump && grounded && !gJumpImpulseActive) {
-        vertical = 4.6f;
+        vertical = 4.2f;
         gJumpImpulseActive = true;
-    } else if (grounded && vertical < 0.0f) {
+        gJumpGroundLockTicks = 4;
+    } else if (grounded && !gJumpImpulseActive && vertical < 0.0f) {
         vertical = 0.0f;
     }
-    vertical = std::max(-18.0f, std::min(vertical, 4.6f));
+    // Hard cap upward speed to prevent repeated contact frames from accumulating lift.
+    vertical = std::max(-18.0f, std::min(vertical, 4.2f));
 
-    // Ground movement follows input directly. In the air, accelerate toward the
-    // requested horizontal velocity while preserving momentum when input is released.
+    // Ground movement is responsive. Air control accelerates toward the current
+    // input while retaining momentum; releasing input applies mild air drag.
     float horizontalX = velocityX;
     float horizontalZ = velocityZ;
-    if (gJumpImpulseActive) {
+    if (gJumpImpulseActive || !grounded) {
         constexpr float airAcceleration = 18.0f;
-        const float dx = velocityX - currentVelocity.GetX();
-        const float dz = velocityZ - currentVelocity.GetZ();
-        const float difference = std::sqrt(dx * dx + dz * dz);
+        constexpr float airDrag = 2.2f;
+        const float targetX = velocityX;
+        const float targetZ = velocityZ;
+        const float dx = targetX - currentVelocity.GetX();
+        const float dz = targetZ - currentVelocity.GetZ();
+        float changeX = dx;
+        float changeZ = dz;
+        if (std::fabs(targetX) < 0.01f && std::fabs(targetZ) < 0.01f) {
+            changeX = -currentVelocity.GetX() * airDrag * dt;
+            changeZ = -currentVelocity.GetZ() * airDrag * dt;
+        }
+        const float difference = std::sqrt(changeX * changeX + changeZ * changeZ);
         const float maxChange = airAcceleration * dt;
         if (difference > maxChange && difference > 1.0e-5f) {
             const float scale = maxChange / difference;
-            horizontalX = currentVelocity.GetX() + dx * scale;
-            horizontalZ = currentVelocity.GetZ() + dz * scale;
-        } else {
-            horizontalX = velocityX;
-            horizontalZ = velocityZ;
+            changeX *= scale;
+            changeZ *= scale;
         }
+        horizontalX = currentVelocity.GetX() + changeX;
+        horizontalZ = currentVelocity.GetZ() + changeZ;
     }
 
     // ExtendedUpdate integrates gravity; do not apply gravity a second time here.
