@@ -138,7 +138,7 @@ static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthM
 
 struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;};
-static PropModelInfo propModelInfo[12]={
+static PropModelInfo propModelInfo[11]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
  {"ammo_box",.62f,0,0,0,1,0,0,0,false},
  {"treasure_chest",.82f,0,0,0,1,0,0,0,false},
@@ -150,7 +150,6 @@ static PropModelInfo propModelInfo[12]={
  {"bonfire",.58f,0,0,0,1,0,0,0,false},
  {"cliff_shrub",6.15f,0,0,0,1,0,0,0,false},
  {"dry_grass",.42f,0,0,0,1,0,0,0,false},
- {"tree_animate",32.f,0,0,0,1,0,0,0,false}
 };
 static std::vector<WorldProp> worldProps;
 static uint32_t nextWorldPropId=1;
@@ -196,7 +195,7 @@ static void preparePropModels(){
  }
 }
 static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,float maxX,float minZ,float maxZ){
- if(modelIndex<0||modelIndex>=12||!propModelInfo[modelIndex].ready)return;
+ if(modelIndex<0||modelIndex>=11||!propModelInfo[modelIndex].ready)return;
  for(int item=0;item<amount;item++){
   bool placed=false;
   for(int attempt=0;attempt<100&&!placed;attempt++){
@@ -227,7 +226,6 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,9,8,-44.f,-36.f,-10.f,45.f);
  addPropRegion(rng,9,8,36.f,44.f,-10.f,45.f);
  addPropRegion(rng,10,10,-42.f,42.f,-45.f,48.f);
- addPropRegion(rng,11,6,-45.f,45.f,-50.f,55.f);
  LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
 }
 static void drawWorldProps(M4 vp,V3 eye){
@@ -235,15 +233,14 @@ static void drawWorldProps(M4 vp,V3 eye){
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
   float dx=prop.x-eye.x,dz=prop.z-eye.z;
-  float maxDistance=prop.modelIndex==2?52.f:(prop.modelIndex==11?140.f:(prop.modelIndex==10?65.f:92.f));
+  float maxDistance=prop.modelIndex==2?52.f:((prop.modelIndex==10?65.f:92.f));
   if(dx*dx+dz*dz>maxDistance*maxDistance)continue;
   float s=info.baseScale*prop.scale;
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
   // Lower the animated tree asset slightly to seat its visible root into uneven ground.
   const float groundSeat=prop.modelIndex==11?-.35f:0.f;
   M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z)+groundSeat,prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
-  const bool animatedTree=prop.modelIndex==11;
-  glbDrawModel(info.name,vp.v,world.v,viewPos,animatedTree?animClock:0.f,animatedTree?0:-1,true);
+  glbDrawModel(info.name,vp.v,world.v,viewPos,0.f,-1,true);
  }
 }
 
