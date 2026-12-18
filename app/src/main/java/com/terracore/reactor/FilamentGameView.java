@@ -74,10 +74,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb", "models/tree_animate.glb"
     };
 
-    // Conservative spatial cells for tree visibility; geometry, materials, shadows and
-    // the authored 140 m tree draw distance remain unchanged.
+    // Spatial cells are only a broad phase; every world model shares the same 100 m limit.
     private static final float TREE_CULL_CELL_SIZE = 24.0f;
-    private static final float TREE_DRAW_DISTANCE = 100.0f;
+    private static final float WORLD_MODEL_DRAW_DISTANCE = 100.0f;
+    private static final float WORLD_MODEL_DRAW_DISTANCE_SQUARED = 10000.0f;
     private static final class TreeCullCell {
         final ArrayList<Integer> propIds = new ArrayList<>();
         final ArrayList<int[]> entitySets = new ArrayList<>();
@@ -91,7 +91,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         boolean visible = true;
         void add(int id, int[] set, float x, float z, float radius) {
             propIds.add(id); entitySets.add(set);
-            propBounds.add(new float[]{x, z, radius, TREE_DRAW_DISTANCE});
+            propBounds.add(new float[]{x, z, radius, WORLD_MODEL_DRAW_DISTANCE});
             propVisible.add(true);
             minX = Math.min(minX, x); maxX = Math.max(maxX, x);
             minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
@@ -109,7 +109,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             float cx = (minX + maxX) * 0.5f, cz = (minZ + maxZ) * 0.5f;
             float hx = (maxX - minX) * 0.5f, hz = (maxZ - minZ) * 0.5f;
             bounds = new float[]{cx, cz, (float) Math.sqrt(hx * hx + hz * hz) + maxPropRadius,
-                    TREE_DRAW_DISTANCE};
+                    WORLD_MODEL_DRAW_DISTANCE};
         }
         void remove(int id) {
             for (int i = 0; i < propIds.size(); i++) {
@@ -814,7 +814,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         final float dx = bounds[0] - eyeX, dz = bounds[1] - eyeZ;
         // The culling boundary is the model origin at exactly 100 m for every
         // world prop; object size and camera direction do not extend or shrink it.
-        return dx * dx + dz * dz <= TREE_DRAW_DISTANCE * TREE_DRAW_DISTANCE;
+        return dx * dx + dz * dz <= WORLD_MODEL_DRAW_DISTANCE_SQUARED;
     }
 
     // Tree visibility is distance-only: never remove foliage just because it is
@@ -832,7 +832,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (cell.bounds == null || cell.entities.length == 0) continue;
             final float cellDx = cell.bounds[0] - eyeX;
             final float cellDz = cell.bounds[1] - eyeZ;
-            final float cellReach = TREE_DRAW_DISTANCE + cell.bounds[2];
+            final float cellReach = WORLD_MODEL_DRAW_DISTANCE + cell.bounds[2];
             final boolean cellWithinDistance =
                     cellDx * cellDx + cellDz * cellDz <= cellReach * cellReach;
             if (!cellWithinDistance) {
@@ -850,8 +850,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 float[] treeBounds = cell.propBounds.get(i);
                 float treeDx = treeBounds[0] - eyeX;
                 float treeDz = treeBounds[1] - eyeZ;
-                final float maxDistance = TREE_DRAW_DISTANCE;
-                boolean visible = treeDx * treeDx + treeDz * treeDz <= maxDistance * maxDistance;
+                final float maxDistance = WORLD_MODEL_DRAW_DISTANCE;
+                boolean visible = treeDx * treeDx + treeDz * treeDz <= WORLD_MODEL_DRAW_DISTANCE_SQUARED;
                 boolean wasVisible = cell.propVisible.get(i);
                 totalTrees++;
                 if (visible) visibleTrees++;
