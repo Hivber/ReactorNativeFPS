@@ -179,31 +179,101 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent?0xffc49a55:0xff65756f);c.drawRect(l,t,r,b,p);
    p.setStyle(Paint.Style.FILL);
   }
+  private int selectedInventorySlot=-1;
+  private void rounded(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
+   p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);p.setStrokeWidth(stroke?Math.max(1.5f,getHeight()*.0022f):1f);p.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,p);p.setStyle(Paint.Style.FILL);
+  }
+  private void inventoryText(Canvas c,String value,float x,float y,float size,int color,boolean bold,Paint.Align align){
+   p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextAlign(align);p.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));p.setTextSize(size);c.drawText(value,x,y,p);
+  }
+  private void drawItemGlyph(Canvas c,float cx,float cy,float size,int type){
+   p.setStyle(Paint.Style.FILL);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+   if(type==0){p.setColor(0xff8b9690);Path a=new Path();a.moveTo(cx-size*.48f,cy+size*.20f);a.lineTo(cx-size*.32f,cy-size*.25f);a.lineTo(cx-size*.05f,cy-size*.42f);a.lineTo(cx+size*.36f,cy-size*.20f);a.lineTo(cx+size*.48f,cy+size*.25f);a.lineTo(cx+size*.12f,cy+size*.40f);a.close();c.drawPath(a,p);p.setColor(0xffb9c1ba);c.drawLine(cx-size*.23f,cy-size*.18f,cx+size*.16f,cy-size*.25f,p);}
+   else if(type==1){p.setColor(0xff777e83);c.drawRoundRect(cx-size*.40f,cy-size*.36f,cx+size*.40f,cy+size*.36f,size*.12f,size*.12f,p);p.setColor(0xffb7c0c2);c.drawCircle(cx-size*.12f,cy-size*.08f,size*.12f,p);c.drawCircle(cx+size*.18f,cy+size*.14f,size*.10f,p);}
+   else if(type==2){p.setColor(0xff292e30);c.drawRoundRect(cx-size*.40f,cy-size*.32f,cx+size*.40f,cy+size*.32f,size*.08f,size*.08f,p);p.setColor(0xff69716f);c.drawLine(cx-size*.28f,cy-size*.12f,cx+size*.26f,cy-size*.12f,p);c.drawLine(cx-size*.22f,cy+size*.10f,cx+size*.20f,cy+size*.10f,p);}
+   else if(type==3){p.setColor(0xffb5a078);c.drawRoundRect(cx-size*.22f,cy-size*.42f,cx+size*.22f,cy+size*.42f,size*.08f,size*.08f,p);p.setColor(0xff4a4c49);c.drawRect(cx-size*.22f,cy-size*.08f,cx+size*.22f,cy+size*.02f,p);p.setColor(0xffd7c49b);c.drawCircle(cx,cy-size*.29f,size*.08f,p);}
+   else if(type==4){p.setColor(0xffb6a06c);c.drawRoundRect(cx-size*.28f,cy-size*.36f,cx+size*.28f,cy+size*.36f,size*.16f,size*.16f,p);p.setColor(0xff555b56);c.drawRect(cx-size*.20f,cy-size*.08f,cx+size*.20f,cy+size*.02f,p);p.setColor(0xffe0c98c);c.drawCircle(cx,cy-size*.23f,size*.06f,p);}
+  }
   private void drawInventory(Canvas c,float w,float h,int stone,int iron,int coal,int mag,int reserve){
-   p.setColor(0x99040a0c);c.drawRect(0,0,w,h,p);
-   float l=w*.105f,t=h*.105f,r=w*.895f,b=h*.895f;
-   panel(c,l,t,r,b,true);
-   p.setColor(0xffd7dfd9);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.032f);c.drawText("背包  /  物资管理",l+w*.022f,t+h*.052f,p);
-   p.setColor(0xffc49a55);p.setTextSize(h*.018f);c.drawText("INVENTORY",l+w*.022f,t+h*.082f,p);
-   p.setColor(0xff65756f);c.drawLine(l+w*.02f,t+h*.105f,r-w*.02f,t+h*.105f,p);
-   float left=l+w*.022f,top=t+h*.14f,cellW=w*.052f,cellH=h*.105f,gap=w*.008f;
-   p.setColor(0xffaab7b0);p.setTextSize(h*.019f);c.drawText("物品栏",left,top-h*.018f,p);
+   p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(0x68030a0d);c.drawRect(0,0,w,h,p);
+   float l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f,rad=h*.018f;
+   rounded(c,l,t,r,b,rad,0xe5121b1e,false);rounded(c,l,t,r,b,rad,0x99a8b6ad,true);
+   // Header
+   inventoryText(c,"物资与装备",l+w*.022f,t+h*.052f,h*.034f,0xffedf2ed,true,Paint.Align.LEFT);
+   inventoryText(c,"生存装备  /  背包",l+w*.022f,t+h*.082f,h*.018f,0xff9eaea5,false,Paint.Align.LEFT);
+   float closeL=r-w*.095f,closeT=t+h*.018f,closeR=r-w*.018f,closeB=t+h*.078f;
+   rounded(c,closeL,closeT,closeR,closeB,h*.012f,0x553b4945,false);
+   inventoryText(c,"关闭  ×",(closeL+closeR)*.5f,closeT+h*.041f,h*.021f,0xffe4eae5,true,Paint.Align.CENTER);
+   p.setColor(0x557d9187);p.setStrokeWidth(1.4f);c.drawLine(l+w*.018f,t+h*.105f,r-w*.018f,t+h*.105f,p);
+   float bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
+   float charL=l+w*.018f,charR=l+w*.405f,invL=l+w*.425f,invR=r-w*.018f;
+   // Character card
+   rounded(c,charL,bodyTop,charR,bodyBottom,h*.012f,0x55303c39,false);
+   inventoryText(c,"角色",charL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
+   inventoryText(c,"装备状态",charL+w*.014f,bodyTop+h*.069f,h*.016f,0xff91a39a,false,Paint.Align.LEFT);
+   // neutral stylized silhouette; no unprovided character asset is fabricated
+   float cx=(charL+charR)*.52f,cy=bodyTop+(bodyBottom-bodyTop)*.54f,unit=h*.105f;
+   p.setStyle(Paint.Style.FILL);p.setColor(0xff718078);c.drawCircle(cx,cy-unit*1.70f,unit*.34f,p);
+   rounded(c,cx-unit*.42f,cy-unit*1.28f,cx+unit*.42f,cy+unit*.42f,unit*.22f,0xff58655f,false);
+   rounded(c,cx-unit*.88f,cy-unit*1.18f,cx-unit*.48f,cy+unit*.18f,unit*.16f,0xff58655f,false);
+   rounded(c,cx+unit*.48f,cy-unit*1.18f,cx+unit*.88f,cy+unit*.18f,unit*.16f,0xff58655f,false);
+   rounded(c,cx-unit*.36f,cy+unit*.30f,cx-unit*.06f,cy+unit*1.72f,unit*.12f,0xff4d5953,false);
+   rounded(c,cx+unit*.06f,cy+unit*.30f,cx+unit*.36f,cy+unit*1.72f,unit*.12f,0xff4d5953,false);
+   // equipment chips on both sides of the silhouette
+   String[] gear={"头部","胸部","腿部","主武器","副武器","背包"};
+   for(int i=0;i<gear.length;i++){
+    int col=i%2,row=i/2;float gx=charL+w*(col==0?.014f:.205f),gy=bodyTop+h*(.105f+row*.185f);
+    float gw=w*.174f,gh=h*.105f;
+    rounded(c,gx,gy,gx+gw,gy+gh,h*.009f,0x663d4b45,false);
+    rounded(c,gx,gy,gx+gw,gy+gh,h*.009f,0x66849388,true);
+    inventoryText(c,gear[i],gx+gw*.5f,gy+gh*.60f,h*.018f,0xffcbd5ce,false,Paint.Align.CENTER);
+   }
+   inventoryText(c,"生命状态",charL+w*.014f,bodyBottom-h*.072f,h*.017f,0xff9eaea5,false,Paint.Align.LEFT);
+   rounded(c,charL+w*.014f,bodyBottom-h*.056f,charR-w*.014f,bodyBottom-h*.040f,h*.006f,0xff34443e,false);
+   rounded(c,charL+w*.014f,bodyBottom-h*.056f,charL+w*.014f+w*.145f,bodyBottom-h*.040f,h*.006f,0xff79b98d,false);
+   inventoryText(c,"100%",charR-w*.014f,bodyBottom-h*.064f,h*.017f,0xffd7e2da,true,Paint.Align.RIGHT);
+   // Inventory grid
+   rounded(c,invL,bodyTop,invR,bodyBottom,h*.012f,0x55303c39,false);
+   inventoryText(c,"背包物品",invL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
+   inventoryText(c,"点击物品查看",invR-w*.014f,bodyTop+h*.040f,h*.016f,0xff91a39a,false,Paint.Align.RIGHT);
+   float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f;
+   float gap=w*.006f,cellW=(gridR-gridL-gap*5)/6f,cellH=(bodyBottom-gridTop-h*.018f-gap*3)/4f;
    int[] counts={stone,iron,coal,mag,reserve};String[] names={"石头","铁矿","煤炭","弹匣","备用弹药"};
    for(int i=0;i<24;i++){
-    int row=i/6,col=i%6;float x=left+col*(cellW+gap),y=top+row*(cellH+gap);
-    p.setStyle(Paint.Style.FILL);p.setColor(0x66313c3a);c.drawRect(x,y,x+cellW,y+cellH,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(0x997f918b);c.drawRect(x,y,x+cellW,y+cellH,p);p.setStyle(Paint.Style.FILL);
-    if(i<5){p.setColor(0xffd7dfd9);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.018f);c.drawText(names[i],x+cellW*.5f,y+cellH*.56f,p);p.setColor(0xffc49a55);p.setTextSize(h*.021f);c.drawText(String.valueOf(counts[i]),x+cellW*.5f,y+cellH*.83f,p);}
+    int row=i/6,col=i%6;float x=gridL+col*(cellW+gap),y=gridTop+row*(cellH+gap);
+    boolean selected=i==selectedInventorySlot;
+    rounded(c,x,y,x+cellW,y+cellH,h*.008f,selected?0x99536c60:0x77414e49,false);
+    rounded(c,x,y,x+cellW,y+cellH,h*.008f,selected?0xffc6d7c8:0x667f9187,true);
+    if(i<5){
+     drawItemGlyph(c,x+cellW*.5f,y+cellH*.43f,Math.min(cellW,cellH)*.48f,i);
+     inventoryText(c,names[i],x+cellW*.5f,y+cellH*.79f,h*.0155f,0xffd5dfd8,false,Paint.Align.CENTER);
+     inventoryText(c,String.valueOf(counts[i]),x+cellW*.91f,y+cellH*.94f,h*.016f,0xfff0d49b,true,Paint.Align.RIGHT);
+    }
    }
-   float right=left+6*(cellW+gap)+w*.025f,sideW=r-right-w*.025f;
-   p.setTextAlign(Paint.Align.LEFT);p.setColor(0xffaab7b0);p.setTextSize(h*.019f);c.drawText("装备栏",right,top-h*.018f,p);
-   String[] slots={"头部","胸部","腿部","主武器","副武器","背包"};
-   for(int i=0;i<slots.length;i++){int row=i/2,col=i%2;float x=right+col*(sideW*.5f+w*.008f),y=top+row*(cellH+gap),sw=sideW*.46f;
-    p.setColor(0x66313c3a);c.drawRect(x,y,x+sw,y+cellH,p);p.setStyle(Paint.Style.STROKE);p.setColor(0x997f918b);c.drawRect(x,y,x+sw,y+cellH,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffaab7b0);p.setTextSize(h*.018f);p.setTextAlign(Paint.Align.CENTER);c.drawText(slots[i],x+sw*.5f,y+cellH*.58f,p);
+   // Bottom quick bar, kept within the panel and large enough for touch
+   float qy=b-h*.125f,qx=charL;
+   inventoryText(c,"快捷栏",qx,qy-h*.018f,h*.018f,0xffc9d8cd,true,Paint.Align.LEFT);
+   float qw=w*.047f,qgap=w*.009f,qh=h*.075f;
+   for(int i=0;i<6;i++){
+    float x=qx+i*(qw+qgap);
+    rounded(c,x,qy,x+qw,qy+qh,h*.009f,i==0?0x99556e60:0x66313e39,false);
+    rounded(c,x,qy,x+qw,qy+qh,h*.009f,i==0?0xffc7d7c8:0x66849388,true);
+    inventoryText(c,String.valueOf(i+1),x+qw*.5f,qy+qh*.76f,h*.018f,0xffdce6df,true,Paint.Align.CENTER);
    }
-   float qy=b-h*.12f;p.setColor(0xffc49a55);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.018f);c.drawText("快捷栏",left,qy-h*.025f,p);
-   for(int i=0;i<6;i++){float x=left+i*(cellW+gap);panel(c,x,qy,x+cellW,qy+h*.075f,i==0);p.setColor(0xffd7dfd9);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.017f);c.drawText(String.valueOf(i+1),x+cellW*.5f,qy+h*.047f,p);}
-   p.setTextAlign(Paint.Align.RIGHT);p.setColor(0xffc49a55);p.setTextSize(h*.02f);c.drawText("关闭  [背包]",r-w*.022f,t+h*.052f,p);
+   // Context hint
+   inventoryText(c,selectedInventorySlot>=0&&selectedInventorySlot<5?names[selectedInventorySlot]+"  ×"+counts[selectedInventorySlot]:"选择物品以查看详情",invL, b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
+  }
+  private void handleInventoryTap(float x,float y){
+   float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
+   if(x>r-w*.105f&&y<t+h*.09f){inventoryOpen=false;selectedInventorySlot=-1;invalidate();return;}
+   float invL=l+w*.425f,invR=r-w*.018f,bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
+   float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f,gap=w*.006f;
+   float cellW=(gridR-gridL-gap*5)/6f,cellH=(bodyBottom-gridTop-h*.018f-gap*3)/4f;
+   if(x>=gridL&&x<=gridR&&y>=gridTop&&y<=bodyBottom){
+    int col=Math.max(0,Math.min(5,(int)((x-gridL)/(cellW+gap))));
+    int row=Math.max(0,Math.min(3,(int)((y-gridTop)/(cellH+gap))));
+    selectedInventorySlot=row*6+col;invalidate();
+   }
   }
   private void drawMuzzleFlash(Canvas c,float w,float h){
    if(thirdPersonMode)return;
@@ -227,7 +297,7 @@ public final class MainActivity extends Activity {
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
-    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;invalidate();}else if(control==10){}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
     invalidate();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
