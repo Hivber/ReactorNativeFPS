@@ -145,6 +145,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<int[]> ownedEntitySets = new ArrayList<>();
     private final List<FilamentAsset> pendingResourceAssets = new ArrayList<>();
     private final Map<Integer, int[]> worldPropEntities = new HashMap<>();
+    // Keep per-object culling data only for non-tree props. Trees are represented by cells.
+    private final Map<Integer, int[]> nonTreeWorldPropEntities = new HashMap<>();
     // World-space X/Z, conservative horizontal bounding radius, and draw distance.
     private final Map<Integer, float[]> worldPropCullData = new HashMap<>();
     private final Map<Integer, Boolean> worldPropVisible = new HashMap<>();
@@ -426,15 +428,17 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 int propId = Math.round(props[i]);
                 worldPropEntities.put(propId, instanceEntities);
                 float radius = (float) Math.sqrt(modelHalf[0] * modelHalf[0] + modelHalf[2] * modelHalf[2]) * props[i + 6];
-                float maxDistance = model == 2 ? 52.0f : (model == 11 ? 140.0f : (model == 10 ? 65.0f : 92.0f));
-                worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
-                worldPropVisible.put(propId, true);
                 if (model == 11) {
                     long cellKey = treeCellKey(props[i + 2], props[i + 4]);
                     TreeCullCell cell = treeCullCells.get(cellKey);
                     if (cell == null) { cell = new TreeCullCell(); treeCullCells.put(cellKey, cell); }
                     cell.add(propId, instanceEntities, props[i + 2], props[i + 4], radius);
                     treePropCellKeys.put(propId, cellKey);
+                } else {
+                    float maxDistance = model == 2 ? 52.0f : (model == 10 ? 65.0f : 92.0f);
+                    worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
+                    worldPropVisible.put(propId, true);
+                    nonTreeWorldPropEntities.put(propId, instanceEntities);
                 }
             }
             if (!instanceEntitySets.isEmpty()) {
@@ -696,6 +700,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 scene.removeEntities(entry.getValue());
                 worldPropCullData.remove(entry.getKey());
                 worldPropVisible.remove(entry.getKey());
+                nonTreeWorldPropEntities.remove(entry.getKey());
                 Long cellKey = treePropCellKeys.remove(entry.getKey());
                 if (cellKey != null) {
                     TreeCullCell cell = treeCullCells.get(cellKey);
@@ -757,8 +762,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
 
-        for (Map.Entry<Integer, int[]> entry : worldPropEntities.entrySet()) {
-            if (treePropCellKeys.containsKey(entry.getKey())) continue;
+        // This map contains only non-tree props, so trees are no longer traversed
+        // individually after their entities have been grouped into spatial cells.
+        for (Map.Entry<Integer, int[]> entry : nonTreeWorldPropEntities.entrySet()) {
             float[] bounds = worldPropCullData.get(entry.getKey());
             if (bounds == null) continue;
             boolean visible = isWorldPropBoundsVisible(bounds, eyeX, eyeZ,
