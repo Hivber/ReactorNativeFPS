@@ -270,7 +270,7 @@ static bool collidesAt(float x,float z){
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready||!info.solid)continue;
   float worldScale=info.baseScale*prop.scale;if(worldScale<=1e-6f)continue;
   float dx=x-prop.x,dz=z-prop.z,c=cosf(prop.yaw),s=sinf(prop.yaw);
-  float localX=(dx*c+dz*s)/worldScale,localZ=(-dx*s+dz*c)/worldScale;
+  float localX=(dx*c-dz*s)/worldScale,localZ=(dx*s+dz*c)/worldScale;
   float padding=radius/worldScale;
   if(fabsf(localX)<=info.halfX+padding&&fabsf(localZ)<=info.halfZ+padding)return true;
  }
