@@ -4,6 +4,9 @@ plugins {
 }
 
 filament {
+ materialInputDir = project.layout.projectDirectory.dir('src/main/materials')
+ materialOutputDir = project.layout.projectDirectory.dir('src/main/assets/filament/materials')
+ matc { artifact = 'com.google.android.filament:matc:1.75.0' }
  iblInputFile = project.layout.projectDirectory.file('src/main/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr')
  iblOutputDir = project.layout.projectDirectory.dir('src/main/assets/filament/ibl')
  cmgenArgs = '-q -x ' + project.layout.projectDirectory.dir('src/main/assets/filament/ibl').asFile.absolutePath + ' --format=ktx --size=256 --extract-blur=0.08'
