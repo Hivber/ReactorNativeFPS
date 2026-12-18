@@ -1,9 +1,10 @@
 material {
     name : BulletHoleDecal,
     shadingModel : unlit,
-    blendingMode : transparent,
+    blending : transparent,
     depthWrite : false,
     culling : none,
+    requires : [ uv0 ],
     parameters : [
         { type : sampler2d, name : decalTexture }
     ]
