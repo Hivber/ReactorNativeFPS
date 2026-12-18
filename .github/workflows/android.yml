@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main]
+    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +28,23 @@ jobs:
             magic="$(head -c 4 "$file")"
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified $file ($(wc -c < "$file") bytes)"
+          done
+          model_pack_required=(
+            stone.glb
+            iron_ore_free.glb
+            coal_burlap.glb
+            wooden_box.glb
+            wooden_box存储.glb
+            lowpoly_bonfire.glb
+            cliff_shrub_for_terrain.glb
+            dry_grass.glb
+                      )
+          for name in "${model_pack_required[@]}"; do
+            file="assets/model-pack/$name"
+            test -s "$file" || { echo "::error::Missing selected model-pack asset: $file"; exit 1; }
+            magic="$(head -c 4 "$file")"
+            test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
+            echo "Verified selected world model $name ($(wc -c < "$file") bytes)"
           done
           test -s app/src/main/cpp/third_party/vrm/VRMC/VRM.h
           test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
@@ -81,11 +98,11 @@ jobs:
           echo "Filament preview activity and ARM64 native libraries verified."
           unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
-          for model in m1911 barrel ammo_box treasure_chest; do
+          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass ; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
           done
-          if unzip -l "$APK" | grep -E 'assets/models/(tactical_rifle|service_pistol|industrial_supply_crate|tactical_operator)[.]glb'; then
+          if unzip -l "$APK" | grep -E 'assets/models/(ak-47|ak-47_red_graffiti_skull|dzj-08_rocket_launcher|c4_explosive|sci-fi_rocket|tree)[.]glb'; then
             echo "::error::An unapproved model was packaged"
             exit 1
           fi
