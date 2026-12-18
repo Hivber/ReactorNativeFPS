@@ -180,6 +180,7 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.FILL);
   }
   private int selectedInventorySlot=-1;
+  private int inventoryVisibleCount=0;
   private void rounded(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
    p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);p.setStrokeWidth(stroke?Math.max(1.5f,getHeight()*.0022f):1f);p.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,p);p.setStyle(Paint.Style.FILL);
   }
@@ -250,6 +251,7 @@ public final class MainActivity extends Activity {
    if(stone>0){counts[itemCount]=stone;names[itemCount]="石头";glyphs[itemCount]=0;itemCount++;}
    if(iron>0){counts[itemCount]=iron;names[itemCount]="铁矿";glyphs[itemCount]=1;itemCount++;}
    if(coal>0){counts[itemCount]=coal;names[itemCount]="煤炭";glyphs[itemCount]=2;itemCount++;}
+   inventoryVisibleCount=itemCount;
    for(int i=0;i<24;i++){
     int row=i/6,col=i%6;float x=gridL+col*(cellW+gap),y=gridTop+row*(cellH+gap);
     boolean selected=i==selectedInventorySlot;
@@ -284,8 +286,7 @@ public final class MainActivity extends Activity {
     int col=Math.max(0,Math.min(5,(int)((x-gridL)/(cellW+gap))));
     int row=Math.max(0,Math.min(3,(int)((y-gridTop)/(cellH+gap))));
     int slot=row*6+col;
-    int available=(stone>0?1:0)+(iron>0?1:0)+(coal>0?1:0);
-    selectedInventorySlot=slot<available?slot:-1;invalidate();
+    selectedInventorySlot=slot<inventoryVisibleCount?slot:-1;invalidate();
    }
   }
   private void drawMuzzleFlash(Canvas c,float w,float h){
