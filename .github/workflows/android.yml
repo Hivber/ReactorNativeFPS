@@ -32,7 +32,11 @@ jobs:
           set -euo pipefail
           source=app/src/main/java/com/terracore/reactor/FilamentGameView.java
           grep -Fq 'private static final boolean ENABLE_SHADOWS = true;' "$source"
-          grep -Fq 'private static final float TREE_DRAW_DISTANCE = 140.0f;' "$source"
+          grep -Fq 'private static final float TREE_DRAW_DISTANCE = 100.0f;' "$source"
+          if grep -Fq 'TREE_DRAW_DISTANCE = 140.0f' "$source"; then echo "::error::Obsolete 140 m tree draw distance"; exit 1; fi
+          grep -Fq 'cellDx * cellDx + cellDz * cellDz <= cellReach * cellReach' "$source"
+          grep -Fq 'final float maxDistance = TREE_DRAW_DISTANCE;' "$source"
+          if grep -Fq 'isWorldPropBoundsVisible(cell.bounds' "$source"; then echo "::error::Tree cells must not be frustum-culled"; exit 1; fi
           grep -Fq 'private static final float TREE_CULL_CELL_SIZE = 24.0f;' "$source"
           grep -Fq 'engine.setAutomaticInstancingEnabled(true);' "$source"
           grep -Fq 'shareTreeMaterialInstances(instances)' "$source"
@@ -56,7 +60,11 @@ jobs:
             echo "::error::Tree shadow casting must remain enabled."
             exit 1
           fi
-          echo "Tree shadows, 140 m draw distance and spatial-cell culling contracts passed."
+          grep -Fq 'weaponBoundsCenter[0] + weaponBoundsHalf[0] * 1.06f' "$source"
+          native=app/src/main/cpp/reactor_native.cpp
+          if grep -Fq 'groundSeat' "$native"; then echo "::error::Fixed tree ground offset must not be used"; exit 1; fi
+          grep -Fq 'landscapeHeight(prop.x,prop.z)' "$native"
+          echo "Tree shadows, distance-only 100 m tree culling, muzzle anchor and terrain-grounding contracts passed."
 
   build:
     runs-on: ubuntu-latest
