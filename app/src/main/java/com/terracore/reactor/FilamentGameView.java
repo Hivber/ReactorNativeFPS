@@ -77,7 +77,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     // Conservative spatial cells for tree visibility; geometry, materials, shadows and
     // the authored 140 m tree draw distance remain unchanged.
     private static final float TREE_CULL_CELL_SIZE = 24.0f;
-    private static final float TREE_DRAW_DISTANCE = 140.0f;
+    private static final float TREE_DRAW_DISTANCE = 100.0f;
     private static final class TreeCullCell {
         final ArrayList<Integer> propIds = new ArrayList<>();
         final ArrayList<int[]> entitySets = new ArrayList<>();
@@ -509,7 +509,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     engine.getTransformManager().getInstance(weaponInstance.getRoot()));
             engine.getTransformManager().setTransform(muzzleTransform, new float[]{
                     1,0,0,0, 0,1,0,0, 0,0,1,0,
-                    weaponBoundsCenter[0] + weaponBoundsHalf[0], weaponBoundsCenter[1],
+                    weaponBoundsCenter[0] + weaponBoundsHalf[0] * 1.06f, weaponBoundsCenter[1],
                     weaponBoundsCenter[2], 1
             });
             int[] weaponEntities = weaponInstance.getEntities();
@@ -826,8 +826,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         return sideDistance >= -radius;
     }
 
-    // Trees are attached/detached by conservative 24 m spatial cells rather than
-    // issuing one Scene operation per tree. Other props keep their existing culling.
+    // Tree visibility is distance-only: never remove foliage just because it is
+    // outside the camera frustum. Cells are only a conservative distance broad phase.
+    // Each tree then uses an exact 100 m horizontal center-distance test.
     private void updateWorldPropVisibility(float[] cameraState) {
         if (!resourcesReady || cameraState == null || cameraState.length < 7 || worldPropEntities.isEmpty()) return;
         final long cullStartNanos = System.nanoTime();
@@ -835,25 +836,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         int totalTrees = 0;
         int sceneTransitions = 0;
         final float eyeX = cameraState[0], eyeZ = cameraState[2];
-        float forwardX = cameraState[3] - eyeX, forwardZ = cameraState[5] - eyeZ;
-        float forwardLength = (float) Math.sqrt(forwardX * forwardX + forwardZ * forwardZ);
-        if (forwardLength < 1.0e-5f) return;
-        forwardX /= forwardLength; forwardZ /= forwardLength;
-        final float aspect = (float) Math.max(1, getWidth()) / (float) Math.max(1, getHeight());
-        final float verticalFov = Math.max(0.2f, Math.min(2.4f, cameraState[6]));
-        final float halfHorizontalFov = (float) Math.atan(Math.tan(verticalFov * 0.5f) * aspect);
-        // Keep a generous angular guard band: the planar approximation is intentionally
-        // conservative when the camera pitches up or down, preventing edge-of-screen pop-out.
-        final float expandedHalfFov = Math.min(1.55f, halfHorizontalFov + 0.28f);
-        final float cosHalfFov = (float) Math.cos(expandedHalfFov);
-        final float sinHalfFov = (float) Math.sin(expandedHalfFov);
-        final float rightX = -forwardZ, rightZ = forwardX;
 
         for (TreeCullCell cell : treeCullCells.values()) {
             if (cell.bounds == null || cell.entities.length == 0) continue;
-            boolean cellVisible = isWorldPropBoundsVisible(cell.bounds, eyeX, eyeZ,
-                    forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
-            if (!cellVisible) {
+            final float cellDx = cell.bounds[0] - eyeX;
+            final float cellDz = cell.bounds[1] - eyeZ;
+            final float cellReach = TREE_DRAW_DISTANCE + cell.bounds[2];
+            final boolean cellWithinDistance =
+                    cellDx * cellDx + cellDz * cellDz <= cellReach * cellReach;
+            if (!cellWithinDistance) {
                 if (cell.visible) {
                     scene.removeEntities(cell.entities);
                     sceneTransitions++;
@@ -864,15 +855,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 continue;
             }
             cell.visible = true;
-            // The cell test is the foliage frustum broad phase. Do not run a second
-            // per-tree frustum test: its ground-plane approximation can reject crowns
-            // that are still visible at the screen edge, especially while looking up/down.
-            // Retain the authored per-tree draw distance without edge-based popping.
             for (int i = 0; i < cell.entitySets.size(); i++) {
                 float[] treeBounds = cell.propBounds.get(i);
-                float treeDx = treeBounds[0] - eyeX, treeDz = treeBounds[1] - eyeZ;
-                float treeMaxDistance = treeBounds[3] + Math.max(0.05f, treeBounds[2]);
-                boolean visible = treeDx * treeDx + treeDz * treeDz <= treeMaxDistance * treeMaxDistance;
+                float treeDx = treeBounds[0] - eyeX;
+                float treeDz = treeBounds[1] - eyeZ;
+                final float maxDistance = TREE_DRAW_DISTANCE;
+                boolean visible = treeDx * treeDx + treeDz * treeDz <= maxDistance * maxDistance;
                 boolean wasVisible = cell.propVisible.get(i);
                 totalTrees++;
                 if (visible) visibleTrees++;
@@ -885,8 +873,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
 
-        // This map contains only non-tree props, so trees are no longer traversed
-        // individually after their entities have been grouped into spatial cells.
         lastVisibleTreeCount = visibleTrees;
         lastTotalTreeCount = totalTrees;
         lastTreeCullTransitions = sceneTransitions;
@@ -895,6 +881,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         treeCullNanosTotal += cullElapsedNanos;
         treeCullNanosMax = Math.max(treeCullNanosMax, cullElapsedNanos);
 
+        // Non-tree props retain their existing distance + frustum behavior.
+        float forwardX = cameraState[3] - eyeX, forwardZ = cameraState[5] - eyeZ;
+        float forwardLength = (float) Math.sqrt(forwardX * forwardX + forwardZ * forwardZ);
+        if (forwardLength < 1.0e-5f) return;
+        forwardX /= forwardLength;
+        forwardZ /= forwardLength;
+        final float aspect = (float) Math.max(1, getWidth()) / (float) Math.max(1, getHeight());
+        final float verticalFov = Math.max(0.2f, Math.min(2.4f, cameraState[6]));
+        final float halfHorizontalFov = (float) Math.atan(Math.tan(verticalFov * 0.5f) * aspect);
+        final float expandedHalfFov = Math.min(1.55f, halfHorizontalFov + 0.28f);
+        final float cosHalfFov = (float) Math.cos(expandedHalfFov);
+        final float sinHalfFov = (float) Math.sin(expandedHalfFov);
+        final float rightX = -forwardZ, rightZ = forwardX;
         for (Map.Entry<Integer, int[]> entry : nonTreeWorldPropEntities.entrySet()) {
             float[] bounds = worldPropCullData.get(entry.getKey());
             if (bounds == null) continue;
