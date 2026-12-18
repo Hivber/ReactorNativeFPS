@@ -17,3 +17,7 @@ int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity);
 
 struct GLBModelBounds{float minX,maxX,minY,maxY,minZ,maxZ;};
 bool glbGetModelBounds(const char* name,GLBModelBounds* out);
+
+void glbSetShadowMap(GLuint texture,const float* lightViewProjection,bool enabled);
+void glbSetEnvironmentTexture(GLuint texture);
+bool glbDrawModelShadow(const char* name,const float* lightViewProjection,const float* world);
