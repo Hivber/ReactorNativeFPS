@@ -296,6 +296,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         dynamicResolution.quality = View.QualityLevel.LOW;
         filamentView.setDynamicResolutionOptions(dynamicResolution);
         filamentView.setShadowingEnabled(ENABLE_SHADOWS);
+        // Tighten shadow-caster bounds to reduce unnecessary foliage shadow work without
+        // disabling tree shadows or changing their resolution/material quality.
+        filamentView.setTighterShadowCasterCullingEnabled(true);
         materialProvider = new UbershaderProvider(engine);
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
         resourceLoader = new ResourceLoader(engine, true);
