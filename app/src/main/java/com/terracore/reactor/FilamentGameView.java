@@ -502,15 +502,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (pistol != null) {
             pendingResourceAssets.add(pistol);
             weaponInstance = pistol.getInstance();
-            float[] weaponBoundsCenter = pistol.getBoundingBox().getCenter();
-            float[] weaponBoundsHalf = pistol.getBoundingBox().getHalfExtent();
             int muzzleTransform = engine.getTransformManager().getInstance(muzzleLightEntity);
             engine.getTransformManager().setParent(muzzleTransform,
                     engine.getTransformManager().getInstance(weaponInstance.getRoot()));
+            // The supplied M1911 GLB has a +90 degree X rotation on its mesh node.
+            // Its barrel tip was measured from the actual position accessor, then
+            // transformed into weapon-root coordinates so the flash light follows
+            // the real barrel axis rather than the unrotated bounding-box center.
+            final float muzzleX = 0.683f;
+            final float muzzleY = 0.594f;
+            final float muzzleZ = 0.002f;
             engine.getTransformManager().setTransform(muzzleTransform, new float[]{
                     1,0,0,0, 0,1,0,0, 0,0,1,0,
-                    weaponBoundsCenter[0] + weaponBoundsHalf[0] * 1.0f, weaponBoundsCenter[1],
-                    weaponBoundsCenter[2], 1
+                    muzzleX, muzzleY, muzzleZ, 1
             });
             int[] weaponEntities = weaponInstance.getEntities();
             pendingEntitySets.add(java.util.Collections.singletonList(weaponEntities));
