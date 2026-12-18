@@ -73,6 +73,7 @@ public final class MainActivity extends Activity {
  static void filamentHudStatsInto(int[] out){GameRenderer.nativeGetHudStatsInto(out);}
  static int filamentShotEventCount(){return GameRenderer.nativeGetShotEventCount();}
  static int filamentPickupEventCount(){return GameRenderer.nativeGetPickupEventCount();}
+ static float[] filamentBulletMarks(){return GameRenderer.nativeGetBulletMarks();}
  static long filamentSimulationTick(float deltaSeconds){return GameRenderer.nativeSimulationTick(deltaSeconds);}
  static void filamentSetRenderSize(int w,int h){GameRenderer.nativeSetRenderSize(w,h);}
  static void filamentTouch(int id,int action,float x,float y,int w,int h){GameRenderer.nativeTouch(id,action,x,y,w,h);}
@@ -108,8 +109,8 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[8];private final int[] currentHudStats=new int[8];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[9];private boolean hasTargetProp=false;
-  HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[8];private final int[] currentHudStats=new int[8];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx,bulletHoleVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[9];private boolean hasTargetProp=false;
+  HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");bulletHoleVfx=loadVfx("vfx/bullet_hole.png");}
   void setTargetProp(float[] target){boolean valid=target!=null&&target.length>=9&&(int)target[0]==7&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<9;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,9);}hasTargetProp=valid;if(changed)postInvalidate();}
   void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
@@ -150,6 +151,7 @@ public final class MainActivity extends Activity {
   }
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);float w=getWidth(),h=getHeight(),r=radius();
+   drawBulletMarks(c,w,h);
    p.setStyle(Paint.Style.FILL);p.setColor(0x38202b30);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0x88d6e4df);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.FILL);p.setColor(0x665f7773);float sx=stickPointer>=0?stickX:w*.16f,sy=stickPointer>=0?stickY:h*.77f;c.drawCircle(sx,sy,r*.82f,p);
@@ -308,6 +310,34 @@ public final class MainActivity extends Activity {
    return Float.isFinite(out[0])&&Float.isFinite(out[1])
        &&out[0]>=-w*.1f&&out[0]<=w*1.1f&&out[1]>=-h*.1f&&out[1]<=h*1.1f;
   }
+  private void drawBulletMarks(Canvas c,float w,float h){
+   if(bulletHoleVfx==null||w<=0||h<=0)return;
+   float[] marks=MainActivity.filamentBulletMarks();if(marks==null||marks.length<7)return;
+   MainActivity.filamentCameraStateInto(muzzleCameraState);
+   float ex=muzzleCameraState[0],ey=muzzleCameraState[1],ez=muzzleCameraState[2];
+   float fx=muzzleCameraState[3]-ex,fy=muzzleCameraState[4]-ey,fz=muzzleCameraState[5]-ez;
+   float fl=(float)Math.sqrt(fx*fx+fy*fy+fz*fz);if(fl<1.0e-5f)return;fx/=fl;fy/=fl;fz/=fl;
+   float rx=-fz,rz=fx,ry=0.0f;float rl=(float)Math.sqrt(rx*rx+rz*rz);if(rl<1.0e-5f)return;rx/=rl;rz/=rl;
+   float ux=ry*fz-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy-ry*fx;
+   float fov=muzzleCameraState[6],tanHalf=(float)Math.tan(fov*.5f),aspect=w/h;if(tanHalf<=1.0e-5f)return;
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);p.setAlpha(225);
+   for(int i=0;i+6<marks.length;i+=7){
+    float dx=marks[i]-ex,dy=marks[i+1]-ey,dz=marks[i+2]-ez;
+    float depth=dx*fx+dy*fy+dz*fz;if(depth<0.15f)continue;
+    float ndcX=(dx*rx+dy*ry+dz*rz)/(depth*tanHalf*aspect);
+    float ndcY=(dx*ux+dy*uy+dz*uz)/(depth*tanHalf);
+    float sx=(ndcX*.5f+.5f)*w,sy=(.5f-ndcY*.5f)*h;
+    if(sx< -40||sx>w+40||sy< -40||sy>h+40)continue;
+    float facing=Math.abs(marks[i+3]*(-fx)+marks[i+4]*(-fy)+marks[i+5]*(-fz));
+    if(facing<0.10f)continue;
+    float size=Math.max(3.0f,Math.min(72.0f,0.12f*h/(2.0f*tanHalf*depth)));
+    size*=Math.max(.35f,facing);
+    c.save();c.rotate((float)Math.toDegrees(marks[i+6]),sx,sy);
+    c.drawBitmap(bulletHoleVfx,null,new android.graphics.RectF(sx-size*.5f,sy-size*.5f,sx+size*.5f,sy+size*.5f),p);
+    c.restore();
+   }
+   p.setAlpha(255);
+  }
   private void drawOpenButton(Canvas c,float w,float h){
    float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;
    p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x99535b60);c.drawRect(left,top,right,bottom,p);
@@ -412,6 +442,6 @@ public final class MainActivity extends Activity {
   float[] worldProps(){return nativeGetWorldProps();}
   void setRenderSize(int w,int h){nativeSetRenderSize(w,h);}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native void nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native void nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }

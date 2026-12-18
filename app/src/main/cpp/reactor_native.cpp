@@ -286,7 +286,71 @@ static void movePlayer(float dx,float dz){
  if(!collidesAt(nx,pz))px=nx;
  if(!collidesAt(px,nz))pz=nz;
 }
-static void shoot(){if(ammo<=0||cooldown>0)return;ammo--;hudAmmo.store(ammo);cooldown=8;shotFlashTicks=4;recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));weaponKick=std::min(.22f,weaponKick+.075f);shotEvents.fetch_add(1);float shotPitch=pitch+recoilKick;float dx=-sinf(yaw)*cosf(shotPitch),dy=sinf(shotPitch),dz=-cosf(yaw)*cosf(shotPitch);}
+struct BulletMark { V3 position; V3 normal; float spin; };
+static std::vector<BulletMark> bulletMarks;
+static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNormal){
+ float bestDistance=100.0f;bool found=false;
+ for(const auto& prop:worldProps){
+  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
+  const float sc=info.baseScale*prop.scale,c=cosf(prop.yaw),s=sinf(prop.yaw);
+  const float tx=prop.x-sc*(c*info.centerX+s*info.centerZ);
+  const float ty=landscapeHeight(prop.x,prop.z)-sc*info.minY;
+  const float tz=prop.z-sc*(-s*info.centerX+c*info.centerZ);
+  const float ox=(c*(origin.x-tx)-s*(origin.z-tz))/sc;
+  const float oy=(origin.y-ty)/sc;
+  const float oz=(s*(origin.x-tx)+c*(origin.z-tz))/sc;
+  const float dx=(c*direction.x-s*direction.z)/sc;
+  const float dy=direction.y/sc;
+  const float dz=(s*direction.x+c*direction.z)/sc;
+  const float mins[3]={info.boundsCenterX-info.halfX,info.boundsCenterY-info.halfY,info.boundsCenterZ-info.halfZ};
+  const float maxs[3]={info.boundsCenterX+info.halfX,info.boundsCenterY+info.halfY,info.boundsCenterZ+info.halfZ};
+  const float origins[3]={ox,oy,oz},dirs[3]={dx,dy,dz};
+  float nearT=0.0f,farT=bestDistance;V3 localNormal{0,0,0};bool hit=true;
+  for(int axis=0;axis<3;axis++){
+   if(std::fabs(dirs[axis])<1.0e-7f){if(origins[axis]<mins[axis]||origins[axis]>maxs[axis]){hit=false;break;}continue;}
+   float t1=(mins[axis]-origins[axis])/dirs[axis],t2=(maxs[axis]-origins[axis])/dirs[axis];
+   float sign=-1.0f;if(t1>t2){std::swap(t1,t2);sign=1.0f;}
+   if(t1>nearT){nearT=t1;localNormal={0,0,0};if(axis==0)localNormal.x=sign;else if(axis==1)localNormal.y=sign;else localNormal.z=sign;}
+   farT=std::min(farT,t2);if(nearT>farT){hit=false;break;}
+  }
+  if(hit&&nearT>0.02f&&nearT<bestDistance){
+   bestDistance=nearT;hitPoint={origin.x+direction.x*nearT,origin.y+direction.y*nearT,origin.z+direction.z*nearT};
+   hitNormal=norm({c*localNormal.x+s*localNormal.z,localNormal.y,-s*localNormal.x+c*localNormal.z});found=true;
+  }
+ }
+ // Height-field ray test: sample only when the shot is descending toward terrain.
+ float previousT=0.05f;
+ float previousGap=(origin.y+direction.y*previousT)-landscapeHeight(origin.x+direction.x*previousT,origin.z+direction.z*previousT);
+ for(float t=0.30f;t<bestDistance;t+=0.30f){
+  const float x=origin.x+direction.x*t,z=origin.z+direction.z*t,y=origin.y+direction.y*t;
+  const float gap=y-landscapeHeight(x,z);
+  if(previousGap>0.0f&&gap<=0.0f){
+   float lo=previousT,hi=t;
+   for(int i=0;i<10;i++){float mid=(lo+hi)*0.5f;float mx=origin.x+direction.x*mid,mz=origin.z+direction.z*mid,my=origin.y+direction.y*mid;if(my>landscapeHeight(mx,mz))lo=mid;else hi=mid;}
+   const float ht=(lo+hi)*0.5f,hx=origin.x+direction.x*ht,hz=origin.z+direction.z*ht,e=0.12f;
+   const float nx=-(landscapeHeight(hx+e,hz)-landscapeHeight(hx-e,hz))/(2.0f*e);
+   const float nz=-(landscapeHeight(hx,hz+e)-landscapeHeight(hx,hz-e))/(2.0f*e);
+   bestDistance=ht;hitPoint={hx,landscapeHeight(hx,hz)+0.006f,hz};hitNormal=norm({nx,1.0f,nz});found=true;break;
+  }
+  previousT=t;previousGap=gap;
+ }
+ return found;
+}
+static void shoot(){
+ if(ammo<=0||cooldown>0)return;
+ ammo--;hudAmmo.store(ammo);cooldown=8;shotFlashTicks=4;
+ recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));
+ weaponKick=std::min(.22f,weaponKick+.075f);
+ const int event=shotEvents.fetch_add(1)+1;
+ const float shotPitch=pitch+recoilKick;
+ const V3 direction=norm({-sinf(yaw)*cosf(shotPitch),sinf(shotPitch),-cosf(yaw)*cosf(shotPitch)});
+ const V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
+ V3 point{},normal{};
+ if(raycastBulletImpact(origin,direction,point,normal)){
+  if(bulletMarks.size()>=5)bulletMarks.erase(bulletMarks.begin());
+  bulletMarks.push_back({point,normal,std::fmod((float)event*2.3999632f,6.2831853f)});
+ }
+}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
@@ -441,6 +505,12 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
   values[4]=info.halfX*sc;values[5]=info.halfY*sc;values[6]=info.halfZ*sc;values[7]=prop.yaw;values[8]=prop.opened?1.f:0.f;
  }
  jfloatArray out=env->NewFloatArray(9);if(out)env->SetFloatArrayRegion(out,0,9,values);return out;
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBulletMarks(JNIEnv* env,jclass){
+ const jsize count=(jsize)bulletMarks.size();jfloatArray out=env->NewFloatArray(count*7);if(!out||count<=0)return out;
+ std::vector<jfloat> values((size_t)count*7);
+ for(jsize i=0;i<count;i++){const auto& mark=bulletMarks[(size_t)i];size_t at=(size_t)i*7;values[at]=mark.position.x;values[at+1]=mark.position.y;values[at+2]=mark.position.z;values[at+3]=mark.normal.x;values[at+4]=mark.normal.y;values[at+5]=mark.normal.z;values[at+6]=mark.spin;}
+ env->SetFloatArrayRegion(out,0,count*7,values.data());return out;
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[8]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load()};jintArray out=env->NewIntArray(8);if(out)env->SetIntArrayRegion(out,0,8,values);return out;}
