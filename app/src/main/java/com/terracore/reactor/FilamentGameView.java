@@ -13,6 +13,8 @@ import android.graphics.Color;
 
 import com.google.android.filament.Box;
 import com.google.android.filament.Camera;
+import com.google.android.filament.ColorGrading;
+import com.google.android.filament.ToneMapper;
 import com.google.android.filament.Engine;
 import com.google.android.filament.EntityManager;
 import com.google.android.filament.LightManager;
@@ -139,6 +141,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private Renderer renderer;
     private Scene scene;
     private View filamentView;
+    private ColorGrading colorGrading;
     private Camera camera;
     private int cameraEntity;
     private int sunLightEntity;
@@ -289,6 +292,18 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         camera = engine.createCamera(cameraEntity);
         filamentView.setCamera(camera);
         filamentView.setPostProcessingEnabled(ENABLE_POST_PROCESSING);
+        // Restrained AgX grading: smoother highlights and readable PBR materials.
+        colorGrading = new ColorGrading.Builder()
+                .quality(ColorGrading.QualityLevel.MEDIUM)
+                .toneMapper(new ToneMapper.Agx())
+                .exposure(0.0f)
+                .whiteBalance(-0.02f, 0.0f)
+                .contrast(1.035f)
+                .vibrance(1.045f)
+                .saturation(1.02f)
+                .build(engine);
+        filamentView.setColorGrading(colorGrading);
+        Log.i(TAG, "Modern realistic AgX color grading enabled");
         View.BloomOptions bloom = new View.BloomOptions();
         bloom.enabled = true;
         bloom.strength = 0.16f;
@@ -1113,7 +1128,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (iblCubemap != null) engine.destroyTexture(iblCubemap);
                 if (skybox != null) engine.destroySkybox(skybox);
                 if (skyboxCubemap != null) engine.destroyTexture(skyboxCubemap);
-                if (filamentView != null) engine.destroyView(filamentView);
+                if (filamentView != null) {
+                    filamentView.setColorGrading(null);
+                    engine.destroyView(filamentView);
+                }
+                if (colorGrading != null) engine.destroyColorGrading(colorGrading);
+                colorGrading = null;
                 if (scene != null) engine.destroyScene(scene);
                 if (renderer != null) engine.destroyRenderer(renderer);
                 if (camera != null) engine.destroyCameraComponent(cameraEntity);
