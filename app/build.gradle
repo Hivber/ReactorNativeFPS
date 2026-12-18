@@ -19,7 +19,6 @@ def modelPackAssetNames = [
  'lowpoly_bonfire.glb',
  'cliff_shrub_for_terrain.glb',
  'dry_grass.glb',
- 'tree_animate.glb'
 ]
 
 tasks.register('prepareModelPackAssets', Copy) {
