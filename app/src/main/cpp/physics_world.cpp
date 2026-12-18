@@ -217,23 +217,34 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
     vertical -= 9.81f * dt;
     vertical = std::max(-18.0f, std::min(vertical, 4.6f));
 
-    // Ground movement follows input directly. In the air, accelerate toward the
-    // requested horizontal velocity while preserving momentum when input is released.
+    // Ground locomotion uses acceleration and braking instead of snapping the
+    // character to the joystick velocity. This keeps starts and direction changes
+    // responsive while removing the old instant-stop / instant-reverse feel.
     float horizontalX = velocityX;
     float horizontalZ = velocityZ;
+    const float dx = velocityX - currentVelocity.GetX();
+    const float dz = velocityZ - currentVelocity.GetZ();
+    const float difference = std::sqrt(dx * dx + dz * dz);
     if (gJumpImpulseActive) {
+        // Preserve the existing air-control tuning and jump behavior.
         constexpr float airAcceleration = 18.0f;
-        const float dx = velocityX - currentVelocity.GetX();
-        const float dz = velocityZ - currentVelocity.GetZ();
-        const float difference = std::sqrt(dx * dx + dz * dz);
         const float maxChange = airAcceleration * dt;
         if (difference > maxChange && difference > 1.0e-5f) {
             const float scale = maxChange / difference;
             horizontalX = currentVelocity.GetX() + dx * scale;
             horizontalZ = currentVelocity.GetZ() + dz * scale;
-        } else {
-            horizontalX = velocityX;
-            horizontalZ = velocityZ;
+        }
+    } else {
+        // About 0.19 s to reach full ground speed; slightly stronger braking
+        // gives touch controls a crisp release without an abrupt velocity snap.
+        constexpr float groundAcceleration = 34.0f;
+        constexpr float groundBraking = 38.0f;
+        const bool hasInput = velocityX * velocityX + velocityZ * velocityZ > 1.0e-4f;
+        const float maxChange = (hasInput ? groundAcceleration : groundBraking) * dt;
+        if (difference > maxChange && difference > 1.0e-5f) {
+            const float scale = maxChange / difference;
+            horizontalX = currentVelocity.GetX() + dx * scale;
+            horizontalZ = currentVelocity.GetZ() + dz * scale;
         }
     }
 
