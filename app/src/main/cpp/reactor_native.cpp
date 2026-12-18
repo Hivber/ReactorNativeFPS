@@ -239,9 +239,8 @@ static void drawWorldProps(M4 vp,V3 eye){
   if(dx*dx+dz*dz>maxDistance*maxDistance)continue;
   float s=info.baseScale*prop.scale;
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
-  // Lower the animated tree asset slightly to seat its visible root into uneven ground.
-  const float groundSeat=prop.modelIndex==11?-.35f:0.f;
-  M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z)+groundSeat,prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
+  // Snap each authored model's bounding-box base to the sampled terrain height.
+  M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
   const bool animatedTree=prop.modelIndex==11;
   glbDrawModel(info.name,vp.v,world.v,viewPos,animatedTree?animClock:0.f,animatedTree?0:-1,true);
  }
@@ -400,7 +399,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  const jsize count=static_cast<jsize>(worldProps.size());
  jfloatArray out=env->NewFloatArray(count*10);if(!out||count<=0)return out;
  std::vector<jfloat> values(static_cast<size_t>(count)*10);
- for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const float groundSeat=prop.modelIndex==11?-.35f:0.f;const auto& info=propModelInfo[prop.modelIndex];size_t at=static_cast<size_t>(i)*10;values[at]=(jfloat)prop.id;values[at+1]=(jfloat)prop.modelIndex;values[at+2]=prop.x;values[at+3]=landscapeHeight(prop.x,prop.z)+groundSeat;values[at+4]=prop.z;values[at+5]=prop.yaw;values[at+6]=info.baseScale*prop.scale;values[at+7]=info.centerX;values[at+8]=info.minY;values[at+9]=info.centerZ;}
+ for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const auto& info=propModelInfo[prop.modelIndex];size_t at=static_cast<size_t>(i)*10;values[at]=(jfloat)prop.id;values[at+1]=(jfloat)prop.modelIndex;values[at+2]=prop.x;values[at+3]=landscapeHeight(prop.x,prop.z);values[at+4]=prop.z;values[at+5]=prop.yaw;values[at+6]=info.baseScale*prop.scale;values[at+7]=info.centerX;values[at+8]=info.minY;values[at+9]=info.centerZ;}
  env->SetFloatArrayRegion(out,0,count*10,values.data());return out;
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
