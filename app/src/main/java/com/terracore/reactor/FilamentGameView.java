@@ -73,6 +73,53 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb", "models/tree_animate.glb"
     };
 
+    // Conservative spatial cells for tree visibility; geometry, materials, shadows and
+    // the authored 140 m tree draw distance remain unchanged.
+    private static final float TREE_CULL_CELL_SIZE = 24.0f;
+    private static final float TREE_DRAW_DISTANCE = 140.0f;
+    private static final class TreeCullCell {
+        final ArrayList<Integer> propIds = new ArrayList<>();
+        final ArrayList<int[]> entitySets = new ArrayList<>();
+        float minX = Float.POSITIVE_INFINITY, maxX = Float.NEGATIVE_INFINITY;
+        float minZ = Float.POSITIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
+        float maxPropRadius;
+        int[] entities = new int[0];
+        float[] bounds;
+        boolean visible = true;
+        void add(int id, int[] set, float x, float z, float radius) {
+            propIds.add(id); entitySets.add(set);
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+            maxPropRadius = Math.max(maxPropRadius, radius);
+        }
+        void finishBuild() {
+            int total = 0;
+            for (int[] set : entitySets) total += set.length;
+            entities = new int[total];
+            int offset = 0;
+            for (int[] set : entitySets) {
+                System.arraycopy(set, 0, entities, offset, set.length);
+                offset += set.length;
+            }
+            float cx = (minX + maxX) * 0.5f, cz = (minZ + maxZ) * 0.5f;
+            float hx = (maxX - minX) * 0.5f, hz = (maxZ - minZ) * 0.5f;
+            bounds = new float[]{cx, cz, (float) Math.sqrt(hx * hx + hz * hz) + maxPropRadius,
+                    TREE_DRAW_DISTANCE};
+        }
+        void remove(int id) {
+            for (int i = 0; i < propIds.size(); i++) {
+                if (propIds.get(i) == id) { propIds.remove(i); entitySets.remove(i); break; }
+            }
+            if (!propIds.isEmpty()) finishBuild();
+        }
+        boolean isEmpty() { return propIds.isEmpty(); }
+    }
+    private static long treeCellKey(float x, float z) {
+        int cx = (int) Math.floor(x / TREE_CULL_CELL_SIZE);
+        int cz = (int) Math.floor(z / TREE_CULL_CELL_SIZE);
+        return (((long) cx) << 32) ^ (cz & 0xffffffffL);
+    }
+
     private final MainActivity activity;
     private final UiHelper uiHelper;
     private final HandlerThread renderThread;
@@ -101,6 +148,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     // World-space X/Z, conservative horizontal bounding radius, and draw distance.
     private final Map<Integer, float[]> worldPropCullData = new HashMap<>();
     private final Map<Integer, Boolean> worldPropVisible = new HashMap<>();
+    private final Map<Long, TreeCullCell> treeCullCells = new HashMap<>();
+    private final Map<Integer, Long> treePropCellKeys = new HashMap<>();
     private int lastPickupEvent;
     private final List<List<int[]>> pendingEntitySets = new ArrayList<>();
     private int nextResourceAssetIndex;
@@ -380,6 +429,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 float maxDistance = model == 2 ? 52.0f : (model == 11 ? 140.0f : (model == 10 ? 65.0f : 92.0f));
                 worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
                 worldPropVisible.put(propId, true);
+                if (model == 11) {
+                    long cellKey = treeCellKey(props[i + 2], props[i + 4]);
+                    TreeCullCell cell = treeCullCells.get(cellKey);
+                    if (cell == null) { cell = new TreeCullCell(); treeCullCells.put(cellKey, cell); }
+                    cell.add(propId, instanceEntities, props[i + 2], props[i + 4], radius);
+                    treePropCellKeys.put(propId, cellKey);
+                }
             }
             if (!instanceEntitySets.isEmpty()) {
                 pendingResourceAssets.add(asset);
@@ -387,6 +443,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
             activity.publishFilamentLoading(15 + (model + 1) * 6, "正在接入世界模型  " + (model + 1) + " / " + total);
         }
+
+        for (TreeCullCell cell : treeCullCells.values()) cell.finishBuild();
 
         // Keep the supplied M1911 as a camera-space first-person weapon, using its existing basis.
         byte[] pistolBytes = readAsset("models/m1911.glb");
@@ -638,41 +696,64 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 scene.removeEntities(entry.getValue());
                 worldPropCullData.remove(entry.getKey());
                 worldPropVisible.remove(entry.getKey());
+                Long cellKey = treePropCellKeys.remove(entry.getKey());
+                if (cellKey != null) {
+                    TreeCullCell cell = treeCullCells.get(cellKey);
+                    if (cell != null) {
+                        cell.remove(entry.getKey());
+                        if (cell.isEmpty()) treeCullCells.remove(cellKey);
+                    }
+                }
                 iterator.remove();
             }
         }
     }
 
-    // Conservative CPU-side culling for existing GLB instances. This does not alter
-    // their transforms, counts, assets, materials, or authored geometry; it only
-    // detaches instances that cannot contribute to the current camera view.
+    private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ,
+                                             float forwardX, float forwardZ, float halfHorizontalFov) {
+        float dx = bounds[0] - eyeX, dz = bounds[1] - eyeZ;
+        float distance = (float) Math.sqrt(dx * dx + dz * dz);
+        float radius = Math.max(0.05f, bounds[2]);
+        if (distance > bounds[3] + radius) return false;
+        if (distance > radius + 0.01f) {
+            float along = (dx * forwardX + dz * forwardZ) / distance;
+            float angularRadius = (float) Math.atan2(radius, distance);
+            float limit = (float) Math.cos(Math.min(3.05f, halfHorizontalFov + angularRadius + 0.08f));
+            return along >= limit;
+        }
+        return true;
+    }
+
+    // Trees are attached/detached by conservative 24 m spatial cells rather than
+    // issuing one Scene operation per tree. Other props keep their existing culling.
     private void updateWorldPropVisibility(float[] cameraState) {
         if (!resourcesReady || cameraState == null || cameraState.length < 7 || worldPropEntities.isEmpty()) return;
         final float eyeX = cameraState[0], eyeZ = cameraState[2];
-        float forwardX = cameraState[3] - eyeX;
-        float forwardZ = cameraState[5] - eyeZ;
+        float forwardX = cameraState[3] - eyeX, forwardZ = cameraState[5] - eyeZ;
         float forwardLength = (float) Math.sqrt(forwardX * forwardX + forwardZ * forwardZ);
         if (forwardLength < 1.0e-5f) return;
-        forwardX /= forwardLength;
-        forwardZ /= forwardLength;
+        forwardX /= forwardLength; forwardZ /= forwardLength;
         final float aspect = (float) Math.max(1, getWidth()) / (float) Math.max(1, getHeight());
         final float verticalFov = Math.max(0.2f, Math.min(2.4f, cameraState[6]));
         final float halfHorizontalFov = (float) Math.atan(Math.tan(verticalFov * 0.5f) * aspect);
+
+        for (TreeCullCell cell : treeCullCells.values()) {
+            if (cell.bounds == null || cell.entities.length == 0) continue;
+            boolean visible = isWorldPropBoundsVisible(cell.bounds, eyeX, eyeZ,
+                    forwardX, forwardZ, halfHorizontalFov);
+            if (visible != cell.visible) {
+                if (visible) scene.addEntities(cell.entities);
+                else scene.removeEntities(cell.entities);
+                cell.visible = visible;
+            }
+        }
+
         for (Map.Entry<Integer, int[]> entry : worldPropEntities.entrySet()) {
+            if (treePropCellKeys.containsKey(entry.getKey())) continue;
             float[] bounds = worldPropCullData.get(entry.getKey());
             if (bounds == null) continue;
-            float dx = bounds[0] - eyeX;
-            float dz = bounds[1] - eyeZ;
-            float distanceSquared = dx * dx + dz * dz;
-            float distance = (float) Math.sqrt(distanceSquared);
-            float radius = Math.max(0.05f, bounds[2]);
-            boolean visible = distance <= bounds[3] + radius;
-            if (visible && distance > radius + 0.01f) {
-                float along = (dx * forwardX + dz * forwardZ) / distance;
-                float angularRadius = (float) Math.atan2(radius, distance);
-                float limit = (float) Math.cos(Math.min(3.05f, halfHorizontalFov + angularRadius + 0.08f));
-                visible = along >= limit;
-            }
+            boolean visible = isWorldPropBoundsVisible(bounds, eyeX, eyeZ,
+                    forwardX, forwardZ, halfHorizontalFov);
             boolean wasVisible = Boolean.TRUE.equals(worldPropVisible.get(entry.getKey()));
             if (visible != wasVisible) {
                 if (visible) scene.addEntities(entry.getValue());
