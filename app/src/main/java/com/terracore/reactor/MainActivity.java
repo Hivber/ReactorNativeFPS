@@ -220,8 +220,8 @@ public final class MainActivity extends Activity {
    String[] gear={"头部","胸部","腿部","主武器","副武器","背包"};
    for(int i=0;i<gear.length;i++){
     int col=i%2,row=i/2;
-    float gx=charL+w*(.014f+col*.188f),gy=bodyTop+h*(.22f+row*.17f);
-    float gw=w*.176f,gh=h*.125f;
+    float gx=charL+w*(.014f+col*.188f),gy=bodyTop+h*(.18f+row*.14f);
+    float gw=w*.176f,gh=h*.095f;
     inventoryBox(c,gx,gy,gx+gw,gy+gh,h*.009f,0x443f4944,false);
     inventoryBox(c,gx,gy,gx+gw,gy+gh,h*.009f,0x667f9187,true);
     inventoryText(c,gear[i],gx+gw*.5f,gy+gh*.60f,h*.018f,0xffd4ddd7,false,Paint.Align.CENTER);
