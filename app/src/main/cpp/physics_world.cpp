@@ -237,7 +237,7 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
         }
     }
 
-    // ExtendedUpdate integrates gravity; do not apply gravity a second time here.
+    // ExtendedUpdate resolves movement and contacts; vertical gravity was integrated above.
     gPhysics.character->SetLinearVelocity(Vec3(horizontalX, vertical, horizontalZ));
     CharacterVirtual::ExtendedUpdateSettings updateSettings;
     // Stick-to-floor is a walking aid, not a jump constraint.

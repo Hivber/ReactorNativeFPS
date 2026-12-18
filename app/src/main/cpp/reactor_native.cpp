@@ -344,9 +344,15 @@ static void shoot(){
  const int event=shotEvents.fetch_add(1)+1;
  const float shotPitch=pitch+recoilKick;
  const V3 direction=norm({-sinf(yaw)*cosf(shotPitch),sinf(shotPitch),-cosf(yaw)*cosf(shotPitch)});
- const V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
+ const V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
+ V3 origin=playerEye;V3 shotDirection=direction;
+ if(thirdPersonView){
+  origin={playerEye.x-direction.x*3.6f,playerEye.y+1.05f,playerEye.z-direction.z*3.6f};
+  const V3 target{playerEye.x+direction.x*2.2f,playerEye.y+direction.y*1.45f,playerEye.z+direction.z*2.2f};
+  shotDirection=norm(sub(target,origin));
+ }
  V3 point{},normal{};
- if(raycastBulletImpact(origin,direction,point,normal)){
+ if(raycastBulletImpact(origin,shotDirection,point,normal)){
   if(bulletMarks.size()>=5)bulletMarks.erase(bulletMarks.begin());
   bulletMarks.push_back({point,normal,std::fmod((float)event*2.3999632f,6.2831853f)});
  }
@@ -389,7 +395,7 @@ static void rebuildJoltWorld(){
  }
  LOGI("Jolt world ready: staticBodies=%d props=%zu",bodyCount,worldProps.size());
 }
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;generateWorldProps(activeWorldSeed);rebuildJoltWorld();}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;bulletMarks.clear();generateWorldProps(activeWorldSeed);rebuildJoltWorld();}
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeResize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);glViewport(0,0,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetRenderSize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);}
