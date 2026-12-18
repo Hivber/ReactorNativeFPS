@@ -481,7 +481,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     cell.add(propId, instanceEntities, props[i + 2], props[i + 4], radius);
                     treePropCellKeys.put(propId, cellKey);
                 } else {
-                    float maxDistance = model == 2 ? 52.0f : (model == 10 ? 65.0f : 92.0f);
+                    float maxDistance = 100.0f;
                     worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
                     worldPropVisible.put(propId, true);
                     nonTreeWorldPropEntities.put(propId, instanceEntities);
@@ -806,24 +806,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
-    private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ,
-                                             float forwardX, float forwardZ,
-                                             float rightX, float rightZ,
-                                             float cosHalfFov, float sinHalfFov) {
+    private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ) {
         final float dx = bounds[0] - eyeX, dz = bounds[1] - eyeZ;
-        final float radius = Math.max(0.05f, bounds[2]);
-        final float maxDistance = bounds[3] + radius;
         final float distanceSquared = dx * dx + dz * dz;
-        if (distanceSquared > maxDistance * maxDistance) return false;
-        if (distanceSquared <= (radius + 0.01f) * (radius + 0.01f)) return true;
-
-        // Test the bounding circle against the two horizontal frustum side planes.
-        // This is conservative like the former angular-radius test, but avoids a
-        // per-object sqrt / atan2 / cos sequence on every rendered frame.
-        final float along = dx * forwardX + dz * forwardZ;
-        final float lateral = Math.abs(dx * rightX + dz * rightZ);
-        final float sideDistance = along * cosHalfFov - lateral * sinHalfFov;
-        return sideDistance >= -radius;
+        return distanceSquared <= TREE_DRAW_DISTANCE * TREE_DRAW_DISTANCE;
     }
 
     // Tree visibility is distance-only: never remove foliage just because it is
@@ -881,24 +867,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         treeCullNanosTotal += cullElapsedNanos;
         treeCullNanosMax = Math.max(treeCullNanosMax, cullElapsedNanos);
 
-        // Non-tree props retain their existing distance + frustum behavior.
-        float forwardX = cameraState[3] - eyeX, forwardZ = cameraState[5] - eyeZ;
-        float forwardLength = (float) Math.sqrt(forwardX * forwardX + forwardZ * forwardZ);
-        if (forwardLength < 1.0e-5f) return;
-        forwardX /= forwardLength;
-        forwardZ /= forwardLength;
-        final float aspect = (float) Math.max(1, getWidth()) / (float) Math.max(1, getHeight());
-        final float verticalFov = Math.max(0.2f, Math.min(2.4f, cameraState[6]));
-        final float halfHorizontalFov = (float) Math.atan(Math.tan(verticalFov * 0.5f) * aspect);
-        final float expandedHalfFov = Math.min(1.55f, halfHorizontalFov + 0.28f);
-        final float cosHalfFov = (float) Math.cos(expandedHalfFov);
-        final float sinHalfFov = (float) Math.sin(expandedHalfFov);
-        final float rightX = -forwardZ, rightZ = forwardX;
+        // Every world model uses the same 100 m horizontal distance rule.
+        // Do not frustum-cull objects inside this radius: off-screen and edge-of-screen
+        // objects remain resident until they pass the distance boundary.
         for (Map.Entry<Integer, int[]> entry : nonTreeWorldPropEntities.entrySet()) {
             float[] bounds = worldPropCullData.get(entry.getKey());
             if (bounds == null) continue;
-            boolean visible = isWorldPropBoundsVisible(bounds, eyeX, eyeZ,
-                    forwardX, forwardZ, rightX, rightZ, cosHalfFov, sinHalfFov);
+            boolean visible = isWorldPropBoundsVisible(bounds, eyeX, eyeZ);
             boolean wasVisible = Boolean.TRUE.equals(worldPropVisible.get(entry.getKey()));
             if (visible != wasVisible) {
                 if (visible) scene.addEntities(entry.getValue());
