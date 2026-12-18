@@ -125,9 +125,9 @@ public final class MainActivity extends Activity {
    p.setColor(0xff6a6954);p.setStrokeWidth(r*.055f);c.drawLine(cx-r*.9f,cy+r*.45f,cx+r*.9f,cy-r*.35f,p);
    float px=mapData[0],pz=mapData[1],yaw=mapData[2],scale=r/90f;
    for(int i=4;i+2<mapData.length;i+=3){float dx=mapData[i]-px,dz=mapData[i+1]-pz;float mx=cx+dx*scale,my=cy+dz*scale;if(mx<cx-r||mx>cx+r||my<cy-r||my>cy+r)continue;
-    int type=(int)mapData[i+2];p.setStyle(Paint.Style.FILL);
-    p.setColor(type==15?0xff8fba79:(type>=11&&type<=13?0xffd3b58a:(type>=23&&type<=25?0xff9ca39a:0xffc1b28a)));
-    float sz=type==15?r*.055f:(type>=11&&type<=13?r*.075f:r*.035f);c.drawCircle(mx,my,sz,p);
+    int type=(int)mapData[i+2];p.setStyle(Paint.Style.FILL);boolean tree=type==15||(type>=26&&type<38);
+    p.setColor(tree?0xff8fba79:(type>=11&&type<=13?0xffd3b58a:(type>=23&&type<=25?0xff9ca39a:0xffc1b28a)));
+    float sz=tree?r*.055f:(type>=11&&type<=13?r*.075f:r*.035f);c.drawCircle(mx,my,sz,p);
    }
    p.setStyle(Paint.Style.FILL);p.setColor(0xffffd36e);c.drawCircle(cx,cy,r*.045f,p);
    c.save();c.rotate((float)Math.toDegrees(yaw),cx,cy);p.setColor(0xffffe8a3);android.graphics.Path arrow=new android.graphics.Path();arrow.moveTo(cx,cy-r*.22f);arrow.lineTo(cx-r*.10f,cy+r*.12f);arrow.lineTo(cx,cy+r*.07f);arrow.lineTo(cx+r*.10f,cy+r*.12f);arrow.close();c.drawPath(arrow,p);c.restore();

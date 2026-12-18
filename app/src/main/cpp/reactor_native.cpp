@@ -132,7 +132,7 @@ static void hudControl(int control,bool down){
 static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSource(x,1,&s,nullptr);glCompileShader(x);GLint ok=0;glGetShaderiv(x,GL_COMPILE_STATUS,&ok);if(!ok){char b[1024];glGetShaderInfoLog(x,1024,nullptr,b);LOGI("shader %s",b);}return x;}
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,pitch);glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
-struct WorldProp{int modelIndex;float x,z,yaw,scale;};
+struct WorldProp{int modelIndex;float x,z,yaw,scale;float baseY=0.f;bool useBaseY=false;};
 static constexpr int PROP_MODEL_COUNT=38;
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;float halfX=0.f,halfZ=0.f;bool solid=false;int nodeFilter[2]={-1,-1};int nodeFilterCount=0;int colliderFilter[2]={-1,-1};int colliderFilterCount=0;bool atlasTree=false;std::vector<GLBColliderBox> colliderBoxes;};
 static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
@@ -197,10 +197,8 @@ static void preparePropModels(){
   info.centerX=(bounds.minX+bounds.maxX)*.5f;info.centerZ=(bounds.minZ+bounds.maxZ)*.5f;info.minY=bounds.minY;info.halfX=(bounds.maxX-bounds.minX)*.5f;info.halfZ=(bounds.maxZ-bounds.minZ)*.5f;info.baseScale=info.targetHeight/height;
   bool wantsSolid=(modelIndex<=8)||(modelIndex>=11&&modelIndex<=14)||(modelIndex>=16&&modelIndex<=25)||(modelIndex>=26&&modelIndex<38);
   info.solid=wantsSolid;
-  if(wantsSolid&&info.colliderBoxes.empty()){
-   if(info.atlasTree){float hx=std::max(.16f,info.halfX*.075f),hz=std::max(.16f,info.halfZ*.075f);info.colliderBoxes.push_back({info.centerX-hx,info.centerX+hx,info.minY,info.minY+height*.24f,info.centerZ-hz,info.centerZ+hz});}
-   else info.colliderBoxes.push_back({bounds.minX,bounds.maxX,bounds.minY,bounds.maxY,bounds.minZ,bounds.maxZ});
-  }
+  if(info.atlasTree){info.colliderBoxes.clear();float hx=std::max(.16f,info.halfX*.075f),hz=std::max(.16f,info.halfZ*.075f);info.colliderBoxes.push_back({info.centerX-hx,info.centerX+hx,info.minY,info.minY+height*.24f,info.centerZ-hz,info.centerZ+hz});}
+  else if(wantsSolid&&info.colliderBoxes.empty())info.colliderBoxes.push_back({bounds.minX,bounds.maxX,bounds.minY,bounds.maxY,bounds.minZ,bounds.maxZ});
   info.ready=true;
   LOGI("world prop ready: %s/%zu height=%.3f scale=%.4f colliders=%zu solid=%d nodes=%d",info.name,modelIndex,height,info.baseScale,info.colliderBoxes.size(),info.solid?1:0,info.nodeFilterCount);
  }
@@ -244,7 +242,7 @@ static bool addBuildingOnTerrain(int modelIndex,float preferredX,float preferred
   if(!clear)continue;float score=range*4.f+distance*.025f;if(score<bestScore){bestScore=score;bestX=x;bestZ=z;bestY=(lo+hi)*.5f;bestRange=range;found=true;}
  }
  if(!found){LOGI("building skipped: no level terrain footprint model=%d at %.1f,%.1f",modelIndex,preferredX,preferredZ);return false;}
- worldProps.push_back({modelIndex,bestX,bestZ,yaw,scaleValue});LOGI("building terrain-fit model=%d pos=(%.1f,%.1f) heightRange=%.2f",modelIndex,bestX,bestZ,bestRange);return true;
+ worldProps.push_back({modelIndex,bestX,bestZ,yaw,scaleValue,bestY,true});LOGI("building terrain-fit model=%d pos=(%.1f,%.1f) heightRange=%.2f",modelIndex,bestX,bestZ,bestRange);return true;
 }
 static void generateWorldProps(uint64_t seed){
  worldProps.clear();preparePropModels();uint64_t rng=seed?seed:0x4d595df4d0f33173ULL;
@@ -301,7 +299,7 @@ static void drawWorldProps(M4 vp,V3 eye){
   if(dx*dx+dz*dz>maxDistance*maxDistance)continue;
   float s=info.baseScale*prop.scale;
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
-  M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
+  M4 world=mul(trans(prop.x,prop.useBaseY?prop.baseY:landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
   glbDrawModel(info.name,vp.v,world.v,viewPos,0.f,-1,true,info.nodeFilterCount?info.nodeFilter:nullptr,info.nodeFilterCount);
  }
 }
@@ -321,7 +319,7 @@ static void renderShadowMap(const M4& lightVP,V3 center){
  if(!shadowReady)return;glBindFramebuffer(GL_FRAMEBUFFER,shadowFbo);glViewport(0,0,SHADOW_SIZE,SHADOW_SIZE);glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);
  glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glClearDepthf(1.f);glClear(GL_DEPTH_BUFFER_BIT);landscapeDrawShadow(lightVP.v);
  for(const auto& prop:worldProps){const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;float dx=prop.x-center.x,dz=prop.z-center.z;if(dx*dx+dz*dz>108.f*108.f)continue;
-  float s=info.baseScale*prop.scale;M4 local=trans(-info.centerX,-info.minY,-info.centerZ);M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));glbDrawModelShadow(info.name,lightVP.v,world.v,info.nodeFilterCount?info.nodeFilter:nullptr,info.nodeFilterCount);
+  float s=info.baseScale*prop.scale;M4 local=trans(-info.centerX,-info.minY,-info.centerZ);M4 world=mul(trans(prop.x,prop.useBaseY?prop.baseY:landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));glbDrawModelShadow(info.name,lightVP.v,world.v,info.nodeFilterCount?info.nodeFilter:nullptr,info.nodeFilterCount);
  }
  glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);glBindFramebuffer(GL_FRAMEBUFFER,0);glViewport(0,0,screenWidth,screenHeight);
 }
@@ -334,7 +332,7 @@ static bool collidesAt(float x,float z){
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready||!info.solid||info.colliderBoxes.empty())continue;
   float worldScale=info.baseScale*prop.scale;if(worldScale<=1e-6f)continue;
-  float propGround=landscapeHeight(prop.x,prop.z),dx=x-prop.x,dz=z-prop.z,c=cosf(prop.yaw),s=sinf(prop.yaw);
+  float propGround=prop.useBaseY?prop.baseY:landscapeHeight(prop.x,prop.z),dx=x-prop.x,dz=z-prop.z,c=cosf(prop.yaw),s=sinf(prop.yaw);
   float localX=(dx*c-dz*s)/worldScale,localZ=(dx*s+dz*c)/worldScale,padding=radius/worldScale;
   for(const auto& box:info.colliderBoxes){
    float boxBottom=propGround+(box.minY-info.minY)*worldScale,boxTop=propGround+(box.maxY-info.minY)*worldScale;
