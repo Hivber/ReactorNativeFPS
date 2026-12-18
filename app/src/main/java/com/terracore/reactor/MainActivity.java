@@ -110,7 +110,7 @@ public final class MainActivity extends Activity {
  private final class HudView extends View {
   private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[8];private final int[] currentHudStats=new int[8];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[9];private boolean hasTargetProp=false;
   HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
-  void setTargetProp(float[] target){boolean valid=target!=null&&target.length>=9&&target[0]>=0;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<9;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,9);}hasTargetProp=valid;if(changed)postInvalidate();}
+  void setTargetProp(float[] target){boolean valid=target!=null&&target.length>=9&&(int)target[0]==7&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<9;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,9);}hasTargetProp=valid;if(changed)postInvalidate();}
   void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
@@ -125,7 +125,8 @@ public final class MainActivity extends Activity {
    if(dist(x,y,w*.785f,h*.90f)<r*1.08f)return 4;
    if(dist(x,y,w*.615f,h*.89f)<r*1.08f)return 5;
    if(dist(x,y,w*.60f,h*.70f)<r*1.08f)return 6;
-   if(dist(x,y,w*.43f,h*.89f)<r*.98f)return 8;
+   if(hasTargetProp){float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;if(x>=left&&x<=right&&y>=top&&y<=bottom)return 11;}
+
    return 0;
   }
   private float dist(float x,float y,float cx,float cy){float dx=x-cx,dy=y-cy;return (float)Math.sqrt(dx*dx+dy*dy);}
@@ -173,7 +174,7 @@ public final class MainActivity extends Activity {
    p.setColor(0xb30b1113);c.drawRect(w*.025f,h*.045f,w*.205f,h*.105f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.025f,h*.045f,w*.205f,h*.105f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextSize(h*.019f);c.drawText("生命值  "+health+"%",w*.04f,h*.073f,p);
    p.setColor(0xb30b1113);c.drawRect(w*.025f,h*.12f,w*.245f,h*.165f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.025f,h*.12f,w*.245f,h*.165f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextSize(h*.018f);c.drawText("石 "+stone+"   铁 "+iron+"   煤 "+coal,w*.04f,h*.148f,p);p.setColor(0xff34423e);c.drawRect(w*.04f,h*.082f,w*.19f,h*.093f,p);p.setColor(health<=25?0xffed6558:0xff78c79a);c.drawRect(w*.04f,h*.082f,w*(.04f+.15f*Math.max(0,Math.min(100,health))/100f),h*.093f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
-   if(hasTargetProp&&!inventoryOpen)drawTargetOutline(c,w,h);
+   if(hasTargetProp&&!inventoryOpen)drawOpenButton(c,w,h);
    drawMuzzleFlash(c,w,h);
    if(inventoryOpen)drawInventory(c,w,h,health,stone,iron,coal,magazine,reserve);
    
@@ -307,18 +308,15 @@ public final class MainActivity extends Activity {
    return Float.isFinite(out[0])&&Float.isFinite(out[1])
        &&out[0]>=-w*.1f&&out[0]<=w*1.1f&&out[1]>=-h*.1f&&out[1]<=h*1.1f;
   }
-  private void drawTargetOutline(Canvas c,float w,float h){
-   filamentCameraStateInto(muzzleCameraState);float ex=muzzleCameraState[0],ey=muzzleCameraState[1],ez=muzzleCameraState[2];
-   float fx=muzzleCameraState[3]-ex,fy=muzzleCameraState[4]-ey,fz=muzzleCameraState[5]-ez;float fl=(float)Math.sqrt(fx*fx+fy*fy+fz*fz);if(fl<1.0e-4f)return;fx/=fl;fy/=fl;fz/=fl;
-   float rx=-fz,ry=0,rz=fx;float rl=(float)Math.sqrt(rx*rx+rz*rz);if(rl<1.0e-4f)return;rx/=rl;rz/=rl;
-   float ux=ry*fz-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy-ry*fx;
-   float fov=muzzleCameraState[6],tan=(float)Math.tan(fov*.5f),aspect=w/h;if(tan<=1.0e-4f)return;
-   float cx=targetPropState[1],cy=targetPropState[2],cz=targetPropState[3],hx=targetPropState[4],hy=targetPropState[5],hz=targetPropState[6],a=targetPropState[7];
-   float cs=(float)Math.cos(a),sn=(float)Math.sin(a);float[][] pts=new float[8][2];
-   for(int i=0;i<8;i++){float lx=((i&1)==0?-hx:hx),ly=((i&2)==0?-hy:hy),lz=((i&4)==0?-hz:hz);float wx=cx+cs*lx+sn*lz,wy=cy+ly,wz=cz-sn*lx+cs*lz;float dx=wx-ex,dy=wy-ey,dz=wz-ez;float depth=dx*fx+dy*fy+dz*fz;if(depth<=.05f)return;float nx=(dx*rx+dy*ry+dz*rz)/(depth*tan*aspect),ny=(dx*ux+dy*uy+dz*uz)/(depth*tan);pts[i][0]=(nx*.5f+.5f)*w;pts[i][1]=(.5f-ny*.5f)*h;}
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.4f,Math.min(w,h)*.0016f));p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setColor(0xd9ffffff);
-   for(int i=0;i<8;i++)for(int bit=0;bit<3;bit++){int j=i^(1<<bit);if(j>i)c.drawLine(pts[i][0],pts[i][1],pts[j][0],pts[j][1],p);}
-   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(Math.max(11,h*.019f));p.setColor(0xe6ffffff);c.drawText(targetPropState[8]>.5f?"已打开":"交互",w*.5f,h*.5f+h*.045f,p);
+  private void drawOpenButton(Canvas c,float w,float h){
+   float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x99535b60);c.drawRect(left,top,right,bottom,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,unit*.0022f));p.setColor(0x99d8dddf);c.drawRect(left,top,right,bottom,p);
+   float corner=unit*.012f;p.setStrokeWidth(Math.max(1.4f,unit*.0028f));p.setColor(0xbfe4e8e9);
+   c.drawLine(left,top,left+corner,top,p);c.drawLine(left,top,left,top+corner,p);
+   c.drawLine(right-corner,bottom,right,bottom,p);c.drawLine(right,bottom-corner,right,bottom,p);
+   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(Math.max(11f,unit*.031f));p.setColor(0xe8f0f1f1);
+   c.drawText("打开",(left+right)*.5f,(top+bottom)*.5f-(p.ascent()+p.descent())*.5f,p);
   }
   private void drawMuzzleFlash(Canvas c,float w,float h){
    int shot=MainActivity.filamentShotEventCount();
@@ -342,7 +340,7 @@ public final class MainActivity extends Activity {
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
-    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){game.control(8,true);}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
     invalidate();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
@@ -350,7 +348,7 @@ public final class MainActivity extends Activity {
    }
    if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
     int id=e.getPointerId(idx),at=active.indexOfKey(id);
-    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else if(control!=9&&control!=10){if(control==1)game.touchExternal(id,2,e.getX(idx),e.getY(idx));game.control(control,false);}if(id==stickPointer)stickPointer=-1;invalidate();}
+    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else if(control==11){game.control(8,false);}else if(control!=9&&control!=10){if(control==1)game.touchExternal(id,2,e.getX(idx),e.getY(idx));game.control(control,false);}if(id==stickPointer)stickPointer=-1;invalidate();}
     return true;
    }
    if(a==MotionEvent.ACTION_CANCEL){releaseControls();return true;}

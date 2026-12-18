@@ -156,7 +156,7 @@ static std::vector<WorldProp> worldProps;
 static uint32_t nextWorldPropId=1;
 static std::atomic<int> pickupEventCount{0};
 static void rebuildJoltWorld();
-static bool isInteractableModel(int model){return model>=0&&model<=7;}
+static bool isInteractableModel(int model){return model==7;}
 static bool findTargetProp(size_t& best,float& bestDistance){
  best=worldProps.size();bestDistance=5.5f;
  const float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
@@ -170,7 +170,7 @@ static bool findTargetProp(size_t& best,float& bestDistance){
  }
  for(size_t i=0;i<worldProps.size();++i){
   const WorldProp& prop=worldProps[i];const int model=prop.modelIndex;
-  if(!isInteractableModel(model))continue;
+  if(!isInteractableModel(model)||prop.opened)continue;
   const PropModelInfo& info=propModelInfo[model];if(!info.ready)continue;
   const float scaleValue=info.baseScale*prop.scale;
   const float c=cosf(prop.yaw),s=sinf(prop.yaw);
@@ -199,25 +199,13 @@ static bool findTargetProp(size_t& best,float& bestDistance){
 }
 static void tryInteractTarget(){
  size_t best;float hitDistance;if(!findTargetProp(best,hitDistance))return;
- WorldProp& prop=worldProps[best];const int model=prop.modelIndex;
- if(model==0||model==1||model==2||model==6||model==7){
-  if(prop.opened)return;prop.opened=true;
-  if(model==0){reserveAmmo=std::min(300,reserveAmmo+15);hudReserve.store(reserveAmmo);}
-  else if(model==1){reserveAmmo=std::min(300,reserveAmmo+30);hudReserve.store(reserveAmmo);}
-  else if(model==2){++inventoryStone;++inventoryIronOre;++inventoryCoal;hudStone.store(inventoryStone);hudIronOre.store(inventoryIronOre);hudCoal.store(inventoryCoal);}
-  else if(model==6){inventoryStone+=2;hudStone.store(inventoryStone);}
-  else if(model==7){inventoryIronOre+=2;inventoryCoal+=1;hudIronOre.store(inventoryIronOre);hudCoal.store(inventoryCoal);}
-  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
-  LOGI("container opened by crosshair: model=%d distance=%.2f",model,hitDistance);
-  return;
- }
- if(model==3){++inventoryStone;hudStone.store(inventoryStone);}
- else if(model==4){++inventoryIronOre;hudIronOre.store(inventoryIronOre);}
- else if(model==5){++inventoryCoal;hudCoal.store(inventoryCoal);}
- else return;
- worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
- pickupEventCount.fetch_add(1,std::memory_order_relaxed);rebuildJoltWorld();
- LOGI("resource collected by crosshair: model=%d distance=%.2f",model,hitDistance);
+ WorldProp& prop=worldProps[best];
+ if(prop.modelIndex!=7||prop.opened)return;
+ prop.opened=true;
+ inventoryIronOre+=2;inventoryCoal+=1;
+ hudIronOre.store(inventoryIronOre);hudCoal.store(inventoryCoal);
+ pickupEventCount.fetch_add(1,std::memory_order_relaxed);
+ LOGI("wooden storage box opened by crosshair: distance=%.2f",hitDistance);
 }
 static uint64_t activeWorldSeed=0;
 static uint64_t nextPropRandom(uint64_t& state){if(state==0)state=0x9e3779b97f4a7c15ULL;state^=state>>12;state^=state<<25;state^=state>>27;return state*2685821657736338717ULL;}
