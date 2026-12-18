@@ -57,8 +57,8 @@ void main(){
  vec3 spec=(D*Gv*Gl*F)/(4.0*ndotv*max(ndotl,.001)+.001);
  vec3 diffuse=(1.0-F)*(1.0-metal)*base.rgb/3.14159265;
  // Metallic-roughness workflow: metals contribute no diffuse ambient; keep fill light restrained.
- vec3 ambient=base.rgb*(1.0-metal)*(.075+.025*max(N.y,0.0));
- vec3 environmentSpec=mix(vec3(.018),base.rgb*.07,metal);
+ vec3 ambient=base.rgb*(1.0-metal)*(.11+.035*max(N.y,0.0));
+ vec3 environmentSpec=mix(vec3(.028),base.rgb*.095,metal);
  vec3 color=ambient+environmentSpec+(diffuse+spec)*ndotl*1.08;
  if(uUseMtoon){float width=max(.025,1.0-clamp(uToony,0.0,1.0));float shade=smoothstep(uShift-width*.5,uShift+width*.5,ndotl);float rim=pow(1.0-max(dot(N,V),0.0),max(1.0,uRimPower));color=mix(uShadeColor,base.rgb,shade)+base.rgb*rim*max(0.0,uRimLift);}
  // ACES fitted tone mapping keeps bright albedo and metal highlights from washing out.
