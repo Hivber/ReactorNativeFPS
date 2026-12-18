@@ -35,7 +35,7 @@ jobs:
           grep -Fq 'private static final float TREE_DRAW_DISTANCE = 100.0f;' "$source"
           if grep -Fq 'TREE_DRAW_DISTANCE = 140.0f' "$source"; then echo "::error::Obsolete 140 m tree draw distance"; exit 1; fi
           grep -Fq 'cellDx * cellDx + cellDz * cellDz <= cellReach * cellReach' "$source"
-          grep -Fq 'final float maxDistance = TREE_DRAW_DISTANCE;' "$source"
+          grep -Fq 'final float maxDistance = TREE_DRAW_DISTANCE + treeBounds[2];' "$source"
           if grep -Fq 'isWorldPropBoundsVisible(cell.bounds' "$source"; then echo "::error::Tree cells must not be frustum-culled"; exit 1; fi
           grep -Fq 'private static final float TREE_CULL_CELL_SIZE = 24.0f;' "$source"
           grep -Fq 'engine.setAutomaticInstancingEnabled(true);' "$source"
@@ -45,7 +45,8 @@ jobs:
           grep -Fq 'tree cull avg/max=' "$source"
           grep -Fq 'trees visible=%d/%d' "$source"
           grep -Fq 'scene visibility transitions=%d' "$source"
-          grep -Fq 'halfHorizontalFov + 0.28f' "$source"
+          grep -Fq 'final float maxDistance = TREE_DRAW_DISTANCE + radius;' "$source"
+          if grep -Fq 'halfHorizontalFov' "$source"; then echo "::error::World props must not be frustum-culled"; exit 1; fi
           grep -Fq 'treeMaxDistance * treeMaxDistance' "$source"
           grep -Fq 'indirectLight.setIntensity(45000.0f)' "$source"
           physics=app/src/main/cpp/physics_world.cpp
