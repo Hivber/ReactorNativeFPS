@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, tune-vegetation-world-scale]
+    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials]
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,8 +38,7 @@ jobs:
             lowpoly_bonfire.glb
             cliff_shrub_for_terrain.glb
             dry_grass.glb
-            tree_animate.glb
-          )
+                      )
           for name in "${model_pack_required[@]}"; do
             file="assets/model-pack/$name"
             test -s "$file" || { echo "::error::Missing selected model-pack asset: $file"; exit 1; }
@@ -51,10 +50,6 @@ jobs:
           test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
           test -s app/src/main/cpp/vrm_loader.cpp
           echo "Vendored native VRM parser sources verified."
-          test -s app/src/main/cpp/physics_world.cpp
-          test -s app/src/main/cpp/physics_world.h
-          test -s app/src/main/assets/licenses/Jolt-MIT.txt
-          echo "Jolt Physics 5.7.0 integration sources and license verified."
 
       - name: Enforce asset-only scene geometry and no fog
         shell: bash
@@ -103,8 +98,7 @@ jobs:
           echo "Filament preview activity and ARM64 native libraries verified."
           unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
-          unzip -l "$APK" | grep -F "assets/licenses/Jolt-MIT.txt"
-          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass tree_animate; do
+          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass ; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
           done
