@@ -133,8 +133,8 @@ static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSourc
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,pitch);glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,aimHeld?.78f:1.18f);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 struct WorldProp{int modelIndex;float x,z,yaw,scale;};
-static constexpr int PROP_MODEL_COUNT=26;
-struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;float halfX=0.f,halfZ=0.f;bool solid=false;std::vector<GLBColliderBox> colliderBoxes;};
+static constexpr int PROP_MODEL_COUNT=38;
+struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale;bool ready;float halfX=0.f,halfZ=0.f;bool solid=false;int nodeFilter[2]={-1,-1};int nodeFilterCount=0;int colliderFilter[2]={-1,-1};int colliderFilterCount=0;bool atlasTree=false;std::vector<GLBColliderBox> colliderBoxes;};
 static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"barrel",1.25f,0,0,0,1,false},
  {"ammo_box",.62f,0,0,0,1,false},
@@ -162,6 +162,18 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"mossy_rocks_10",1.2f,0,0,0,1,false},
  {"mossy_rocks_5",1.2f,0,0,0,1,false},
  {"mossy_rocks_7",1.2f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
+ {"forest_tree_pack",8.0f,0,0,0,1,false},
 };
 static std::vector<WorldProp> worldProps;
 static uint64_t activeWorldSeed=0;
@@ -169,20 +181,28 @@ static uint64_t nextPropRandom(uint64_t& state){if(state==0)state=0x9e3779b97f4a
 static float propRandom01(uint64_t& state){return (float)((nextPropRandom(state)>>40)&0xffffffu)/16777216.0f;}
 static float propRange(uint64_t& state,float lo,float hi){return lo+(hi-lo)*propRandom01(state);}
 static void preparePropModels(){
+ static const int renderNodes[12][2]={{4,-1},{6,-1},{8,-1},{10,-1},{12,-1},{14,-1},{16,-1},{18,-1},{48,58},{50,56},{52,60},{54,62}};
+ static const int colliderNodes[12]={-1,-1,-1,-1,-1,-1,-1,-1,58,56,60,62};
  for(size_t modelIndex=0;modelIndex<PROP_MODEL_COUNT;modelIndex++){
-  auto& info=propModelInfo[modelIndex];
-  info.colliderBoxes.clear();
+  auto& info=propModelInfo[modelIndex];info.colliderBoxes.clear();info.nodeFilterCount=0;info.colliderFilterCount=0;info.atlasTree=false;
+  if(modelIndex>=26){int ti=(int)modelIndex-26;info.nodeFilter[0]=renderNodes[ti][0];info.nodeFilterCount=1;if(renderNodes[ti][1]>=0){info.nodeFilter[1]=renderNodes[ti][1];info.nodeFilterCount=2;}info.colliderFilterCount=colliderNodes[ti]>=0?1:0;if(info.colliderFilterCount)info.colliderFilter[0]=colliderNodes[ti];info.atlasTree=ti<8;}
+  const int* renderFilter=info.nodeFilterCount?info.nodeFilter:nullptr;int renderCount=info.nodeFilterCount;
   GLBModelBounds bounds{};
-  if(!glbGetModelBounds(info.name,&bounds)){info.ready=false;LOGI("world prop render bounds unavailable: %s",info.name);continue;}
-  int count=glbGetModelColliderBoxes(info.name,nullptr,0);
-  if(count>0){info.colliderBoxes.resize((size_t)count);int written=glbGetModelColliderBoxes(info.name,info.colliderBoxes.data(),count);if(written>0)info.colliderBoxes.resize((size_t)std::min(written,count));else info.colliderBoxes.clear();}
+  if(!glbGetModelBounds(info.name,&bounds,renderFilter,renderCount)){info.ready=false;LOGI("world prop render bounds unavailable: %s/%zu",info.name,modelIndex);continue;}
+  const int* colliderFilter=info.colliderFilterCount?info.colliderFilter:(renderCount?renderFilter:nullptr);int colliderFilterCount=info.colliderFilterCount?info.colliderFilterCount:renderCount;
+  int count=glbGetModelColliderBoxes(info.name,nullptr,0,colliderFilter,colliderFilterCount);
+  if(count>0){info.colliderBoxes.resize((size_t)count);int written=glbGetModelColliderBoxes(info.name,info.colliderBoxes.data(),count,colliderFilter,colliderFilterCount);if(written>0)info.colliderBoxes.resize((size_t)std::min(written,count));else info.colliderBoxes.clear();}
   float height=bounds.maxY-bounds.minY;
   if(!(height>.001f)||!std::isfinite(height)){info.ready=false;info.colliderBoxes.clear();LOGI("world prop model has invalid render bounds: %s",info.name);continue;}
   info.centerX=(bounds.minX+bounds.maxX)*.5f;info.centerZ=(bounds.minZ+bounds.maxZ)*.5f;info.minY=bounds.minY;info.halfX=(bounds.maxX-bounds.minX)*.5f;info.halfZ=(bounds.maxZ-bounds.minZ)*.5f;info.baseScale=info.targetHeight/height;
-  // Rendering and collision readiness are independent: decorative foliage may have no solid collider.
-  info.solid=((modelIndex<=8)||(modelIndex>=11&&modelIndex<=15)||(modelIndex>=23&&modelIndex<=25))&&!info.colliderBoxes.empty();
+  bool wantsSolid=(modelIndex<=8)||(modelIndex>=11&&modelIndex<=14)||(modelIndex>=16&&modelIndex<=25)||(modelIndex>=26&&modelIndex<38);
+  info.solid=wantsSolid;
+  if(wantsSolid&&info.colliderBoxes.empty()){
+   if(info.atlasTree){float hx=std::max(.16f,info.halfX*.075f),hz=std::max(.16f,info.halfZ*.075f);info.colliderBoxes.push_back({info.centerX-hx,info.centerX+hx,info.minY,info.minY+height*.24f,info.centerZ-hz,info.centerZ+hz});}
+   else info.colliderBoxes.push_back({bounds.minX,bounds.maxX,bounds.minY,bounds.maxY,bounds.minZ,bounds.maxZ});
+  }
   info.ready=true;
-  LOGI("world prop render-ready: %s height=%.3f scale=%.4f colliders=%zu bounds=(%.2f,%.2f)",info.name,height,info.baseScale,info.colliderBoxes.size(),info.halfX,info.halfZ);
+  LOGI("world prop ready: %s/%zu height=%.3f scale=%.4f colliders=%zu solid=%d nodes=%d",info.name,modelIndex,height,info.baseScale,info.colliderBoxes.size(),info.solid?1:0,info.nodeFilterCount);
  }
 }
 static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,float maxX,float minZ,float maxZ){
@@ -210,6 +230,22 @@ static void addPropFixed(int modelIndex,float x,float z,float yaw,float scaleVal
  if(modelIndex<0||modelIndex>=PROP_MODEL_COUNT||!propModelInfo[modelIndex].ready)return;
  worldProps.push_back({modelIndex,x,z,yaw,scaleValue});
 }
+static bool addBuildingOnTerrain(int modelIndex,float preferredX,float preferredZ,float yaw,float scaleValue){
+ if(modelIndex<0||modelIndex>=PROP_MODEL_COUNT||!propModelInfo[modelIndex].ready)return false;
+ const auto& info=propModelInfo[modelIndex];float c=fabsf(cosf(yaw)),s=fabsf(sinf(yaw));
+ float ex=(c*info.halfX+s*info.halfZ)*info.baseScale*scaleValue,ez=(s*info.halfX+c*info.halfZ)*info.baseScale*scaleValue;
+ float bestScore=1e30f,bestX=preferredX,bestZ=preferredZ,bestY=0.f,bestRange=1e30f;bool found=false;
+ for(int ring=0;ring<=24;ring+=2)for(int ix=-ring;ix<=ring;ix+=2)for(int iz=-ring;iz<=ring;iz+=2){if(ring>0&&std::max(abs(ix),abs(iz))!=ring)continue;
+  float x=preferredX+(float)ix,z=preferredZ+(float)iz;if(x-ex<-LANDSCAPE_HALF_WIDTH||x+ex>LANDSCAPE_HALF_WIDTH||z-ez<-LANDSCAPE_HALF_DEPTH||z+ez>LANDSCAPE_HALF_DEPTH)continue;
+  float h[9]={landscapeHeight(x-ex,z-ez),landscapeHeight(x,z-ez),landscapeHeight(x+ex,z-ez),landscapeHeight(x-ex,z),landscapeHeight(x,z),landscapeHeight(x+ex,z),landscapeHeight(x-ex,z+ez),landscapeHeight(x,z+ez),landscapeHeight(x+ex,z+ez)};
+  float lo=*std::min_element(h,h+9),hi=*std::max_element(h,h+9),range=hi-lo;float distance=sqrtf((float)(ix*ix+iz*iz));
+  if(range>1.45f)continue;bool clear=true;float radius=std::max(ex,ez);
+  for(const auto& old:worldProps){if(old.modelIndex<11||old.modelIndex>13)continue;const auto& oi=propModelInfo[old.modelIndex];float rr=std::max(oi.halfX,oi.halfZ)*oi.baseScale*old.scale+radius+2.f;float dx=x-old.x,dz=z-old.z;if(dx*dx+dz*dz<rr*rr){clear=false;break;}}
+  if(!clear)continue;float score=range*4.f+distance*.025f;if(score<bestScore){bestScore=score;bestX=x;bestZ=z;bestY=(lo+hi)*.5f;bestRange=range;found=true;}
+ }
+ if(!found){LOGI("building skipped: no level terrain footprint model=%d at %.1f,%.1f",modelIndex,preferredX,preferredZ);return false;}
+ worldProps.push_back({modelIndex,bestX,bestZ,yaw,scaleValue});LOGI("building terrain-fit model=%d pos=(%.1f,%.1f) heightRange=%.2f",modelIndex,bestX,bestZ,bestRange);return true;
+}
 static void generateWorldProps(uint64_t seed){
  worldProps.clear();preparePropModels();uint64_t rng=seed?seed:0x4d595df4d0f33173ULL;
  // Existing supply and resource props.
@@ -230,20 +266,16 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,10,12,-225.f,-175.f,-125.f,125.f);
  addPropRegion(rng,10,12,175.f,225.f,-125.f,125.f);
  // Authored structures occupy separate districts on the expanded terrain.
- addPropFixed(11,-122.f,-66.f,0.f);
- addPropFixed(12,122.f,-66.f,1.5707963f);
- addPropFixed(13,0.f,112.f,0.f);
+ addBuildingOnTerrain(11,-122.f,-66.f,0.f,1.f);
+ addBuildingOnTerrain(12,122.f,-66.f,1.5707963f,1.f);
+ addBuildingOnTerrain(13,0.f,112.f,0.f,1.f);
  // Distribute the supplied forest-tree pack across several natural belts instead of four isolated map corners.
- addPropFixed(15,-205.f,-105.f,0.f,1.10f);addPropFixed(15,205.f,-105.f,1.2f,1.10f);
- addPropFixed(15,-205.f,105.f,2.1f,1.10f);addPropFixed(15,205.f,105.f,3.0f,1.10f);
- addPropFixed(15,-165.f,-18.f,.35f,1.0f);addPropFixed(15,-165.f,42.f,1.05f,1.0f);
- addPropFixed(15,165.f,-18.f,2.3f,1.0f);addPropFixed(15,165.f,42.f,2.8f,1.0f);
- addPropFixed(15,-78.f,-118.f,.8f,.92f);addPropFixed(15,78.f,-118.f,2.4f,.92f);
- addPropFixed(15,-78.f,118.f,1.7f,.92f);addPropFixed(15,78.f,118.f,3.2f,.92f);
+ // The approved forest pack is split into 12 independently rendered tree variants.
+ for(int tree=26;tree<38;tree++){addPropRegion(rng,tree,2,-220.f,-150.f,-132.f,132.f);addPropRegion(rng,tree,2,150.f,220.f,-132.f,132.f);}
  // Reuse the approved building assets to make the industrial zone read as a district.
- addPropFixed(11,-145.f,-70.f,.15f,.88f);addPropFixed(11,-102.f,-78.f,-.2f,.92f);
- addPropFixed(12,145.f,-70.f,1.45f,.92f);addPropFixed(12,105.f,-80.f,1.55f,.82f);
- addPropFixed(13,34.f,112.f,.12f,.86f);
+ addBuildingOnTerrain(11,-145.f,-70.f,.15f,.88f);addBuildingOnTerrain(11,-102.f,-78.f,-.2f,.92f);
+ addBuildingOnTerrain(12,145.f,-70.f,1.45f,.92f);addBuildingOnTerrain(12,105.f,-80.f,1.55f,.82f);
+ addBuildingOnTerrain(13,34.f,112.f,.12f,.86f);
  // Service-yard props, food, and loot placed around the authored buildings.
  addPropRegion(rng,14,3,-155.f,-95.f,-95.f,-35.f);
  addPropRegion(rng,14,3,95.f,155.f,-95.f,-35.f);
@@ -270,7 +302,7 @@ static void drawWorldProps(M4 vp,V3 eye){
   float s=info.baseScale*prop.scale;
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
   M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
-  glbDrawModel(info.name,vp.v,world.v,viewPos,0.f,-1,true);
+  glbDrawModel(info.name,vp.v,world.v,viewPos,0.f,-1,true,info.nodeFilterCount?info.nodeFilter:nullptr,info.nodeFilterCount);
  }
 }
 static GLuint shadowFbo=0,shadowDepthTexture=0;static constexpr int SHADOW_SIZE=1024;static int screenWidth=1,screenHeight=1,shadowFrame=0;static M4 cachedShadowVP=ident();static bool shadowReady=false;
@@ -289,7 +321,7 @@ static void renderShadowMap(const M4& lightVP,V3 center){
  if(!shadowReady)return;glBindFramebuffer(GL_FRAMEBUFFER,shadowFbo);glViewport(0,0,SHADOW_SIZE,SHADOW_SIZE);glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);
  glDisable(GL_BLEND);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glClearDepthf(1.f);glClear(GL_DEPTH_BUFFER_BIT);landscapeDrawShadow(lightVP.v);
  for(const auto& prop:worldProps){const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;float dx=prop.x-center.x,dz=prop.z-center.z;if(dx*dx+dz*dz>108.f*108.f)continue;
-  float s=info.baseScale*prop.scale;M4 local=trans(-info.centerX,-info.minY,-info.centerZ);M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));glbDrawModelShadow(info.name,lightVP.v,world.v);
+  float s=info.baseScale*prop.scale;M4 local=trans(-info.centerX,-info.minY,-info.centerZ);M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));glbDrawModelShadow(info.name,lightVP.v,world.v,info.nodeFilterCount?info.nodeFilter:nullptr,info.nodeFilterCount);
  }
  glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);glBindFramebuffer(GL_FRAMEBUFFER,0);glViewport(0,0,screenWidth,screenHeight);
 }
@@ -297,20 +329,17 @@ static void renderShadowMap(const M4& lightVP,V3 center){
 
 
 static bool collidesAt(float x,float z){
- const float radius=.42f;
- if(x < -LANDSCAPE_HALF_WIDTH+radius || x > LANDSCAPE_HALF_WIDTH-radius ||
-    z < -LANDSCAPE_HALF_DEPTH+radius || z > LANDSCAPE_HALF_DEPTH-radius)return true;
+ const float radius=.42f,playerHeight=crouched?1.18f:1.72f,feet=landscapeHeight(x,z),head=feet+playerHeight;
+ if(x < -LANDSCAPE_HALF_WIDTH+radius || x > LANDSCAPE_HALF_WIDTH-radius || z < -LANDSCAPE_HALF_DEPTH+radius || z > LANDSCAPE_HALF_DEPTH-radius)return true;
  for(const auto& prop:worldProps){
-  const auto& info=propModelInfo[prop.modelIndex];if(!info.ready||!info.solid)continue;
+  const auto& info=propModelInfo[prop.modelIndex];if(!info.ready||!info.solid||info.colliderBoxes.empty())continue;
   float worldScale=info.baseScale*prop.scale;if(worldScale<=1e-6f)continue;
-  float dx=x-prop.x,dz=z-prop.z,c=cosf(prop.yaw),s=sinf(prop.yaw);
-  float localX=(dx*c-dz*s)/worldScale,localZ=(dx*s+dz*c)/worldScale;
-  float padding=radius/worldScale;
-  // Test each solid GLB primitive bound independently. A single merged box
-  // incorrectly fills gaps (doors/interiors) and overstates model dimensions.
+  float propGround=landscapeHeight(prop.x,prop.z),dx=x-prop.x,dz=z-prop.z,c=cosf(prop.yaw),s=sinf(prop.yaw);
+  float localX=(dx*c-dz*s)/worldScale,localZ=(dx*s+dz*c)/worldScale,padding=radius/worldScale;
   for(const auto& box:info.colliderBoxes){
-   if(localX>=box.minX-info.centerX-padding&&localX<=box.maxX-info.centerX+padding&&
-      localZ>=box.minZ-info.centerZ-padding&&localZ<=box.maxZ-info.centerZ+padding)return true;
+   float boxBottom=propGround+(box.minY-info.minY)*worldScale,boxTop=propGround+(box.maxY-info.minY)*worldScale;
+   if(head<boxBottom-.04f||feet>boxTop+.04f)continue;
+   if(localX>=box.minX-info.centerX-padding&&localX<=box.maxX-info.centerX+padding&&localZ>=box.minZ-info.centerZ-padding&&localZ<=box.maxZ-info.centerZ+padding)return true;
   }
  }
  return false;
