@@ -58,7 +58,7 @@ struct PhysicsState {
     std::unique_ptr<TempAllocatorImpl> tempAllocator;
     bool initialized = false;
 };
-PhysicsState gPhysics;
+PhysicsState gPhysics;\nbool gJumpImpulseActive = false;
 bool gJoltRegistered = false;
 float gTerrainMinX = -98.0f, gTerrainMaxX = 98.0f;
 float gTerrainMinZ = -98.0f, gTerrainMaxZ = 98.0f;
@@ -191,8 +191,16 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
     const float dt = std::max(1.0f / 120.0f, std::min(1.0f / 20.0f, deltaTime));
     float vertical = gPhysics.character->GetLinearVelocity().GetY();
     const bool grounded = gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround;
-    if (jump && grounded) vertical = 5.6f;
-    else if (grounded && vertical < 0.0f) vertical = 0.0f;
+    // A jump is a single edge-triggered impulse. Keep it locked until a real landing;
+    // stale OnGround contacts must never stack impulses into an uncontrolled launch.
+    if (grounded && vertical <= 0.15f) gJumpImpulseActive = false;
+    if (jump && grounded && !gJumpImpulseActive) {
+        vertical = 4.6f;
+        gJumpImpulseActive = true;
+    } else if (grounded && vertical < 0.0f) {
+        vertical = 0.0f;
+    }
+    vertical = std::min(vertical, 4.6f);
     // CharacterVirtual::ExtendedUpdate integrates the supplied gravity vector.
     // Applying gravity here as well would accelerate falling twice and shorten jumps.
     gPhysics.character->SetLinearVelocity(Vec3(velocityX, vertical, velocityZ));

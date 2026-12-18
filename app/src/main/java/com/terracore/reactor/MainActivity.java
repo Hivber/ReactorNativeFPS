@@ -238,7 +238,10 @@ public final class MainActivity extends Activity {
    inventoryText(c,"点击物品查看",invR-w*.014f,bodyTop+h*.040f,h*.016f,0xff91a39a,false,Paint.Align.RIGHT);
    float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f;
    float gap=w*.006f,cellW=(gridR-gridL-gap*5)/6f,cellH=(bodyBottom-gridTop-h*.018f-gap*3)/4f;
-   int[] counts={stone,iron,coal,mag,reserve};String[] names={"石头","铁矿","煤炭","弹匣","备用弹药"};
+   int[] counts=new int[3];String[] names=new String[3];int[] glyphs=new int[3];int itemCount=0;
+   if(stone>0){counts[itemCount]=stone;names[itemCount]="石头";glyphs[itemCount]=0;itemCount++;}
+   if(iron>0){counts[itemCount]=iron;names[itemCount]="铁矿";glyphs[itemCount]=1;itemCount++;}
+   if(coal>0){counts[itemCount]=coal;names[itemCount]="煤炭";glyphs[itemCount]=2;itemCount++;}
    for(int i=0;i<24;i++){
     int row=i/6,col=i%6;float x=gridL+col*(cellW+gap),y=gridTop+row*(cellH+gap);
     boolean selected=i==selectedInventorySlot;
@@ -256,12 +259,12 @@ public final class MainActivity extends Activity {
    float qw=w*.047f,qgap=w*.009f,qh=h*.075f;
    for(int i=0;i<6;i++){
     float x=qx+i*(qw+qgap);
-    rounded(c,x,qy,x+qw,qy+qh,h*.009f,i==0?0x99556e60:0x66313e39,false);
-    rounded(c,x,qy,x+qw,qy+qh,h*.009f,i==0?0xffc7d7c8:0x66849388,true);
+    rounded(c,x,qy,x+qw,qy+qh,h*.009f,0x66313e39,false);
+    rounded(c,x,qy,x+qw,qy+qh,h*.009f,0x66849388,true);
     inventoryText(c,String.valueOf(i+1),x+qw*.5f,qy+qh*.76f,h*.018f,0xffdce6df,true,Paint.Align.CENTER);
    }
    // Context hint
-   inventoryText(c,selectedInventorySlot>=0&&selectedInventorySlot<5?names[selectedInventorySlot]+"  ×"+counts[selectedInventorySlot]:"选择物品以查看详情",invL, b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
+   inventoryText(c,selectedInventorySlot>=0&&selectedInventorySlot<itemCount?names[selectedInventorySlot]+"  ×"+counts[selectedInventorySlot]:"仅显示已获得的物品",invL, b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
   }
   private void handleInventoryTap(float x,float y){
    float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
@@ -272,7 +275,9 @@ public final class MainActivity extends Activity {
    if(x>=gridL&&x<=gridR&&y>=gridTop&&y<=bodyBottom){
     int col=Math.max(0,Math.min(5,(int)((x-gridL)/(cellW+gap))));
     int row=Math.max(0,Math.min(3,(int)((y-gridTop)/(cellH+gap))));
-    selectedInventorySlot=row*6+col;invalidate();
+    int slot=row*6+col;
+    int available=(stone>0?1:0)+(iron>0?1:0)+(coal>0?1:0);
+    selectedInventorySlot=slot<available?slot:-1;invalidate();
    }
   }
   private void drawMuzzleFlash(Canvas c,float w,float h){
