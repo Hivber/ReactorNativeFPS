@@ -53,6 +53,11 @@ jobs:
           grep -Fq 'private static final float TREE_CULL_CELL_SIZE = 24.0f;' "$source"
           grep -Fq 'engine.setAutomaticInstancingEnabled(true);' "$source"
           grep -Fq 'shareTreeMaterialInstances(instances)' "$source"
+          grep -Fq 'isTreeModel(model)' "$source"
+          grep -Fq 'TREE_MODEL_COUNT = 17' "$source"
+          native=app/src/main/cpp/reactor_native.cpp
+          grep -Fq 'static bool isTreeModel(int model)' "$native"
+          grep -Fq 'addForestTreeRegion(rng,16' "$native"
           grep -Fq 'renderables.setMaterialInstanceAt(renderable, p, materials[p]);' "$source"
           grep -Fq 'CPU callback avg/max=' "$source"
           grep -Fq 'tree cull avg/max=' "$source"
