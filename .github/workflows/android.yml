@@ -55,7 +55,7 @@ jobs:
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified selected world model $name ($(wc -c < "$file") bytes)"
           done
-          if find app/src/main/assets assets/model-pack -type f \\( -iname '*tree*.glb' -o -iname '*forest*.glb' \\) | grep -q .; then
+          if find app/src/main/assets assets/model-pack -type f -iname '*tree*.glb' -print -quit | grep -q . || find app/src/main/assets assets/model-pack -type f -iname '*forest*.glb' -print -quit | grep -q .; then
             echo "::error::Tree model files must be removed from the build inputs."
             exit 1
           fi
