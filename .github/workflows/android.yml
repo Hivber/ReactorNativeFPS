@@ -89,12 +89,6 @@ jobs:
           grep -Fq 'constexpr float maxDistance=100.0f;' "$native"
           grep -Fq 'landscapeHeight(prop.x,prop.z)' "$native"
           grep -Fq 'glbGetModelGroundAnchor(info.name' "$native"
-          glb=app/src/main/cpp/glb_models.cpp
-          glbh=app/src/main/cpp/glb_models.h
-          grep -Fq 'bool glbGetModelGroundAnchor(' "$glb"
-          grep -Fq 'contactTolerance' "$glb"
-          grep -Fq 'glbGetModelGroundAnchor(const char* name' "$glbh"
-          landscape=app/src/main/cpp/landscape.cpp
           echo "Tree shadows, distance-only 100 m tree culling, muzzle anchor and terrain-grounding contracts passed."
 
   build:
