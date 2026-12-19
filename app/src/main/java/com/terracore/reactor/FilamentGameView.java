@@ -70,23 +70,16 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private static final int SHADOW_MAP_SIZE = 2048;
     private static final int SHADOW_CASCADES = 2;
     private static final float SHADOW_DISTANCE = 100.0f;
-    private static final int FIRST_TREE_MODEL = 11;
-    private static final int TREE_MODEL_COUNT = 17;
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
-            "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass",
-            "forest_tree_00", "forest_tree_01", "forest_tree_02", "forest_tree_03", "forest_tree_04", "forest_tree_05", "forest_tree_06", "forest_tree_07", "forest_tree_08", "forest_tree_09", "forest_tree_10", "forest_tree_11", "forest_tree_12", "forest_tree_13", "forest_tree_14", "forest_tree_15", "forest_tree_16"
+            "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass"
     };
     private static final String[] PROP_FILES = {
             "models/barrel.glb", "models/ammo_box.glb", "models/treasure_chest.glb",
             "models/stone.glb", "models/iron_ore_free.glb", "models/coal_burlap.glb",
             "models/wooden_box.glb", "models/wooden_storage_box.glb", "models/lowpoly_bonfire.glb",
-            "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb",
-            "models/forest_tree_00.glb", "models/forest_tree_01.glb", "models/forest_tree_02.glb", "models/forest_tree_03.glb", "models/forest_tree_04.glb", "models/forest_tree_05.glb", "models/forest_tree_06.glb", "models/forest_tree_07.glb", "models/forest_tree_08.glb", "models/forest_tree_09.glb", "models/forest_tree_10.glb", "models/forest_tree_11.glb", "models/forest_tree_12.glb", "models/forest_tree_13.glb", "models/forest_tree_14.glb", "models/forest_tree_15.glb", "models/forest_tree_16.glb"
+            "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb"
     };
-    private static boolean isTreeModel(int model) {
-        return model >= FIRST_TREE_MODEL && model < FIRST_TREE_MODEL + TREE_MODEL_COUNT;
-    }
 
     // Spatial cells are only a broad phase; every world model shares the same 100 m limit.
     private static final float TREE_CULL_CELL_SIZE = 24.0f;
@@ -621,24 +614,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
-    private void preloadForestTextures() throws Exception {
-        final int[] sharedImageIds = {0, 1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
-        for (int imageId : sharedImageIds) {
-            String uri = String.format(Locale.US, "forest_textures/forest_image_%02d.png", imageId);
-            byte[] bytes = readAsset("models/" + uri);
-            if (bytes == null || bytes.length < 24
-                    || (bytes[0] & 255) != 0x89 || bytes[1] != 0x50
-                    || bytes[2] != 0x4e || bytes[3] != 0x47) {
-                throw new IllegalStateException("森林共享贴图缺失或无效：" + uri);
-            }
-            resourceLoader.addResourceData(uri, ByteBuffer.wrap(bytes));
-        }
-        Log.i(TAG, "Preloaded 14 shared forest textures for all split tree GLBs");
-    }
-
     private void loadGameScene() throws Exception {
         MainActivity.filamentPrepareTerrain();
-        preloadForestTextures();
         activity.publishFilamentLoading(3, "正在读取世界模型");
         FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
         for (int i = 0; i < PROP_FILES.length; i++) {
@@ -695,11 +672,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (instance == null) break;
                 instances.add(instance);
             }
-            if (isTreeModel(model) && instances.size() > 1) {
-                int sharedBindings = shareTreeMaterialInstances(instances);
-                Log.i(TAG, "Tree GPU instancing preparation: instances=" + instances.size()
-                        + ", shared material bindings=" + sharedBindings);
-            }
             ArrayList<int[]> instanceEntitySets = new ArrayList<>();
             int instanceIndex = 0;
             for (int i = 0; i + 9 < props.length; i += 10) {
@@ -715,18 +687,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 int propId = Math.round(props[i]);
                 worldPropEntities.put(propId, instanceEntities);
                 float radius = (float) Math.sqrt(modelHalf[0] * modelHalf[0] + modelHalf[2] * modelHalf[2]) * props[i + 6];
-                if (isTreeModel(model)) {
-                    long cellKey = treeCellKey(props[i + 2], props[i + 4]);
-                    TreeCullCell cell = treeCullCells.get(cellKey);
-                    if (cell == null) { cell = new TreeCullCell(); treeCullCells.put(cellKey, cell); }
-                    cell.add(propId, instanceEntities, props[i + 2], props[i + 4], radius);
-                    treePropCellKeys.put(propId, cellKey);
-                } else {
-                    final float maxDistance = 100.0f;
-                    worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
-                    worldPropVisible.put(propId, true);
-                    nonTreeWorldPropEntities.put(propId, instanceEntities);
-                }
+                final float maxDistance = 100.0f;
+                worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
+                worldPropVisible.put(propId, true);
+                nonTreeWorldPropEntities.put(propId, instanceEntities);
             }
             if (!instanceEntitySets.isEmpty()) {
                 pendingResourceAssets.add(asset);
