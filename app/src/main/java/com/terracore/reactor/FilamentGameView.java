@@ -666,8 +666,17 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         int total = PROP_FILES.length + 1;
         for (int model = 0; model < PROP_FILES.length; model++) {
-            if (counts[model] == 0) { modelAssets[model].releaseSourceData(); continue; }
             FilamentAsset asset = modelAssets[model];
+            if (counts[model] == 0) {
+                // Keep the generic dropped-item fallback model resident even before the drop system creates instances.
+                if (model == 15) {
+                    pendingResourceAssets.add(asset);
+                    pendingEntitySets.add(java.util.Collections.emptyList());
+                } else {
+                    asset.releaseSourceData();
+                }
+                continue;
+            }
             float[] modelHalf = asset.getBoundingBox().getHalfExtent();
             ArrayList<FilamentInstance> instances = new ArrayList<>(counts[model]);
             instances.add(asset.getInstance());
