@@ -155,7 +155,11 @@ jobs:
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
           done
-          unexpected_tree_assets="$(unzip -Z1 "$APK" | grep -Ei 'assets/models/.*(tree|forest).*\.glb
+          unexpected_tree_assets="$(unzip -Z1 "$APK" | grep -Ei 'assets/models/.*(tree|forest).*\.glb$' | grep -Ev 'assets/models/(leaf_tree_-_ps1_low_poly|pine_tree_-_ps1_low_poly|sakura_tree_01_-_low_poly_model)\.glb$' || true)"
+          if [[ -n "$unexpected_tree_assets" ]]; then
+            echo "::error::Unapproved tree model was packaged: $unexpected_tree_assets"
+            exit 1
+          fi
           unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
