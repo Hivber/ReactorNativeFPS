@@ -621,8 +621,23 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
+    private void preloadForestTextures() throws Exception {
+        for (int i = 0; i < 17; i++) {
+            String uri = String.format(Locale.US, "forest_textures/forest_image_%02d.png", i);
+            byte[] bytes = readAsset("models/" + uri);
+            if (bytes == null || bytes.length < 24
+                    || (bytes[0] & 255) != 0x89 || bytes[1] != 0x50
+                    || bytes[2] != 0x4e || bytes[3] != 0x47) {
+                throw new IllegalStateException("森林共享贴图缺失或无效：" + uri);
+            }
+            resourceLoader.addResourceData(uri, ByteBuffer.wrap(bytes));
+        }
+        Log.i(TAG, "Preloaded 17 shared forest textures for all split tree GLBs");
+    }
+
     private void loadGameScene() throws Exception {
         MainActivity.filamentPrepareTerrain();
+        preloadForestTextures();
         activity.publishFilamentLoading(3, "正在读取世界模型");
         FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
         for (int i = 0; i < PROP_FILES.length; i++) {
