@@ -110,18 +110,15 @@ static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0};static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=true;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;
 static float simulationAccumulator=0.f;
 // Camera-only feedback: never feeds back into player physics or jump parameters.
-static float cameraFovCurrent=1.18f,cameraBobPhase=0.0f,cameraBobStrength=0.0f,cameraImpactOffset=0.0f;
+static float cameraFovCurrent=1.18f,cameraImpactOffset=0.0f;
 static bool cameraWasGrounded=true;
-static float cameraVerticalFeedback(){return sinf(cameraBobPhase)*0.012f*cameraBobStrength+cameraImpactOffset;}
+// Keep movement FOV feedback, but do not add a walking camera-bob offset.
+static float cameraVerticalFeedback(){return cameraImpactOffset;}
 static void updateCameraFeedback(bool grounded){
  const float dt=1.0f/60.0f;
  const float targetFov=(aimHeld&&!thirdPersonView)?0.78f:(moving?1.22f:1.18f);
  const float fovBlend=1.0f-expf(-8.0f*dt);
  cameraFovCurrent+=(targetFov-cameraFovCurrent)*fovBlend;
- const float targetBob=moving?(crouched?0.35f:1.0f):0.0f;
- const float bobBlend=1.0f-expf(-10.0f*dt);
- cameraBobStrength+=(targetBob-cameraBobStrength)*bobBlend;
- cameraBobPhase+=dt*6.2831853f*8.0f;
  if(!cameraWasGrounded&&grounded)cameraImpactOffset=-0.028f;
  cameraImpactOffset*=expf(-13.0f*dt);
  cameraWasGrounded=grounded;
@@ -273,7 +270,7 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,9,8,-44.f,-36.f,-10.f,45.f);
  addPropRegion(rng,9,8,36.f,44.f,-10.f,45.f);
  addPropRegion(rng,10,10,-42.f,42.f,-45.f,48.f);
- addPropRegion(rng,11,6,-45.f,45.f,-50.f,55.f);
+ // Existing tree_animate instances are intentionally disabled pending replacement by the user's split low-poly GLB.
  LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
 }
 static void drawWorldProps(M4 vp,V3 eye){
