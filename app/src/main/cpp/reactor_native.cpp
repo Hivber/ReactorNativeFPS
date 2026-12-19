@@ -317,8 +317,7 @@ static void drawWorldProps(M4 vp,V3 eye){
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
   // Snap each authored model's bounding-box base to the sampled terrain height.
   M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
-  const bool animatedTree=prop.modelIndex==11;
-  glbDrawModel(info.name,vp.v,world.v,viewPos,animatedTree?animClock:0.f,animatedTree?0:-1,true);
+  glbDrawModel(info.name,vp.v,world.v,viewPos,0.f,-1,true);
  }
 }
 
@@ -434,7 +433,7 @@ static void rebuildJoltWorld(){
  int bodyCount=0;
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];
-  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||prop.modelIndex==11)continue;
+  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||isTreeModel(prop.modelIndex))continue;
   const float s=info.baseScale*prop.scale;
   const float centerY=landscapeHeight(prop.x,prop.z)+(info.targetHeight*prop.scale)*0.5f;
   if(physicsWorldAddStaticBox(prop.x,centerY,prop.z,info.halfX*s,info.targetHeight*prop.scale*0.5f,info.halfZ*s,prop.yaw,0.82f))++bodyCount;
