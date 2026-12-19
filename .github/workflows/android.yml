@@ -158,6 +158,12 @@ jobs:
             test "$(head -c 4 "$file")" = "glTF" || { echo "::error::Invalid split tree GLB: $file"; exit 1; }
           done
           echo "Verified all 17 split low-poly tree GLBs."
+          for i in 00 01 06 07 09 11 12 14 15; do
+            texture="app/src/main/assets/models/forest_textures/forest_image_${i}.png"
+            test -s "$texture" || { echo "::error::Missing shared forest texture: $texture"; exit 1; }
+            test "$(head -c 8 "$texture" | od -An -tx1 | tr -d ' \\n')" = "89504e470d0a1a0a"
+          done
+          echo "Verified nine shared forest texture PNGs."
           test -s app/src/main/cpp/third_party/vrm/VRMC/VRM.h
           test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
           test -s app/src/main/cpp/vrm_loader.cpp
@@ -242,6 +248,9 @@ jobs:
           for i in $(seq -w 0 16); do
             unzip -l "$APK" | grep -E "assets/models/forest_tree_${i}[.]glb"
             unzip -p "$APK" "assets/models/forest_tree_${i}.glb" | head -c 4 | grep -q 'glTF'
+          done
+          for i in 00 01 06 07 09 11 12 14 15; do
+            unzip -l "$APK" | grep -F "assets/models/forest_textures/forest_image_${i}.png"
           done
           if unzip -l "$APK" | grep -E 'assets/models/(ak-47|ak-47_red_graffiti_skull|dzj-08_rocket_launcher|c4_explosive|sci-fi_rocket|tree_animate|tree)[.]glb'; then
             echo "::error::An unapproved model was packaged"
