@@ -1013,6 +1013,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void beginNextResourceLoad() {
         if (nextResourceAssetIndex >= pendingResourceAssets.size()) {
+            if (resourceLoader != null) resourceLoader.evictResourceData();
             resourcesReady = true;
             activity.publishFilamentLoading(100, "Filament 主场景已加载");
             return;
