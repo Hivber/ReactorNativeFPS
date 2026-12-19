@@ -154,7 +154,7 @@ static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthM
 
 struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;};
-static constexpr int PROP_MODEL_COUNT=11;
+static constexpr int PROP_MODEL_COUNT=16;
 static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
  {"ammo_box",.62f,0,0,0,1,0,0,0,false},
@@ -167,6 +167,11 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"bonfire",.58f,0,0,0,1,0,0,0,false},
  {"cliff_shrub",3.075f,0,0,0,1,0,0,0,false},
  {"dry_grass",.462f,0,0,0,1,0,0,0,false},
+ {"leaf_tree",5.2f,0,0,0,1,0,0,0,false},
+ {"pine_tree",6.0f,0,0,0,1,0,0,0,false},
+ {"sakura_tree",5.4f,0,0,0,1,0,0,0,false},
+ {"low_house",4.8f,0,0,0,1,0,0,0,false},
+ {"box",.55f,0,0,0,1,0,0,0,false},
 };
 static std::vector<WorldProp> worldProps;
 static uint32_t nextWorldPropId=1;
@@ -270,6 +275,13 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,9,8,-44.f,-36.f,-10.f,45.f);
  addPropRegion(rng,9,8,36.f,44.f,-10.f,45.f);
  addPropRegion(rng,10,10,-42.f,42.f,-45.f,48.f);
+ // Authored low-poly tree assets; exclude broad canopy bounds from box collision.
+ addPropRegion(rng,11,7,-48.f,-34.f,-8.f,46.f);
+ addPropRegion(rng,12,7,34.f,48.f,-8.f,46.f);
+ addPropRegion(rng,13,6,-30.f,30.f,-54.f,-42.f);
+ // Authored post-apocalyptic houses are placed as solid world structures.
+ addPropRegion(rng,14,3,-48.f,-36.f,16.f,42.f);
+ addPropRegion(rng,14,3,36.f,48.f,16.f,42.f);
  LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
 }
 static void drawWorldProps(M4 vp,V3 eye){
@@ -306,7 +318,7 @@ static std::mutex bulletMarksMutex;
 static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNormal){
  float bestDistance=100.0f;bool found=false;
  for(const auto& prop:worldProps){
-  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready||prop.modelIndex==9||prop.modelIndex==10)continue;
+  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||(prop.modelIndex>=11&&prop.modelIndex<=13))continue;
   const float sc=info.baseScale*prop.scale,c=cosf(prop.yaw),s=sinf(prop.yaw);
   const float tx=prop.x-sc*(c*info.centerX+s*info.centerZ);
   const float ty=landscapeHeight(prop.x,prop.z)-sc*info.minY;
