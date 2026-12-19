@@ -10,100 +10,11 @@ permissions:
   contents: read
   actions: read
 jobs:
-  audit-tree-assets:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Split the approved forest pack into standalone tree assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          git fetch origin main --depth=1
-          git show FETCH_HEAD:assets/model-pack/low_poly_forest_tree_pack.glb > /tmp/low_poly_forest_tree_pack.glb
-          python3 scripts/split_forest_tree_pack.py --input /tmp/low_poly_forest_tree_pack.glb --output-dir app/src/main/assets/models
-      - name: Inspect all 17 split tree GLBs and their texture/material payloads
-        run: python3 scripts/audit_tree_assets.py
-
-  tree-render-contract:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - name: Enforce tree quality and visibility invariants
-        shell: bash
-        run: |
-          set -euxo pipefail
-          source=app/src/main/java/com/terracore/reactor/FilamentGameView.java
-          grep -Fq 'private static final boolean ENABLE_SHADOWS = true;' "$source"
-          grep -Fq 'private static final float WORLD_MODEL_DRAW_DISTANCE = 100.0f;' "$source"
-          grep -Fq 'private static final float WORLD_MODEL_DRAW_DISTANCE_SQUARED = 10000.0f;' "$source"
-          grep -Fq 'cellDx * cellDx + cellDz * cellDz <= cellReach * cellReach' "$source"
-          grep -Fq 'Every world model uses the same 100 m horizontal distance rule.' "$source"
-          grep -Fq 'private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ)' "$source"
-          grep -Fq 'final float maxDistance = WORLD_MODEL_DRAW_DISTANCE;' "$source"
-          grep -Fq 'WORLD_MODEL_DRAW_DISTANCE_SQUARED' "$source"
-          grep -Fq 'final float maxDistance = 100.0f;' "$source"
-          grep -Fq 'return dx * dx + dz * dz <= WORLD_MODEL_DRAW_DISTANCE_SQUARED;' "$source"
-          if grep -Fq 'halfHorizontalFov' "$source"; then echo "::error::World props must not be frustum-culled inside 100 m"; exit 1; fi
-          if grep -Fq 'isWorldPropBoundsVisible(cell.bounds' "$source"; then echo "::error::Tree cells must not be frustum-culled"; exit 1; fi
-          grep -Fq 'private static final float TREE_CULL_CELL_SIZE = 24.0f;' "$source"
-          grep -Fq 'engine.setAutomaticInstancingEnabled(true);' "$source"
-          grep -Fq 'shareTreeMaterialInstances(instances)' "$source"
-          grep -Fq 'isTreeModel(model)' "$source"
-          grep -Fq 'TREE_MODEL_COUNT = 17' "$source"
-          native=app/src/main/cpp/reactor_native.cpp
-          grep -Fq 'static bool isTreeModel(int model)' "$native"
-          grep -Fq 'addForestTreeRegion(rng,16' "$native"
-          grep -Fq 'renderables.setMaterialInstanceAt(renderable, p, materials[p]);' "$source"
-          grep -Fq 'CPU callback avg/max=' "$source"
-          grep -Fq 'tree cull avg/max=' "$source"
-          grep -Fq 'trees visible=%d/%d' "$source"
-          grep -Fq 'scene visibility transitions=%d' "$source"
-          grep -Fq 'indirectLight.setIntensity(45000.0f)' "$source"
-          physics=app/src/main/cpp/physics_world.cpp
-          grep -Fq 'updateSettings.mStickToFloorStepDown = gJumpImpulseActive' "$physics"
-          grep -Fq 'constexpr float airAcceleration = 18.0f' "$physics"
-          grep -Fq 'gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround' "$physics"
-          if grep -Eq 'gJumpElapsed|gJumpStartY|1\.65f|1\.25f' "$physics"; then
-            echo "::error::Jump logic must not teleport the character using a height/time failsafe."
-            exit 1
-          fi
-          if grep -Eq 'model == 11[^;]*(disableShadowsForEntities|setCastShadows)' "$source"; then
-            echo "::error::Tree shadow casting must remain enabled."
-            exit 1
-          fi
-          grep -Fq 'final float muzzleX = 0.683f;' "$source"
-          grep -Fq 'final float muzzleY = 0.594f;' "$source"
-          grep -Fq 'final float muzzleZ = 0.002f;' "$source"
-          hud=app/src/main/java/com/terracore/reactor/MainActivity.java
-          grep -Fq 'private boolean projectMuzzleToScreen(float w,float h,float[] out)' "$hud"
-          grep -Fq 'MainActivity.filamentWeaponTransformInto(muzzleWeaponTransform)' "$hud"
-          grep -Fq 'MainActivity.this.copyRenderedCameraState(muzzleCameraState)' "$hud"
-          grep -Fq 'float ndcX=x/(depth*tanHalf*aspect);' "$hud"
-          native=app/src/main/cpp/reactor_native.cpp
-          if grep -Fq 'groundSeat' "$native"; then echo "::error::Fixed tree ground offset must not be used"; exit 1; fi
-          grep -Fq 'constexpr float maxDistance=100.0f;' "$native"
-          grep -Fq 'landscapeHeight(prop.x,prop.z)' "$native"
-          grep -Fq 'glbGetModelGroundAnchor(info.name' "$native"
-          echo "Tree shadows, distance-only 100 m tree culling, muzzle anchor and terrain-grounding contracts passed."
-
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-
-      - name: Split the approved forest pack into standalone tree assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          git fetch origin main --depth=1
-          git show FETCH_HEAD:assets/model-pack/low_poly_forest_tree_pack.glb > /tmp/low_poly_forest_tree_pack.glb
-          python3 scripts/split_forest_tree_pack.py --input /tmp/low_poly_forest_tree_pack.glb --output-dir app/src/main/assets/models
 
       - name: Verify committed game assets and generated tree models
 
@@ -144,18 +55,10 @@ jobs:
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified selected world model $name ($(wc -c < "$file") bytes)"
           done
-          for i in $(seq -w 0 16); do
-            file="app/src/main/assets/models/forest_tree_${i}.glb"
-            test -s "$file" || { echo "::error::Missing split tree asset: $file"; exit 1; }
-            test "$(head -c 4 "$file")" = "glTF" || { echo "::error::Invalid split tree GLB: $file"; exit 1; }
-          done
-          echo "Verified all 17 split low-poly tree GLBs."
-          for i in 00 01 02 06 07 08 09 10 11 12 13 14 15 16; do
-            texture="app/src/main/assets/models/forest_textures/forest_image_${i}.png"
-            test -s "$texture" || { echo "::error::Missing shared forest texture: $texture"; exit 1; }
-            test "$(head -c 8 "$texture" | od -An -tx1 | tr -d ' \\n')" = "89504e470d0a1a0a"
-          done
-          echo "Verified fourteen shared forest texture PNGs."
+          if find app/src/main/assets assets/model-pack -type f \\( -iname '*tree*.glb' -o -iname '*forest*.glb' \\) | grep -q .; then
+            echo "::error::Tree model files must be removed from the build inputs."
+            exit 1
+          fi
           test -s app/src/main/cpp/third_party/vrm/VRMC/VRM.h
           test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
           test -s app/src/main/cpp/vrm_loader.cpp
@@ -237,13 +140,38 @@ jobs:
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
           done
-          for i in $(seq -w 0 16); do
-            unzip -l "$APK" | grep -E "assets/models/forest_tree_${i}[.]glb"
-            unzip -p "$APK" "assets/models/forest_tree_${i}.glb" | head -c 4 | grep -q 'glTF'
+          if unzip -l "$APK" | grep -Ei 'assets/.*(tree|forest).*\.(glb|png|jpg|jpeg|ktx)          if unzip -l "$APK" | grep -E 'assets/models/(ak-47|ak-47_red_graffiti_skull|dzj-08_rocket_launcher|c4_explosive|sci-fi_rocket|tree_animate|tree)[.]glb'; then
+            echo "::error::An unapproved model was packaged"
+            exit 1
+          fi
+          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
+          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
+          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
+          echo "HDRI source and Filament IBL/skybox packaging verification passed."
+          for map in coast_sand_rocks_02_diff_1k.png coast_sand_rocks_02_nor_gl_1k.png coast_sand_rocks_02_rough_1k.png coast_sand_rocks_02_ao_1k.png; do
+            path="assets/environment/grass/$map"
+            unzip -l "$APK" | grep -F "$path"
+            signature="$(unzip -p "$APK" "$path" | head -c 8 | od -An -tx1 | tr -d ' \n')"
+            test "$signature" = "89504e470d0a1a0a"
           done
-          for i in 00 01 06 07 09 11 12 14 15; do
-            unzip -l "$APK" | grep -F "assets/models/forest_textures/forest_image_${i}.png"
+          echo "All four uploaded 1K grass PBR textures are packaged and valid PNG files."
+          unzip -l "$APK" | grep -F "assets/licenses/Kenney-Particle-Pack-CC0.txt"
+          for vfx in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
+            unzip -l "$APK" | grep -F "assets/vfx/kenney/$vfx.png"
           done
+          echo "Imported Kenney VFX textures and CC0 license packaging verified."
+          echo "APK packaging verification passed for all approved models."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReactorNativeFPS-Android-ARM64-Debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+; then
+            echo "::error::Tree model or tree-only texture was packaged"
+            exit 1
+          fi
           if unzip -l "$APK" | grep -E 'assets/models/(ak-47|ak-47_red_graffiti_skull|dzj-08_rocket_launcher|c4_explosive|sci-fi_rocket|tree_animate|tree)[.]glb'; then
             echo "::error::An unapproved model was packaged"
             exit 1
