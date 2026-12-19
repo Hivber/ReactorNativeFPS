@@ -29,6 +29,9 @@ tasks.register('prepareModelPackAssets', Copy) {
   include modelPackAssetNames
   rename { fileName -> fileName == 'wooden_box存储.glb' ? 'wooden_storage_box.glb' : fileName }
  }
+ from(rootProject.file('assets/model-candidates')) {
+  include 'box.glb', 'leaf_tree_-_ps1_low_poly.glb', 'pine_tree_-_ps1_low_poly.glb', 'sakura_tree_01_-_low_poly_model.glb', 'low__house__building__apocalypse__dirty.glb'
+ }
  into(layout.buildDirectory.dir('generated/modelPackAssets/models'))
 }
 
