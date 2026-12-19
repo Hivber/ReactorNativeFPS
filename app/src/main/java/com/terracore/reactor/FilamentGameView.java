@@ -622,7 +622,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     private void preloadForestTextures() throws Exception {
-        final int[] sharedImageIds = {0, 1, 6, 7, 9, 11, 12, 14, 15};
+        final int[] sharedImageIds = {0, 1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         for (int imageId : sharedImageIds) {
             String uri = String.format(Locale.US, "forest_textures/forest_image_%02d.png", imageId);
             byte[] bytes = readAsset("models/" + uri);
@@ -633,7 +633,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
             resourceLoader.addResourceData(uri, ByteBuffer.wrap(bytes));
         }
-        Log.i(TAG, "Preloaded 9 shared forest textures for all split tree GLBs");
+        Log.i(TAG, "Preloaded 14 shared forest textures for all split tree GLBs");
     }
 
     private void loadGameScene() throws Exception {
