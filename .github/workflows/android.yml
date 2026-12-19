@@ -157,12 +157,12 @@ jobs:
             test "$(head -c 4 "$file")" = "glTF" || { echo "::error::Invalid split tree GLB: $file"; exit 1; }
           done
           echo "Verified all 17 split low-poly tree GLBs."
-          for i in 00 01 06 07 09 11 12 14 15; do
+          for i in 00 01 02 06 07 08 09 10 11 12 13 14 15 16; do
             texture="app/src/main/assets/models/forest_textures/forest_image_${i}.png"
             test -s "$texture" || { echo "::error::Missing shared forest texture: $texture"; exit 1; }
             test "$(head -c 8 "$texture" | od -An -tx1 | tr -d ' \\n')" = "89504e470d0a1a0a"
           done
-          echo "Verified nine shared forest texture PNGs."
+          echo "Verified fourteen shared forest texture PNGs."
           test -s app/src/main/cpp/third_party/vrm/VRMC/VRM.h
           test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
           test -s app/src/main/cpp/vrm_loader.cpp
