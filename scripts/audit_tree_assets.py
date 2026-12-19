@@ -109,6 +109,11 @@ def inspect(path):
             payload = binary[start:start + view["byteLength"]]
             dims = image_dimensions(payload)
             texture_rows.append((index, image.get("mimeType", "unknown"), dims, len(payload)))
+        elif "uri" in image:
+            texture_path = path.parent / image["uri"]
+            payload = texture_path.read_bytes()
+            dims = image_dimensions(payload)
+            texture_rows.append((index, image.get("mimeType", "external"), dims, len(payload)))
         else:
             texture_rows.append((index, image.get("mimeType", "external"), None, 0))
     print(f"\n{path}: {path.stat().st_size:,} bytes")
