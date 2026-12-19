@@ -329,8 +329,8 @@ bool glbLoadModel(const char* name,const unsigned char* bytes,size_t size){
    if(std::isfinite(sx)&&std::isfinite(sy)&&std::isfinite(sz)&&!((sx>80.f&&sz>80.f)||sy<.12f||sx<.18f||sz<.18f))model.colliderBoxes.push_back(box);
   }
   if(std::isfinite(worldMinY)&&std::isfinite(worldMaxY)){
-   const float tolerance=std::max(.005f,(worldMaxY-worldMinY)*.001f);double sumX=0.0,sumZ=0.0;size_t contacts=0;
-   for(const auto& part:model.parts){if(part.sourceVertices.empty())continue;float nodeWorld[16];if(part.node>=0&&!model.nodes.empty())std::memcpy(nodeWorld,&geometryWorlds[(size_t)part.node*16],sizeof(nodeWorld));else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;for(const auto& vertex:part.sourceVertices){float p[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,p,t);if(std::isfinite(t[0])&&std::isfinite(t[1])&&std::isfinite(t[2])&&t[1]<=worldMinY+tolerance){sumX+=t[0];sumZ+=t[2];contacts++;}}}
+   const float contactTolerance=std::max(.005f,(worldMaxY-worldMinY)*.001f);double sumX=0.0,sumZ=0.0;size_t contacts=0;
+   for(const auto& part:model.parts){if(part.sourceVertices.empty())continue;float nodeWorld[16];if(part.node>=0&&!model.nodes.empty())std::memcpy(nodeWorld,&geometryWorlds[(size_t)part.node*16],sizeof(nodeWorld));else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;for(const auto& vertex:part.sourceVertices){float p[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,p,t);if(std::isfinite(t[0])&&std::isfinite(t[1])&&std::isfinite(t[2])&&t[1]<=worldMinY+contactTolerance){sumX+=t[0];sumZ+=t[2];contacts++;}}}
    if(contacts){model.groundAnchorX=(float)(sumX/(double)contacts);model.groundAnchorY=worldMinY;model.groundAnchorZ=(float)(sumZ/(double)contacts);model.groundAnchorValid=std::isfinite(model.groundAnchorX)&&std::isfinite(model.groundAnchorY)&&std::isfinite(model.groundAnchorZ);}
   }
   size_t releasedCpuBytes=0;
