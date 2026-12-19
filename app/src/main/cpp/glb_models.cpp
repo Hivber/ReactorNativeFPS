@@ -26,7 +26,7 @@ struct GLBAnimChannel{int node=-1,path=0,interpolation=0,components=3;bool cubic
 struct GLBClip{std::string name;float duration=0;std::vector<GLBAnimChannel> channels;};
 struct GLBSkin{std::vector<int> joints;std::vector<float> inverseBind;};
 struct SpringState{float current[3]={0,0,0};float previous[3]={0,0,0};float lastOrigin[3]={0,0,0};float lastWorldRotation[4]={0,0,0,1};bool initialized=false;};
-struct GLBModel{std::vector<GLBPrimitive> parts;std::vector<GLBNode> nodes;std::vector<GLBSkin> skins;std::vector<GLBClip> clips;VRMInfo vrm;std::unordered_map<std::string,float> expressionWeights;std::vector<GLBNode> externalPose;bool externalPoseActive=false;std::vector<std::vector<SpringState>> springStates;std::chrono::steady_clock::time_point lastSpringUpdate{};bool springClockInitialized=false;};
+struct GLBModel{std::vector<GLBPrimitive> parts;std::vector<GLBNode> nodes;std::vector<GLBSkin> skins;std::vector<GLBClip> clips;VRMInfo vrm;std::unordered_map<std::string,float> expressionWeights;std::vector<GLBNode> externalPose;bool externalPoseActive=false;std::vector<std::vector<SpringState>> springStates;std::chrono::steady_clock::time_point lastSpringUpdate{};bool springClockInitialized=false;std::vector<GLBColliderBox> colliderBoxes;float groundAnchorX=0.f,groundAnchorY=0.f,groundAnchorZ=0.f;bool groundAnchorValid=false;};
 static std::unordered_map<std::string,GLBModel> gModels;
 static std::unordered_map<std::string,GLuint> gTextureCache;
 static GLuint gProgram=0;static GLint gMvp=-1,gModel=-1,gColor=-1,gMetallic=-1,gRoughness=-1,gViewPos=-1,gBaseTex=-1,gMrTex=-1,gNormalTex=-1,gHasBase=-1,gHasMr=-1,gHasNormal=-1,gNormalScale=-1,gUseMtoon=-1,gToony=-1,gShift=-1,gShadeColor=-1,gRimPower=-1,gRimLift=-1,gUvScale=-1,gUvOffset=-1,gAlphaMode=-1,gAlphaCutoff=-1,gEnvironment=-1,gHasEnvironment=-1;
@@ -314,7 +314,30 @@ bool glbLoadModel(const char* name,const unsigned char* bytes,size_t size){
  for(cgltf_size si=0;si<data->skins_count;si++){auto& src=data->skins[si];GLBSkin skin;for(cgltf_size j=0;j<src.joints_count;j++)skin.joints.push_back((int)(src.joints[j]-data->nodes));skin.inverseBind.resize(src.joints_count*16);for(cgltf_size j=0;j<src.joints_count;j++)for(int k=0;k<16;k++)skin.inverseBind[j*16+k]=(k%5==0)?1.f:0.f;if(src.inverse_bind_matrices&&src.inverse_bind_matrices->count==src.joints_count)cgltf_accessor_unpack_floats(src.inverse_bind_matrices,skin.inverseBind.data(),skin.inverseBind.size());model.skins.push_back(std::move(skin));}
  for(cgltf_size ai=0;ai<data->animations_count;ai++){auto& src=data->animations[ai];GLBClip clip;clip.name=src.name?src.name:"animation";for(cgltf_size ci=0;ci<src.channels_count;ci++){auto& channel=src.channels[ci];if(!channel.sampler||!channel.sampler->input||!channel.sampler->output||!channel.target_node)continue;GLBAnimChannel ch;ch.node=(int)(channel.target_node-data->nodes);ch.path=(int)channel.target_path;ch.interpolation=(int)channel.sampler->interpolation;ch.components=(int)cgltf_num_components(channel.sampler->output->type);ch.cubic=channel.sampler->interpolation==cgltf_interpolation_type_cubic_spline;if((channel.target_path==cgltf_animation_path_type_rotation&&ch.components!=4)||((channel.target_path==cgltf_animation_path_type_translation||channel.target_path==cgltf_animation_path_type_scale)&&ch.components!=3)||(channel.target_path!=cgltf_animation_path_type_rotation&&channel.target_path!=cgltf_animation_path_type_translation&&channel.target_path!=cgltf_animation_path_type_scale))continue;ch.times.resize(channel.sampler->input->count);ch.values.resize(channel.sampler->output->count*(cgltf_size)ch.components);if(ch.cubic&&channel.sampler->output->count!=channel.sampler->input->count*3)continue;if(!ch.cubic&&channel.sampler->output->count!=channel.sampler->input->count)continue;cgltf_accessor_unpack_floats(channel.sampler->input,ch.times.data(),ch.times.size());cgltf_accessor_unpack_floats(channel.sampler->output,ch.values.data(),ch.values.size());if(!ch.times.empty())clip.duration=std::max(clip.duration,ch.times.back());clip.channels.push_back(std::move(ch));}if(!clip.channels.empty()){GLBLOG("%s animation %zu: %s (%.2fs)",name,model.clips.size(),clip.name.c_str(),clip.duration);model.clips.push_back(std::move(clip));}}
  if(model.parts.empty()){float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};for(cgltf_size m=0;m<data->meshes_count;m++)for(cgltf_size p=0;p<data->meshes[m].primitives_count;p++){GLBPrimitive part;if(buildPrimitive(&data->meshes[m].primitives[p],-1,-1,part)){part.node=-1;part.meshIndex=(int)m;int mi=data->meshes[m].primitives[p].material?(int)(data->meshes[m].primitives[p].material-data->materials):-1;part.materialIndex=mi;applyMtoon(part,mi,model.vrm);model.parts.push_back(std::move(part));}}(void)identity;}
- cgltf_free(data);if(model.parts.empty()){GLBLOG("no drawable mesh in %s",name);return false;}float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;for(const auto& part:model.parts)for(const auto& vertex:part.sourceVertices){minX=std::min(minX,vertex.p[0]);maxX=std::max(maxX,vertex.p[0]);minY=std::min(minY,vertex.p[1]);maxY=std::max(maxY,vertex.p[1]);minZ=std::min(minZ,vertex.p[2]);maxZ=std::max(maxZ,vertex.p[2]);}GLBLOG("%s local bounds X[%.3f,%.3f] Y[%.3f,%.3f] Z[%.3f,%.3f]",name,minX,maxX,minY,maxY,minZ,maxZ);auto old=gModels.find(name);if(old!=gModels.end()){for(auto& p:old->second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.erase(old);}const auto modelLoadMs=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-modelLoadStart).count();GLBLOG("loaded %s: %zu primitives, %zu nodes, %zu animation clips in %lldms",name,model.parts.size(),model.nodes.size(),model.clips.size(),(long long)modelLoadMs);gModels.emplace(name,std::move(model));return true;
+ if(model.parts.empty()){cgltf_free(data);GLBLOG("no drawable mesh in %s",name);return false;}
+  float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
+  for(const auto& part:model.parts)for(const auto& vertex:part.sourceVertices){minX=std::min(minX,vertex.p[0]);maxX=std::max(maxX,vertex.p[0]);minY=std::min(minY,vertex.p[1]);maxY=std::max(maxY,vertex.p[1]);minZ=std::min(minZ,vertex.p[2]);maxZ=std::max(maxZ,vertex.p[2]);}
+  std::vector<float> geometryWorlds(model.nodes.size()*16);std::vector<unsigned char> geometryDone(model.nodes.size(),0);
+  for(size_t i=0;i<model.nodes.size();i++)worldNode((int)i,model.nodes,geometryWorlds,geometryDone);
+  float worldMinY=std::numeric_limits<float>::infinity(),worldMaxY=-std::numeric_limits<float>::infinity();
+  for(const auto& part:model.parts){
+   if(part.sourceVertices.empty())continue;
+   float nodeWorld[16];if(part.node>=0&&!model.nodes.empty())std::memcpy(nodeWorld,&geometryWorlds[(size_t)part.node*16],sizeof(nodeWorld));else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
+   GLBColliderBox box{1e30f,-1e30f,1e30f,-1e30f,1e30f,-1e30f};
+   for(const auto& vertex:part.sourceVertices){float v[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,v,t);if(!std::isfinite(t[0])||!std::isfinite(t[1])||!std::isfinite(t[2]))continue;box.minX=std::min(box.minX,t[0]);box.maxX=std::max(box.maxX,t[0]);box.minY=std::min(box.minY,t[1]);box.maxY=std::max(box.maxY,t[1]);box.minZ=std::min(box.minZ,t[2]);box.maxZ=std::max(box.maxZ,t[2]);worldMinY=std::min(worldMinY,t[1]);worldMaxY=std::max(worldMaxY,t[1]);}
+   float sx=box.maxX-box.minX,sy=box.maxY-box.minY,sz=box.maxZ-box.minZ;
+   if(std::isfinite(sx)&&std::isfinite(sy)&&std::isfinite(sz)&&!((sx>80.f&&sz>80.f)||sy<.12f||sx<.18f||sz<.18f))model.colliderBoxes.push_back(box);
+  }
+  if(std::isfinite(worldMinY)&&std::isfinite(worldMaxY)){
+   const float tolerance=std::max(.005f,(worldMaxY-worldMinY)*.001f);double sumX=0.0,sumZ=0.0;size_t contacts=0;
+   for(const auto& part:model.parts){if(part.sourceVertices.empty())continue;float nodeWorld[16];if(part.node>=0&&!model.nodes.empty())std::memcpy(nodeWorld,&geometryWorlds[(size_t)part.node*16],sizeof(nodeWorld));else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;for(const auto& vertex:part.sourceVertices){float p[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,p,t);if(std::isfinite(t[0])&&std::isfinite(t[1])&&std::isfinite(t[2])&&t[1]<=worldMinY+tolerance){sumX+=t[0];sumZ+=t[2];contacts++;}}}
+   if(contacts){model.groundAnchorX=(float)(sumX/(double)contacts);model.groundAnchorY=worldMinY;model.groundAnchorZ=(float)(sumZ/(double)contacts);model.groundAnchorValid=std::isfinite(model.groundAnchorX)&&std::isfinite(model.groundAnchorY)&&std::isfinite(model.groundAnchorZ);}
+  }
+  size_t releasedCpuBytes=0;
+  for(auto& part:model.parts)if(part.skin<0&&part.morphTargets.empty()){releasedCpuBytes+=part.sourceVertices.size()*sizeof(GLBVertex);std::vector<GLBVertex>().swap(part.sourceVertices);}
+  cgltf_free(data);
+  GLBLOG("%s local bounds X[%.3f,%.3f] Y[%.3f,%.3f] Z[%.3f,%.3f]; cached %zu collider boxes, CPU static vertex copies released %.2f MiB",name,minX,maxX,minY,maxY,minZ,maxZ,model.colliderBoxes.size(),(double)releasedCpuBytes/(1024.0*1024.0));
+  auto old=gModels.find(name);if(old!=gModels.end()){for(auto& p:old->second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.erase(old);}const auto modelLoadMs=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-modelLoadStart).count();GLBLOG("loaded %s: %zu primitives, %zu nodes, %zu animation clips in %lldms",name,model.parts.size(),model.nodes.size(),model.clips.size(),(long long)modelLoadMs);gModels.emplace(name,std::move(model));return true;
 }
 bool glbSetExpression(const char* modelName,const char* expression,float weight){if(!modelName||!expression)return false;auto it=gModels.find(modelName);if(it==gModels.end()||!it->second.vrm.valid)return false;std::string key(expression);for(const auto& ex:it->second.vrm.expressions){if(ex.name==key||ex.name=="preset."+key||ex.name=="custom."+key){it->second.expressionWeights[ex.name]=std::max(0.f,std::min(1.f,weight));return true;}}return false;}
 bool glbGetVRMInfo(const char* modelName,VRMInfo* out){if(!modelName||!out)return false;auto it=gModels.find(modelName);if(it==gModels.end()||!it->second.vrm.valid)return false;*out=it->second.vrm;return true;}
@@ -337,58 +360,15 @@ bool glbDrawModel(const char* name,const float* vp,const float* world,const floa
  glActiveTexture(GL_TEXTURE0);glEnable(GL_CULL_FACE);return true;
 }
 int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity){
- auto it=gModels.find(name?name:"");if(it==gModels.end())return 0;
- const auto& model=it->second;std::vector<GLBNode> nodes=model.nodes;
- std::vector<float> worlds(nodes.size()*16);std::vector<unsigned char> done(nodes.size(),0);
- for(size_t i=0;i<nodes.size();i++)worldNode((int)i,nodes,worlds,done);
- int count=0;
- for(const auto& part:model.parts){
-  if(part.sourceVertices.empty())continue;
-  float nodeWorld[16];if(part.node>=0&&!nodes.empty())std::memcpy(nodeWorld,&worlds[part.node*16],sizeof(nodeWorld));else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
-  GLBColliderBox b{1e30f,-1e30f,1e30f,-1e30f,1e30f,-1e30f};
-  for(const auto& vertex:part.sourceVertices){float v[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,v,t);b.minX=std::min(b.minX,t[0]);b.maxX=std::max(b.maxX,t[0]);b.minY=std::min(b.minY,t[1]);b.maxY=std::max(b.maxY,t[1]);b.minZ=std::min(b.minZ,t[2]);b.maxZ=std::max(b.maxZ,t[2]);}
-  float sx=b.maxX-b.minX,sy=b.maxY-b.minY,sz=b.maxZ-b.minZ;
-  // Ignore ground planes and paper-thin decorative surfaces; retain solid mesh bounds.
-  if((sx>80.f&&sz>80.f)||sy<.12f||sx<.18f||sz<.18f)continue;
-  if(out&&count<capacity)out[count]=b;count++;
- }
- return count;
+  auto it=gModels.find(name?name:"");if(it==gModels.end())return 0;
+  const auto& boxes=it->second.colliderBoxes;int count=(int)boxes.size();
+  if(out&&capacity>0)std::copy_n(boxes.begin(),std::min((size_t)capacity,boxes.size()),out);
+  return count;
 }
 bool glbGetModelGroundAnchor(const char* name,float* outX,float* outY,float* outZ){
- if(!name||!outX||!outY||!outZ)return false;
- auto it=gModels.find(name);if(it==gModels.end())return false;
- const auto& model=it->second;
- std::vector<float> worlds(model.nodes.size()*16);
- std::vector<unsigned char> done(model.nodes.size(),0);
- for(size_t i=0;i<model.nodes.size();i++)worldNode((int)i,model.nodes,worlds,done);
- float minY=std::numeric_limits<float>::infinity();
- float maxY=-std::numeric_limits<float>::infinity();
- for(const auto& part:model.parts){
-  float nodeWorld[16];
-  if(part.node>=0&&!model.nodes.empty())std::memcpy(nodeWorld,&worlds[part.node*16],sizeof(nodeWorld));
-  else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
-  for(const auto& vertex:part.sourceVertices){
-   float p[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,p,t);
-   if(!std::isfinite(t[0])||!std::isfinite(t[1])||!std::isfinite(t[2]))continue;
-   minY=std::min(minY,t[1]);maxY=std::max(maxY,t[1]);
-  }
- }
- if(!std::isfinite(minY)||!std::isfinite(maxY))return false;
- const float contactTolerance=std::max(0.005f,(maxY-minY)*0.001f);
- double sumX=0.0,sumZ=0.0;size_t contactCount=0;
- for(const auto& part:model.parts){
-  float nodeWorld[16];
-  if(part.node>=0&&!model.nodes.empty())std::memcpy(nodeWorld,&worlds[part.node*16],sizeof(nodeWorld));
-  else for(int k=0;k<16;k++)nodeWorld[k]=(k%5==0)?1.f:0.f;
-  for(const auto& vertex:part.sourceVertices){
-   float p[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,p,t);
-   if(std::isfinite(t[0])&&std::isfinite(t[1])&&std::isfinite(t[2])&&t[1]<=minY+contactTolerance){
-    sumX+=t[0];sumZ+=t[2];contactCount++;
-   }
-  }
- }
- if(contactCount==0)return false;
- *outX=(float)(sumX/(double)contactCount);*outY=minY;*outZ=(float)(sumZ/(double)contactCount);
- return std::isfinite(*outX)&&std::isfinite(*outY)&&std::isfinite(*outZ);
+  if(!name||!outX||!outY||!outZ)return false;
+  auto it=gModels.find(name);if(it==gModels.end()||!it->second.groundAnchorValid)return false;
+  *outX=it->second.groundAnchorX;*outY=it->second.groundAnchorY;*outZ=it->second.groundAnchorZ;
+  return true;
 }
 void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}}
