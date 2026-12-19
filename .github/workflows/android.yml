@@ -140,4 +140,31 @@ jobs:
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
           done
-          if unzip -l "$APK" | grep -Ei 'assets/.*(tree|forest).*\.(glb|png|jpg|jpeg|ktx)'
+          if unzip -l "$APK" | grep -Ei 'assets/.*(tree|forest).*\.(glb|png|jpg|jpeg|ktx)'; then
+            echo "::error::Tree model or tree-only texture was packaged"
+            exit 1
+          fi
+          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
+          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
+          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
+          echo "HDRI source and Filament IBL/skybox packaging verification passed."
+          for map in coast_sand_rocks_02_diff_1k.png coast_sand_rocks_02_nor_gl_1k.png coast_sand_rocks_02_rough_1k.png coast_sand_rocks_02_ao_1k.png; do
+            path="assets/environment/grass/$map"
+            unzip -l "$APK" | grep -F "$path"
+            signature="$(unzip -p "$APK" "$path" | head -c 8 | od -An -tx1 | tr -d ' \n')"
+            test "$signature" = "89504e470d0a1a0a"
+          done
+          echo "All four uploaded 1K grass PBR textures are packaged and valid PNG files."
+          unzip -l "$APK" | grep -F "assets/licenses/Kenney-Particle-Pack-CC0.txt"
+          for vfx in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
+            unzip -l "$APK" | grep -F "assets/vfx/kenney/$vfx.png"
+          done
+          echo "Imported Kenney VFX textures and CC0 license packaging verified."
+          echo "APK packaging verification passed for all approved models."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReactorNativeFPS-Android-ARM64-Debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
