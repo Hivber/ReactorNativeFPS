@@ -55,31 +55,27 @@ def build_tree(doc, binary, node_indices, output_path):
         if "sampler" in tex:
             sampler_ids.add(tex["sampler"])
 
-    buffer_view_ids = set()
-    for aid in accessor_ids:
-        acc = doc["accessors"][aid]
-        if "bufferView" in acc:
-            buffer_view_ids.add(acc["bufferView"])
-        sparse = acc.get("sparse")
-        if sparse:
-            buffer_view_ids.add(sparse["indices"]["bufferView"])
-            buffer_view_ids.add(sparse["values"]["bufferView"])
-
+    component_sizes = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
+    type_components = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4,
+                       "MAT2": 4, "MAT3": 9, "MAT4": 16}
     new_binary = bytearray()
-    view_map = {}
     new_views = []
-    for old_id in sorted(buffer_view_ids):
-        old = doc["bufferViews"][old_id]
-        offset = old.get("byteOffset", 0)
-        length = old["byteLength"]
+
+    def append_view(old_view_id, relative_offset, byte_length):
+        old_view = doc["bufferViews"][old_view_id]
+        source_start = old_view.get("byteOffset", 0) + relative_offset
+        payload = binary[source_start:source_start + byte_length]
+        if len(payload) != byte_length:
+            raise ValueError(f"truncated bufferView {old_view_id}")
         new_binary[:] = align4(bytes(new_binary))
         new_offset = len(new_binary)
-        new_binary.extend(binary[offset:offset + length])
-        view_map[old_id] = len(new_views)
-        view = dict(old)
+        new_binary.extend(payload)
+        view = dict(old_view)
         view["buffer"] = 0
         view["byteOffset"] = new_offset
+        view["byteLength"] = byte_length
         new_views.append(view)
+        return len(new_views) - 1
 
     accessor_map = {old: i for i, old in enumerate(sorted(accessor_ids))}
     material_map = {old: i for i, old in enumerate(sorted(material_ids))}
@@ -91,13 +87,31 @@ def build_tree(doc, binary, node_indices, output_path):
     new_accessors = []
     for old_id in sorted(accessor_ids):
         acc = dict(doc["accessors"][old_id])
+        component_size = component_sizes[acc["componentType"]]
+        element_size = component_size * type_components[acc["type"]]
         if "bufferView" in acc:
-            acc["bufferView"] = view_map[acc["bufferView"]]
+            old_view_id = acc["bufferView"]
+            old_view = doc["bufferViews"][old_view_id]
+            stride = old_view.get("byteStride", element_size)
+            count = acc.get("count", 0)
+            span = 0 if count == 0 else (count - 1) * stride + element_size
+            acc["bufferView"] = append_view(old_view_id, acc.get("byteOffset", 0), span)
+            acc["byteOffset"] = 0
         if "sparse" in acc:
-            sp = dict(acc["sparse"])
-            ix = dict(sp["indices"]); ix["bufferView"] = view_map[ix["bufferView"]]
-            val = dict(sp["values"]); val["bufferView"] = view_map[val["bufferView"]]
-            sp["indices"] = ix; sp["values"] = val; acc["sparse"] = sp
+            sparse = dict(acc["sparse"])
+            sparse_count = sparse["count"]
+            indices = dict(sparse["indices"])
+            index_size = component_sizes[indices["componentType"]]
+            indices["bufferView"] = append_view(
+                indices["bufferView"], indices.get("byteOffset", 0), sparse_count * index_size)
+            indices["byteOffset"] = 0
+            values = dict(sparse["values"])
+            values["bufferView"] = append_view(
+                values["bufferView"], values.get("byteOffset", 0), sparse_count * element_size)
+            values["byteOffset"] = 0
+            sparse["indices"] = indices
+            sparse["values"] = values
+            acc["sparse"] = sparse
         new_accessors.append(acc)
 
     def remap_texture_refs(value):
