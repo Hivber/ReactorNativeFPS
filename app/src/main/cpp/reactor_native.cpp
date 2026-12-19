@@ -154,10 +154,7 @@ static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthM
 
 struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;};
-static constexpr int FIRST_TREE_MODEL=11;
-static constexpr int TREE_MODEL_COUNT=17;
-static constexpr int PROP_MODEL_COUNT=FIRST_TREE_MODEL+TREE_MODEL_COUNT;
-static bool isTreeModel(int model){return model>=FIRST_TREE_MODEL&&model<PROP_MODEL_COUNT;}
+static constexpr int PROP_MODEL_COUNT=11;
 static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
  {"ammo_box",.62f,0,0,0,1,0,0,0,false},
@@ -170,23 +167,6 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"bonfire",.58f,0,0,0,1,0,0,0,false},
  {"cliff_shrub",3.075f,0,0,0,1,0,0,0,false},
  {"dry_grass",.462f,0,0,0,1,0,0,0,false},
- {"forest_tree_00",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_01",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_02",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_03",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_04",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_05",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_06",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_07",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_08",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_09",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_10",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_11",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_12",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_13",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_14",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_15",10.0f,0,0,0,1,0,0,0,false},
- {"forest_tree_16",10.0f,0,0,0,1,0,0,0,false}
 };
 static std::vector<WorldProp> worldProps;
 static uint32_t nextWorldPropId=1;
@@ -271,20 +251,6 @@ static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,flo
   }
  }
 }
-static void addForestTreeRegion(uint64_t& rng,int amount,float minX,float maxX,float minZ,float maxZ){
- for(int item=0;item<amount;item++){
-  bool placed=false;
-  for(int attempt=0;attempt<100&&!placed;attempt++){
-   int model=FIRST_TREE_MODEL+(int)(nextPropRandom(rng)%TREE_MODEL_COUNT);
-   if(!propModelInfo[model].ready)continue;
-   float x=propRange(rng,minX,maxX),z=propRange(rng,minZ,maxZ);
-   float sx=x,sz=z-13.f;if(sx*sx+sz*sz<14.f*14.f)continue;
-   bool clear=true;for(const auto& old:worldProps){float dx=x-old.x,dz=z-old.z;if(dx*dx+dz*dz<4.0f*4.0f){clear=false;break;}}
-   if(!clear)continue;
-   worldProps.push_back({nextWorldPropId++,model,x,z,propRange(rng,0.f,6.2831853f),propRange(rng,.92f,1.08f)});placed=true;
-  }
- }
-}
 static void generateWorldProps(uint64_t seed){
  worldProps.clear();nextWorldPropId=1;preparePropModels();uint64_t rng=seed?seed:0x4d595df4d0f33173ULL;
  // Existing industrial service and supply areas.
@@ -304,7 +270,6 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,9,8,-44.f,-36.f,-10.f,45.f);
  addPropRegion(rng,9,8,36.f,44.f,-10.f,45.f);
  addPropRegion(rng,10,10,-42.f,42.f,-45.f,48.f);
- addForestTreeRegion(rng,16,-44.f,44.f,-10.f,45.f);
  LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
 }
 static void drawWorldProps(M4 vp,V3 eye){
@@ -341,7 +306,7 @@ static std::mutex bulletMarksMutex;
 static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNormal){
  float bestDistance=100.0f;bool found=false;
  for(const auto& prop:worldProps){
-  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||isTreeModel(prop.modelIndex))continue;
+  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready||prop.modelIndex==9||prop.modelIndex==10)continue;
   const float sc=info.baseScale*prop.scale,c=cosf(prop.yaw),s=sinf(prop.yaw);
   const float tx=prop.x-sc*(c*info.centerX+s*info.centerZ);
   const float ty=landscapeHeight(prop.x,prop.z)-sc*info.minY;
@@ -434,7 +399,7 @@ static void rebuildJoltWorld(){
  int bodyCount=0;
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];
-  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||isTreeModel(prop.modelIndex))continue;
+  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10)continue;
   const float s=info.baseScale*prop.scale;
   const float centerY=landscapeHeight(prop.x,prop.z)+(info.targetHeight*prop.scale)*0.5f;
   if(physicsWorldAddStaticBox(prop.x,centerY,prop.z,info.halfX*s,info.targetHeight*prop.scale*0.5f,info.halfZ*s,prop.yaw,0.82f))++bodyCount;
