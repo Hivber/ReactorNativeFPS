@@ -11,7 +11,7 @@ import os
 import struct
 
 def align4(data):
-    return data + (b"\\0" * ((-len(data)) & 3))
+    return data + (b"\0" * ((-len(data)) & 3))
 
 def build_tree(doc, binary, node_indices, output_path):
     meshes = doc.get("meshes", [])
@@ -174,7 +174,7 @@ def build_tree(doc, binary, node_indices, output_path):
     with open(output_path, "wb") as f:
         f.write(struct.pack("<4sII", b"glTF", 2, total))
         f.write(struct.pack("<I4s", len(json_bytes), b"JSON")); f.write(json_bytes)
-        f.write(struct.pack("<I4s", len(bin_bytes), b"BIN\\0")); f.write(bin_bytes)
+        f.write(struct.pack("<I4s", len(bin_bytes), b"BIN\0")); f.write(bin_bytes)
     return len(new_binary)
 
 def main():
@@ -192,8 +192,8 @@ def main():
     while pos < total:
         length, kind = struct.unpack_from("<I4s", raw, pos); pos += 8
         chunk = raw[pos:pos + length]; pos += length
-        if kind == b"JSON": doc = json.loads(chunk.decode("utf-8").rstrip(" \\t\\r\\n\\0"))
-        elif kind == b"BIN\\0": binary = chunk
+        if kind == b"JSON": doc = json.loads(chunk.decode("utf-8").rstrip(" \\t\\r\\n\0"))
+        elif kind == b"BIN\0": binary = chunk
     if doc is None or not binary:
         raise SystemExit("GLB JSON or BIN chunk missing")
     os.makedirs(args.output_dir, exist_ok=True)
