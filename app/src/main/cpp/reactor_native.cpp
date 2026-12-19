@@ -167,10 +167,10 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"bonfire",.58f,0,0,0,1,0,0,0,false},
  {"cliff_shrub",3.075f,0,0,0,1,0,0,0,false},
  {"dry_grass",.462f,0,0,0,1,0,0,0,false},
- {"leaf_tree",5.2f,0,0,0,1,0,0,0,false},
- {"pine_tree",6.0f,0,0,0,1,0,0,0,false},
- {"sakura_tree",5.4f,0,0,0,1,0,0,0,false},
- {"low_house",4.8f,0,0,0,1,0,0,0,false},
+ {"leaf_tree",32.0f,0,0,0,1,0,0,0,false},
+ {"pine_tree",32.0f,0,0,0,1,0,0,0,false},
+ {"sakura_tree",32.0f,0,0,0,1,0,0,0,false},
+ {"low_house",5.6f,0,0,0,1,0,0,0,false},
  {"box",.55f,0,0,0,1,0,0,0,false},
 };
 static std::vector<WorldProp> worldProps;
@@ -413,8 +413,17 @@ static void rebuildJoltWorld(){
   const auto& info=propModelInfo[prop.modelIndex];
   if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||(prop.modelIndex>=11&&prop.modelIndex<=13))continue;
   const float s=info.baseScale*prop.scale;
-  const float centerY=landscapeHeight(prop.x,prop.z)+(info.targetHeight*prop.scale)*0.5f;
-  if(physicsWorldAddStaticBox(prop.x,centerY,prop.z,info.halfX*s,info.targetHeight*prop.scale*0.5f,info.halfZ*s,prop.yaw,0.82f))++bodyCount;
+  // Match the collision box to the imported model's measured local bounds and
+  // the same ground-anchor transform used by Filament rendering.
+  const float c=cosf(prop.yaw),sn=sinf(prop.yaw);
+  const float localCenterX=info.boundsCenterX-info.centerX;
+  const float localCenterY=info.boundsCenterY-info.minY;
+  const float localCenterZ=info.boundsCenterZ-info.centerZ;
+  const float centerX=prop.x+s*(c*localCenterX+sn*localCenterZ);
+  const float centerY=landscapeHeight(prop.x,prop.z)+s*localCenterY;
+  const float centerZ=prop.z+s*(-sn*localCenterX+c*localCenterZ);
+  if(physicsWorldAddStaticBox(centerX,centerY,centerZ,
+      info.halfX*s,info.halfY*s,info.halfZ*s,prop.yaw,0.82f))++bodyCount;
  }
  if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz)+jumpOffset,pz)){
   LOGI("Jolt character creation failed; disabling incomplete physics world");
