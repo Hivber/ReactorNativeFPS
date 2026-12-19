@@ -64,10 +64,6 @@ def build_tree(doc, binary, node_indices, output_path):
         if sparse:
             buffer_view_ids.add(sparse["indices"]["bufferView"])
             buffer_view_ids.add(sparse["values"]["bufferView"])
-    for iid in image_ids:
-        image = doc["images"][iid]
-        if "bufferView" in image:
-            buffer_view_ids.add(image["bufferView"])
 
     new_binary = bytearray()
     view_map = {}
@@ -125,10 +121,21 @@ def build_tree(doc, binary, node_indices, output_path):
         if "sampler" in tex: tex["sampler"] = sampler_map[tex["sampler"]]
         new_textures.append(tex)
     new_images = []
+    texture_dir = os.path.join(os.path.dirname(output_path), "forest_textures")
+    os.makedirs(texture_dir, exist_ok=True)
     for old_id in sorted(image_ids):
-        img = dict(doc["images"][old_id])
-        if "bufferView" in img: img["bufferView"] = view_map[img["bufferView"]]
-        new_images.append(img)
+        image = doc["images"][old_id]
+        if "bufferView" not in image:
+            raise ValueError(f"image {old_id} is not embedded in a GLB bufferView")
+        view = doc["bufferViews"][image["bufferView"]]
+        start = view.get("byteOffset", 0)
+        payload = binary[start:start + view["byteLength"]]
+        texture_name = f"forest_image_{old_id:02d}.png"
+        texture_path = os.path.join(texture_dir, texture_name)
+        if not os.path.exists(texture_path):
+            with open(texture_path, "wb") as texture_file:
+                texture_file.write(payload)
+        new_images.append({"uri": f"forest_textures/{texture_name}", "mimeType": image.get("mimeType", "image/png")})
     new_meshes = []
     for old_id in mesh_ids:
         mesh = dict(meshes[old_id])
