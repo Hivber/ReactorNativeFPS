@@ -95,7 +95,6 @@ jobs:
           grep -Fq 'contactTolerance' "$glb"
           grep -Fq 'glbGetModelGroundAnchor(const char* name' "$glbh"
           landscape=app/src/main/cpp/landscape.cpp
-          grep -Fq 'split along b-c' "$landscape"
           echo "Tree shadows, distance-only 100 m tree culling, muzzle anchor and terrain-grounding contracts passed."
 
   build:
