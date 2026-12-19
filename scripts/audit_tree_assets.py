@@ -5,10 +5,7 @@ import pathlib
 import struct
 import sys
 
-FILES = [
-    pathlib.Path("assets/model-pack/tree_animate.glb"),
-    pathlib.Path("assets/model-pack/tree.glb"),
-]
+FILES = [\n    pathlib.Path("app/src/main/assets/models/forest_tree_00.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_01.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_02.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_03.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_04.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_05.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_06.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_07.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_08.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_09.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_10.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_11.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_12.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_13.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_14.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_15.glb"),\n    pathlib.Path("app/src/main/assets/models/forest_tree_16.glb"),\n]
 
 def read_glb(path):
     data = path.read_bytes()
