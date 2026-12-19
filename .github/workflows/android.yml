@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify committed game assets and absence of tree models
+      - name: Verify committed game assets and approved model candidates
 
         shell: bash
         run: |
@@ -54,6 +54,21 @@ jobs:
             magic="$(head -c 4 "$file")"
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified selected world model $name ($(wc -c < "$file") bytes)"
+          done
+
+          candidate_models=(
+            box.glb
+            leaf_tree_-_ps1_low_poly.glb
+            pine_tree_-_ps1_low_poly.glb
+            sakura_tree_01_-_low_poly_model.glb
+            low__house__building__apocalypse__dirty.glb
+          )
+          for name in "${candidate_models[@]}"; do
+            file="assets/model-candidates/$name"
+            test -s "$file" || { echo "::error::Missing approved candidate model: $file"; exit 1; }
+            magic="$(head -c 4 "$file")"
+            test "$magic" = "glTF" || { echo "::error::Invalid candidate GLB header: $file"; exit 1; }
+            echo "Verified approved candidate $name ($(wc -c < "$file") bytes)"
           done
           if find app/src/main/assets assets/model-pack -type f -iname '*tree*.glb' -print -quit | grep -q . || find app/src/main/assets assets/model-pack -type f -iname '*forest*.glb' -print -quit | grep -q .; then
             echo "::error::Tree model files must be removed from the build inputs."
@@ -136,12 +151,63 @@ jobs:
           unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
           unzip -l "$APK" | grep -F "assets/licenses/Jolt-MIT.txt"
-          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass ; do
+          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box lowpoly_bonfire cliff_shrub_for_terrain dry_grass box leaf_tree_-_ps1_low_poly pine_tree_-_ps1_low_poly sakura_tree_01_-_low_poly_model low__house__building__apocalypse__dirty ; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
           done
-          if unzip -l "$APK" | grep -Ei 'assets/.*(tree|forest).*\.(glb|png|jpg|jpeg|ktx)'; then
-            echo "::error::Tree model or tree-only texture was packaged"
+          unexpected_tree_assets="$(unzip -Z1 "$APK" | grep -Ei 'assets/models/.*(tree|forest).*\.glb
+          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
+          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
+          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
+          echo "HDRI source and Filament IBL/skybox packaging verification passed."
+          for map in coast_sand_rocks_02_diff_1k.png coast_sand_rocks_02_nor_gl_1k.png coast_sand_rocks_02_rough_1k.png coast_sand_rocks_02_ao_1k.png; do
+            path="assets/environment/grass/$map"
+            unzip -l "$APK" | grep -F "$path"
+            signature="$(unzip -p "$APK" "$path" | head -c 8 | od -An -tx1 | tr -d ' \n')"
+            test "$signature" = "89504e470d0a1a0a"
+          done
+          echo "All four uploaded 1K grass PBR textures are packaged and valid PNG files."
+          unzip -l "$APK" | grep -F "assets/licenses/Kenney-Particle-Pack-CC0.txt"
+          for vfx in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
+            unzip -l "$APK" | grep -F "assets/vfx/kenney/$vfx.png"
+          done
+          echo "Imported Kenney VFX textures and CC0 license packaging verified."
+          echo "APK packaging verification passed for all approved models."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReactorNativeFPS-Android-ARM64-Debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+ | grep -Ev 'assets/models/(leaf_tree_-_ps1_low_poly|pine_tree_-_ps1_low_poly|sakura_tree_01_-_low_poly_model)\.glb
+          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
+          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
+          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
+          echo "HDRI source and Filament IBL/skybox packaging verification passed."
+          for map in coast_sand_rocks_02_diff_1k.png coast_sand_rocks_02_nor_gl_1k.png coast_sand_rocks_02_rough_1k.png coast_sand_rocks_02_ao_1k.png; do
+            path="assets/environment/grass/$map"
+            unzip -l "$APK" | grep -F "$path"
+            signature="$(unzip -p "$APK" "$path" | head -c 8 | od -An -tx1 | tr -d ' \n')"
+            test "$signature" = "89504e470d0a1a0a"
+          done
+          echo "All four uploaded 1K grass PBR textures are packaged and valid PNG files."
+          unzip -l "$APK" | grep -F "assets/licenses/Kenney-Particle-Pack-CC0.txt"
+          for vfx in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
+            unzip -l "$APK" | grep -F "assets/vfx/kenney/$vfx.png"
+          done
+          echo "Imported Kenney VFX textures and CC0 license packaging verified."
+          echo "APK packaging verification passed for all approved models."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReactorNativeFPS-Android-ARM64-Debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+ || true)"
+          if [[ -n "$unexpected_tree_assets" ]]; then
+            echo "::error::Unapproved tree model was packaged: $unexpected_tree_assets"
             exit 1
           fi
           unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
