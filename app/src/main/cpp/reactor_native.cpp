@@ -411,7 +411,7 @@ static void rebuildJoltWorld(){
  int bodyCount=0;
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];
-  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10)continue;
+  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||(prop.modelIndex>=11&&prop.modelIndex<=13))continue;
   const float s=info.baseScale*prop.scale;
   const float centerY=landscapeHeight(prop.x,prop.z)+(info.targetHeight*prop.scale)*0.5f;
   if(physicsWorldAddStaticBox(prop.x,centerY,prop.z,info.halfX*s,info.targetHeight*prop.scale*0.5f,info.halfZ*s,prop.yaw,0.82f))++bodyCount;
