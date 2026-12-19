@@ -21,8 +21,7 @@ def modelPackAssetNames = [
  'wooden_box存储.glb',
  'lowpoly_bonfire.glb',
  'cliff_shrub_for_terrain.glb',
- 'dry_grass.glb',
- 'tree_animate.glb'
+ 'dry_grass.glb'
 ]
 
 tasks.register('prepareModelPackAssets', Copy) {
