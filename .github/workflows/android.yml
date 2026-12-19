@@ -36,7 +36,7 @@ jobs:
       - name: Enforce tree quality and visibility invariants
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           source=app/src/main/java/com/terracore/reactor/FilamentGameView.java
           grep -Fq 'private static final boolean ENABLE_SHADOWS = true;' "$source"
           grep -Fq 'private static final float WORLD_MODEL_DRAW_DISTANCE = 100.0f;' "$source"
