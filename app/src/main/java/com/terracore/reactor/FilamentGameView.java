@@ -629,15 +629,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
         for (int i = 0; i < PROP_FILES.length; i++) {
             byte[] bytes = readAsset(PROP_FILES[i]);
-            // The legacy native GLB renderer uploads GLES resources and requires its
-            // own current EGL context. Scene loading is owned by Filament, so a failed
-            // optional native scan must not abort Filament asset creation. The exact
-            // Filament bounds are registered below; native code then uses its safe
-            // trunk-collider fallback until the CPU-only scanner is available.
+            // Tree geometry is scanned from CPU-side GLB buffers only. This path
+            // must not initialize the legacy GLES renderer or silently substitute
+            // an estimated trunk collider when source geometry cannot be inspected.
             if (i >= 11 && i <= 13) {
-                if (!MainActivity.filamentLoadModel(PROP_NAMES[i], bytes)) {
-                    Log.w(TAG, "Optional native tree geometry scan unavailable; using Filament bounds and fallback trunk collider: "
-                            + PROP_FILES[i]);
+                if (!MainActivity.filamentScanModelGeometry(PROP_NAMES[i], bytes)) {
+                    throw new IllegalStateException("CPU-only tree geometry scan failed: " + PROP_FILES[i]);
                 }
             }
             FilamentAsset asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
@@ -646,9 +643,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             ownedAssets.add(asset);
             float[] center = asset.getBoundingBox().getCenter();
             float[] half = asset.getBoundingBox().getHalfExtent();
-            MainActivity.filamentSetModelBounds(PROP_NAMES[i],
+            boolean boundsRegistered = MainActivity.filamentSetModelBounds(PROP_NAMES[i],
                     center[0] - half[0], center[1] - half[1], center[2] - half[2],
                     center[0] + half[0], center[1] + half[1], center[2] + half[2]);
+            if (i >= 11 && i <= 13 && !boundsRegistered) {
+                throw new IllegalStateException("Tree geometry metadata registration failed: " + PROP_FILES[i]);
+            }
         }
         long seed = activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).getLong("seed", 0L);
         if (seed == 0L) {
