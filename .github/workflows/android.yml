@@ -117,6 +117,20 @@ jobs:
           fi
           echo "Scene-object geometry and no-fog checks passed; terrain generation remains unresolved."
 
+      - name: Verify tree ground-anchor and trunk-collider invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          native=app/src/main/cpp/reactor_native.cpp
+          glb=app/src/main/cpp/glb_models.cpp
+          if grep -Fq 'info.centerX=info.trunkCenterX' "$native"; then
+            echo "::error::Tree trunk bounds must not replace the render ground anchor."
+            exit 1
+          fi
+          grep -Fq 'bx<=.005f||bz<=.005f||bx>height*.12f||bz>height*.12f' "$native"
+          grep -Fq 'sx<.005f||sz<.005f' "$glb"
+          echo "Tree render anchors remain independent; narrow trunk primitives are retained for collider fitting."
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
