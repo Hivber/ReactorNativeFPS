@@ -35,6 +35,7 @@ import com.google.android.filament.Viewport;
 import com.google.android.filament.View;
 import com.google.android.filament.android.UiHelper;
 import com.google.android.filament.gltfio.AssetLoader;
+import com.google.android.filament.gltfio.Animator;
 import com.google.android.filament.gltfio.FilamentAsset;
 import com.google.android.filament.gltfio.FilamentInstance;
 import com.google.android.filament.gltfio.MaterialProvider;
@@ -179,6 +180,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final FilamentAsset[] animalAssets = new FilamentAsset[ANIMAL_FILES.length];
     private FilamentAsset animalDropAsset;
     private final Map<Integer, FilamentInstance> animalInstances = new HashMap<>();
+    private final Map<Integer, Animator> animalAnimators = new HashMap<>();
+    private final Map<Integer, Float> animalAnimationTimes = new HashMap<>();
     private final Map<Integer, FilamentInstance> animalDropInstances = new HashMap<>();
     private final int[] animalInstanceCounts = new int[ANIMAL_FILES.length];
     private int animalDropInstanceCount;
@@ -1213,12 +1216,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
-    private void syncAnimalEntities() {
+    private void syncAnimalEntities(float deltaSeconds) {
         if (!resourcesReady || animalAssets[0] == null) return;
         float[] states = MainActivity.filamentAnimalStates();
         HashSet<Integer> activeAnimals = new HashSet<>();
         if (states != null) {
-            for (int i = 0; i + 7 < states.length; i += 8) {
+            for (int i = 0; i + 8 < states.length; i += 9) {
                 int id = Math.round(states[i]), species = Math.round(states[i + 1]);
                 if (species < 0 || species >= animalAssets.length) continue;
                 activeAnimals.add(id);
@@ -1233,6 +1236,26 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     scene.addEntities(entities);
                     ownedEntitySets.add(entities);
                     disableShadowsForEntities(entities);
+                    Animator animator = instance.getAnimator();
+                    if (animator != null && animator.getAnimationCount() > 0) {
+                        animalAnimators.put(id, animator);
+                        animalAnimationTimes.put(id, 0.0f);
+                        Log.i(TAG, "Animal GLB animation enabled: " + ANIMAL_FILES[species]
+                                + " clips=" + animator.getAnimationCount()
+                                + " duration=" + animator.getAnimationDuration(0));
+                    } else {
+                        Log.w(TAG, "Animal GLB has no playable animation clip: " + ANIMAL_FILES[species]);
+                    }
+                }
+                Animator animator = animalAnimators.get(id);
+                if (animator != null) {
+                    float duration = animator.getAnimationDuration(0);
+                    float speed = Math.max(0.1f, Math.min(3.0f, states[i + 8]));
+                    float time = animalAnimationTimes.getOrDefault(id, 0.0f) + deltaSeconds * speed;
+                    if (duration > 0.0f) time %= duration;
+                    animator.applyAnimation(0, time);
+                    animator.updateBoneMatrices();
+                    animalAnimationTimes.put(id, time);
                 }
                 float[] center = animalAssets[species].getBoundingBox().getCenter();
                 float[] half = animalAssets[species].getBoundingBox().getHalfExtent();
@@ -1247,10 +1270,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             Map.Entry<Integer, FilamentInstance> entry = animalIterator.next();
             if (!activeAnimals.contains(entry.getKey())) {
                 scene.removeEntities(entry.getValue().getEntities());
+                animalAnimators.remove(entry.getKey());
+                animalAnimationTimes.remove(entry.getKey());
                 animalIterator.remove();
             }
         }
-
         float[] drops = MainActivity.filamentAnimalDropStates();
         HashSet<Integer> activeDrops = new HashSet<>();
         if (drops != null) {
@@ -1398,7 +1422,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
         syncBulletDecals(MainActivity.filamentShotEventCount());
         syncCollectedWorldProps();
-        syncAnimalEntities();
+        syncAnimalEntities(deltaSeconds);
         syncSelectedStoneTool();
         updateStoneToolSwingAnimation(frameTimeNanos);
         if (lastTargetPollNanos == 0L || frameTimeNanos - lastTargetPollNanos >= 100_000_000L) {

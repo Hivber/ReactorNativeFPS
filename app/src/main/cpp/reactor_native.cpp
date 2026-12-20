@@ -199,7 +199,7 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"openable_crate__loot_box___chest",.92f,0,0,0,1,0,0,0,false},
 };
 static std::vector<WorldProp> worldProps;
-struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f;};
+struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f;float animationSpeed=1.0f;};
 struct AnimalDrop{uint32_t id=0;float x=0.f,z=0.f;int amount=1;};
 static uint32_t nextAnimalId=1,nextAnimalDropId=1;
 struct CombatEvent{int kind=0,damage=0;float x=0.f,y=0.f,z=0.f;};
@@ -745,15 +745,21 @@ static void spawnAnimals(uint64_t seed){
  LOGI("animal population initialized: %zu entities (chicken, pigeon, coyote, polar bear)",animals.size());
 }
 static void updateAnimals(){
+ constexpr float TAU=6.28318530718f;
  for(size_t i=0;i<animals.size();++i){
   AnimalEntity& a=animals[i];if(a.attackCooldown>0)--a.attackCooldown;
   const float dx=px-a.x,dz=pz-a.z,dist=sqrtf(dx*dx+dz*dz);
   const bool passive=a.species<=1;
-  if(passive&&dist<13.f){
-   a.state=1;const float inv=1.f/std::max(.001f,dist);const float vx=-dx*inv,vz=-dz*inv;
-   a.x+=vx*(a.species==1?0.105f:0.075f);a.z+=vz*(a.species==1?0.105f:0.075f);a.yaw=atan2f(vx,vz);
-  }else if((a.species==2&&dist<22.f)||(a.species==3&&(dist<9.f||a.provoked))){
-   a.state=2;const float inv=1.f/std::max(.001f,dist);const float speed=a.species==3?.045f:.075f;
+  const bool flee=passive&&(dist<13.f||a.provoked);
+  const bool predatorChase=!passive&&((a.species==2&&dist<22.f)||(a.species==3&&(dist<9.f||a.provoked)));
+  if(flee){
+   a.state=1;a.animationSpeed=2.15f;
+   const float inv=1.f/std::max(.001f,dist),vx=-dx*inv,vz=-dz*inv;
+   const float speed=a.species==1?.155f:.125f;
+   a.x+=vx*speed;a.z+=vz*speed;a.yaw=atan2f(vx,vz);
+  }else if(predatorChase){
+   a.state=2;a.animationSpeed=1.55f;
+   const float inv=1.f/std::max(.001f,dist);const float speed=a.species==3?.075f:.115f;
    a.x+=dx*inv*speed;a.z+=dz*inv*speed;a.yaw=atan2f(dx,dz);
    if(dist<1.65f&&a.attackCooldown==0){
     const int damage=a.species==3?18:10;playerHealth=std::max(0,playerHealth-damage);hudHealth.store(playerHealth,std::memory_order_relaxed);
@@ -761,7 +767,15 @@ static void updateAnimals(){
     pushCombatEvent(2,damage,px,landscapeHeight(px,pz)+1.1f,pz);
     LOGI("animal attack: species=%d player_damage=%d player_health=%d",a.species,damage,playerHealth);
    }
-  }else{a.state=0;}
+  }else{
+   a.state=0;a.animationSpeed=1.0f;
+   a.wanderPhase+=0.010f+static_cast<float>(a.species)*0.0015f;
+   if(a.wanderPhase>=TAU)a.wanderPhase-=TAU;
+   const float wanderX=sinf(a.wanderPhase),wanderZ=cosf(a.wanderPhase);
+   const float speed=a.species==1?.025f:(a.species==0?.019f:(a.species==2?.030f:.022f));
+   a.x+=wanderX*speed;a.z+=wanderZ*speed;
+   if(wanderX*wanderX+wanderZ*wanderZ>0.01f)a.yaw=atan2f(wanderX,wanderZ);
+  }
   a.x=std::max(-96.f,std::min(96.f,a.x));a.z=std::max(-96.f,std::min(96.f,a.z));
  }
 }
@@ -956,10 +970,10 @@ extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetToolSwingEventCount(JNIEnv*,jclass){return toolSwingEvents.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeUseItem(JNIEnv*,jclass,jint item){if(item==4&&foodSupplies>0){foodSupplies--;playerHunger=std::min(100,playerHunger+35);hudFood.store(foodSupplies);hudHunger.store(playerHunger);return JNI_TRUE;}if(item==5&&waterSupplies>0){waterSupplies--;playerThirst=std::min(100,playerThirst+40);hudWater.store(waterSupplies);hudThirst.store(playerThirst);return JNI_TRUE;}return JNI_FALSE;}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAnimalStates(JNIEnv* env,jclass){
- const jsize count=static_cast<jsize>(animals.size());jfloatArray out=env->NewFloatArray(count*8);if(!out||count<=0)return out;
- std::vector<jfloat> values(static_cast<size_t>(count)*8);
- for(jsize i=0;i<count;i++){const auto& a=animals[static_cast<size_t>(i)];size_t at=static_cast<size_t>(i)*8;values[at]=(jfloat)a.id;values[at+1]=(jfloat)a.species;values[at+2]=a.x;values[at+3]=landscapeHeight(a.x,a.z);values[at+4]=a.z;values[at+5]=a.yaw;values[at+6]=a.health;values[at+7]=a.maxHealth;}
- env->SetFloatArrayRegion(out,0,count*8,values.data());return out;
+ const jsize count=static_cast<jsize>(animals.size());jfloatArray out=env->NewFloatArray(count*9);if(!out||count<=0)return out;
+ std::vector<jfloat> values(static_cast<size_t>(count)*9);
+ for(jsize i=0;i<count;i++){const auto& a=animals[static_cast<size_t>(i)];size_t at=static_cast<size_t>(i)*9;values[at]=(jfloat)a.id;values[at+1]=(jfloat)a.species;values[at+2]=a.x;values[at+3]=landscapeHeight(a.x,a.z);values[at+4]=a.z;values[at+5]=a.yaw;values[at+6]=a.health;values[at+7]=a.maxHealth;values[at+8]=a.animationSpeed;}
+ env->SetFloatArrayRegion(out,0,count*9,values.data());return out;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAnimalDropStates(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(animalDrops.size());jfloatArray out=env->NewFloatArray(count*5);if(!out||count<=0)return out;
