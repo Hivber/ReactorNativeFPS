@@ -732,10 +732,10 @@ static float persistentBitsFloat(jint bits){float value=0.f;std::memcpy(&value,&
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPersistentWorldState(JNIEnv* env,jclass){
  if(!nativeWorldInitialized)return nullptr;
  constexpr jint WORLD_MAGIC=0x52535731;
- constexpr size_t HEADER=12,PROP_FIELDS=9,ANIMAL_FIELDS=18,DROP_FIELDS=4;
+ constexpr size_t HEADER=19,PROP_FIELDS=9,ANIMAL_FIELDS=18,DROP_FIELDS=4;
  if(worldProps.size()>50000||animals.size()>5000||animalDrops.size()>5000)return nullptr;
  std::vector<jint> state;state.reserve(HEADER+worldProps.size()*PROP_FIELDS+animals.size()*ANIMAL_FIELDS+animalDrops.size()*DROP_FIELDS);
- state.insert(state.end(),{WORLD_MAGIC,1,static_cast<jint>(worldProps.size()),static_cast<jint>(animals.size()),static_cast<jint>(animalDrops.size()),static_cast<jint>(nextWorldPropId),static_cast<jint>(nextAnimalId),static_cast<jint>(nextAnimalDropId),static_cast<jint>(static_cast<uint32_t>(persistentWorldSeed)),static_cast<jint>(static_cast<uint32_t>(persistentWorldSeed>>32)),static_cast<jint>(static_cast<uint32_t>(activeWorldSeed)),static_cast<jint>(static_cast<uint32_t>(activeWorldSeed>>32))});
+ state.insert(state.end(),{WORLD_MAGIC,1,static_cast<jint>(worldProps.size()),static_cast<jint>(animals.size()),static_cast<jint>(animalDrops.size()),static_cast<jint>(nextWorldPropId),static_cast<jint>(nextAnimalId),static_cast<jint>(nextAnimalDropId),static_cast<jint>(static_cast<uint32_t>(persistentWorldSeed)),static_cast<jint>(static_cast<uint32_t>(persistentWorldSeed>>32)),static_cast<jint>(static_cast<uint32_t>(activeWorldSeed)),static_cast<jint>(static_cast<uint32_t>(activeWorldSeed>>32)),persistentFloatBits(px),persistentFloatBits(pz),persistentFloatBits(yaw),persistentFloatBits(pitch),persistentFloatBits(jumpOffset),crouched?1:0,thirdPersonView?1:0});
  for(const auto& p:worldProps){state.push_back(static_cast<jint>(p.id));state.push_back(p.modelIndex);state.push_back(persistentFloatBits(p.x));state.push_back(persistentFloatBits(p.z));state.push_back(persistentFloatBits(p.yaw));state.push_back(persistentFloatBits(p.scale));state.push_back(p.opened?1:0);state.push_back(p.harvestHits);state.push_back(p.harvestHitsRequired);}
  for(const auto& a:animals){state.push_back(static_cast<jint>(a.id));state.push_back(a.species);state.push_back(persistentFloatBits(a.x));state.push_back(persistentFloatBits(a.z));state.push_back(persistentFloatBits(a.homeX));state.push_back(persistentFloatBits(a.homeZ));state.push_back(persistentFloatBits(a.yaw));state.push_back(persistentFloatBits(a.health));state.push_back(persistentFloatBits(a.maxHealth));state.push_back(a.state);state.push_back(a.attackCooldown);state.push_back(a.provoked?1:0);state.push_back(persistentFloatBits(a.wanderPhase));state.push_back(persistentFloatBits(a.wanderTargetX));state.push_back(persistentFloatBits(a.wanderTargetZ));state.push_back(a.wanderPauseTicks);state.push_back(a.hasWanderTarget?1:0);state.push_back(persistentFloatBits(a.animationSpeed));}
  for(const auto& d:animalDrops){state.push_back(static_cast<jint>(d.id));state.push_back(persistentFloatBits(d.x));state.push_back(persistentFloatBits(d.z));state.push_back(d.amount);}
@@ -756,6 +756,13 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  if(propCount<0||propCount>50000||animalCount<0||animalCount>5000||dropCount<0||dropCount>5000)return JNI_FALSE;
  const uint64_t savedSeed=static_cast<uint64_t>(static_cast<uint32_t>(state[8]))|(static_cast<uint64_t>(static_cast<uint32_t>(state[9]))<<32);
  if(savedSeed!=persistentWorldSeed)return JNI_FALSE;
+ const float restoredPlayerX=persistentBitsFloat(state[12]),restoredPlayerZ=persistentBitsFloat(state[13]);
+ const float restoredYaw=persistentBitsFloat(state[14]),restoredPitch=persistentBitsFloat(state[15]),restoredJumpOffset=persistentBitsFloat(state[16]);
+ const int restoredCrouched=state[17],restoredThirdPerson=state[18];
+ if(!std::isfinite(restoredPlayerX)||!std::isfinite(restoredPlayerZ)||!std::isfinite(restoredYaw)||!std::isfinite(restoredPitch)||!std::isfinite(restoredJumpOffset)||
+    std::fabs(restoredPlayerX)>96.f||std::fabs(restoredPlayerZ)>96.f||std::fabs(restoredYaw)>100000.f||
+    restoredPitch< -1.25f||restoredPitch>1.25f||restoredJumpOffset<0.f||restoredJumpOffset>5.f||
+    restoredCrouched<0||restoredCrouched>1||restoredThirdPerson<0||restoredThirdPerson>1)return JNI_FALSE;
  const uint64_t expected=HEADER+static_cast<uint64_t>(propCount)*PROP_FIELDS+static_cast<uint64_t>(animalCount)*ANIMAL_FIELDS+static_cast<uint64_t>(dropCount)*DROP_FIELDS;
  if(expected!=static_cast<uint64_t>(length))return JNI_FALSE;
  size_t at=HEADER;
@@ -795,6 +802,9 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   maxDropId=std::max(maxDropId,d.id);restoredDrops.push_back(d);
  }
  worldProps.swap(restoredProps);animals.swap(restoredAnimals);animalDrops.swap(restoredDrops);
+ px=restoredPlayerX;pz=restoredPlayerZ;yaw=std::remainder(restoredYaw,6.2831853f);pitch=restoredPitch;jumpOffset=restoredJumpOffset;
+ crouched=restoredCrouched!=0;thirdPersonView=restoredThirdPerson!=0;jumpVelocity=0.f;fallbackVelocityX=0.f;fallbackVelocityZ=0.f;
+ moving=false;lookActive=false;fireHeld=false;hudFireHeld=false;aimHeld=false;joyX=joyY=0.f;clearTouches();cameraFovCurrent=1.18f;recoilKick=0.f;weaponKick=0.f;
  activeWorldSeed=static_cast<uint64_t>(static_cast<uint32_t>(state[10]))|(static_cast<uint64_t>(static_cast<uint32_t>(state[11]))<<32);
  nextWorldPropId=std::max(static_cast<uint32_t>(std::max(1,state[5])),maxPropId+1);
  nextAnimalId=std::max(static_cast<uint32_t>(std::max(1,state[6])),maxAnimalId+1);
