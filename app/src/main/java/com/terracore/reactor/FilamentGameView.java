@@ -254,6 +254,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final float[] weaponTransformBuffer = new float[16];
     private final float[][] stoneToolBaseTransforms = {new float[16], new float[16]};
     private final float[] stoneToolAnimatedTransform = new float[16];
+    private final float[] firstPersonArmsBaseTransform = new float[16];
+    private final float[] firstPersonArmsAnimatedTransform = new float[16];
     private final float[] stoneToolRotationX = new float[16];
     private final float[] stoneToolRotationZ = new float[16];
     private final float[] stoneToolDeltaTransform = new float[16];
@@ -909,6 +911,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 -0.48f-armsCenter[2]*armsScale,1
         };
         engine.getTransformManager().setTransform(armsRoot, armsTransform);
+        System.arraycopy(armsTransform, 0, firstPersonArmsBaseTransform, 0, 16);
         disableShadowsForEntities(firstPersonArmsInstance.getEntities());
         pendingResourceAssets.add(firstPersonArmsAsset);
         pendingEntitySets.add(java.util.Collections.singletonList(firstPersonArmsInstance.getEntities()));
@@ -1047,11 +1050,22 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         engine.getTransformManager().setTransform(
                 engine.getTransformManager().getInstance(weaponInstance.getRoot()),
                 stoneToolAnimatedTransform);
+        if (firstPersonArmsInstance != null) {
+            multiplyTransforms(firstPersonArmsAnimatedTransform, firstPersonArmsBaseTransform, stoneToolDeltaTransform);
+            engine.getTransformManager().setTransform(
+                    engine.getTransformManager().getInstance(firstPersonArmsInstance.getRoot()),
+                    firstPersonArmsAnimatedTransform);
+        }
         if (phase >= 1.0f) {
             toolSwingStartNanos = 0L;
             engine.getTransformManager().setTransform(
                     engine.getTransformManager().getInstance(weaponInstance.getRoot()),
                     stoneToolBaseTransforms[Math.max(0, Math.min(1, selectedStoneTool))]);
+            if (firstPersonArmsInstance != null) {
+                engine.getTransformManager().setTransform(
+                        engine.getTransformManager().getInstance(firstPersonArmsInstance.getRoot()),
+                        firstPersonArmsBaseTransform);
+            }
         }
     }
 
