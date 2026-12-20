@@ -399,7 +399,7 @@ public final class MainActivity extends Activity {
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
-    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){game.control(8,true);}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){int model=hasTargetProp?Math.round(targetPropState[0]):-1;boolean harvest=model==3||model==4||model==5||(model>=11&&model<=13);boolean needsAxe=harvest&&targetPropState[12]>.5f;boolean selectedAxe=targetPropState[11]>.5f;game.control(harvest&&needsAxe!=selectedAxe?6:8,true);}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
     invalidate();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
