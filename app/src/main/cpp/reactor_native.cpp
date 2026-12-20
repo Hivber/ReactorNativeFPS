@@ -107,7 +107,8 @@ static V3 cross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b
 static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(s,f);M4 m=ident();m.v[0]=s.x;m.v[1]=u.x;m.v[2]=-f.x;m.v[4]=s.y;m.v[5]=u.y;m.v[6]=-f.y;m.v[8]=s.z;m.v[9]=u.z;m.v[10]=-f.z;m.v[12]=-(s.x*e.x+s.y*e.y+s.z*e.z);m.v[13]=-(u.x*e.x+u.y*e.y+u.z*e.z);m.v[14]=f.x*e.x+f.y*e.y+f.z*e.z;return m;}
 static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
 static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
-static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0};static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=true;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;
+static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudSelectedTool{0};
+static int selectedTool=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=false;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;
 static float simulationAccumulator=0.f;
 // Camera-only feedback: never feeds back into player physics or jump parameters.
 static float cameraFovCurrent=1.18f,cameraImpactOffset=0.0f;
@@ -141,7 +142,7 @@ static void hudControl(int control,bool down){
  case 3: if(down)jumpRequested.store(true,std::memory_order_relaxed);break;
  case 4: if(down)crouched=!crouched;break;
  case 5: if(down&&ammo<30&&reserveAmmo>0&&reloadTicks==0){reloadTicks=72;reloadEvents.fetch_add(1);hudReloadTicks.store(reloadTicks);}break;
- case 6: if(down)pistolSelected=true;break;
+ case 6: if(down){selectedTool=1-selectedTool;hudSelectedTool.store(selectedTool,std::memory_order_relaxed);pistolSelected=false;}break;
  case 7: if(down)thirdPersonView=!thirdPersonView;break;
  case 8: if(down)tryInteractTarget();break;
  case 9: if(down&&foodSupplies>0){foodSupplies--;playerHunger=std::min(100,playerHunger+35);hudFood.store(foodSupplies);hudHunger.store(playerHunger);healthRegenDelay=0;}break;
@@ -241,6 +242,11 @@ static void tryInteractTarget(){
  WorldProp& prop=worldProps[best];if(prop.opened)return;
  if(isHarvestableModel(prop.modelIndex)){
   const int model=prop.modelIndex;
+  const bool requiresAxe=model>=11&&model<=13;
+  if((requiresAxe&&selectedTool!=1)||(!requiresAxe&&selectedTool!=0)){
+   LOGI("harvest rejected: wrong stone tool selected model=%d selectedTool=%d",model,selectedTool);
+   return;
+  }
   const int amount=resourceRandom(1,2);
   if(model==3){inventoryStone+=amount;hudStone.store(inventoryStone);}
   else if(model==4){inventoryIronOre+=amount;hudIronOre.store(inventoryIronOre);}
@@ -464,6 +470,7 @@ static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNorma
  return found;
 }
 static void shoot(){
+ if(!pistolSelected){if(cooldown>0)return;cooldown=18;tryInteractTarget();return;}
  if(ammo<=0||cooldown>0)return;
  ammo--;hudAmmo.store(ammo);cooldown=8;shotFlashTicks=4;
  recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));
@@ -737,7 +744,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  env->SetFloatArrayRegion(out,0,count*10,values.data());return out;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTargetProp(JNIEnv* env,jclass){
- jfloat values[11]={-1.f,0,0,0,0,0,0,0,0,0,0};size_t best;float distance;
+ jfloat values[13]={-1.f,0,0,0,0,0,0,0,0,0,0,0,0};size_t best;float distance;
  if(findTargetProp(best,distance)){
   const WorldProp& prop=worldProps[best];const PropModelInfo& info=propModelInfo[prop.modelIndex];
   const float sc=info.baseScale*prop.scale,c=cosf(prop.yaw),s=sinf(prop.yaw);
@@ -747,8 +754,10 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
   values[3]=prop.z+sc*(-s*(info.boundsCenterX-info.centerX)+c*(info.boundsCenterZ-info.centerZ));
   values[4]=info.halfX*sc;values[5]=info.halfY*sc;values[6]=info.halfZ*sc;values[7]=prop.yaw;values[8]=prop.opened?1.f:0.f;
   values[9]=static_cast<jfloat>(prop.harvestHits);values[10]=static_cast<jfloat>(prop.harvestHitsRequired);
+  values[11]=static_cast<jfloat>(selectedTool);
+  values[12]=static_cast<jfloat>((prop.modelIndex>=11&&prop.modelIndex<=13)?1:0);
  }
- jfloatArray out=env->NewFloatArray(11);if(out)env->SetFloatArrayRegion(out,0,11,values);return out;
+ jfloatArray out=env->NewFloatArray(13);if(out)env->SetFloatArrayRegion(out,0,13,values);return out;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBulletMarks(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> lock(bulletMarksMutex);
@@ -759,8 +768,8 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeUseItem(JNIEnv*,jclass,jint item){if(item==4&&foodSupplies>0){foodSupplies--;playerHunger=std::min(100,playerHunger+35);hudFood.store(foodSupplies);hudHunger.store(playerHunger);return JNI_TRUE;}if(item==5&&waterSupplies>0){waterSupplies--;playerThirst=std::min(100,playerThirst+40);hudWater.store(waterSupplies);hudThirst.store(playerThirst);return JNI_TRUE;}return JNI_FALSE;}
-extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[13]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load()};jintArray out=env->NewIntArray(13);if(out)env->SetIntArrayRegion(out,0,13,values);return out;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStatsInto(JNIEnv* env,jclass,jintArray out){if(!out||env->GetArrayLength(out)<13)return;jint values[13]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load()};env->SetIntArrayRegion(out,0,13,values);}
+extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[14]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load(),hudSelectedTool.load()};jintArray out=env->NewIntArray(14);if(out)env->SetIntArrayRegion(out,0,14,values);return out;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStatsInto(JNIEnv* env,jclass,jintArray out){if(!out||env->GetArrayLength(out)<14)return;jint values[14]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load(),hudSelectedTool.load()};env->SetIntArrayRegion(out,0,14,values);}
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainVertices(JNIEnv* env,jclass){size_t n=landscapeVertexFloatCount();jfloatArray out=env->NewFloatArray((jsize)n);if(out&&n) {std::vector<jfloat> data(n);landscapeCopyVertices(data.data(),n);env->SetFloatArrayRegion(out,0,(jsize)n,data.data());}return out;}
 
