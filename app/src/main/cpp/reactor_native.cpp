@@ -251,6 +251,7 @@ static uint32_t nextWorldPropId=1;
 static std::atomic<int> pickupEventCount{0};
 static void rebuildJoltWorld();
 static uint64_t activeWorldSeed=0;
+static uint64_t persistentWorldSeed=0;
 static bool nativeWorldInitialized=false;
 static float propRandom01(uint64_t& state);
 static bool isHarvestableModel(int model){return model==3||model==4||model==5||(model>=11&&model<=13);}
@@ -731,10 +732,10 @@ static float persistentBitsFloat(jint bits){float value=0.f;std::memcpy(&value,&
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPersistentWorldState(JNIEnv* env,jclass){
  if(!nativeWorldInitialized)return nullptr;
  constexpr jint WORLD_MAGIC=0x52535731;
- constexpr size_t HEADER=10,PROP_FIELDS=9,ANIMAL_FIELDS=18,DROP_FIELDS=4;
+ constexpr size_t HEADER=12,PROP_FIELDS=9,ANIMAL_FIELDS=18,DROP_FIELDS=4;
  if(worldProps.size()>50000||animals.size()>5000||animalDrops.size()>5000)return nullptr;
  std::vector<jint> state;state.reserve(HEADER+worldProps.size()*PROP_FIELDS+animals.size()*ANIMAL_FIELDS+animalDrops.size()*DROP_FIELDS);
- state.insert(state.end(),{WORLD_MAGIC,1,static_cast<jint>(worldProps.size()),static_cast<jint>(animals.size()),static_cast<jint>(animalDrops.size()),static_cast<jint>(nextWorldPropId),static_cast<jint>(nextAnimalId),static_cast<jint>(nextAnimalDropId),static_cast<jint>(static_cast<uint32_t>(activeWorldSeed)),static_cast<jint>(static_cast<uint32_t>(activeWorldSeed>>32))});
+ state.insert(state.end(),{WORLD_MAGIC,1,static_cast<jint>(worldProps.size()),static_cast<jint>(animals.size()),static_cast<jint>(animalDrops.size()),static_cast<jint>(nextWorldPropId),static_cast<jint>(nextAnimalId),static_cast<jint>(nextAnimalDropId),static_cast<jint>(static_cast<uint32_t>(persistentWorldSeed)),static_cast<jint>(static_cast<uint32_t>(persistentWorldSeed>>32)),static_cast<jint>(static_cast<uint32_t>(activeWorldSeed)),static_cast<jint>(static_cast<uint32_t>(activeWorldSeed>>32))});
  for(const auto& p:worldProps){state.push_back(static_cast<jint>(p.id));state.push_back(p.modelIndex);state.push_back(persistentFloatBits(p.x));state.push_back(persistentFloatBits(p.z));state.push_back(persistentFloatBits(p.yaw));state.push_back(persistentFloatBits(p.scale));state.push_back(p.opened?1:0);state.push_back(p.harvestHits);state.push_back(p.harvestHitsRequired);}
  for(const auto& a:animals){state.push_back(static_cast<jint>(a.id));state.push_back(a.species);state.push_back(persistentFloatBits(a.x));state.push_back(persistentFloatBits(a.z));state.push_back(persistentFloatBits(a.homeX));state.push_back(persistentFloatBits(a.homeZ));state.push_back(persistentFloatBits(a.yaw));state.push_back(persistentFloatBits(a.health));state.push_back(persistentFloatBits(a.maxHealth));state.push_back(a.state);state.push_back(a.attackCooldown);state.push_back(a.provoked?1:0);state.push_back(persistentFloatBits(a.wanderPhase));state.push_back(persistentFloatBits(a.wanderTargetX));state.push_back(persistentFloatBits(a.wanderTargetZ));state.push_back(a.wanderPauseTicks);state.push_back(a.hasWanderTarget?1:0);state.push_back(persistentFloatBits(a.animationSpeed));}
  for(const auto& d:animalDrops){state.push_back(static_cast<jint>(d.id));state.push_back(persistentFloatBits(d.x));state.push_back(persistentFloatBits(d.z));state.push_back(d.amount);}
@@ -754,7 +755,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  const int propCount=state[2],animalCount=state[3],dropCount=state[4];
  if(propCount<0||propCount>50000||animalCount<0||animalCount>5000||dropCount<0||dropCount>5000)return JNI_FALSE;
  const uint64_t savedSeed=static_cast<uint64_t>(static_cast<uint32_t>(state[8]))|(static_cast<uint64_t>(static_cast<uint32_t>(state[9]))<<32);
- if(savedSeed!=activeWorldSeed)return JNI_FALSE;
+ if(savedSeed!=persistentWorldSeed)return JNI_FALSE;
  const uint64_t expected=HEADER+static_cast<uint64_t>(propCount)*PROP_FIELDS+static_cast<uint64_t>(animalCount)*ANIMAL_FIELDS+static_cast<uint64_t>(dropCount)*DROP_FIELDS;
  if(expected!=static_cast<uint64_t>(length))return JNI_FALSE;
  size_t at=HEADER;
@@ -794,6 +795,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   maxDropId=std::max(maxDropId,d.id);restoredDrops.push_back(d);
  }
  worldProps.swap(restoredProps);animals.swap(restoredAnimals);animalDrops.swap(restoredDrops);
+ activeWorldSeed=static_cast<uint64_t>(static_cast<uint32_t>(state[10]))|(static_cast<uint64_t>(static_cast<uint32_t>(state[11]))<<32);
  nextWorldPropId=std::max(static_cast<uint32_t>(std::max(1,state[5])),maxPropId+1);
  nextAnimalId=std::max(static_cast<uint32_t>(std::max(1,state[6])),maxAnimalId+1);
  nextAnimalDropId=std::max(static_cast<uint32_t>(std::max(1,state[7])),maxDropId+1);
@@ -923,7 +925,7 @@ static void rebuildJoltWorld(){
 }
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){
  nativeWorldInitialized=false;
- activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;
+ activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;persistentWorldSeed=activeWorldSeed;
  {std::lock_guard<std::mutex> lock(bulletMarksMutex);bulletMarks.clear();}
  generateWorldProps(activeWorldSeed);nextAnimalId=1;nextAnimalDropId=1;
  spawnAnimals(activeWorldSeed);rebuildJoltWorld();nativeWorldInitialized=true;
