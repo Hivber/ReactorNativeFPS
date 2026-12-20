@@ -1551,7 +1551,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 asyncResourceLoadInFlight = false;
                 List<int[]> readySets = pendingEntitySets.get(nextResourceAssetIndex);
                 for (int[] entities : readySets) {
-                    scene.addEntities(entities);
+                    boolean shouldAttach = true;
+                    if (firstPersonArmsInstance != null
+                            && Arrays.equals(entities, firstPersonArmsInstance.getEntities())) {
+                        shouldAttach = armsVisible;
+                    } else {
+                        for (FilamentInstance toolInstance : stoneToolInstances) {
+                            if (toolInstance != null && Arrays.equals(entities, toolInstance.getEntities())) {
+                                shouldAttach = weaponVisible;
+                                break;
+                            }
+                        }
+                    }
+                    if (shouldAttach) scene.addEntities(entities);
                     ownedEntitySets.add(entities);
                 }
                 nextResourceAssetIndex++;
