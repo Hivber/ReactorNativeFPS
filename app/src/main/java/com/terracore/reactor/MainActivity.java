@@ -565,7 +565,7 @@ public final class MainActivity extends Activity {
     String encoded=context.getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).getString("world_state_v1",null);
     if(encoded==null||encoded.isEmpty())return;
     byte[] raw=Base64.decode(encoded,Base64.DEFAULT);
-    if(raw.length<40||(raw.length%4)!=0){android.util.Log.e("ReactorFPS-Save","Saved world state has an invalid byte length");return;}
+    if(raw.length<48||(raw.length%4)!=0){android.util.Log.e("ReactorFPS-Save","Saved world state has an invalid byte length");return;}
     ByteBuffer buffer=ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
     int[] state=new int[raw.length/4];for(int i=0;i<state.length;i++)state[i]=buffer.getInt();
     if(!nativeRestorePersistentWorldState(state))android.util.Log.e("ReactorFPS-Save","Saved world state failed validation; deterministic world seed remains active");
