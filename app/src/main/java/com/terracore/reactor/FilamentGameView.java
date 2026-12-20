@@ -217,6 +217,18 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private MaterialInstance bulletDecalMaterialInstance;
     private Texture bulletDecalTexture;
     private final List<BulletDecal> bulletDecals = new ArrayList<>();
+    private static final class BuildingRender {
+        final int entity; final VertexBuffer vertices; final IndexBuffer indices;
+        BuildingRender(int entity, VertexBuffer vertices, IndexBuffer indices) {
+            this.entity = entity; this.vertices = vertices; this.indices = indices;
+        }
+    }
+    private final Map<Integer, BuildingRender> buildingRenders = new HashMap<>();
+    private int[] lastBuildingState;
+    private long lastBuildingPollNanos;
+    private Material stoneBuildingMaterial;
+    private MaterialInstance stoneBuildingMaterialInstance;
+    private Texture stoneBaseColorTexture, stoneArmTexture, stoneAoTexture;
 
     private static final class BulletDecal {
         final int entity;
@@ -394,6 +406,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
         resourceLoader = new ResourceLoader(engine, true);
         initializeBulletDecalResources();
+        initializeStoneBuildingMaterial();
 
         sunLightEntity = EntityManager.get().create();
         LightManager.ShadowOptions sunShadows = new LightManager.ShadowOptions();
@@ -530,6 +543,151 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 bulletDecalMaterialInstance = null;
             }
             if (bulletDecalMaterial != null) { engine.destroyMaterial(bulletDecalMaterial); bulletDecalMaterial = null; }
+        }
+    }
+
+    private Texture loadStoneTexture(String path, boolean srgb) throws Exception {
+        byte[] bytes = readAsset(path);
+        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        if (bitmap == null) throw new IllegalStateException("石材贴图解码失败：" + path);
+        int width = bitmap.getWidth(), height = bitmap.getHeight();
+        int[] pixels = new int[width * height];
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
+        ByteBuffer rgba = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder());
+        for (int color : pixels) {
+            rgba.put((byte)((color >> 16) & 255));
+            rgba.put((byte)((color >> 8) & 255));
+            rgba.put((byte)(color & 255));
+            rgba.put((byte)((color >>> 24) & 255));
+        }
+        rgba.flip();
+        Texture texture = new Texture.Builder().width(width).height(height).levels(1)
+                .sampler(Texture.Sampler.SAMPLER_2D)
+                .format(srgb ? Texture.InternalFormat.SRGB8_A8 : Texture.InternalFormat.RGBA8)
+                .build(engine);
+        texture.setImage(engine, 0, new Texture.PixelBufferDescriptor(
+                rgba, Texture.Format.RGBA, Texture.Type.UBYTE));
+        bitmap.recycle();
+        return texture;
+    }
+
+    private void initializeStoneBuildingMaterial() {
+        try {
+            byte[] bytes = readAsset("filament/materials/stone_building.filamat");
+            stoneBuildingMaterial = new Material.Builder()
+                    .payload(ByteBuffer.wrap(bytes), bytes.length).build(engine);
+            stoneBuildingMaterialInstance = stoneBuildingMaterial.createInstance();
+            stoneBaseColorTexture = loadStoneTexture("textures/building/stone/stone_basecolor.png", true);
+            stoneArmTexture = loadStoneTexture("textures/building/stone/stone_arm.png", false);
+            stoneAoTexture = loadStoneTexture("textures/building/stone/stone_ao.png", false);
+            stoneBuildingMaterialInstance.setParameter("baseColorMap", stoneBaseColorTexture, new TextureSampler());
+            stoneBuildingMaterialInstance.setParameter("armMap", stoneArmTexture, new TextureSampler());
+            stoneBuildingMaterialInstance.setParameter("aoMap", stoneAoTexture, new TextureSampler());
+            Log.i(TAG, "Stone building PBR material loaded from uploaded base color / ARM / AO maps");
+        } catch (Throwable error) {
+            Log.e(TAG, "Stone building material initialization failed", error);
+            if (stoneBuildingMaterialInstance != null) engine.destroyMaterialInstance(stoneBuildingMaterialInstance);
+            if (stoneBuildingMaterial != null) engine.destroyMaterial(stoneBuildingMaterial);
+            if (stoneBaseColorTexture != null) engine.destroyTexture(stoneBaseColorTexture);
+            if (stoneArmTexture != null) engine.destroyTexture(stoneArmTexture);
+            if (stoneAoTexture != null) engine.destroyTexture(stoneAoTexture);
+            stoneBuildingMaterialInstance = null; stoneBuildingMaterial = null;
+            stoneBaseColorTexture = null; stoneArmTexture = null; stoneAoTexture = null;
+        }
+    }
+
+    private void destroyBuildingRenders() {
+        for (BuildingRender render : buildingRenders.values()) {
+            try { scene.removeEntity(render.entity); } catch (Throwable ignored) { }
+            try { engine.destroyEntity(render.entity); } catch (Throwable ignored) { }
+            try { EntityManager.get().destroy(render.entity); } catch (Throwable ignored) { }
+            try { engine.destroyVertexBuffer(render.vertices); } catch (Throwable ignored) { }
+            try { engine.destroyIndexBuffer(render.indices); } catch (Throwable ignored) { }
+        }
+        buildingRenders.clear();
+    }
+
+    private void syncBuildingEntities(long frameTimeNanos) {
+        if (frameTimeNanos - lastBuildingPollNanos < 250_000_000L) return;
+        lastBuildingPollNanos = frameTimeNanos;
+        int[] state = MainActivity.filamentBuildingState();
+        if (state == null || state.length < 3 || state[0] != 0x52425531
+                || state[1] != 1 || state[2] < 0 || state.length != 3 + state[2] * 6) return;
+        if (lastBuildingState != null && Arrays.equals(lastBuildingState, state)) return;
+        destroyBuildingRenders();
+        lastBuildingState = state.clone();
+        if (stoneBuildingMaterialInstance == null) {
+            Log.e(TAG, "Stone building geometry is retained but material is unavailable");
+            return;
+        }
+        for (int i = 0, at = 3; i < state[2]; i++, at += 6) {
+            int id = state[at], type = state[at + 1];
+            float x = Float.intBitsToFloat(state[at + 2]);
+            float z = Float.intBitsToFloat(state[at + 3]);
+            float yaw = Float.intBitsToFloat(state[at + 4]);
+            float baseY = Float.intBitsToFloat(state[at + 5]);
+            if (id <= 0 || type < 0 || type > 1 || !Float.isFinite(x)
+                    || !Float.isFinite(z) || !Float.isFinite(yaw) || !Float.isFinite(baseY)) continue;
+            createStoneBuildingRender(id, type, x, z, yaw, baseY);
+        }
+    }
+
+    private void createStoneBuildingRender(int id, int type, float x, float z, float yaw, float baseY) {
+        final float hx = 1.5f, hy = type == 0 ? 0.125f : 1.5f, hz = type == 0 ? 1.5f : 0.15f;
+        final float c = (float)Math.cos(yaw), sn = (float)Math.sin(yaw);
+        final float[][] normals = {{0,0,1},{0,0,-1},{1,0,0},{-1,0,0},{0,1,0},{0,-1,0}};
+        final float[][][] corners = {
+            {{-hx,-hy,hz},{hx,-hy,hz},{hx,hy,hz},{-hx,hy,hz}},
+            {{hx,-hy,-hz},{-hx,-hy,-hz},{-hx,hy,-hz},{hx,hy,-hz}},
+            {{hx,-hy,hz},{hx,-hy,-hz},{hx,hy,-hz},{hx,hy,hz}},
+            {{-hx,-hy,-hz},{-hx,-hy,hz},{-hx,hy,hz},{-hx,hy,-hz}},
+            {{-hx,hy,hz},{hx,hy,hz},{hx,hy,-hz},{-hx,hy,-hz}},
+            {{-hx,-hy,-hz},{hx,-hy,-hz},{hx,-hy,hz},{-hx,-hy,hz}}
+        };
+        final float[] uv = {0,0, 3,0, 3,3, 0,3};
+        ByteBuffer vertices = ByteBuffer.allocateDirect(24 * 8 * 4).order(ByteOrder.nativeOrder());
+        ByteBuffer indices = ByteBuffer.allocateDirect(36 * 2).order(ByteOrder.nativeOrder());
+        for (int face = 0; face < 6; face++) {
+            float nx = normals[face][0], ny = normals[face][1], nz = normals[face][2];
+            for (int v = 0; v < 4; v++) {
+                float lx = corners[face][v][0], ly = corners[face][v][1], lz = corners[face][v][2];
+                float wx = x + lx * c - lz * sn;
+                float wz = z + lx * sn + lz * c;
+                float wnX = nx * c - nz * sn, wnZ = nx * sn + nz * c;
+                vertices.putFloat(wx).putFloat(baseY + hy + ly).putFloat(wz);
+                vertices.putFloat(wnX).putFloat(ny).putFloat(wnZ);
+                vertices.putFloat(uv[v * 2]).putFloat(uv[v * 2 + 1]);
+            }
+            int base = face * 4;
+            indices.putShort((short)base).putShort((short)(base + 1)).putShort((short)(base + 2));
+            indices.putShort((short)base).putShort((short)(base + 2)).putShort((short)(base + 3));
+        }
+        vertices.flip(); indices.flip();
+        VertexBuffer vb = null; IndexBuffer ib = null; int entity = 0;
+        try {
+            vb = new VertexBuffer.Builder().vertexCount(24).bufferCount(1)
+                    .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 32)
+                    .attribute(VertexBuffer.VertexAttribute.NORMAL, 0, VertexBuffer.AttributeType.FLOAT3, 12, 32)
+                    .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 24, 32)
+                    .build(engine);
+            vb.setBufferAt(engine, 0, vertices);
+            ib = new IndexBuffer.Builder().indexCount(36)
+                    .bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine);
+            ib.setBuffer(engine, indices);
+            entity = EntityManager.get().create();
+            new RenderableManager.Builder(1)
+                    .boundingBox(new Box(new float[]{x, baseY + hy, z}, new float[]{hx + hz, hy, hx + hz}))
+                    .material(0, stoneBuildingMaterialInstance)
+                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib)
+                    .castShadows(true).receiveShadows(true)
+                    .build(engine, entity);
+            scene.addEntity(entity);
+            buildingRenders.put(id, new BuildingRender(entity, vb, ib));
+        } catch (Throwable error) {
+            Log.e(TAG, "Stone building mesh creation failed id=" + id, error);
+            if (entity != 0) { try { engine.destroyEntity(entity); } catch (Throwable ignored) { } try { EntityManager.get().destroy(entity); } catch (Throwable ignored) { } }
+            if (vb != null) try { engine.destroyVertexBuffer(vb); } catch (Throwable ignored) { }
+            if (ib != null) try { engine.destroyIndexBuffer(ib); } catch (Throwable ignored) { }
         }
     }
 
@@ -1563,6 +1721,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
         syncBulletDecals(MainActivity.filamentShotEventCount());
         syncCollectedWorldProps();
+        syncBuildingEntities(frameTimeNanos);
         syncAnimalEntities(deltaSeconds);
         syncSelectedStoneTool();
         if (selectedStoneTool == 2) setWeaponTransform(0.0f);
@@ -1732,6 +1891,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     asyncResourceLoadInFlight = false;
                 }
                 clearBulletDecals();
+                destroyBuildingRenders();
                 for (int[] entities : ownedEntitySets) {
                     try { scene.removeEntities(entities); } catch (Throwable ignored) { }
                 }
@@ -1748,6 +1908,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (bulletDecalMaterialInstance != null) engine.destroyMaterialInstance(bulletDecalMaterialInstance);
                 if (bulletDecalMaterial != null) engine.destroyMaterial(bulletDecalMaterial);
                 if (bulletDecalTexture != null) engine.destroyTexture(bulletDecalTexture);
+                if (stoneBuildingMaterialInstance != null) engine.destroyMaterialInstance(stoneBuildingMaterialInstance);
+                if (stoneBuildingMaterial != null) engine.destroyMaterial(stoneBuildingMaterial);
+                if (stoneBaseColorTexture != null) engine.destroyTexture(stoneBaseColorTexture);
+                if (stoneArmTexture != null) engine.destroyTexture(stoneArmTexture);
+                if (stoneAoTexture != null) engine.destroyTexture(stoneAoTexture);
                 bulletDecalMaterialInstance = null; bulletDecalMaterial = null; bulletDecalTexture = null;
                 if (indirectLight != null) engine.destroyIndirectLight(indirectLight);
                 if (iblCubemap != null) engine.destroyTexture(iblCubemap);
