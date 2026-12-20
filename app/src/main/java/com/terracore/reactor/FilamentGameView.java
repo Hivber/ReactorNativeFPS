@@ -696,9 +696,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             ib.setBuffer(engine, indices);
             entity = EntityManager.get().create();
             new RenderableManager.Builder(1)
-                    .boundingBox(new Box(new float[]{x, baseY + hy, z}, new float[]{hx + hz, hy, hx + hz}))
+                    .boundingBox(new Box(x, baseY + hy, z, hx + hz, hy, hx + hz))
                     .material(0, stoneBuildingMaterialInstance)
-                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib)
+                    .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 36)
                     .castShadows(true).receiveShadows(true)
                     .build(engine, entity);
             scene.addEntity(entity);
