@@ -155,7 +155,7 @@ static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGME
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(1.25f,std::max(-1.25f,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,cameraFovCurrent);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 
 struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;};
-struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float trunkCenterX=0.f,trunkCenterY=0.f,trunkCenterZ=0.f,trunkHalfX=0.f,trunkHalfY=0.f,trunkHalfZ=0.f;bool trunkReady=false;};
+struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float baseCenterX=0.f,baseCenterZ=0.f;bool baseCenterReady=false;};
 static constexpr float TREE_TRUNK_COLLIDER_RADIUS=0.36f;
 static constexpr float TREE_GROUND_SINK=0.12f;
 static constexpr float TREE_COLLIDER_HEIGHT_RATIO=0.72f;
@@ -248,52 +248,29 @@ static float propRandom01(uint64_t& state){return (float)((nextPropRandom(state)
 static float propRange(uint64_t& state,float lo,float hi){return lo+(hi-lo)*propRandom01(state);}
 static void preparePropModels(){
  for(auto& info:propModelInfo){
-  if(info.ready)continue; // Bounds already registered from Filament's parsed glTF asset.
-  GLBColliderBox boxes[64];int count=glbGetModelColliderBoxes(info.name,boxes,64);if(count<=0){info.ready=false;LOGI("world prop model bounds unavailable: %s",info.name);continue;}
+  if(info.ready)continue; // Filament has already supplied the exact render bounds.
+  GLBColliderBox boxes[64];
+  const int count=glbGetModelColliderBoxes(info.name,boxes,64);
+  if(count<=0){info.ready=false;LOGI("ERROR world prop geometry unavailable: %s",info.name);continue;}
   float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
-  for(int i=0;i<std::min(count,64);i++){minX=std::min(minX,boxes[i].minX);maxX=std::max(maxX,boxes[i].maxX);minY=std::min(minY,boxes[i].minY);maxY=std::max(maxY,boxes[i].maxY);minZ=std::min(minZ,boxes[i].minZ);maxZ=std::max(maxZ,boxes[i].maxZ);}
-  float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("world prop model has invalid bounds: %s",info.name);continue;}
-  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;if(glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ)){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfY=(maxY-minY)*.5f,halfZ=(maxZ-minZ)*.5f;info.halfX=halfX;info.halfY=halfY;info.halfZ=halfZ;info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.trunkReady=false;
-  if(strcmp(info.name,"leaf_tree")==0||strcmp(info.name,"pine_tree")==0||strcmp(info.name,"sakura_tree")==0){
-   // Keep the render/ground anchor independent from the trunk collider. The old
-   // code replaced the model anchor with the trunk center, lifting or burying
-   // assets whose trunk mesh did not start at the lowest ground-contact vertex.
-   float bestScore=1e30f;
-   for(int bi=0;bi<std::min(count,64);++bi){
-    const auto& b=boxes[bi];
-    const float bx=b.maxX-b.minX,by=b.maxY-b.minY,bz=b.maxZ-b.minZ;
-    const float bottomOffset=b.minY-minY;
-    if(!std::isfinite(bx)||!std::isfinite(by)||!std::isfinite(bz))continue;
-    // A trunk must start close to the actual model base, extend vertically,
-    // and remain narrow compared with the complete tree. This rejects canopy
-    // primitives and thin branches that do not reach the ground.
-    if(by<height*.22f||by>height*.88f||bottomOffset>height*.16f)continue;
-    if(bx<=.005f||bz<=.005f||bx>height*.12f||bz>height*.12f)continue;
-    const float score=(bx*bz)*(1.0f+bottomOffset/height);
-    if(score<bestScore){
-     bestScore=score;
-     info.trunkCenterX=(b.minX+b.maxX)*.5f;
-     info.trunkCenterY=(b.minY+b.maxY)*.5f;
-     info.trunkCenterZ=(b.minZ+b.maxZ)*.5f;
-     info.trunkHalfX=bx*.5f;
-     info.trunkHalfY=by*.5f;
-     info.trunkHalfZ=bz*.5f;
-     info.trunkReady=true;
-    }
-   }
-   if(!info.trunkReady){
-    // Conservative fallback derived from the authored tree width; never use
-    // a fixed 0.10/0.18 local-unit minimum that expands with model scaling.
-    info.trunkCenterX=info.centerX;
-    info.trunkCenterY=info.minY+height*.40f;
-    info.trunkCenterZ=info.centerZ;
-    info.trunkHalfX=std::max(.012f,std::min(halfX*.055f,height*.012f));
-    info.trunkHalfY=height*.40f;
-    info.trunkHalfZ=std::max(.012f,std::min(halfZ*.055f,height*.012f));
-    info.trunkReady=true;
-    LOGI("tree trunk collider conservative fallback enabled: %s",info.name);
-   }
+  for(int i=0;i<std::min(count,64);i++){
+   minX=std::min(minX,boxes[i].minX);maxX=std::max(maxX,boxes[i].maxX);
+   minY=std::min(minY,boxes[i].minY);maxY=std::max(maxY,boxes[i].maxY);
+   minZ=std::min(minZ,boxes[i].minZ);maxZ=std::max(maxZ,boxes[i].maxZ);
   }
+  const float height=maxY-minY;
+  if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("ERROR invalid world prop geometry bounds: %s",info.name);continue;}
+  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
+  const bool tree=strcmp(info.name,"leaf_tree")==0||strcmp(info.name,"pine_tree")==0||strcmp(info.name,"sakura_tree")==0;
+  float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;
+  const bool hasGroundAnchor=glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ);
+  if(tree&&!hasGroundAnchor){info.ready=false;info.baseCenterReady=false;LOGI("ERROR tree CPU geometry scan has no valid base support anchor: %s",info.name);continue;}
+  if(hasGroundAnchor){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}
+  info.baseScale=info.targetHeight/height;
+  info.halfX=(maxX-minX)*.5f;info.halfY=(maxY-minY)*.5f;info.halfZ=(maxZ-minZ)*.5f;
+  info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;
+  info.radiusXZ=sqrtf(info.halfX*info.halfX+info.halfZ*info.halfZ);
+  if(tree){info.baseCenterX=groundX;info.baseCenterZ=groundZ;info.baseCenterReady=true;}
   info.ready=true;
   LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
  }
@@ -473,60 +450,67 @@ static void shoot(){
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
-
-
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetModelBounds(JNIEnv* env,jclass,jstring jname,jfloat minX,jfloat minY,jfloat minZ,jfloat maxX,jfloat maxY,jfloat maxZ){
- if(!jname)return;
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeScanModelGeometry(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){
+ if(!jname||!jdata)return JNI_FALSE;
  const char* name=env->GetStringUTFChars(jname,nullptr);
- if(!name)return;
+ if(!name)return JNI_FALSE;
+ const jsize length=env->GetArrayLength(jdata);
+ if(length<=0){LOGI("ERROR empty GLB data for CPU scan: %s",name);env->ReleaseStringUTFChars(jname,name);return JNI_FALSE;}
+ std::vector<unsigned char> bytes(static_cast<size_t>(length));
+ env->GetByteArrayRegion(jdata,0,length,reinterpret_cast<jbyte*>(bytes.data()));
+ if(env->ExceptionCheck()){env->ReleaseStringUTFChars(jname,name);return JNI_FALSE;}
+ char message[256]={0};
+ const bool ok=glbScanModelGeometry(name,bytes.data(),bytes.size(),message,sizeof(message));
+ LOGI("%s CPU-only GLB geometry scan: %s: %s",ok?"PASS":"ERROR",name,message);
+ env->ReleaseStringUTFChars(jname,name);
+ return ok?JNI_TRUE:JNI_FALSE;
+}
+
+
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetModelBounds(JNIEnv* env,jclass,jstring jname,jfloat minX,jfloat minY,jfloat minZ,jfloat maxX,jfloat maxY,jfloat maxZ){
+ if(!jname)return JNI_FALSE;
+ const char* name=env->GetStringUTFChars(jname,nullptr);
+ if(!name)return JNI_FALSE;
+ bool registered=false;
  for(auto& info:propModelInfo){
   if(strcmp(info.name,name)!=0)continue;
   const float height=maxY-minY;
-  if(height>.001f&&std::isfinite(height)){
-   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
-   float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;
-   const bool tree=strcmp(name,"leaf_tree")==0||strcmp(name,"pine_tree")==0||strcmp(name,"sakura_tree")==0;
-   if(glbGetModelGroundAnchor(name,&groundX,&groundY,&groundZ)){
-    info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;
-   }
-   info.baseScale=info.targetHeight/height;
-   info.halfX=(maxX-minX)*.5f;info.halfY=height*.5f;info.halfZ=(maxZ-minZ)*.5f;
-   info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;
-   info.radiusXZ=sqrtf(info.halfX*info.halfX+info.halfZ*info.halfZ);
-   if(tree){
-    info.trunkReady=false;
-    GLBColliderBox boxes[64];const int count=glbGetModelColliderBoxes(name,boxes,64);
-    float bestScore=1e30f;
-    for(int bi=0;bi<std::min(count,64);++bi){
-     const auto& b=boxes[bi];
-     const float bx=b.maxX-b.minX,by=b.maxY-b.minY,bz=b.maxZ-b.minZ;
-     const float bottomOffset=b.minY-minY;
-     if(!std::isfinite(bx)||!std::isfinite(by)||!std::isfinite(bz))continue;
-     if(by<height*.22f||by>height*.88f||bottomOffset>height*.16f)continue;
-     if(bx<=.005f||bz<=.005f||bx>height*.12f||bz>height*.12f)continue;
-     const float score=(bx*bz)*(1.0f+bottomOffset/height);
-     if(score<bestScore){
-      bestScore=score;info.trunkCenterX=(b.minX+b.maxX)*.5f;info.trunkCenterY=(b.minY+b.maxY)*.5f;info.trunkCenterZ=(b.minZ+b.maxZ)*.5f;
-      info.trunkHalfX=bx*.5f;info.trunkHalfY=by*.5f;info.trunkHalfZ=bz*.5f;info.trunkReady=true;
-     }
-    }
-    if(!info.trunkReady){
-     info.trunkCenterX=info.centerX;info.trunkCenterY=info.minY+height*.40f;info.trunkCenterZ=info.centerZ;
-     info.trunkHalfX=std::max(.012f,std::min(info.halfX*.055f,height*.012f));
-     info.trunkHalfY=height*.40f;info.trunkHalfZ=std::max(.012f,std::min(info.halfZ*.055f,height*.012f));
-     info.trunkReady=true;
-     LOGI("tree trunk collider fallback enabled: %s",name);
-    }
-    LOGI("tree geometry anchors scanned: %s ground=(%.3f,%.3f,%.3f) trunk=(%.3f,%.3f,%.3f) half=(%.3f,%.3f,%.3f)",
-      name,info.centerX,info.minY,info.centerZ,info.trunkCenterX,info.trunkCenterY,info.trunkCenterZ,
-      info.trunkHalfX,info.trunkHalfY,info.trunkHalfZ);
-   }
-   info.ready=true;
-   LOGI("Filament model bounds registered: %s height=%.3f scale=%.4f",name,height,info.baseScale);
+  if(!(height>.001f)||!std::isfinite(height)){
+   info.ready=false;info.baseCenterReady=false;
+   LOGI("ERROR Filament supplied invalid model bounds: %s",name);
+   break;
   }
+  const bool tree=strcmp(name,"leaf_tree")==0||strcmp(name,"pine_tree")==0||strcmp(name,"sakura_tree")==0;
+  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
+  if(tree){
+   float groundX=0.f,groundY=0.f,groundZ=0.f;
+   GLBColliderBox boxes[64];
+   const int boxCount=glbGetModelColliderBoxes(name,boxes,64);
+   if(boxCount<=0||!glbGetModelGroundAnchor(name,&groundX,&groundY,&groundZ)){
+    info.ready=false;info.baseCenterReady=false;
+    LOGI("ERROR tree geometry registration refused: scan boxes=%d and ground anchor must both be valid (%s)",boxCount,name);
+    break;
+   }
+   info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;
+   info.baseCenterX=groundX;info.baseCenterZ=groundZ;info.baseCenterReady=true;
+   LOGI("Tree base support derived from GLB vertices: %s anchor=(%.5f,%.5f,%.5f) primitives=%d",
+        name,groundX,groundY,groundZ,boxCount);
+  }else{
+   info.baseCenterReady=false;
+  }
+  info.baseScale=info.targetHeight/height;
+  info.halfX=(maxX-minX)*.5f;info.halfY=height*.5f;info.halfZ=(maxZ-minZ)*.5f;
+  info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;
+  info.radiusXZ=sqrtf(info.halfX*info.halfX+info.halfZ*info.halfZ);
+  info.ready=true;
+  registered=true;
+  LOGI("Filament model bounds registered: %s height=%.3f scale=%.4f",name,height,info.baseScale);
   break;
  }
  env->ReleaseStringUTFChars(jname,name);
+ if(!registered)LOGI("ERROR no native world-prop registration matched Filament model: %s",name);
+ return registered?JNI_TRUE:JNI_FALSE;
 }
 
 static void rebuildJoltWorld(){
@@ -556,8 +540,9 @@ static void rebuildJoltWorld(){
    const float halfHeight=(colliderHeight+TREE_GROUND_SINK)*0.5f;
    const float centerY=groundY+(colliderHeight-TREE_GROUND_SINK)*0.5f;
    const float c=cosf(prop.yaw),sn=sinf(prop.yaw);
-   const float localTrunkX=info.trunkCenterX-info.centerX;
-   const float localTrunkZ=info.trunkCenterZ-info.centerZ;
+   if(!info.baseCenterReady){LOGI("ERROR tree collision has no scanned base support center: %s",info.name);physicsWorldShutdown();return;}
+   const float localTrunkX=info.baseCenterX-info.centerX;
+   const float localTrunkZ=info.baseCenterZ-info.centerZ;
    const float trunkWorldX=prop.x+s*(c*localTrunkX+sn*localTrunkZ);
    const float trunkWorldZ=prop.z+s*(-sn*localTrunkX+c*localTrunkZ);
    if(physicsWorldAddStaticCylinder(trunkWorldX,centerY,trunkWorldZ,
