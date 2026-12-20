@@ -106,8 +106,8 @@ static V3 sub(V3 a,V3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 static V3 cross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(s,f);M4 m=ident();m.v[0]=s.x;m.v[1]=u.x;m.v[2]=-f.x;m.v[4]=s.y;m.v[5]=u.y;m.v[6]=-f.y;m.v[8]=s.z;m.v[9]=u.z;m.v[10]=-f.z;m.v[12]=-(s.x*e.x+s.y*e.y+s.z*e.z);m.v[13]=-(u.x*e.x+u.y*e.y+u.z*e.z);m.v[14]=f.x*e.x+f.y*e.y+f.z*e.z;return m;}
 static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
-static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0;
-static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0};static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=true;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;
+static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
+static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0};static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=true;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;
 static float simulationAccumulator=0.f;
 // Camera-only feedback: never feeds back into player physics or jump parameters.
 static float cameraFovCurrent=1.18f,cameraImpactOffset=0.0f;
@@ -154,7 +154,7 @@ static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSourc
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(1.25f,std::max(-1.25f,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,cameraFovCurrent);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 
-struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;};
+struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;int harvestHits=0;int harvestHitsRequired=0;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float baseCenterX=0.f,baseCenterZ=0.f;bool baseCenterReady=false;};
 static constexpr float TREE_TRUNK_COLLIDER_RADIUS=0.36f;
 static constexpr float TREE_GROUND_SINK=0.12f;
@@ -185,7 +185,11 @@ static std::vector<WorldProp> worldProps;
 static uint32_t nextWorldPropId=1;
 static std::atomic<int> pickupEventCount{0};
 static void rebuildJoltWorld();
-static bool isInteractableModel(int model){return model==1||model==2||model==6||model==7||model==17||model==18;}
+static uint64_t activeWorldSeed=0;
+static float propRandom01(uint64_t& state);
+static bool isHarvestableModel(int model){return model==3||model==4||model==5||(model>=11&&model<=13);}
+static bool isInteractableModel(int model){return model==1||model==2||model==6||model==7||model==17||model==18||isHarvestableModel(model);}
+static int resourceRandom(int minimum,int maximum){if(maximum<=minimum)return minimum;return minimum+static_cast<int>(propRandom01(activeWorldSeed)*(maximum-minimum+1));}
 static bool findTargetProp(size_t& best,float& bestDistance){
  best=worldProps.size();bestDistance=5.5f;
  const float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
@@ -212,8 +216,14 @@ static bool findTargetProp(size_t& best,float& bestDistance){
   const float dx=(c*rayDir.x-s*rayDir.z)/scaleValue;
   const float dy=rayDir.y/scaleValue;
   const float dz=(s*rayDir.x+c*rayDir.z)/scaleValue;
-  const float mins[3]={info.boundsCenterX-info.halfX,info.boundsCenterY-info.halfY,info.boundsCenterZ-info.halfZ};
-  const float maxs[3]={info.boundsCenterX+info.halfX,info.boundsCenterY+info.halfY,info.boundsCenterZ+info.halfZ};
+  float mins[3]={info.boundsCenterX-info.halfX,info.boundsCenterY-info.halfY,info.boundsCenterZ-info.halfZ};
+  float maxs[3]={info.boundsCenterX+info.halfX,info.boundsCenterY+info.halfY,info.boundsCenterZ+info.halfZ};
+  if(model>=11&&model<=13&&info.baseCenterReady){
+   const float localRadius=(TREE_TRUNK_COLLIDER_RADIUS*1.25f)/scaleValue;
+   mins[0]=info.baseCenterX-localRadius;maxs[0]=info.baseCenterX+localRadius;
+   mins[2]=info.baseCenterZ-localRadius;maxs[2]=info.baseCenterZ+localRadius;
+   mins[1]=info.minY;maxs[1]=info.minY+(info.halfY*2.0f*0.72f);
+  }
   const float origins[3]={ox,oy,oz},dirs[3]={dx,dy,dz};
   float nearT=0.f,farT=bestDistance;bool hit=true;
   for(int axis=0;axis<3;axis++){
@@ -228,7 +238,34 @@ static bool findTargetProp(size_t& best,float& bestDistance){
 }
 static void tryInteractTarget(){
  size_t best;float hitDistance;if(!findTargetProp(best,hitDistance))return;
- WorldProp& prop=worldProps[best];if(prop.opened)return;prop.opened=true;
+ WorldProp& prop=worldProps[best];if(prop.opened)return;
+ if(isHarvestableModel(prop.modelIndex)){
+  const int model=prop.modelIndex;
+  const int amount=resourceRandom(1,2);
+  if(model==3){inventoryStone+=amount;hudStone.store(inventoryStone);}
+  else if(model==4){inventoryIronOre+=amount;hudIronOre.store(inventoryIronOre);}
+  else if(model==5){inventoryCoal+=amount;hudCoal.store(inventoryCoal);}
+  else{inventoryWood+=amount;hudWood.store(inventoryWood);}
+  ++prop.harvestHits;
+  const int hits=prop.harvestHits,required=prop.harvestHitsRequired;
+  const bool depleted=hits>=required;
+  int bonus=0;
+  if(depleted){
+   bonus=resourceRandom(3,6);
+   if(model==3){inventoryStone+=bonus;hudStone.store(inventoryStone);}
+   else if(model==4){inventoryIronOre+=bonus;hudIronOre.store(inventoryIronOre);}
+   else if(model==5){inventoryCoal+=bonus;hudCoal.store(inventoryCoal);}
+   else{inventoryWood+=bonus;hudWood.store(inventoryWood);}
+   const uint32_t removedId=prop.id;
+   LOGI("resource node depleted: id=%u model=%d hits=%d bonus=%d",removedId,model,hits,bonus);
+   worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
+   rebuildJoltWorld();
+  }
+  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
+  LOGI("resource harvest: model=%d hit=%d/%d amount=%d bonus=%d distance=%.2f",model,hits,required,amount,bonus,hitDistance);
+  return;
+ }
+ prop.opened=true;
  switch(prop.modelIndex){
   case 1: reserveAmmo=std::min(240,reserveAmmo+30);hudReserve.store(reserveAmmo);break;
   case 2: inventoryIronOre+=2;inventoryCoal+=2;foodSupplies=std::min(20,foodSupplies+1);waterSupplies=std::min(20,waterSupplies+1);break;
@@ -242,7 +279,6 @@ static void tryInteractTarget(){
  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
  LOGI("container interaction complete: model=%d distance=%.2f",prop.modelIndex,hitDistance);
 }
-static uint64_t activeWorldSeed=0;
 static uint64_t nextPropRandom(uint64_t& state){if(state==0)state=0x9e3779b97f4a7c15ULL;state^=state>>12;state^=state<<25;state^=state>>27;return state*2685821657736338717ULL;}
 static float propRandom01(uint64_t& state){return (float)((nextPropRandom(state)>>40)&0xffffffu)/16777216.0f;}
 static float propRange(uint64_t& state,float lo,float hi){return lo+(hi-lo)*propRandom01(state);}
@@ -305,7 +341,9 @@ static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,flo
    if(tree&&!isTerrainOnlyTreePlacement(x,z))continue;
    bool clear=true;for(const auto& old:worldProps){float dx=x-old.x,dz=z-old.z;if(dx*dx+dz*dz<4.0f*4.0f){clear=false;break;}}
    if(!clear)continue;
-   worldProps.push_back({nextWorldPropId++,modelIndex,x,z,propRange(rng,0.f,6.2831853f),propRange(rng,.92f,1.08f)});placed=true;
+   WorldProp prop{nextWorldPropId++,modelIndex,x,z,propRange(rng,0.f,6.2831853f),propRange(rng,.92f,1.08f)};
+   if(isHarvestableModel(modelIndex))prop.harvestHitsRequired=(modelIndex>=11&&modelIndex<=13)?resourceRandom(5,7):resourceRandom(4,6);
+   worldProps.push_back(prop);placed=true;
   }
  }
 }
@@ -699,7 +737,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  env->SetFloatArrayRegion(out,0,count*10,values.data());return out;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTargetProp(JNIEnv* env,jclass){
- jfloat values[9]={-1.f,0,0,0,0,0,0,0,0};size_t best;float distance;
+ jfloat values[11]={-1.f,0,0,0,0,0,0,0,0,0,0};size_t best;float distance;
  if(findTargetProp(best,distance)){
   const WorldProp& prop=worldProps[best];const PropModelInfo& info=propModelInfo[prop.modelIndex];
   const float sc=info.baseScale*prop.scale,c=cosf(prop.yaw),s=sinf(prop.yaw);
@@ -708,8 +746,9 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
   values[2]=landscapeHeight(prop.x,prop.z)+sc*(info.boundsCenterY-info.minY);
   values[3]=prop.z+sc*(-s*(info.boundsCenterX-info.centerX)+c*(info.boundsCenterZ-info.centerZ));
   values[4]=info.halfX*sc;values[5]=info.halfY*sc;values[6]=info.halfZ*sc;values[7]=prop.yaw;values[8]=prop.opened?1.f:0.f;
+  values[9]=static_cast<jfloat>(prop.harvestHits);values[10]=static_cast<jfloat>(prop.harvestHitsRequired);
  }
- jfloatArray out=env->NewFloatArray(9);if(out)env->SetFloatArrayRegion(out,0,9,values);return out;
+ jfloatArray out=env->NewFloatArray(11);if(out)env->SetFloatArrayRegion(out,0,11,values);return out;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBulletMarks(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> lock(bulletMarksMutex);
@@ -720,8 +759,8 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeUseItem(JNIEnv*,jclass,jint item){if(item==4&&foodSupplies>0){foodSupplies--;playerHunger=std::min(100,playerHunger+35);hudFood.store(foodSupplies);hudHunger.store(playerHunger);return JNI_TRUE;}if(item==5&&waterSupplies>0){waterSupplies--;playerThirst=std::min(100,playerThirst+40);hudWater.store(waterSupplies);hudThirst.store(playerThirst);return JNI_TRUE;}return JNI_FALSE;}
-extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[12]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load()};jintArray out=env->NewIntArray(12);if(out)env->SetIntArrayRegion(out,0,12,values);return out;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStatsInto(JNIEnv* env,jclass,jintArray out){if(!out||env->GetArrayLength(out)<12)return;jint values[12]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load()};env->SetIntArrayRegion(out,0,12,values);}
+extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[13]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load()};jintArray out=env->NewIntArray(13);if(out)env->SetIntArrayRegion(out,0,13,values);return out;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStatsInto(JNIEnv* env,jclass,jintArray out){if(!out||env->GetArrayLength(out)<13)return;jint values[13]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load()};env->SetIntArrayRegion(out,0,13,values);}
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainVertices(JNIEnv* env,jclass){size_t n=landscapeVertexFloatCount();jfloatArray out=env->NewFloatArray((jsize)n);if(out&&n) {std::vector<jfloat> data(n);landscapeCopyVertices(data.data(),n);env->SetFloatArrayRegion(out,0,(jsize)n,data.data());}return out;}
 
