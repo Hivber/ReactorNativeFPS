@@ -587,10 +587,11 @@ static void shoot(){
  V3 point{},normal{};const bool worldHit=raycastBulletImpact(origin,shotDirection,point,normal);
  const float worldDistance=worldHit?sqrtf((point.x-origin.x)*(point.x-origin.x)+(point.y-origin.y)*(point.y-origin.y)+(point.z-origin.z)*(point.z-origin.z)):100000.f;
  if(animalHit&&animalDistance<worldDistance){
-  AnimalEntity& animal=animals[animalIndex];animal.provoked=true;const int damage=static_cast<int>(std::min(34.f,animal.health));
-  animal.health=std::max(0.f,animal.health-(float)damage);
-  pushCombatEvent(animal.health<=0.f?1:0,damage,animalPoint.x,animalPoint.y,animalPoint.z);
-  LOGI("animal hit: species=%d damage=%d health=%.1f/%.1f",animal.species,damage,animal.health,animal.maxHealth);
+  AnimalEntity& animal=animals[animalIndex];animal.provoked=true;const float damage=std::min(34.f,animal.health);
+   animal.health=std::max(0.f,animal.health-damage);
+   const int damageDisplay=std::max(1,static_cast<int>(ceilf(damage)));
+   pushCombatEvent(animal.health<=0.f?1:0,damageDisplay,animalPoint.x,animalPoint.y,animalPoint.z);
+   LOGI("animal hit: species=%d damage=%d health=%.1f/%.1f",animal.species,damageDisplay,animal.health,animal.maxHealth);
   if(animal.health<=0.f){
    const int meat=animal.species==3?3:(animal.species==2?2:1);
    animalDrops.push_back({nextAnimalDropId++,animal.x,animal.z,meat});
@@ -749,48 +750,71 @@ static void spawnAnimals(uint64_t seed){
  }
  LOGI("animal population initialized: %zu entities in fixed seed-based habitat regions",animals.size());
 }
+static float animalAngleDelta(float target,float current){
+  return atan2f(sinf(target-current),cosf(target-current));
+}
+static void turnAnimalToward(AnimalEntity& a,float targetYaw){
+  const float delta=animalAngleDelta(targetYaw,a.yaw);
+  const float maxTurn=0.12f;
+  a.yaw+=std::max(-maxTurn,std::min(maxTurn,delta));
+  if(std::fabs(delta)<0.012f)a.yaw=targetYaw;
+  if(a.yaw>3.14159265f)a.yaw-=6.2831853f;
+  else if(a.yaw< -3.14159265f)a.yaw+=6.2831853f;
+}
 static void updateAnimals(){
- constexpr float TAU=6.28318530718f;
- for(size_t i=0;i<animals.size();++i){
-  AnimalEntity& a=animals[i];if(a.attackCooldown>0)--a.attackCooldown;
-  const float dx=px-a.x,dz=pz-a.z,dist=sqrtf(dx*dx+dz*dz);
-  const float homeDx=a.homeX-a.x,homeDz=a.homeZ-a.z,homeDist=sqrtf(homeDx*homeDx+homeDz*homeDz);
-  const bool passive=a.species<=1;
-  const float territoryRadius=a.species==3?10.f:(a.species==2?14.f:12.f);
-  const bool returning=homeDist>territoryRadius;
-  const bool flee=!returning&&passive&&(dist<10.f||a.provoked);
-  const bool predatorChase=!returning&&!passive&&((a.species==2&&dist<8.f)||(a.species==3&&(dist<6.f||a.provoked)));
-  if(returning){
-   a.state=0;a.animationSpeed=1.0f;
-   const float inv=1.f/std::max(.001f,homeDist);
-   const float speed=homeDist>territoryRadius*1.8f?.085f:.045f;
-   a.x+=homeDx*inv*speed;a.z+=homeDz*inv*speed;a.yaw=atan2f(homeDx,homeDz);
-  }else if(flee){
-   a.state=1;a.animationSpeed=2.15f;
-   const float inv=1.f/std::max(.001f,dist),vx=-dx*inv,vz=-dz*inv;
-   const float speed=a.species==1?.155f:.125f;
-   a.x+=vx*speed;a.z+=vz*speed;a.yaw=atan2f(vx,vz);
-  }else if(predatorChase){
-   a.state=2;a.animationSpeed=1.55f;
-   const float inv=1.f/std::max(.001f,dist);const float speed=a.species==3?.075f:.115f;
-   a.x+=dx*inv*speed;a.z+=dz*inv*speed;a.yaw=atan2f(dx,dz);
-   if(dist<1.65f&&a.attackCooldown==0){
-    const int damage=a.species==3?18:10;playerHealth=std::max(0,playerHealth-damage);hudHealth.store(playerHealth,std::memory_order_relaxed);
-    healthRegenDelay=480;a.attackCooldown=a.species==3?105:75;
-    pushCombatEvent(2,damage,px,landscapeHeight(px,pz)+1.1f,pz);
-    LOGI("animal attack: species=%d player_damage=%d player_health=%d",a.species,damage,playerHealth);
+  constexpr float TAU=6.28318530718f;
+  constexpr float PREDATOR_KEEP_DISTANCE=1.95f;
+  for(size_t i=0;i<animals.size();++i){
+   AnimalEntity& a=animals[i];if(a.attackCooldown>0)--a.attackCooldown;
+   const float dx=px-a.x,dz=pz-a.z,dist=sqrtf(dx*dx+dz*dz);
+   const float homeDx=a.homeX-a.x,homeDz=a.homeZ-a.z,homeDist=sqrtf(homeDx*homeDx+homeDz*homeDz);
+   const bool passive=a.species<=1;
+   const float territoryRadius=a.species==3?10.f:(a.species==2?14.f:12.f);
+   const bool returning=homeDist>territoryRadius;
+   const bool flee=!returning&&passive&&(dist<10.f||(a.provoked&&dist<18.f));
+   const bool predatorChase=!returning&&!passive&&((a.species==2&&dist<8.f)||(a.species==3&&dist<6.f));
+   float moveX=0.f,moveZ=0.f;
+   if(returning){
+    a.state=0;a.animationSpeed=1.0f;
+    const float inv=1.f/std::max(.001f,homeDist);
+    const float speed=homeDist>territoryRadius*1.8f?.085f:.045f;
+    moveX=homeDx*inv*speed;moveZ=homeDz*inv*speed;
+   }else if(flee){
+    a.state=1;a.animationSpeed=2.15f;
+    const float inv=1.f/std::max(.001f,dist);
+    const float speed=a.species==1?.155f:.125f;
+    moveX=-dx*inv*speed;moveZ=-dz*inv*speed;
+   }else if(predatorChase){
+    a.state=2;a.animationSpeed=1.55f;
+    // Stop at a combat standoff distance instead of moving onto the player's origin.
+    if(dist>PREDATOR_KEEP_DISTANCE){
+     const float inv=1.f/std::max(.001f,dist);
+     const float speed=std::min(a.species==3?.075f:.115f,dist-PREDATOR_KEEP_DISTANCE);
+     moveX=dx*inv*speed;moveZ=dz*inv*speed;
+    }
+    if(dist<2.25f&&a.attackCooldown==0){
+     const int damage=a.species==3?18:10;playerHealth=std::max(0,playerHealth-damage);hudHealth.store(playerHealth,std::memory_order_relaxed);
+     healthRegenDelay=480;a.attackCooldown=a.species==3?105:75;
+     pushCombatEvent(2,damage,px,landscapeHeight(px,pz)+1.1f,pz);
+     LOGI("animal attack: species=%d player_damage=%d player_health=%d",a.species,damage,playerHealth);
+    }
+   }else{
+    a.state=0;a.animationSpeed=1.0f;
+    a.wanderPhase+=0.010f+static_cast<float>(a.species)*0.0015f;
+    if(a.wanderPhase>=TAU)a.wanderPhase-=TAU;
+    const float wanderX=sinf(a.wanderPhase),wanderZ=cosf(a.wanderPhase);
+    const float speed=a.species==1?.025f:(a.species==0?.019f:(a.species==2?.030f:.022f));
+    moveX=wanderX*speed;moveZ=wanderZ*speed;
    }
-  }else{
-   a.state=0;a.animationSpeed=1.0f;
-   a.wanderPhase+=0.010f+static_cast<float>(a.species)*0.0015f;
-   if(a.wanderPhase>=TAU)a.wanderPhase-=TAU;
-   const float wanderX=sinf(a.wanderPhase),wanderZ=cosf(a.wanderPhase);
-   const float speed=a.species==1?.025f:(a.species==0?.019f:(a.species==2?.030f:.022f));
-   a.x+=wanderX*speed;a.z+=wanderZ*speed;
-   if(wanderX*wanderX+wanderZ*wanderZ>0.01f)a.yaw=atan2f(wanderX,wanderZ);
+   const float moveLength=sqrtf(moveX*moveX+moveZ*moveZ);
+   if(moveLength>0.0005f){
+    a.x+=moveX;a.z+=moveZ;
+    turnAnimalToward(a,atan2f(moveX,moveZ));
+   }else if(predatorChase&&dist>0.001f){
+    turnAnimalToward(a,atan2f(dx,dz));
+   }
+   a.x=std::max(-96.f,std::min(96.f,a.x));a.z=std::max(-96.f,std::min(96.f,a.z));
   }
-  a.x=std::max(-96.f,std::min(96.f,a.x));a.z=std::max(-96.f,std::min(96.f,a.z));
- }
 }
 static void drawAnimals(M4 vp,V3 eye){
  const float viewPos[3]={eye.x,eye.y,eye.z};
