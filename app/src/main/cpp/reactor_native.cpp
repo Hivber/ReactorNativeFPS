@@ -250,7 +250,14 @@ static void preparePropModels(){
     if(score<bestScore){bestScore=score;info.trunkCenterX=(b.minX+b.maxX)*.5f;info.trunkCenterY=(b.minY+b.maxY)*.5f;info.trunkCenterZ=(b.minZ+b.maxZ)*.5f;info.trunkHalfX=std::max(bx*.5f,.10f);info.trunkHalfY=by*.5f;info.trunkHalfZ=std::max(bz*.5f,.10f);info.trunkReady=true;}
    }
    if(info.trunkReady){info.centerX=info.trunkCenterX;info.centerZ=info.trunkCenterZ;info.minY=info.trunkCenterY-info.trunkHalfY;}
-   else LOGI("tree trunk collider candidate unavailable: %s; using conservative trunk fallback",info.name);
+   else{
+    info.trunkCenterX=info.centerX;info.trunkCenterY=info.minY+height*.45f;info.trunkCenterZ=info.centerZ;
+    info.trunkHalfX=std::max(.18f,std::min(halfX*.12f,height*.06f));
+    info.trunkHalfY=height*.45f;
+    info.trunkHalfZ=std::max(.18f,std::min(halfZ*.12f,height*.06f));
+    info.trunkReady=true;
+    LOGI("tree trunk collider fallback enabled: %s",info.name);
+   }
   }
   info.ready=true;
   LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
