@@ -185,7 +185,9 @@ jobs:
           grep -Fq 'world_state_v1' "$activity"
           grep -Fq 'restorePersistentWorldState();' "$activity"
           grep -Fq 'nativeWorldInitialized' "$native"
-          grep -Fq 'WORLD_FIELDS=18' "$native" || grep -Fq 'ANIMAL_FIELDS=18' "$native"
+          grep -Fq 'persistentWorldSeed' "$native"
+          grep -Fq 'HEADER=12' "$native"
+          grep -Fq 'ANIMAL_FIELDS=18' "$native"
           grep -Fq 'animalDrops' "$native"
           echo "Player inventory/survival, world props, wildlife and drops are included in validated deterministic save-state hooks."
 
