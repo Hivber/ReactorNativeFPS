@@ -183,8 +183,6 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.FILL);p.setColor(0xffffd27a);c.drawRect(statusL+w*.012f,statusT+h*.020f,statusL+w*.015f,statusT+h*.052f,p);
    p.setColor(0xffe5ece7);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.019f);
    c.drawText("生存状态",statusL+w*.026f,statusT+h*.043f,p);
-   p.setColor(0xff82928a);p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(h*.014f);
-   c.drawText("SURVIVAL",statusR-w*.014f,statusT+h*.041f,p);
    final float labelX=statusL+w*.016f,valueX=statusR-w*.016f,barL=statusL+w*.016f,barR=statusR-w*.016f;
    final float rowY[]={statusT+h*.083f,statusT+h*.137f,statusT+h*.191f};
    final int vals[]={health,hunger,thirst};
