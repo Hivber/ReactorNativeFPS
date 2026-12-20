@@ -153,7 +153,7 @@ static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGME
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(1.25f,std::max(-1.25f,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,cameraFovCurrent);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 
 struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;};
-struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;};
+struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float trunkCenterX=0.f,trunkCenterY=0.f,trunkCenterZ=0.f,trunkHalfX=0.f,trunkHalfY=0.f,trunkHalfZ=0.f;bool trunkReady=false;};
 static constexpr int PROP_MODEL_COUNT=16;
 static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
@@ -239,7 +239,20 @@ static void preparePropModels(){
   float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
   for(int i=0;i<std::min(count,64);i++){minX=std::min(minX,boxes[i].minX);maxX=std::max(maxX,boxes[i].maxX);minY=std::min(minY,boxes[i].minY);maxY=std::max(maxY,boxes[i].maxY);minZ=std::min(minZ,boxes[i].minZ);maxZ=std::max(maxZ,boxes[i].maxZ);}
   float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("world prop model has invalid bounds: %s",info.name);continue;}
-  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;if(glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ)){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfY=(maxY-minY)*.5f,halfZ=(maxZ-minZ)*.5f;info.halfX=halfX;info.halfY=halfY;info.halfZ=halfZ;info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.ready=true;
+  info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;if(glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ)){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfY=(maxY-minY)*.5f,halfZ=(maxZ-minZ)*.5f;info.halfX=halfX;info.halfY=halfY;info.halfZ=halfZ;info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.trunkReady=false;
+  if(strcmp(info.name,"leaf_tree")==0||strcmp(info.name,"pine_tree")==0||strcmp(info.name,"sakura_tree")==0){
+   float bestScore=1e30f;
+   for(int bi=0;bi<std::min(count,64);++bi){
+    const auto& b=boxes[bi];const float bx=b.maxX-b.minX,by=b.maxY-b.minY,bz=b.maxZ-b.minZ;
+    if(!(by>=height*.22f&&by<=height*.92f&&bx>.025f&&bz>.025f))continue;
+    if(bx>height*.24f||bz>height*.24f)continue;
+    const float score=(bx*bz)+.015f/(by/height);
+    if(score<bestScore){bestScore=score;info.trunkCenterX=(b.minX+b.maxX)*.5f;info.trunkCenterY=(b.minY+b.maxY)*.5f;info.trunkCenterZ=(b.minZ+b.maxZ)*.5f;info.trunkHalfX=std::max(bx*.5f,.10f);info.trunkHalfY=by*.5f;info.trunkHalfZ=std::max(bz*.5f,.10f);info.trunkReady=true;}
+   }
+   if(info.trunkReady){info.centerX=info.trunkCenterX;info.centerZ=info.trunkCenterZ;info.minY=info.trunkCenterY-info.trunkHalfY;}
+   else LOGI("tree trunk collider candidate unavailable: %s; using conservative trunk fallback",info.name);
+  }
+  info.ready=true;
   LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
  }
 }
@@ -275,7 +288,7 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,9,8,-44.f,-36.f,-10.f,45.f);
  addPropRegion(rng,9,8,36.f,44.f,-10.f,45.f);
  addPropRegion(rng,10,10,-42.f,42.f,-45.f,48.f);
- // Authored low-poly tree assets; exclude broad canopy bounds from box collision.
+ // Authored low-poly tree assets; use narrow trunk collision, never the canopy bounds.
  addPropRegion(rng,11,7,-48.f,-34.f,-8.f,46.f);
  addPropRegion(rng,12,7,34.f,48.f,-8.f,46.f);
  addPropRegion(rng,13,6,-30.f,30.f,-54.f,-42.f);
@@ -411,19 +424,22 @@ static void rebuildJoltWorld(){
  int bodyCount=0;
  for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];
-  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||(prop.modelIndex>=11&&prop.modelIndex<=13))continue;
+  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10)continue;
   const float s=info.baseScale*prop.scale;
   // Match the collision box to the imported model's measured local bounds and
   // the same ground-anchor transform used by Filament rendering.
   const float c=cosf(prop.yaw),sn=sinf(prop.yaw);
-  const float localCenterX=info.boundsCenterX-info.centerX;
-  const float localCenterY=info.boundsCenterY-info.minY;
-  const float localCenterZ=info.boundsCenterZ-info.centerZ;
+  const bool tree=prop.modelIndex>=11&&prop.modelIndex<=13;
+  const float localCenterX=tree&&info.trunkReady?info.trunkCenterX-info.centerX:info.boundsCenterX-info.centerX;
+  const float localCenterY=tree&&info.trunkReady?info.trunkCenterY-info.minY:info.boundsCenterY-info.minY;
+  const float localCenterZ=tree&&info.trunkReady?info.trunkCenterZ-info.centerZ:info.boundsCenterZ-info.centerZ;
   const float centerX=prop.x+s*(c*localCenterX+sn*localCenterZ);
   const float centerY=landscapeHeight(prop.x,prop.z)+s*localCenterY;
   const float centerZ=prop.z+s*(-sn*localCenterX+c*localCenterZ);
-  if(physicsWorldAddStaticBox(centerX,centerY,centerZ,
-      info.halfX*s,info.halfY*s,info.halfZ*s,prop.yaw,0.82f))++bodyCount;
+  const float halfX=tree&&info.trunkReady?info.trunkHalfX:info.halfX;
+  const float halfY=tree&&info.trunkReady?info.trunkHalfY:info.halfY;
+  const float halfZ=tree&&info.trunkReady?info.trunkHalfZ:info.halfZ;
+  if(physicsWorldAddStaticBox(centerX,centerY,centerZ,halfX*s,halfY*s,halfZ*s,prop.yaw,0.82f))++bodyCount;
  }
  if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz)+jumpOffset,pz)){
   LOGI("Jolt character creation failed; disabling incomplete physics world");
