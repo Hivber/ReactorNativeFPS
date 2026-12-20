@@ -907,6 +907,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 
 static void rebuildJoltWorld(){
  if(!physicsWorldReady())return;
+ {std::lock_guard<std::mutex> lock(buildingMutex);for(auto& piece:builtPieces)piece.collider=0;}
  physicsWorldClearStatic();
  float terrainSamples[129*129];int sampleCount=0;float originX=0.0f,originZ=0.0f,spacing=0.0f;
  const bool terrainReady =
@@ -958,6 +959,14 @@ static void rebuildJoltWorld(){
   LOGI("Jolt character creation failed; disabling incomplete physics world");
   physicsWorldShutdown();
   return;
+ }
+ {
+  std::lock_guard<std::mutex> lock(buildingMutex);
+  for(auto& piece:builtPieces){
+   const float hy=piece.type==0?.125f:1.5f,hz=piece.type==0?1.5f:.15f;
+   if(!physicsWorldAddBuildingBox(piece.x,piece.baseY+hy,piece.z,1.5f,hy,hz,piece.yaw,.92f,&piece.collider))
+    LOGI("ERROR failed to recreate player building collider: id=%u",piece.id);
+  }
  }
  LOGI("Jolt world ready: staticBodies=%d props=%zu",bodyCount,worldProps.size());
 }

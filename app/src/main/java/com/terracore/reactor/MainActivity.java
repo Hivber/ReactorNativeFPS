@@ -57,6 +57,16 @@ public final class MainActivity extends Activity {
  @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
  @Override protected void onDestroy(){if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
+ void restoreSavedBuildings(){
+  try{
+   String encoded=getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).getString("building_state_v1",null);
+   if(encoded==null||encoded.isEmpty())return;
+   byte[] raw=Base64.decode(encoded,Base64.DEFAULT);if(raw.length<12||(raw.length%4)!=0)return;
+   ByteBuffer b=ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);int[] state=new int[raw.length/4];
+   for(int i=0;i<state.length;i++)state[i]=b.getInt();
+   if(!GameRenderer.nativeRestoreBuildingState(state))android.util.Log.e("ReactorFPS-Save","Building state failed validation after world initialization");
+  }catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to restore building state",error);}
+ }
  void pollAudio(long audioState){int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;long now=System.nanoTime();if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB&&(lastHudRefreshNanos==0L||now-lastHudRefreshNanos>=100_000_000L)){lastHudRefreshNanos=now;hud.refreshIfChanged(shotEvent);}}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
@@ -575,13 +585,15 @@ public final class MainActivity extends Activity {
   void savePersistentState(boolean durable){
    try{
     int[] state=nativeGetPersistentState();
-    if(state==null)return;if(state.length!=62){android.util.Log.e("ReactorFPS-Save","Native save snapshot has an invalid size");return;}
-    ByteBuffer buffer=ByteBuffer.allocate(state.length*4).order(ByteOrder.LITTLE_ENDIAN);
-    for(int value:state)buffer.putInt(value);
-    String encoded=Base64.encodeToString(buffer.array(),Base64.NO_WRAP);
     android.content.SharedPreferences.Editor editor=context.getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).edit();
-    editor.putString("player_state_v1",encoded).putLong("saved_at",System.currentTimeMillis());
-    int[] buildingState=nativeGetBuildingState();if(buildingState!=null){ByteBuffer buildingBuffer=ByteBuffer.allocate(buildingState.length*4).order(ByteOrder.LITTLE_ENDIAN);for(int value:buildingState)buildingBuffer.putInt(value);editor.putString("building_state_v1",Base64.encodeToString(buildingBuffer.array(),Base64.NO_WRAP));}
+    int[] buildingState=nativeGetBuildingState();
+    if(buildingState!=null){ByteBuffer buildingBuffer=ByteBuffer.allocate(buildingState.length*4).order(ByteOrder.LITTLE_ENDIAN);for(int value:buildingState)buildingBuffer.putInt(value);editor.putString("building_state_v1",Base64.encodeToString(buildingBuffer.array(),Base64.NO_WRAP));}
+    if(state!=null&&state.length==62){
+     ByteBuffer buffer=ByteBuffer.allocate(state.length*4).order(ByteOrder.LITTLE_ENDIAN);
+     for(int value:state)buffer.putInt(value);
+     editor.putString("player_state_v1",Base64.encodeToString(buffer.array(),Base64.NO_WRAP));
+    }else if(state!=null)android.util.Log.e("ReactorFPS-Save","Native save snapshot has an invalid size");
+    editor.putLong("saved_at",System.currentTimeMillis());
     int[] worldState=nativeGetPersistentWorldState();
     if(worldState!=null&&worldState.length>=10){
      ByteBuffer worldBuffer=ByteBuffer.allocate(worldState.length*4).order(ByteOrder.LITTLE_ENDIAN);
