@@ -78,6 +78,7 @@ public final class MainActivity extends Activity {
  static int filamentShotEventCount(){return GameRenderer.nativeGetShotEventCount();}
  static int filamentPickupEventCount(){return GameRenderer.nativeGetPickupEventCount();}
  static int filamentSelectedTool(){return GameRenderer.nativeGetSelectedTool();}
+ static int filamentToolSwingEventCount(){return GameRenderer.nativeGetToolSwingEventCount();}
  static float[] filamentBulletMarks(){return GameRenderer.nativeGetBulletMarks();}
  static long filamentSimulationTick(float deltaSeconds){return GameRenderer.nativeSimulationTick(deltaSeconds);}
  static void filamentSetRenderSize(int w,int h){GameRenderer.nativeSetRenderSize(w,h);}
