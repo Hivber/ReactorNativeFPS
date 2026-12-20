@@ -263,13 +263,34 @@ static void preparePropModels(){
   LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
  }
 }
+// Tree placement is anchored only to the authored terrain mesh. Static buildings and
+// storage structures are explicit exclusion volumes; their tops are never valid ground.
+static bool isTerrainOnlyTreePlacement(float x,float z){
+ if(x < -99.0f || x > 99.0f || z < -99.0f || z > 99.0f)return false;
+ const float h=landscapeHeight(x,z);
+ if(!std::isfinite(h))return false;
+ const float d=0.8f;
+ const float h0=landscapeHeight(x-d,z),h1=landscapeHeight(x+d,z);
+ const float h2=landscapeHeight(x,z-d),h3=landscapeHeight(x,z+d);
+ if(!std::isfinite(h0)||!std::isfinite(h1)||!std::isfinite(h2)||!std::isfinite(h3))return false;
+ // Reject abrupt terrain transitions that would leave the trunk visibly buried or floating.
+ if(std::max(std::max(h0,h1),std::max(h2,h3))-std::min(std::min(h0,h1),std::min(h2,h3))>1.65f)return false;
+ for(const auto& old:worldProps){
+  const float dx=x-old.x,dz=z-old.z,dist2=dx*dx+dz*dz;
+  if(old.modelIndex==14 && dist2<8.0f*8.0f)return false; // authored house footprint + clearance
+  if((old.modelIndex==6||old.modelIndex==7) && dist2<4.8f*4.8f)return false; // storage/supply structures
+ }
+ return true;
+}
 static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,float maxX,float minZ,float maxZ){
  if(modelIndex<0||modelIndex>=PROP_MODEL_COUNT||!propModelInfo[modelIndex].ready)return;
+ const bool tree=modelIndex>=11&&modelIndex<=13;
  for(int item=0;item<amount;item++){
   bool placed=false;
   for(int attempt=0;attempt<100&&!placed;attempt++){
    float x=propRange(rng,minX,maxX),z=propRange(rng,minZ,maxZ);
    float sx=x,sz=z-13.f;if(sx*sx+sz*sz<14.f*14.f)continue;
+   if(tree&&!isTerrainOnlyTreePlacement(x,z))continue;
    bool clear=true;for(const auto& old:worldProps){float dx=x-old.x,dz=z-old.z;if(dx*dx+dz*dz<4.0f*4.0f){clear=false;break;}}
    if(!clear)continue;
    worldProps.push_back({nextWorldPropId++,modelIndex,x,z,propRange(rng,0.f,6.2831853f),propRange(rng,.92f,1.08f)});placed=true;
@@ -295,13 +316,14 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,9,8,-44.f,-36.f,-10.f,45.f);
  addPropRegion(rng,9,8,36.f,44.f,-10.f,45.f);
  addPropRegion(rng,10,10,-42.f,42.f,-45.f,48.f);
+ // Authored post-apocalyptic houses are placed as solid world structures.
+ addPropRegion(rng,14,3,-48.f,-36.f,16.f,42.f);
+ addPropRegion(rng,14,3,36.f,48.f,16.f,42.f);
  // Authored low-poly tree assets; use narrow trunk collision, never the canopy bounds.
  addPropRegion(rng,11,7,-48.f,-34.f,-8.f,46.f);
  addPropRegion(rng,12,7,34.f,48.f,-8.f,46.f);
  addPropRegion(rng,13,6,-30.f,30.f,-54.f,-42.f);
- // Authored post-apocalyptic houses are placed as solid world structures.
- addPropRegion(rng,14,3,-48.f,-36.f,16.f,42.f);
- addPropRegion(rng,14,3,36.f,48.f,16.f,42.f);
+
  LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
 }
 static void drawWorldProps(M4 vp,V3 eye){
