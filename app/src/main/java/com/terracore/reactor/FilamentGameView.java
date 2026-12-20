@@ -737,10 +737,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         FilamentInstance firstDropInstance = animalDropAsset.getInstance();
         if (firstDropInstance == null) throw new IllegalStateException("动物掉落实例不存在：" + DROP_FILE);
         animalDropInstancePool.addLast(firstDropInstance);
+        ownedEntitySets.add(firstDropInstance.getEntities());
+        disableShadowsForEntities(firstDropInstance.getEntities());
         for (int n = 1; n < 7; n++) {
             FilamentInstance extraDropInstance = assetLoader.createInstance(animalDropAsset);
             if (extraDropInstance == null) throw new IllegalStateException("动物掉落实例预分配失败：" + DROP_FILE + "，已分配=" + n);
             animalDropInstancePool.addLast(extraDropInstance);
+            ownedEntitySets.add(extraDropInstance.getEntities());
+            disableShadowsForEntities(extraDropInstance.getEntities());
         }
         pendingResourceAssets.add(animalDropAsset);
         pendingEntitySets.add(java.util.Collections.emptyList());
@@ -1393,11 +1397,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     if (instance == null) {
                         Log.e(TAG, "No preallocated meat-drop instance available; active drops=" + animalDropInstances.size());
                         continue;
-                    }
-                    if (!ownedEntitySets.contains(instance.getEntities())) {
-                        int[] entities = instance.getEntities();
-                        ownedEntitySets.add(entities);
-                        disableShadowsForEntities(entities);
                     }
                     animalDropInstances.put(id, instance);
                     scene.addEntities(instance.getEntities());
