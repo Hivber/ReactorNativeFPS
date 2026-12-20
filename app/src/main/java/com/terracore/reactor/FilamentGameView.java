@@ -850,13 +850,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (!resourcesReady || stoneToolInstances[0] == null || stoneToolInstances[1] == null) return;
         int desired = Math.max(0, Math.min(1, MainActivity.filamentSelectedTool()));
         if (desired == selectedStoneTool) return;
-        for (int i = 0; i < stoneToolInstances.length; i++) {
-            int[] entities = stoneToolInstances[i].getEntities();
-            if (i == desired) {
-                if (weaponVisible) scene.addEntities(entities);
-            } else {
-                scene.removeEntities(entities);
+        if (selectedStoneTool < 0) {
+            // Both tool entity sets were attached by the resource loader.
+            // Keep the selected one and remove the inactive view model once.
+            for (int i = 0; i < stoneToolInstances.length; i++) {
+                if (i != desired) scene.removeEntities(stoneToolInstances[i].getEntities());
             }
+        } else {
+            scene.removeEntities(stoneToolInstances[selectedStoneTool].getEntities());
+            if (weaponVisible) scene.addEntities(stoneToolInstances[desired].getEntities());
         }
         selectedStoneTool = desired;
         weaponInstance = stoneToolInstances[desired];
