@@ -55,6 +55,9 @@ struct PhysicsState {
     std::unique_ptr<PhysicsSystem> system;
     std::unique_ptr<JobSystemThreadPool> jobs;
     std::vector<BodyID> staticBodies;
+    struct BuildingBody { std::uint32_t handle; BodyID body; };
+    std::vector<BuildingBody> buildingBodies;
+    std::uint32_t nextBuildingHandle = 1;
     Ref<CharacterVirtual> character;
     std::unique_ptr<TempAllocatorImpl> tempAllocator;
     bool initialized = false;
@@ -97,6 +100,11 @@ void physicsWorldClearStatic() {
         bodies.DestroyBody(id);
     }
     gPhysics.staticBodies.clear();
+    for (const auto& building : gPhysics.buildingBodies) {
+        if (bodies.IsAdded(building.body)) bodies.RemoveBody(building.body);
+        bodies.DestroyBody(building.body);
+    }
+    gPhysics.buildingBodies.clear();
 }
 
 void physicsWorldShutdown() {
@@ -128,6 +136,43 @@ bool physicsWorldAddStaticBox(float cx, float cy, float cz,
     if (id.IsInvalid()) return false;
     gPhysics.staticBodies.push_back(id);
     return true;
+}
+
+bool physicsWorldAddBuildingBox(float cx, float cy, float cz,
+                                float hx, float hy, float hz,
+                                float yawRadians, float friction,
+                                std::uint32_t* outHandle) {
+    if (!gPhysics.initialized || !gPhysics.system || !outHandle) return false;
+    if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz) ||
+        !std::isfinite(hx) || !std::isfinite(hy) || !std::isfinite(hz) ||
+        !std::isfinite(yawRadians) || hx <= 0.0f || hy <= 0.0f || hz <= 0.0f)
+        return false;
+    RefConst<Shape> shape = new BoxShape(Vec3(hx, hy, hz));
+    BodyCreationSettings settings(shape, RVec3(cx, cy, cz),
+        Quat::sRotation(Vec3::sAxisY(), yawRadians),
+        EMotionType::Static, Layers::NON_MOVING);
+    settings.mFriction = std::max(0.0f, std::min(1.5f, friction));
+    BodyInterface& bodies = gPhysics.system->GetBodyInterface();
+    BodyID body = bodies.CreateAndAddBody(settings, EActivation::DontActivate);
+    if (body.IsInvalid()) return false;
+    std::uint32_t handle = gPhysics.nextBuildingHandle++;
+    if (handle == 0) handle = gPhysics.nextBuildingHandle++;
+    gPhysics.buildingBodies.push_back({handle, body});
+    *outHandle = handle;
+    return true;
+}
+
+bool physicsWorldRemoveBuilding(std::uint32_t handle) {
+    if (!gPhysics.initialized || !gPhysics.system || handle == 0) return false;
+    BodyInterface& bodies = gPhysics.system->GetBodyInterface();
+    for (auto it = gPhysics.buildingBodies.begin(); it != gPhysics.buildingBodies.end(); ++it) {
+        if (it->handle != handle) continue;
+        if (bodies.IsAdded(it->body)) bodies.RemoveBody(it->body);
+        bodies.DestroyBody(it->body);
+        gPhysics.buildingBodies.erase(it);
+        return true;
+    }
+    return false;
 }
 
 bool physicsWorldAddStaticCylinder(float cx, float cy, float cz,
