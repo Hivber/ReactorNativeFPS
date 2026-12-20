@@ -694,6 +694,34 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 throw new IllegalStateException("动物模型包围盒无效：" + ANIMAL_FILES[i]);
             }
         }
+        byte[] dropBytes = readAsset(DROP_FILE);
+        animalDropAsset = assetLoader.createAsset(ByteBuffer.wrap(dropBytes));
+        if (animalDropAsset == null) throw new IllegalStateException("Filament 无法解析动物掉落占位模型：" + DROP_FILE);
+        ownedAssets.add(animalDropAsset);
+        // Meat drops use the same gltfio lifetime rule: pre-create their reusable
+        // instances before the resource loader releases the source hierarchy.
+        FilamentInstance firstDropInstance = animalDropAsset.getInstance();
+        if (firstDropInstance == null) throw new IllegalStateException("动物掉落实例不存在：" + DROP_FILE);
+        animalDropInstancePool.addLast(firstDropInstance);
+        ownedEntitySets.add(firstDropInstance.getEntities());
+        disableShadowsForEntities(firstDropInstance.getEntities());
+        for (int n = 1; n < 7; n++) {
+            FilamentInstance extraDropInstance = assetLoader.createInstance(animalDropAsset);
+            if (extraDropInstance == null) throw new IllegalStateException("动物掉落实例预分配失败：" + DROP_FILE + "，已分配=" + n);
+            animalDropInstancePool.addLast(extraDropInstance);
+            ownedEntitySets.add(extraDropInstance.getEntities());
+            disableShadowsForEntities(extraDropInstance.getEntities());
+        }
+        pendingResourceAssets.add(animalDropAsset);
+        pendingEntitySets.add(java.util.Collections.emptyList());
+
+        long seed = activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).getLong("seed", 0L);
+        if (seed == 0L) {
+            seed = new java.security.SecureRandom().nextLong();
+            if (seed == 0L) seed = 1L;
+            activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).edit().putLong("seed", seed).apply();
+        }
+        MainActivity.filamentSetWorldSeed(seed);
         // The native world currently spawns seven fixed animals (2 chickens, 2 pigeons,
         // 2 coyotes, 1 polar bear). Allocate every FilamentInstance BEFORE the async
         // ResourceLoader finishes: releaseSourceData() makes later createInstance()
@@ -728,34 +756,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     + ANIMAL_FILES[species] + " count=" + animalInstancePools[species].size());
         }
 
-        byte[] dropBytes = readAsset(DROP_FILE);
-        animalDropAsset = assetLoader.createAsset(ByteBuffer.wrap(dropBytes));
-        if (animalDropAsset == null) throw new IllegalStateException("Filament 无法解析动物掉落占位模型：" + DROP_FILE);
-        ownedAssets.add(animalDropAsset);
-        // Meat drops use the same gltfio lifetime rule: pre-create their reusable
-        // instances before the resource loader releases the source hierarchy.
-        FilamentInstance firstDropInstance = animalDropAsset.getInstance();
-        if (firstDropInstance == null) throw new IllegalStateException("动物掉落实例不存在：" + DROP_FILE);
-        animalDropInstancePool.addLast(firstDropInstance);
-        ownedEntitySets.add(firstDropInstance.getEntities());
-        disableShadowsForEntities(firstDropInstance.getEntities());
-        for (int n = 1; n < 7; n++) {
-            FilamentInstance extraDropInstance = assetLoader.createInstance(animalDropAsset);
-            if (extraDropInstance == null) throw new IllegalStateException("动物掉落实例预分配失败：" + DROP_FILE + "，已分配=" + n);
-            animalDropInstancePool.addLast(extraDropInstance);
-            ownedEntitySets.add(extraDropInstance.getEntities());
-            disableShadowsForEntities(extraDropInstance.getEntities());
-        }
-        pendingResourceAssets.add(animalDropAsset);
-        pendingEntitySets.add(java.util.Collections.emptyList());
-
-        long seed = activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).getLong("seed", 0L);
-        if (seed == 0L) {
-            seed = new java.security.SecureRandom().nextLong();
-            if (seed == 0L) seed = 1L;
-            activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).edit().putLong("seed", seed).apply();
-        }
-        MainActivity.filamentSetWorldSeed(seed);
         float[] props = MainActivity.filamentWorldProps();
         int[] counts = new int[PROP_FILES.length];
         if (props != null) {
