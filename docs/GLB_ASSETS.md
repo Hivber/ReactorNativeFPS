@@ -6,7 +6,9 @@ The game loads the following user-supplied GLB assets through the native cgltf /
 
 | Runtime model key | Source file | In-game role |
 |---|---|---|
-| m1911 | app/src/main/assets/models/m1911.glb | First-person handgun |
+| stone_pickaxe | assets/model-pack/pickaxe_-_stone_ageprimal.glb | Starting first-person harvesting tool |
+| stone_axe | assets/model-pack/fiexed_-_stone_axe_free.glb | Starting first-person tree-harvesting tool |
+| m1911 | app/src/main/assets/models/m1911.glb | Deferred firearm loot/equipment; not part of the starting loadout |
 | barrel | app/src/main/assets/models/barrel.glb | Industrial prop |
 | ammo_box | app/src/main/assets/models/ammo_box.glb | Supply prop |
 | treasure_chest | app/src/main/assets/models/treasure_chest.glb | Rare container prop |
@@ -31,12 +33,12 @@ The AK-47 variants, DZJ-08 launcher, C4, sci-fi rocket, melee weapons/tools, and
 - cgltf.h parses GLB 2.0 and stb_image.h decodes embedded raster textures.
 - Static world props are normalized from measured mesh bounds and drawn by the existing GLB/PBR renderer.
 - tree_animate uses its first glTF animation clip for node-transform animation; it has no skin/skeleton.
-- The M1911 remains the only active first-person firearm.
+- The new-game first-person loadout uses the stone pickaxe and stone axe. The M1911 remains packaged but is not loaded as the starting view model; firearm pickup/equipment is not yet implemented.
 - Terrain remains the existing traversable height-field; imported assets are decorative/resource visuals, not a replacement for terrain collision.
 
 ## Gameplay and validation limits
 
-World placement is visual only. Resource harvesting, container opening, pickup, inventory persistence, collision, physics, and world-save serialization are not implemented by this asset integration.
+The world now includes multi-hit harvesting for stone/ore/coal nodes and all three tree variants, plus target-based container opening. Depleted resources are removed from the render scene and Jolt static collision world. Inventory persistence, crafting, weapon pickup/equipment, and world-save serialization are not implemented.
 
 A successful CI build verifies compilation and APK packaging, not the appearance, scale, animation quality, frame time, or thermal behavior on a physical Android device.
 
