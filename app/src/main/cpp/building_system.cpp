@@ -27,6 +27,26 @@ const char* materialTierName(MaterialTier tier){
 }
 bool isValidMaterialTier(MaterialTier tier){return static_cast<std::uint8_t>(tier)<=static_cast<std::uint8_t>(MaterialTier::DiamondComposite);}
 Footprint makeFootprint(PieceType type,const Transform&t){const PieceSpec&s=pieceSpec(type);return {t.x,t.z,s.length*.5f,s.depth*.5f,t.yawRadians};}
+bool resolveWallSocket(const Transform& foundation,float targetX,float targetZ,int quarterTurns,WallSocket* out,float maxSnapDistance){
+ if(!out||!std::isfinite(foundation.x)||!std::isfinite(foundation.z)||!std::isfinite(foundation.yawRadians)
+    ||!std::isfinite(targetX)||!std::isfinite(targetZ)||!std::isfinite(maxSnapDistance)||maxSnapDistance<=0)return false;
+ constexpr float half=1.5f,quarterPi=1.57079632679489661923f;
+ const float c=std::cos(foundation.yawRadians),s=std::sin(foundation.yawRadians);
+ const float dx=targetX-foundation.x,dz=targetZ-foundation.z;
+ const float localX=dx*c+dz*s,localZ=-dx*s+dz*c;
+ int side=(std::fabs(localX)>std::fabs(localZ))?(localX>=0?1:3):(localZ>=0?0:2);
+ side=(side+(quarterTurns%4)+4)%4;
+ float sx=0,sz=0,wallYaw=foundation.yawRadians;
+ if(side==0){sx=std::clamp(localX,-half,half);sz=half;}
+ else if(side==1){sx=half;sz=std::clamp(localZ,-half,half);wallYaw+=quarterPi;}
+ else if(side==2){sx=std::clamp(localX,-half,half);sz=-half;}
+ else{sx=-half;sz=std::clamp(localZ,-half,half);wallYaw+=quarterPi;}
+ const float wx=foundation.x+sx*c-sz*s,wz=foundation.z+sx*s+sz*c;
+ const float ex=targetX-wx,ez=targetZ-wz,distance=std::sqrt(ex*ex+ez*ez);
+ if(distance>maxSnapDistance)return false;
+ out->x=wx;out->z=wz;out->yawRadians=wallYaw;out->distance=distance;out->edge=static_cast<FoundationEdge>(side);
+ return true;
+}
 bool footprintsOverlap(const Footprint&a,const Footprint&b,float clearance){
  if(!finiteFootprint(a)||!finiteFootprint(b)||!std::isfinite(clearance)||clearance<0)return false;
  const auto aa=axes(a.yawRadians),ba=axes(b.yawRadians);

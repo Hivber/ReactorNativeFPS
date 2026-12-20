@@ -12,6 +12,21 @@ int main(){
  mode=Mode::Slope;auto slope=validateTerrain(PieceType::Wall,t,height);assert(slope.code==PlacementCode::TerrainTooSteep||slope.code==PlacementCode::TerrainTooUneven);
  mode=Mode::Step;assert(validateTerrain(PieceType::Wall,t,height).code==PlacementCode::TerrainTooUneven);
  Footprint a{0,0,1.5f,.15f,0},touch{0,.30f,1.5f,.15f,0},gap{0,.36f,1.5f,.15f,0};
+ // Four perimeter sockets must be exactly on the foundation boundary and oriented along the edge.
+ WallSocket socket{};
+ assert(resolveWallSocket({0,0,0},0,1.5f,0,&socket));
+ assert(std::fabs(socket.x)<1e-5f&&std::fabs(socket.z-1.5f)<1e-5f&&std::fabs(socket.yawRadians)<1e-5f);
+ assert(socket.edge==FoundationEdge::PositiveZ);
+ assert(resolveWallSocket({0,0,0},1.5f,0,0,&socket));
+ assert(std::fabs(socket.x-1.5f)<1e-5f&&std::fabs(socket.z)<1e-5f&&std::fabs(socket.yawRadians-1.5707963f)<1e-5f);
+ assert(socket.edge==FoundationEdge::PositiveX);
+ assert(resolveWallSocket({0,0,0},0,-1.5f,0,&socket));
+ assert(std::fabs(socket.z+1.5f)<1e-5f&&socket.edge==FoundationEdge::NegativeZ);
+ assert(resolveWallSocket({0,0,0},-1.5f,0,0,&socket));
+ assert(std::fabs(socket.x+1.5f)<1e-5f&&socket.edge==FoundationEdge::NegativeX);
+ assert(resolveWallSocket({0,0,0},0,1.5f,1,&socket));
+ assert(socket.edge==FoundationEdge::PositiveX);
+ assert(!resolveWallSocket({0,0,0},0,5.0f,0,&socket));
  assert(footprintsOverlap(a,touch));assert(!footprintsOverlap(a,gap));
  MonumentZone facility{2,0,2,2,0},distant{20,20,2,2,0};assert(footprintIntersectsZone(a,facility));assert(!footprintIntersectsZone(a,distant));
  assert(!footprintInsideWorld(Footprint{97,0,1.5f,.15f,0}));

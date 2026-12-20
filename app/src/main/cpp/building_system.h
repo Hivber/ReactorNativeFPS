@@ -7,6 +7,8 @@ enum class MaterialTier : std::uint8_t { Thatch=0, Wood=1, Stone=2, Brick=3, Iro
 enum class PlacementCode : std::uint8_t { Valid=0, InvalidTransform, OutsideWorld, TerrainUnavailable, TerrainTooUneven, TerrainTooSteep, ProtectedFacility, Collision, MissingSupport };
 struct PieceSpec { float length,height,depth,maxHeightVariance,maxSlopeDegrees; };
 struct Transform { float x,z,yawRadians; };
+enum class FoundationEdge : std::uint8_t { PositiveZ=0, PositiveX=1, NegativeZ=2, NegativeX=3 };
+struct WallSocket { float x,z,yawRadians,distance; FoundationEdge edge; };
 struct Footprint { float x,z,halfLength,halfWidth,yawRadians; };
 struct MonumentZone { float x,z,halfLength,halfWidth,yawRadians; };
 struct TerrainResult { PlacementCode code; float minHeight,maxHeight,maxSlopeDegrees; std::size_t sampleCount; };
@@ -15,6 +17,7 @@ const PieceSpec& pieceSpec(PieceType type);
 const char* materialTierName(MaterialTier tier);
 bool isValidMaterialTier(MaterialTier tier);
 Footprint makeFootprint(PieceType type,const Transform& transform);
+bool resolveWallSocket(const Transform& foundation,float targetX,float targetZ,int quarterTurns,WallSocket* out,float maxSnapDistance=2.45f);
 bool footprintsOverlap(const Footprint& a,const Footprint& b,float clearance=0.0f);
 bool footprintIntersectsZone(const Footprint& footprint,const MonumentZone& zone);
 bool footprintInsideWorld(const Footprint& footprint,float worldMin=-98.0f,float worldMax=98.0f);
