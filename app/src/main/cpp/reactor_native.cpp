@@ -136,6 +136,7 @@ static void updateTouch(int id,int action,float x,float y,int w,int h){
 }
 static void tryInteractTarget();
 static void tryHarvestTarget();
+static void spawnAnimals(uint64_t seed);
 static void updateAnimals();
 static void drawAnimals(M4 vp,V3 eye);
 static bool findTargetDrop(size_t& best,float& bestDistance);
