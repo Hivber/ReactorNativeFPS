@@ -532,7 +532,7 @@ public final class MainActivity extends Activity {
   void savePersistentState(boolean durable){
    try{
     int[] state=nativeGetPersistentState();
-    if(state==null||state.length!=62){android.util.Log.e("ReactorFPS-Save","Native save snapshot has an invalid size");return;}
+    if(state==null)return;if(state.length!=62){android.util.Log.e("ReactorFPS-Save","Native save snapshot has an invalid size");return;}
     ByteBuffer buffer=ByteBuffer.allocate(state.length*4).order(ByteOrder.LITTLE_ENDIAN);
     for(int value:state)buffer.putInt(value);
     String encoded=Base64.encodeToString(buffer.array(),Base64.NO_WRAP);
