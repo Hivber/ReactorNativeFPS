@@ -184,7 +184,10 @@ jobs:
           grep -Fq 'WORLD_MAGIC=0x52535731' "$native"
           grep -Fq 'world_state_v1' "$activity"
           grep -Fq 'restorePersistentWorldState();' "$activity"
-          echo "Player inventory/survival and deterministic world snapshots, validation, lifecycle save, and periodic autosave hooks verified."
+          grep -Fq 'nativeWorldInitialized' "$native"
+          grep -Fq 'WORLD_FIELDS=18' "$native" || grep -Fq 'ANIMAL_FIELDS=18' "$native"
+          grep -Fq 'animalDrops' "$native"
+          echo "Player inventory/survival, world props, wildlife and drops are included in validated deterministic save-state hooks."
 
       - name: Verify timed tool swings and container-only interaction
         shell: bash
