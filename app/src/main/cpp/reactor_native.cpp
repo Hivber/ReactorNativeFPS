@@ -182,7 +182,7 @@ static std::vector<WorldProp> worldProps;
 static uint32_t nextWorldPropId=1;
 static std::atomic<int> pickupEventCount{0};
 static void rebuildJoltWorld();
-static bool isInteractableModel(int model){return model==7;}
+static bool isInteractableModel(int model){return model==1||model==2||model==6||model==7||model==17||model==18;}
 static bool findTargetProp(size_t& best,float& bestDistance){
  best=worldProps.size();bestDistance=5.5f;
  const float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
@@ -225,13 +225,19 @@ static bool findTargetProp(size_t& best,float& bestDistance){
 }
 static void tryInteractTarget(){
  size_t best;float hitDistance;if(!findTargetProp(best,hitDistance))return;
- WorldProp& prop=worldProps[best];
- if(prop.modelIndex!=7||prop.opened)return;
- prop.opened=true;
- inventoryIronOre+=2;inventoryCoal+=1;foodSupplies=std::min(20,foodSupplies+2);waterSupplies=std::min(20,waterSupplies+2);
+ WorldProp& prop=worldProps[best];if(prop.opened)return;prop.opened=true;
+ switch(prop.modelIndex){
+  case 1: reserveAmmo=std::min(240,reserveAmmo+30);hudReserve.store(reserveAmmo);break;
+  case 2: inventoryIronOre+=2;inventoryCoal+=2;foodSupplies=std::min(20,foodSupplies+1);waterSupplies=std::min(20,waterSupplies+1);break;
+  case 6: inventoryStone+=2;hudStone.store(inventoryStone);break;
+  case 7: inventoryIronOre+=2;inventoryCoal+=1;foodSupplies=std::min(20,foodSupplies+2);waterSupplies=std::min(20,waterSupplies+2);break;
+  case 17: reserveAmmo=std::min(240,reserveAmmo+30);inventoryIronOre+=1;hudReserve.store(reserveAmmo);hudIronOre.store(inventoryIronOre);break;
+  case 18: reserveAmmo=std::min(240,reserveAmmo+15);inventoryIronOre+=2;foodSupplies=std::min(20,foodSupplies+1);waterSupplies=std::min(20,waterSupplies+1);hudReserve.store(reserveAmmo);hudIronOre.store(inventoryIronOre);break;
+  default:prop.opened=false;return;
+ }
  hudIronOre.store(inventoryIronOre);hudCoal.store(inventoryCoal);hudFood.store(foodSupplies);hudWater.store(waterSupplies);
  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
- LOGI("wooden storage box opened by crosshair: distance=%.2f",hitDistance);
+ LOGI("container interaction complete: model=%d distance=%.2f",prop.modelIndex,hitDistance);
 }
 static uint64_t activeWorldSeed=0;
 static uint64_t nextPropRandom(uint64_t& state){if(state==0)state=0x9e3779b97f4a7c15ULL;state^=state>>12;state^=state<<25;state^=state>>27;return state*2685821657736338717ULL;}
