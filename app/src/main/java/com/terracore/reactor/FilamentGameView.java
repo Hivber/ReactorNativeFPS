@@ -854,6 +854,22 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         return output.toByteArray();
     }
 
+    private static float terrainHash(float x, float z) {
+        double value = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
+        return (float) (value - Math.floor(value));
+    }
+
+    private static float terrainNoise(float x, float z) {
+        float ix = (float) Math.floor(x), iz = (float) Math.floor(z);
+        float fx = x - ix, fz = z - iz;
+        fx = fx * fx * (3.0f - 2.0f * fx);
+        fz = fz * fz * (3.0f - 2.0f * fz);
+        float a = terrainHash(ix, iz), b = terrainHash(ix + 1.0f, iz);
+        float d = terrainHash(ix, iz + 1.0f), e = terrainHash(ix + 1.0f, iz + 1.0f);
+        return (a + (b - a) * fx) * (1.0f - fz)
+                + (d + (e - d) * fx) * fz;
+    }
+
     private byte[] buildTerrainGlb(float[] vertices, int[] indices) throws Exception {
         if (vertices.length % 6 != 0) throw new IllegalArgumentException("地形顶点数据长度错误");
         int vertexCount = vertices.length / 6;
@@ -866,7 +882,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
 
         // Use the uploaded 1K PBR maps in the actual Filament terrain GLB.
-        // Preserve the existing terrain mesh, indices, UV scale, and collision data.
+        // Preserve the existing terrain mesh, indices, and collision data; add subtle vertex-scale macro variation.
         byte[][] images = new byte[4][];
         images[0] = readAsset("environment/grass/coast_sand_rocks_02_diff_1k.png");
         images[1] = readAsset("environment/grass/coast_sand_rocks_02_nor_gl_1k.png");
@@ -881,7 +897,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
 
         ByteArrayOutputStream binary = new ByteArrayOutputStream();
-        ByteBuffer vertexBuffer = ByteBuffer.allocate(vertexCount * 8 * 4).order(ByteOrder.LITTLE_ENDIAN);
+        ByteBuffer vertexBuffer = ByteBuffer.allocate(vertexCount * 12 * 4).order(ByteOrder.LITTLE_ENDIAN);
         for (int i = 0; i < vertices.length; i += 6) {
             vertexBuffer.putFloat(vertices[i]);
             vertexBuffer.putFloat(vertices[i + 1]);
@@ -889,8 +905,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             vertexBuffer.putFloat(vertices[i + 3]);
             vertexBuffer.putFloat(vertices[i + 4]);
             vertexBuffer.putFloat(vertices[i + 5]);
-            vertexBuffer.putFloat(vertices[i] * 0.045f);
-            vertexBuffer.putFloat(vertices[i + 2] * 0.045f);
+            // A ~3.6 m material repeat gives near-ground detail without extra texture samples.
+            vertexBuffer.putFloat(vertices[i] * 0.28f);
+            vertexBuffer.putFloat(vertices[i + 2] * 0.28f);
+            // Low-frequency vertex tint breaks large-area repetition at effectively zero texture bandwidth cost.
+            float broad = terrainNoise(vertices[i] * 0.065f + 17.0f,
+                    vertices[i + 2] * 0.065f - 9.0f);
+            float patch = terrainNoise(vertices[i] * 0.19f - 31.0f,
+                    vertices[i + 2] * 0.19f + 23.0f);
+            float tint = 0.94f + broad * 0.09f + patch * 0.025f;
+            vertexBuffer.putFloat(tint * 1.01f);
+            vertexBuffer.putFloat(tint);
+            vertexBuffer.putFloat(tint * 0.98f);
+            vertexBuffer.putFloat(1.0f);
         }
         binary.write(vertexBuffer.array());
         int vertexBytes = vertexBuffer.capacity();
@@ -909,7 +936,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         StringBuilder views = new StringBuilder();
         views.append("{\"buffer\":0,\"byteOffset\":0,\"byteLength\":").append(vertexBytes)
-                .append(",\"byteStride\":32,\"target\":34962},")
+                .append(",\"byteStride\":48,\"target\":34962},")
                 .append("{\"buffer\":0,\"byteOffset\":").append(vertexBytes)
                 .append(",\"byteLength\":").append(indexBytes).append(",\"target\":34963}");
         for (int i = 0; i < images.length; i++) {
@@ -934,12 +961,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 + ",\"type\":\"VEC3\",\"min\":[" + minX + "," + minY + "," + minZ + "],\"max\":[" + maxX + "," + maxY + "," + maxZ + "]},"
                 + "{\"bufferView\":0,\"byteOffset\":12,\"componentType\":5126,\"count\":" + vertexCount + ",\"type\":\"VEC3\"},"
                 + "{\"bufferView\":0,\"byteOffset\":24,\"componentType\":5126,\"count\":" + vertexCount + ",\"type\":\"VEC2\"},"
+                + "{\"bufferView\":0,\"byteOffset\":32,\"componentType\":5126,\"count\":" + vertexCount + ",\"type\":\"VEC4\"},"
                 + "{\"bufferView\":1,\"componentType\":5125,\"count\":" + indices.length + ",\"type\":\"SCALAR\"}],"
                 + "\"images\":[" + imageJson + "],"
                 + "\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987,\"wrapS\":10497,\"wrapT\":10497}],"
                 + "\"textures\":[" + textures + "],"
                 + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicRoughnessTexture\":{\"index\":2},\"metallicFactor\":0.0,\"roughnessFactor\":1.0},\"normalTexture\":{\"index\":1},\"occlusionTexture\":{\"index\":3}}],"
-                + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":0}]}],"
+                + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"COLOR_0\":3},\"indices\":4,\"material\":0}]}],"
                 + "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
         byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
         int jsonPadded = (jsonBytes.length + 3) & ~3;
