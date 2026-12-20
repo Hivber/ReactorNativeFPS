@@ -199,7 +199,7 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"openable_crate__loot_box___chest",.92f,0,0,0,1,0,0,0,false},
 };
 static std::vector<WorldProp> worldProps;
-struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,homeX=0.f,homeZ=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f;float animationSpeed=1.0f;};
+struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,homeX=0.f,homeZ=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f,wanderTargetX=0.f,wanderTargetZ=0.f;int wanderPauseTicks=0;float animationSpeed=1.0f;};
 struct AnimalDrop{uint32_t id=0;float x=0.f,z=0.f;int amount=1;};
 static uint32_t nextAnimalId=1,nextAnimalDropId=1;
 struct CombatEvent{int kind=0,damage=0;float x=0.f,y=0.f,z=0.f;};
@@ -566,6 +566,38 @@ static bool raycastAnimal(V3 origin,V3 direction,size_t& best,float& bestDistanc
  }
  return found;
 }
+static bool tryHitAnimal(){
+ if(pistolSelected||playerHealth<=0)return false;
+ const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
+ V3 direction=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
+ if(thirdPersonView){
+  V3 cameraOrigin{origin.x-direction.x*3.6f,origin.y+1.05f,origin.z-direction.z*3.6f};
+  V3 target{origin.x+direction.x*2.2f,origin.y+direction.y*1.45f,origin.z+direction.z*2.2f};
+  direction=norm(sub(target,cameraOrigin));origin=cameraOrigin;
+ }
+ V3 hitPoint{};size_t index=animals.size();float distance=80.0f;
+ if(!raycastAnimal(origin,direction,index,distance,hitPoint)||distance>2.85f)return false;
+ V3 obstruction{},normal{};const bool blocked=raycastBulletImpact(origin,direction,obstruction,normal);
+ if(blocked){
+  const float obstructionDistance=sqrtf((obstruction.x-origin.x)*(obstruction.x-origin.x)+(obstruction.y-origin.y)*(obstruction.y-origin.y)+(obstruction.z-origin.z)*(obstruction.z-origin.z));
+  if(obstructionDistance+0.06f<distance)return false;
+ }
+ AnimalEntity& animal=animals[index];animal.provoked=true;
+ const float rawDamage=selectedTool==1?36.0f:24.0f;
+ const int damage=std::max(1,static_cast<int>(ceilf(std::min(rawDamage,animal.health))));
+ animal.health=std::max(0.0f,animal.health-rawDamage);
+ pushCombatEvent(animal.health<=0.0f?1:0,damage,hitPoint.x,hitPoint.y,hitPoint.z);
+ LOGI("animal melee hit: species=%d tool=%d damage=%d health=%.1f/%.1f distance=%.2f",animal.species,selectedTool,damage,animal.health,animal.maxHealth,distance);
+ if(animal.health<=0.0f){
+  const int meat=animal.species==3?3:(animal.species==2?2:1);
+  animalDrops.push_back({nextAnimalDropId++,animal.x,animal.z,meat});
+  ++kills;hudKills.store(kills,std::memory_order_relaxed);
+  LOGI("animal killed by melee: species=%d meat_drop=%d",animal.species,meat);
+  animals.erase(animals.begin()+static_cast<std::ptrdiff_t>(index));
+ }
+ return true;
+}
 static void shoot(){
  if(!pistolSelected){if(cooldown>0)return;cooldown=18;tryInteractTarget();return;}
  if(ammo<=0||cooldown>0)return;
@@ -746,7 +778,7 @@ static void spawnAnimals(uint64_t seed){
   a.z=minZ+propRandom01(state)*(maxZ-minZ);
   a.homeX=a.x;a.homeZ=a.z;a.yaw=propRandom01(state)*6.2831853f;
   a.maxHealth=a.species==3?170.f:(a.species==2?90.f:(a.species==0?42.f:26.f));a.health=a.maxHealth;
-  a.wanderPhase=propRandom01(state)*6.2831853f;animals.push_back(a);
+  a.wanderPhase=propRandom01(state)*6.2831853f;a.wanderTargetX=a.x;a.wanderTargetZ=a.z;a.wanderPauseTicks=30+static_cast<int>(propRandom01(state)*90.f);animals.push_back(a);
  }
  LOGI("animal population initialized: %zu entities in fixed seed-based habitat regions",animals.size());
 }
@@ -800,18 +832,36 @@ static void updateAnimals(){
     }
    }else{
     a.state=0;a.animationSpeed=1.0f;
-    a.wanderPhase+=0.010f+static_cast<float>(a.species)*0.0015f;
-    if(a.wanderPhase>=TAU)a.wanderPhase-=TAU;
-    const float wanderX=sinf(a.wanderPhase),wanderZ=cosf(a.wanderPhase);
-    const float speed=a.species==1?.025f:(a.species==0?.019f:(a.species==2?.030f:.022f));
-    moveX=wanderX*speed;moveZ=wanderZ*speed;
+    const float targetDx=a.wanderTargetX-a.x,targetDz=a.wanderTargetZ-a.z;
+    const float targetDist=sqrtf(targetDx*targetDx+targetDz*targetDz);
+    if(a.wanderPauseTicks>0){
+     --a.wanderPauseTicks;
+    }else{
+     if(targetDist<0.70f){
+      const float angle=propRandom01(activeWorldSeed)*TAU;
+      const float radius=2.0f+propRandom01(activeWorldSeed)*5.0f;
+      a.wanderTargetX=a.homeX+cosf(angle)*radius;
+      a.wanderTargetZ=a.homeZ+sinf(angle)*radius;
+      const float homeOffsetX=a.wanderTargetX-a.homeX,homeOffsetZ=a.wanderTargetZ-a.homeZ;
+      const float homeOffset=sqrtf(homeOffsetX*homeOffsetX+homeOffsetZ*homeOffsetZ);
+      if(homeOffset>8.0f){a.wanderTargetX=a.homeX+homeOffsetX*(8.0f/homeOffset);a.wanderTargetZ=a.homeZ+homeOffsetZ*(8.0f/homeOffset);}
+     }
+     const float dxTarget=a.wanderTargetX-a.x,dzTarget=a.wanderTargetZ-a.z;
+     const float targetLength=sqrtf(dxTarget*dxTarget+dzTarget*dzTarget);
+     if(targetLength>0.05f){
+      const float speed=a.species==1?.018f:(a.species==0?.014f:(a.species==2?.022f:.016f));
+      moveX=dxTarget/targetLength*speed;moveZ=dzTarget/targetLength*speed;
+     }else{
+      a.wanderPauseTicks=45+static_cast<int>(propRandom01(activeWorldSeed)*135.0f);
+     }
+    }
    }
    const float moveLength=sqrtf(moveX*moveX+moveZ*moveZ);
    if(moveLength>0.0005f){
     a.x+=moveX;a.z+=moveZ;
-    turnAnimalToward(a,atan2f(moveX,moveZ));
+    turnAnimalToward(a,atan2f(-moveX,-moveZ));
    }else if(predatorChase&&dist>0.001f){
-    turnAnimalToward(a,atan2f(dx,dz));
+    turnAnimalToward(a,atan2f(-dx,-dz));
    }
    a.x=std::max(-96.f,std::min(96.f,a.x));a.z=std::max(-96.f,std::min(96.f,a.z));
   }
@@ -832,7 +882,13 @@ static void drawAnimals(M4 vp,V3 eye){
  }
 }
 static void updateGameSimulation(){
- if(playerHealth<=0){if(playerDeathElapsed<0.0f){playerDeathElapsed=0.0f;LOGI("player death camera animation started");}else playerDeathElapsed=std::min(2.5f,playerDeathElapsed+1.0f/60.0f);moving=false;fireHeld=false;joyX=0.0f;joyY=0.0f;}
+ if(playerHealth<=0){
+  if(playerDeathElapsed<0.0f){playerDeathElapsed=0.0f;LOGI("player death camera animation started");}
+  else playerDeathElapsed=std::min(2.5f,playerDeathElapsed+1.0f/60.0f);
+  moving=false;fireHeld=false;hudFireHeld=false;aimHeld=false;joyX=0.0f;joyY=0.0f;
+  for(auto& touch:touches)touch=TouchState{};
+  return;
+ }
  float moveVX=0.0f,moveVZ=0.0f;
  if(moving&&playerHealth>0){
   const float speed=crouched?3.3f:6.3f;
@@ -866,7 +922,7 @@ static void updateGameSimulation(){
  updateCameraFeedback(cameraGrounded);
  if(cooldown>0)cooldown--;
  if(toolSwingCooldownTicks>0)--toolSwingCooldownTicks;
- if(toolSwingTicks>0){if(toolSwingTicks==12)tryHarvestTarget();--toolSwingTicks;}
+ if(toolSwingTicks>0){if(toolSwingTicks==12){if(!tryHitAnimal())tryHarvestTarget();}--toolSwingTicks;}
  if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;
  if(++hungerDrainTicks>=2700){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=1800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}
  if(playerHealth>0){if(playerHunger==0||playerThirst==0){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}}
@@ -914,10 +970,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
  advanceSimulation(deltaSeconds);
  glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);drawSkybox();renderLegacyGameFrame();
 }
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeTouch(JNIEnv*,jclass,jint id,jint action,jfloat x,jfloat y,jint w,jint h){updateTouch(id,action,x,y,w,h);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeTouch(JNIEnv*,jclass,jint id,jint action,jfloat x,jfloat y,jint w,jint h){if(playerHealth<=0)return;updateTouch(id,action,x,y,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeReleaseTouches(JNIEnv*,jclass){clearTouches();}
 
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeControl(JNIEnv*,jclass,jint control,jboolean down){hudControl(control,down==JNI_TRUE);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeControl(JNIEnv*,jclass,jint control,jboolean down){if(playerHealth<=0)return;hudControl(control,down==JNI_TRUE);}
 
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetShotEventCount(JNIEnv*,jclass){return shotEvents.load();}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetReloadEventCount(JNIEnv*,jclass){return reloadEvents.load();}
