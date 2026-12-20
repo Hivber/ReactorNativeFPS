@@ -187,7 +187,7 @@ public final class MainActivity extends Activity {
    drawCompass(c,w,h);
    int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water,wood,selectedTool;boolean reloading;synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];wood=currentHudStats[12];selectedTool=currentHudStats[13];}
    // Tool status remains text-only; no grey HUD card.
-   p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.043f);c.drawText(selectedTool==1?"石斧":"石镐",w*.95f,h*.855f,p);
+   p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.043f);c.drawText(selectedTool==2?"M1911":selectedTool==1?"石斧":"石镐",w*.95f,h*.855f,p);
    p.setColor(0xffaabbb4);p.setTextSize(h*.020f);c.drawText("工具",w*.95f,h*.895f,p);
    p.setColor(0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.020f);c.drawText("切换",w*.815f,h*.855f,p);
    // Minimal survival HUD: labels, values and their corresponding bars only.
