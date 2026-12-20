@@ -20,6 +20,9 @@ import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.util.SparseIntArray;
+import android.util.Base64;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -51,7 +54,7 @@ public final class MainActivity extends Activity {
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
- @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();}
+ @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
  @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
  @Override protected void onDestroy(){if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
  void pollAudio(long audioState){int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;long now=System.nanoTime();if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB&&(lastHudRefreshNanos==0L||now-lastHudRefreshNanos>=100_000_000L)){lastHudRefreshNanos=now;hud.refreshIfChanged(shotEvent);}}
@@ -511,7 +514,7 @@ public final class MainActivity extends Activity {
   }
  }
  static final class GameRenderer implements GLSurfaceView.Renderer {
-  private final Context context;private final MainActivity activity;private SoundPool soundPool;private int shotSound=0,lastShotEvent=0;
+  private final Context context;private final MainActivity activity;private SoundPool soundPool;private int shotSound=0,lastShotEvent=0;private long lastPersistentSaveNanos=0L;
   GameRenderer(MainActivity activity){this.activity=activity;this.context=activity.getApplicationContext();setupAudio();}
   private void setupAudio(){
    try{
@@ -524,8 +527,33 @@ public final class MainActivity extends Activity {
   private int reloadSound=0,drySound=0,footstepSound=0,lastReloadEvent=0;
   private int loadSfx(String file){try(InputStream in=context.getAssets().open("audio/"+file)){File target=new File(context.getCacheDir(),file);try(FileOutputStream out=new FileOutputStream(target)){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)out.write(b,0,n);}return soundPool.load(target.getAbsolutePath(),1);}catch(Exception e){android.util.Log.e("ReactorFPS","SFX missing: "+file,e);return 0;}}
   static{System.loadLibrary("reactor_native");}
-  @Override public void onSurfaceCreated(GL10 gl,EGLConfig c){publishLoading(2,"正在初始化图形环境");nativeInit();loadModels();}
+  @Override public void onSurfaceCreated(GL10 gl,EGLConfig c){publishLoading(2,"正在初始化图形环境");nativeInit();restorePersistentState();lastPersistentSaveNanos=System.nanoTime();loadModels();}
   private void publishLoading(int progress,String message){activity.runOnUiThread(()->{if(activity.loading!=null)activity.loading.setProgress(progress,message);});}
+  void savePersistentState(boolean durable){
+   try{
+    int[] state=nativeGetPersistentState();
+    if(state==null||state.length!=62){android.util.Log.e("ReactorFPS-Save","Native save snapshot has an invalid size");return;}
+    ByteBuffer buffer=ByteBuffer.allocate(state.length*4).order(ByteOrder.LITTLE_ENDIAN);
+    for(int value:state)buffer.putInt(value);
+    String encoded=Base64.encodeToString(buffer.array(),Base64.NO_WRAP);
+    android.content.SharedPreferences.Editor editor=context.getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).edit();
+    editor.putString("player_state_v1",encoded).putLong("saved_at",System.currentTimeMillis());
+    boolean saved=true;
+    if(durable)saved=editor.commit();else editor.apply();
+    if(!saved)android.util.Log.e("ReactorFPS-Save","Player save commit failed");
+   }catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to save player state",error);}
+  }
+  private void restorePersistentState(){
+   try{
+    String encoded=context.getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).getString("player_state_v1",null);
+    if(encoded==null||encoded.isEmpty())return;
+    byte[] raw=Base64.decode(encoded,Base64.DEFAULT);
+    if(raw.length!=62*4){android.util.Log.e("ReactorFPS-Save","Saved player state has an invalid byte length");return;}
+    ByteBuffer buffer=ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
+    int[] state=new int[62];for(int i=0;i<state.length;i++)state[i]=buffer.getInt();
+    if(!nativeRestorePersistentState(state))android.util.Log.e("ReactorFPS-Save","Saved player state failed validation");
+   }catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to restore player state",error);}
+  }
   private void loadModels(){
    publishLoading(5,"正在加载武器与角色");
    String[][] files={
@@ -556,7 +584,7 @@ public final class MainActivity extends Activity {
    publishLoading(100,"部署完成");
   }
   @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
-  @Override public void onDrawFrame(GL10 gl){nativeFrame();pollAudio();}
+  @Override public void onDrawFrame(GL10 gl){nativeFrame();pollAudio();long now=System.nanoTime();if(now-lastPersistentSaveNanos>=15_000_000_000L){lastPersistentSaveNanos=now;savePersistentState(false);}}
   void release(){if(soundPool!=null){soundPool.release();soundPool=null;}}
   int pollAudio(){return pollAudio(nativeGetAudioEventState());}
   int pollAudio(long state){int events=(int)state;int reloads=(int)(state>>>32);if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}if(reloads!=lastReloadEvent){lastReloadEvent=reloads;if(soundPool!=null&&reloadSound!=0)soundPool.play(reloadSound,.9f,.9f,1,0,1f);}return events;}
@@ -567,6 +595,6 @@ public final class MainActivity extends Activity {
   float[] worldProps(){return nativeGetWorldProps();}
   void setRenderSize(int w,int h){nativeSetRenderSize(w,h);}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native int[] nativeGetPersistentState();private static native boolean nativeRestorePersistentState(int[] state);private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }
