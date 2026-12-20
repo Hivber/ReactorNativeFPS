@@ -199,7 +199,7 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"openable_crate__loot_box___chest",.92f,0,0,0,1,0,0,0,false},
 };
 static std::vector<WorldProp> worldProps;
-struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f;float animationSpeed=1.0f;};
+struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,homeX=0.f,homeZ=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f;float animationSpeed=1.0f;};
 struct AnimalDrop{uint32_t id=0;float x=0.f,z=0.f;int amount=1;};
 static uint32_t nextAnimalId=1,nextAnimalDropId=1;
 struct CombatEvent{int kind=0,damage=0;float x=0.f,y=0.f,z=0.f;};
@@ -735,24 +735,37 @@ static void spawnAnimals(uint64_t seed){
  uint64_t state=seed^0x9e3779b97f4a7c15ULL;
  const int speciesList[]={0,0,1,1,2,2,3};
  for(int i=0;i<7;i++){
-  const float angle=propRandom01(state)*6.2831853f;
-  const float distance=18.f+propRandom01(state)*28.f;
-  AnimalEntity a;a.id=nextAnimalId++;a.species=speciesList[i];a.x=std::max(-88.f,std::min(88.f,px+sinf(angle)*distance));
-  a.z=std::max(-88.f,std::min(88.f,pz+cosf(angle)*distance));a.yaw=angle;
+  AnimalEntity a;a.id=nextAnimalId++;a.species=speciesList[i];
+  // Fixed, seed-derived habitat regions. Animal placement never references player px/pz.
+  float minX=-20.f,maxX=20.f,minZ=-80.f,maxZ=-55.f;
+  if(a.species==0){minX=-76.f;maxX=-46.f;minZ=-48.f;maxZ=42.f;}
+  else if(a.species==2){minX=38.f;maxX=72.f;minZ=-48.f;maxZ=48.f;}
+  else if(a.species==3){minX=-78.f;maxX=-52.f;minZ=58.f;maxZ=82.f;}
+  a.x=minX+propRandom01(state)*(maxX-minX);
+  a.z=minZ+propRandom01(state)*(maxZ-minZ);
+  a.homeX=a.x;a.homeZ=a.z;a.yaw=propRandom01(state)*6.2831853f;
   a.maxHealth=a.species==3?170.f:(a.species==2?90.f:(a.species==0?42.f:26.f));a.health=a.maxHealth;
   a.wanderPhase=propRandom01(state)*6.2831853f;animals.push_back(a);
  }
- LOGI("animal population initialized: %zu entities (chicken, pigeon, coyote, polar bear)",animals.size());
+ LOGI("animal population initialized: %zu entities in fixed seed-based habitat regions",animals.size());
 }
 static void updateAnimals(){
  constexpr float TAU=6.28318530718f;
  for(size_t i=0;i<animals.size();++i){
   AnimalEntity& a=animals[i];if(a.attackCooldown>0)--a.attackCooldown;
   const float dx=px-a.x,dz=pz-a.z,dist=sqrtf(dx*dx+dz*dz);
+  const float homeDx=a.homeX-a.x,homeDz=a.homeZ-a.z,homeDist=sqrtf(homeDx*homeDx+homeDz*homeDz);
   const bool passive=a.species<=1;
-  const bool flee=passive&&(dist<13.f||a.provoked);
-  const bool predatorChase=!passive&&((a.species==2&&dist<22.f)||(a.species==3&&(dist<9.f||a.provoked)));
-  if(flee){
+  const float territoryRadius=a.species==3?10.f:(a.species==2?14.f:12.f);
+  const bool returning=homeDist>territoryRadius;
+  const bool flee=!returning&&passive&&(dist<10.f||a.provoked);
+  const bool predatorChase=!returning&&!passive&&((a.species==2&&dist<8.f)||(a.species==3&&(dist<6.f||a.provoked)));
+  if(returning){
+   a.state=0;a.animationSpeed=1.0f;
+   const float inv=1.f/std::max(.001f,homeDist);
+   const float speed=homeDist>territoryRadius*1.8f?.085f:.045f;
+   a.x+=homeDx*inv*speed;a.z+=homeDz*inv*speed;a.yaw=atan2f(homeDx,homeDz);
+  }else if(flee){
    a.state=1;a.animationSpeed=2.15f;
    const float inv=1.f/std::max(.001f,dist),vx=-dx*inv,vz=-dz*inv;
    const float speed=a.species==1?.155f:.125f;
