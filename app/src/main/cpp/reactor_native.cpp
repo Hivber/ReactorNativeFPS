@@ -282,6 +282,25 @@ static bool buildingHeightQuery(float x,float z,float* out){
  if(!out||!std::isfinite(x)||!std::isfinite(z))return false;
  *out=landscapeHeight(x,z);return std::isfinite(*out);
 }
+static void buildingAimRay(V3* origin,V3* direction){
+ if(!origin||!direction)return;const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset+cameraVerticalFeedback(),pz};
+ V3 dir{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};*origin=playerEye;*direction=dir;
+ if(thirdPersonView){*origin={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};V3 target{playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};*direction=norm(sub(target,*origin));}
+}
+static bool raycastBuildingTerrain(const V3& o,const V3& d,float maxD,V3* hit){
+ if(!hit||!std::isfinite(maxD)||maxD<=0)return false;
+ auto gap=[&](float t,float* v){float y=0;if(!buildingHeightQuery(o.x+d.x*t,o.z+d.z*t,&y))return false;*v=o.y+d.y*t-y;return std::isfinite(*v);};
+ float prev=0;if(!gap(0,&prev)||prev<=0)return false;float prevT=0;
+ for(float t=.2f;t<=maxD+.0001f;t+=.2f){float curT=std::min(t,maxD),cur=0;if(!gap(curT,&cur))return false;
+  if(cur<=0){float lo=prevT,hi=curT;for(int i=0;i<10;i++){float mid=(lo+hi)*.5f,g=0;if(!gap(mid,&g))return false;if(g>0)lo=mid;else hi=mid;}float hitT=(lo+hi)*.5f;hit->x=o.x+d.x*hitT;hit->z=o.z+d.z*hitT;hit->y=landscapeHeight(hit->x,hit->z);return true;}
+  prev=cur;prevT=curT;if(curT>=maxD)break;
+ }return false;
+}
+static bool raycastFoundation(const BuiltPiece& f,const V3& o,const V3& d,float maxD,V3* hit,float* distance){
+ if(!hit||!distance||f.type!=0)return false;
+ return reactor::building::rayIntersectFoundation({f.x,f.z,f.yaw},f.baseY,o.x,o.y,o.z,d.x,d.y,d.z,maxD,&hit->x,&hit->y,&hit->z,distance);
+}
 struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,homeX=0.f,homeZ=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f,wanderTargetX=0.f,wanderTargetZ=0.f;int wanderPauseTicks=0;bool hasWanderTarget=false;float animationSpeed=1.0f;};
 struct AnimalDrop{uint32_t id=0;float x=0.f,z=0.f;int amount=1;};
 static uint32_t nextAnimalId=1,nextAnimalDropId=1;
@@ -1242,48 +1261,25 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
  std::lock_guard<std::mutex> lock(buildingMutex);
  buildingYawOffset=std::remainder(buildingYawOffset+1.57079632679f,6.28318530718f);
 }
-extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePlaceBuilding(JNIEnv*,jclass,jint requestedType){
- if(playerHealth<=0||requestedType<0||requestedType>1||!physicsWorldReady())return JNI_FALSE;
- std::lock_guard<std::mutex> lock(buildingMutex);
- using namespace reactor::building;
- const float placementYaw=yaw+buildingYawOffset;
- const float directionX=-sinf(yaw),directionZ=-cosf(yaw);
- const float targetX=px+directionX*4.0f,targetZ=pz+directionZ*4.0f;
- Transform transform{targetX,targetZ,placementYaw};
- float baseY=0.0f;uint32_t supportId=0;
- if(requestedType==0){
-  const TerrainResult terrain=validateTerrain(PieceType::Foundation,transform,buildingHeightQuery);
-  if(terrain.code!=PlacementCode::Valid||!footprintInsideWorld(makeFootprint(PieceType::Foundation,transform)))return JNI_FALSE;
-  baseY=(terrain.minHeight+terrain.maxHeight)*0.5f;
- }else{
-  const BuiltPiece* support=nullptr;BuildingWallSocket bestSocket{};bestSocket.distance=std::numeric_limits<float>::infinity();
-  for(const auto& piece:builtPieces){
-   if(piece.type!=0)continue;
-   BuildingWallSocket candidate{};
-   if(resolveWallSocket(piece,targetX,targetZ,buildingYawOffset,&candidate)
-      &&candidate.distance<bestSocket.distance){support=&piece;bestSocket=candidate;}
-  }
-  if(!support)return JNI_FALSE;
-  supportId=support->id;
-  transform.x=bestSocket.x;transform.z=bestSocket.z;transform.yawRadians=bestSocket.yaw;
-  baseY=support->baseY+0.25f;
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePlaceBuilding(JNIEnv*,jclass,jint type){
+ if(playerHealth<=0||type<0||type>1||!physicsWorldReady())return JNI_FALSE;
+ std::lock_guard<std::mutex> lock(buildingMutex);using namespace reactor::building;
+ V3 rayOrigin{},rayDirection{};buildingAimRay(&rayOrigin,&rayDirection);Transform transform{};float baseY=0;uint32_t supportId=0;float placementDistance=0;
+ if(type==0){V3 hit{};if(!raycastBuildingTerrain(rayOrigin,rayDirection,8.0f,&hit))return JNI_FALSE;
+  transform={hit.x,hit.z,yaw+buildingYawOffset};const TerrainResult terrain=validateTerrain(PieceType::Foundation,transform,buildingHeightQuery);
+  if(terrain.code!=PlacementCode::Valid||!footprintInsideWorld(makeFootprint(PieceType::Foundation,transform)))return JNI_FALSE;baseY=(terrain.minHeight+terrain.maxHeight)*.5f;
+ }else{const BuiltPiece* support=nullptr;V3 hit{};float nearest=8.0f;
+  for(const auto& p:builtPieces){if(p.type!=0)continue;V3 candidate{};float distance=0;if(raycastFoundation(p,rayOrigin,rayDirection,8.0f,&candidate,&distance)&&distance<nearest){support=&p;hit=candidate;nearest=distance;}}
+  if(!support)return JNI_FALSE;BuildingWallSocket socket{};if(!resolveWallSocket(*support,hit.x,hit.z,buildingYawOffset,&socket))return JNI_FALSE;
+  supportId=support->id;placementDistance=nearest;transform={socket.x,socket.z,socket.yaw};baseY=support->baseY+.25f;
   if(!footprintInsideWorld(makeFootprint(PieceType::Wall,transform)))return JNI_FALSE;
  }
- const Footprint footprint=makeFootprint(requestedType==0?PieceType::Foundation:PieceType::Wall,transform);
- for(const auto& old:builtPieces){
-  if(requestedType==1&&old.id==supportId)continue;
-  const PieceType oldType=old.type==0?PieceType::Foundation:PieceType::Wall;
-  if(footprintsOverlap(footprint,makeFootprint(oldType,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;
- }
- const float halfX=1.5f,halfY=requestedType==0?0.125f:1.5f,halfZ=requestedType==0?1.5f:0.15f;
- const float centerY=baseY+halfY;
- std::uint32_t collider=0;
- if(!physicsWorldAddBuildingBox(transform.x,centerY,transform.z,halfX,halfY,halfZ,transform.yawRadians,0.92f,&collider))return JNI_FALSE;
- BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(piece.id==0)piece.id=nextBuiltPieceId++;
- piece.type=requestedType;piece.x=transform.x;piece.z=transform.z;piece.yaw=transform.yawRadians;piece.baseY=baseY;piece.collider=collider;
- builtPieces.push_back(piece);
- LOGI("Building socket placed: id=%u type=%d support=%u x=%.2f y=%.2f z=%.2f yaw=%.3f",piece.id,piece.type,supportId,piece.x,piece.baseY,piece.z,piece.yaw);
- return JNI_TRUE;
+ const Footprint footprint=makeFootprint(type==0?PieceType::Foundation:PieceType::Wall,transform);
+ for(const auto& old:builtPieces){if(type==1&&old.id==supportId)continue;PieceType oldType=old.type==0?PieceType::Foundation:PieceType::Wall;if(footprintsOverlap(footprint,makeFootprint(oldType,{old.x,old.z,old.yaw}),.015f))return JNI_FALSE;}
+ const float hy=type==0?.125f:1.5f,hz=type==0?1.5f:.15f;uint32_t collider=0;
+ if(!physicsWorldAddBuildingBox(transform.x,baseY+hy,transform.z,1.5f,hy,hz,transform.yawRadians,.92f,&collider))return JNI_FALSE;
+ BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(!piece.id)piece.id=nextBuiltPieceId++;piece.type=type;piece.x=transform.x;piece.z=transform.z;piece.yaw=transform.yawRadians;piece.baseY=baseY;piece.collider=collider;builtPieces.push_back(piece);
+ LOGI("Building ray placement confirmed: id=%u type=%d support=%u rayDistance=%.2f x=%.2f y=%.2f z=%.2f yaw=%.3f",piece.id,piece.type,supportId,placementDistance,piece.x,piece.baseY,piece.z,piece.yaw);return JNI_TRUE;
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingState(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> lock(buildingMutex);

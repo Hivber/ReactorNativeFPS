@@ -47,6 +47,16 @@ bool resolveWallSocket(const Transform& foundation,float targetX,float targetZ,i
  out->x=wx;out->z=wz;out->yawRadians=wallYaw;out->distance=distance;out->edge=static_cast<FoundationEdge>(side);
  return true;
 }
+bool rayIntersectFoundation(const Transform& f,float baseY,float ox,float oy,float oz,float dx,float dy,float dz,float maxD,float* hx,float* hy,float* hz,float* hd){
+ if(!hx||!hy||!hz||!hd||!std::isfinite(f.x)||!std::isfinite(f.z)||!std::isfinite(f.yawRadians)||!std::isfinite(baseY)||!std::isfinite(ox)||!std::isfinite(oy)||!std::isfinite(oz)||!std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(dz)||!std::isfinite(maxD)||maxD<=0)return false;
+ const float len=std::sqrt(dx*dx+dy*dy+dz*dz);if(len<1e-6f)return false;dx/=len;dy/=len;dz/=len;
+ const float co=std::cos(f.yawRadians),si=std::sin(f.yawRadians),px=ox-f.x,pz=oz-f.z;
+ const float o[3]={px*co+pz*si,oy,-px*si+pz*co},d[3]={dx*co+dz*si,dy,-dx*si+dz*co};
+ const float mn[3]={-1.5f,baseY,-1.5f},mx[3]={1.5f,baseY+.25f,1.5f};float enter=0,leave=maxD;
+ for(int i=0;i<3;i++){if(std::fabs(d[i])<1e-7f){if(o[i]<mn[i]||o[i]>mx[i])return false;continue;}float a=(mn[i]-o[i])/d[i],b=(mx[i]-o[i])/d[i];if(a>b)std::swap(a,b);enter=std::max(enter,a);leave=std::min(leave,b);if(enter>leave)return false;}
+ if(leave<0||enter>maxD)return false;float distance=enter>=0?enter:leave;if(distance<0||distance>maxD)return false;
+ *hx=ox+dx*distance;*hy=oy+dy*distance;*hz=oz+dz*distance;*hd=distance;return true;
+}
 bool wallSupportedByFoundation(const Transform& wall,float wallBaseY,const Transform& foundation,float foundationBaseY,float tolerance){
  if(!std::isfinite(wall.x)||!std::isfinite(wall.z)||!std::isfinite(wall.yawRadians)
     ||!std::isfinite(wallBaseY)||!std::isfinite(foundation.x)||!std::isfinite(foundation.z)
