@@ -228,7 +228,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private long lastBuildingPollNanos;
     private Material stoneBuildingMaterial;
     private MaterialInstance stoneBuildingMaterialInstance;
-    private Texture stoneBaseColorTexture, stoneArmTexture, stoneAoTexture;
+    private Texture stoneBaseColorTexture, stoneNormalTexture, stoneRoughnessTexture, stoneArmTexture, stoneAoTexture;
 
     private static final class BulletDecal {
         final int entity;
@@ -548,7 +548,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private Texture loadStoneTexture(String path, boolean srgb) throws Exception {
         byte[] bytes = readAsset(path);
-        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        int largest = Math.max(bounds.outWidth, bounds.outHeight);
+        options.inSampleSize = largest > 4096 ? 4 : (largest > 2048 ? 2 : 1);
+        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
         if (bitmap == null) throw new IllegalStateException("石材贴图解码失败：" + path);
         int width = bitmap.getWidth(), height = bitmap.getHeight();
         int[] pixels = new int[width * height];
@@ -578,9 +585,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     .payload(ByteBuffer.wrap(bytes), bytes.length).build(engine);
             stoneBuildingMaterialInstance = stoneBuildingMaterial.createInstance();
             stoneBaseColorTexture = loadStoneTexture("textures/building/stone/stone_basecolor.png", true);
+            stoneNormalTexture = loadStoneTexture("textures/building/stone/stone_normal_gl.png", false);
+            stoneRoughnessTexture = loadStoneTexture("textures/building/stone/stone_roughness.png", false);
             stoneArmTexture = loadStoneTexture("textures/building/stone/stone_arm.png", false);
             stoneAoTexture = loadStoneTexture("textures/building/stone/stone_ao.png", false);
             stoneBuildingMaterialInstance.setParameter("baseColorMap", stoneBaseColorTexture, new TextureSampler());
+            stoneBuildingMaterialInstance.setParameter("normalMap", stoneNormalTexture, new TextureSampler());
+            stoneBuildingMaterialInstance.setParameter("roughnessMap", stoneRoughnessTexture, new TextureSampler());
             stoneBuildingMaterialInstance.setParameter("armMap", stoneArmTexture, new TextureSampler());
             stoneBuildingMaterialInstance.setParameter("aoMap", stoneAoTexture, new TextureSampler());
             Log.i(TAG, "Stone building PBR material loaded from uploaded base color / ARM / AO maps");
@@ -589,10 +600,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (stoneBuildingMaterialInstance != null) engine.destroyMaterialInstance(stoneBuildingMaterialInstance);
             if (stoneBuildingMaterial != null) engine.destroyMaterial(stoneBuildingMaterial);
             if (stoneBaseColorTexture != null) engine.destroyTexture(stoneBaseColorTexture);
+            if (stoneNormalTexture != null) engine.destroyTexture(stoneNormalTexture);
+            if (stoneRoughnessTexture != null) engine.destroyTexture(stoneRoughnessTexture);
             if (stoneArmTexture != null) engine.destroyTexture(stoneArmTexture);
             if (stoneAoTexture != null) engine.destroyTexture(stoneAoTexture);
             stoneBuildingMaterialInstance = null; stoneBuildingMaterial = null;
-            stoneBaseColorTexture = null; stoneArmTexture = null; stoneAoTexture = null;
+            stoneBaseColorTexture = null; stoneNormalTexture = null; stoneRoughnessTexture = null; stoneArmTexture = null; stoneAoTexture = null;
         }
     }
 
@@ -645,7 +658,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             {{-hx,-hy,-hz},{hx,-hy,-hz},{hx,-hy,hz},{-hx,-hy,hz}}
         };
         final float[] uv = {0,0, 3,0, 3,3, 0,3};
-        ByteBuffer vertices = ByteBuffer.allocateDirect(24 * 8 * 4).order(ByteOrder.nativeOrder());
+        ByteBuffer vertices = ByteBuffer.allocateDirect(24 * 12 * 4).order(ByteOrder.nativeOrder());
         ByteBuffer indices = ByteBuffer.allocateDirect(36 * 2).order(ByteOrder.nativeOrder());
         for (int face = 0; face < 6; face++) {
             float nx = normals[face][0], ny = normals[face][1], nz = normals[face][2];
@@ -654,8 +667,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 float wx = x + lx * c - lz * sn;
                 float wz = z + lx * sn + lz * c;
                 float wnX = nx * c - nz * sn, wnZ = nx * sn + nz * c;
+                float tx = corners[face][1][0] - corners[face][0][0];
+                float tz = corners[face][1][2] - corners[face][0][2];
+                float tl = (float)Math.sqrt(tx * tx + tz * tz);
+                tx /= Math.max(1.0e-6f, tl); tz /= Math.max(1.0e-6f, tl);
+                float wtX = tx * c - tz * sn, wtZ = tx * sn + tz * c;
                 vertices.putFloat(wx).putFloat(baseY + hy + ly).putFloat(wz);
                 vertices.putFloat(wnX).putFloat(ny).putFloat(wnZ);
+                vertices.putFloat(wtX).putFloat(0.0f).putFloat(wtZ).putFloat(1.0f);
                 vertices.putFloat(uv[v * 2]).putFloat(uv[v * 2 + 1]);
             }
             int base = face * 4;
@@ -666,9 +685,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         VertexBuffer vb = null; IndexBuffer ib = null; int entity = 0;
         try {
             vb = new VertexBuffer.Builder().vertexCount(24).bufferCount(1)
-                    .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 32)
-                    .attribute(VertexBuffer.VertexAttribute.NORMAL, 0, VertexBuffer.AttributeType.FLOAT3, 12, 32)
-                    .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 24, 32)
+                    .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 48)
+                    .attribute(VertexBuffer.VertexAttribute.NORMAL, 0, VertexBuffer.AttributeType.FLOAT3, 12, 48)
+                    .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.FLOAT4, 24, 48)
+                    .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 40, 48)
                     .build(engine);
             vb.setBufferAt(engine, 0, vertices);
             ib = new IndexBuffer.Builder().indexCount(36)
