@@ -20,10 +20,11 @@ This document tracks implemented behavior, not planned features.
 | Terrain collision | Jolt heightfield built from the existing terrain height sampler | Implemented in code; device validation pending. |
 | Solid prop collision | Static oriented boxes derived from approved GLB bounds | Approximate bounds only; not per-triangle collision. |
 | Vegetation collision | Tree trunk colliders use CPU-scanned base anchors; shrubs/grass remain non-solid | Tree collision exists; harvesting now removes the tree collider on depletion. |
-| Weapon firing | Fire control is routed to repeated tool swings while the new-game loadout has only stone tools | Firearms are not currently equipped at spawn; world weapon pickup/equipment is still pending. |
-| Enemies / AI | No gameplay enemy entity or AI update path found in the inspected runtime | Not implemented. |
+| Weapon firing | The tool switch cycles pickaxe, axe and the existing M1911; firing consumes ammunition and performs approximate animal/world ray tests. | Basic firearm path exists; general enemy damage, weapon pickup/equipment and device feel remain incomplete or unverified. |
+| Animals / AI | Seeded chicken, pigeon, coyote and polar-bear entities have wander, flee, predator pursuit, attack, damage, death and drop paths in `reactor_native.cpp` | Basic behavior implemented; obstacle avoidance, animal physics and device behavior remain unverified. |
 | Inventory / pickup | Resource counters, target-based harvesting, container interaction and starting tool selection are implemented in source | Partial; no persistent item grid, stack management or save/load. Phone validation pending. |
-| Survival / crafting / building | No runtime systems found in the inspected path | Not implemented. |
+| Survival | Hunger/thirst drain, food/water use, starvation/dehydration damage and conditional health regeneration run in the native fixed-step simulation. A death overlay and respawn-to-start-area action are now wired through the simulation thread and Jolt character teleport. Respawn restores health to 100 and hunger/thirst to 75; inventory and ammunition are retained because death drops are not implemented. | Basic loop implemented; state is not persisted and respawn/device interaction still need phone validation. |
+| Crafting / building | No runtime recipe, placement or structure persistence path found in the active game path | Not implemented. |
 | Save / load | A persistent world seed is stored in Android preferences | Only seed persistence; player/world gameplay state persistence is not implemented. |
 
 ## Basic loot interaction added
@@ -60,4 +61,5 @@ The simulation step remains capped at six updates per rendered frame and elapsed
 - Loading overlay dismissal is gated on both resource completion and a successfully presented first Filament frame. Render initialization/frame exceptions remain visible instead of being hidden as a completed load.
 - Choreographer already supplies display-vsync callbacks; FramePacer heuristics no longer gate rendering because repeated frame rejection could leave the primary SurfaceView black on some devices.
 - The backpack overlay includes a 6-column item grid, equipment-slot layout and bottom quickbar. Current resource/ammunition counts are displayed; equipment slots and quickbar are visual placeholders and are not yet connected to item drag/drop or equipment logic.
+- Player death now exposes an explicit “在初始营地复活” action. The button enqueues a native request; the fixed-step simulation restores the player and teleports the Jolt character to the existing start position. Until death drops exist, the current inventory/ammunition are retained. This path is source/build verified only; touch behavior and collision placement still require device testing.
 - Loading progress and the model-preview entry use the same square, subdued treatment.

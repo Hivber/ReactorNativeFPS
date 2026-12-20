@@ -12,6 +12,7 @@ bool physicsWorldAddStaticCylinder(float centerX, float centerY, float centerZ,
 bool physicsWorldSetTerrain(const float* samples, unsigned int sampleCount,
                             float originX, float originZ, float spacing);
 bool physicsWorldCreateCharacter(float x, float feetY, float z);
+bool physicsWorldTeleportCharacter(float x, float feetY, float z);
 bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
                                float deltaTime, float* outX, float* outFeetY,
                                float* outZ, bool* outGrounded);

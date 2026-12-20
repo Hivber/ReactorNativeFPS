@@ -209,6 +209,18 @@ bool physicsWorldCreateCharacter(float x, float feetY, float z) {
     return true;
 }
 
+bool physicsWorldTeleportCharacter(float x, float feetY, float z) {
+    if (!gPhysics.character || !gPhysics.system || !gPhysics.tempAllocator) return false;
+    gPhysics.character->SetPosition(RVec3(x, feetY, z));
+    gPhysics.character->SetLinearVelocity(Vec3::sZero());
+    gJumpImpulseActive = false;
+    gPhysics.character->RefreshContacts(
+        gPhysics.system->GetDefaultBroadPhaseLayerFilter(Layers::MOVING),
+        gPhysics.system->GetDefaultLayerFilter(Layers::MOVING),
+        BodyFilter(), ShapeFilter(), *gPhysics.tempAllocator);
+    return true;
+}
+
 bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
                                float deltaTime, float* outX, float* outFeetY,
                                float* outZ, bool* outGrounded) {
