@@ -1228,8 +1228,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 FilamentInstance instance = animalInstances.get(id);
                 if (instance == null) {
                     FilamentAsset asset = animalAssets[species];
-                    instance = animalInstanceCounts[species]++ == 0
-                            ? asset.getInstance() : assetLoader.createInstance(asset);
+                    // Always request an explicit instance from AssetLoader. The asset's
+                    // convenience getInstance() can be null for assets loaded without a
+                    // pre-created default instance, which otherwise aborts the render loop.
+                    instance = assetLoader.createInstance(asset);
                     if (instance == null) throw new IllegalStateException("动物 Filament 实例创建失败：" + ANIMAL_FILES[species]);
                     animalInstances.put(id, instance);
                     int[] entities = instance.getEntities();
@@ -1283,8 +1285,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 activeDrops.add(id);
                 FilamentInstance instance = animalDropInstances.get(id);
                 if (instance == null) {
-                    instance = animalDropInstanceCount++ == 0
-                            ? animalDropAsset.getInstance() : assetLoader.createInstance(animalDropAsset);
+                    instance = assetLoader.createInstance(animalDropAsset);
                     if (instance == null) throw new IllegalStateException("动物掉落模型实例创建失败");
                     animalDropInstances.put(id, instance);
                     int[] entities = instance.getEntities();
