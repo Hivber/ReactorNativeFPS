@@ -199,7 +199,7 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"openable_crate__loot_box___chest",.92f,0,0,0,1,0,0,0,false},
 };
 static std::vector<WorldProp> worldProps;
-struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,homeX=0.f,homeZ=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f,wanderTargetX=0.f,wanderTargetZ=0.f;int wanderPauseTicks=0;float animationSpeed=1.0f;};
+struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,homeX=0.f,homeZ=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f,wanderTargetX=0.f,wanderTargetZ=0.f;int wanderPauseTicks=0;bool hasWanderTarget=false;float animationSpeed=1.0f;};
 struct AnimalDrop{uint32_t id=0;float x=0.f,z=0.f;int amount=1;};
 static uint32_t nextAnimalId=1,nextAnimalDropId=1;
 struct CombatEvent{int kind=0,damage=0;float x=0.f,y=0.f,z=0.f;};
@@ -832,12 +832,10 @@ static void updateAnimals(){
     }
    }else{
     a.state=0;a.animationSpeed=1.0f;
-    const float targetDx=a.wanderTargetX-a.x,targetDz=a.wanderTargetZ-a.z;
-    const float targetDist=sqrtf(targetDx*targetDx+targetDz*targetDz);
     if(a.wanderPauseTicks>0){
      --a.wanderPauseTicks;
     }else{
-     if(targetDist<0.70f){
+     if(!a.hasWanderTarget){
       const float angle=propRandom01(activeWorldSeed)*TAU;
       const float radius=2.0f+propRandom01(activeWorldSeed)*5.0f;
       a.wanderTargetX=a.homeX+cosf(angle)*radius;
@@ -845,13 +843,15 @@ static void updateAnimals(){
       const float homeOffsetX=a.wanderTargetX-a.homeX,homeOffsetZ=a.wanderTargetZ-a.homeZ;
       const float homeOffset=sqrtf(homeOffsetX*homeOffsetX+homeOffsetZ*homeOffsetZ);
       if(homeOffset>8.0f){a.wanderTargetX=a.homeX+homeOffsetX*(8.0f/homeOffset);a.wanderTargetZ=a.homeZ+homeOffsetZ*(8.0f/homeOffset);}
+      a.hasWanderTarget=true;
      }
      const float dxTarget=a.wanderTargetX-a.x,dzTarget=a.wanderTargetZ-a.z;
      const float targetLength=sqrtf(dxTarget*dxTarget+dzTarget*dzTarget);
-     if(targetLength>0.05f){
+     if(targetLength>0.70f){
       const float speed=a.species==1?.018f:(a.species==0?.014f:(a.species==2?.022f:.016f));
       moveX=dxTarget/targetLength*speed;moveZ=dzTarget/targetLength*speed;
      }else{
+      a.hasWanderTarget=false;
       a.wanderPauseTicks=45+static_cast<int>(propRandom01(activeWorldSeed)*135.0f);
      }
     }
