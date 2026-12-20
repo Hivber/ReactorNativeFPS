@@ -707,13 +707,9 @@ static M4 currentWeaponTransform(){
  float sway=moving?sinf(animClock*6.f)*.014f:sinf(animClock*1.4f)*.003f;
  float reloadPhase=reloadTicks>0?1.f-(float)reloadTicks/72.f:0.f;
  float reloadDip=reloadTicks>0?sinf(reloadPhase*3.1415926f):0.f;
- float swingPhase=toolSwingTicks>0?1.f-(float)toolSwingTicks/24.f:0.f;
- float swingArc=toolSwingTicks>0?sinf(swingPhase*3.1415926f):0.f;
- float swingRoll=swingArc*.34f;
- float swingPitch=swingArc*1.12f;
- float gs=.22f;M4 weaponPose=mul(rotZ(sway*1.8f-swingRoll),rotX(-weaponKick*1.8f+reloadDip*.42f+swingPitch));
+ float gs=.22f;M4 weaponPose=mul(rotZ(sway*1.8f),rotX(-weaponKick*1.8f+reloadDip*.42f));
  M4 pistolBasis=ident();pistolBasis.v[0]=0.f;pistolBasis.v[1]=0.f;pistolBasis.v[2]=-gs;pistolBasis.v[4]=0.f;pistolBasis.v[5]=gs;pistolBasis.v[6]=0.f;pistolBasis.v[8]=gs;pistolBasis.v[9]=0.f;pistolBasis.v[10]=0.f;
- return mul(trans(.20f+sway,-.14f-walkBob-.07f*reloadDip-.045f*swingArc,-.36f-weaponKick*.20f),mul(pistolBasis,weaponPose));
+ return mul(trans(.20f+sway,-.14f-walkBob-.07f*reloadDip,-.36f-weaponKick*.20f),mul(pistolBasis,weaponPose));
 }
 static void renderLegacyGameFrame(){M4 proj=perspective(cameraFovCurrent,aspect,.08f,700);V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f),pz};playerEye.y+=jumpOffset;float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 cameraTarget{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};cameraTarget={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}M4 vp=mul(proj,look(eye,cameraTarget,{0,1,0}));landscapeDraw(vp.v);drawWorldProps(vp,eye);float viewPos[3]={eye.x,eye.y,eye.z};
 M4 pistolGun=currentWeaponTransform();if(!thirdPersonView){glClear(GL_DEPTH_BUFFER_BIT);const float cameraOrigin[3]={0.f,0.f,0.f};glbDrawModel("m1911",proj.v,pistolGun.v,cameraOrigin,0.f,-1,true);}
