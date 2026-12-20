@@ -109,6 +109,8 @@ static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(
 static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
 static InventoryState inventory;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudInventorySlots{0},hudInventoryFullEvents{0},hudSelectedTool{0};
+static std::atomic<unsigned int> pendingInventoryOperation{0};
+static std::atomic<int> inventoryOperationResult{0};
 static void publishInventoryHud(){
  hudStone.store(inventory.count(ItemId::Stone),std::memory_order_relaxed);
  hudIronOre.store(inventory.count(ItemId::IronOre),std::memory_order_relaxed);
@@ -130,7 +132,6 @@ static int removeInventoryItem(ItemId id,int quantity){
  publishInventoryHud();
  return removed;
 }
-static std::atomic<int> hudSelectedTool{0};
 static int selectedTool=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=false;static std::atomic<int> pendingFoodUses{0},pendingWaterUses{0};static std::atomic<bool> pendingRespawn{false};static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;static int toolSwingTicks=0,toolSwingCooldownTicks=0;static std::atomic<int> toolSwingEvents{0};
 static float simulationAccumulator=0.f;
 static std::mutex weaponTransformMutex;
@@ -676,7 +677,7 @@ static void shoot(){
  }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pendingInventoryOperation.store(0,std::memory_order_relaxed);inventoryOperationResult.store(0,std::memory_order_relaxed);pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeScanModelGeometry(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){
  if(!jname||!jdata)return JNI_FALSE;
@@ -951,6 +952,15 @@ static void updateGameSimulation(){
   for(auto& touch:touches)touch=TouchState{};
   return;
  }
+  const unsigned int inventoryOperation=pendingInventoryOperation.exchange(0,std::memory_order_acq_rel);
+  if(inventoryOperation!=0){
+   const int from=static_cast<int>((inventoryOperation>>12)&0x1fu);
+   const int to=static_cast<int>((inventoryOperation>>7)&0x1fu);
+   const int splitQuantity=static_cast<int>(inventoryOperation&0x7fu);
+   const bool changed=splitQuantity==0?inventory.move(from,to):inventory.split(from,to,splitQuantity);
+   inventoryOperationResult.store(changed?1:-1,std::memory_order_release);
+   if(changed)publishInventoryHud();
+  }
  const int foodRequests=std::max(0,pendingFoodUses.exchange(0,std::memory_order_acq_rel));
  const int waterRequests=std::max(0,pendingWaterUses.exchange(0,std::memory_order_acq_rel));
  const int foodUsed=std::min(foodRequests,inventory.count(ItemId::Food));
@@ -1129,6 +1139,14 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  env->SetFloatArrayRegion(out,0,count*7,values.data());return out;
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeMoveInventorySlot(JNIEnv*,jclass,jint from,jint to,jint splitQuantity){
+ if(from<0||from>=InventoryState::SlotCapacity||to<0||to>=InventoryState::SlotCapacity||from==to||splitQuantity<0||splitQuantity>InventoryState::StackLimit)return JNI_FALSE;
+ const unsigned int operation=0x80000000u|(static_cast<unsigned int>(from)<<12)|(static_cast<unsigned int>(to)<<7)|static_cast<unsigned int>(splitQuantity);
+ inventoryOperationResult.store(0,std::memory_order_relaxed);
+ unsigned int expected=0;
+ return pendingInventoryOperation.compare_exchange_strong(expected,operation,std::memory_order_release,std::memory_order_relaxed)?JNI_TRUE:JNI_FALSE;
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeConsumeInventoryOperationResult(JNIEnv*,jclass){return inventoryOperationResult.exchange(0,std::memory_order_acq_rel);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetInventorySlotsInto(JNIEnv* env,jclass,jintArray out){
  constexpr jsize valuesPerSlot=2;
  constexpr jsize valueCount=InventoryState::SlotCapacity*valuesPerSlot;
