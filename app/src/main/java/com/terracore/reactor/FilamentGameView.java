@@ -883,6 +883,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private void updateStoneToolSwingAnimation(long frameTimeNanos) {
         if (!resourcesReady || weaponInstance == null) return;
         int eventCount = MainActivity.filamentToolSwingEventCount();
+        if (lastToolSwingEventCount < 0) {
+            lastToolSwingEventCount = eventCount;
+            return;
+        }
         if (eventCount != lastToolSwingEventCount) {
             lastToolSwingEventCount = eventCount;
             toolSwingStartNanos = frameTimeNanos;
