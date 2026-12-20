@@ -60,7 +60,6 @@ jobs:
 
           candidate_models=(
             box.glb
-            first-person-arms/survivor_arms.glb
             leaf_tree_-_ps1_low_poly.glb
             pine_tree_-_ps1_low_poly.glb
             sakura_tree_01_-_low_poly_model.glb
@@ -182,8 +181,10 @@ jobs:
           grep -Fq 'nativeGetToolSwingEventCount' "$activity"
           grep -Fq 'updateStoneToolSwingAnimation(frameTimeNanos)' "$view"
           grep -Fq 'stoneToolBaseTransforms[tool]' "$view"
-          grep -Fq 'models/survivor_arms.glb' "$view"
-          grep -Fq 'firstPersonArmsInstance' "$view"
+          grep -Fq 'if (tool == 1)' "$view"
+          grep -Fq 'stoneToolBaseTransforms[tool]' "$view"
+          grep -Fq 'tryHitAnimal()' "$native"
+          grep -Fq 'playerHealth<=0)return' "$native"
           if grep -Fq 'pickaxeViewTransform.clone()' "$view"; then
             echo "::error::Axe and pickaxe must not share a camera-space transform."
             exit 1
@@ -192,7 +193,7 @@ jobs:
             echo "::error::Harvestable targets must not expose a tap-to-harvest or switch-tool prompt."
             exit 1
           fi
-          echo "Timed tool swings, per-model tool transforms, first-person arms and container-only open prompts verified."
+          echo "Timed tool swings, upright axe transform, animal melee damage, death lock and container-only open prompts verified."
 
       - name: Test CPU-only scanner against all three source tree GLBs
         shell: bash
@@ -245,7 +246,7 @@ jobs:
           unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
           unzip -l "$APK" | grep -F "assets/licenses/Jolt-MIT.txt"
-          for model in m1911 barrel ammo_box treasure_chest survivor_arms stone iron_ore_free coal_burlap wooden_box wooden_storage_box stone_pickaxe stone_axe lowpoly_bonfire cliff_shrub_for_terrain dry_grass box leaf_tree_-_ps1_low_poly pine_tree_-_ps1_low_poly sakura_tree_01_-_low_poly_model low__house__building__apocalypse__dirty bazooka_rocket_launcher_low_poly cc0_free_low_poly_military_crate openable_crate__loot_box___chest ; do
+          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box stone_pickaxe stone_axe lowpoly_bonfire cliff_shrub_for_terrain dry_grass box leaf_tree_-_ps1_low_poly pine_tree_-_ps1_low_poly sakura_tree_01_-_low_poly_model low__house__building__apocalypse__dirty bazooka_rocket_launcher_low_poly cc0_free_low_poly_military_crate openable_crate__loot_box___chest ; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
           done
