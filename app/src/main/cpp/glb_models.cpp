@@ -374,4 +374,4 @@ bool glbGetModelGroundAnchor(const char* name,float* outX,float* outY,float* out
   *outX=it->second.groundAnchorX;*outY=it->second.groundAnchorY;*outZ=it->second.groundAnchorZ;
   return true;
 }
-void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();glbClearScannedModelGeometry();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}}
+void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}}
