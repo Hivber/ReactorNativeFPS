@@ -629,12 +629,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
         for (int i = 0; i < PROP_FILES.length; i++) {
             byte[] bytes = readAsset(PROP_FILES[i]);
-            // The native collision scanner needs the authored tree primitives, not
-            // Filament's single aggregate AABB. Load only the three tree GLBs into
-            // the native geometry registry before releasing their source bytes.
+            // The legacy native GLB renderer uploads GLES resources and requires its
+            // own current EGL context. Scene loading is owned by Filament, so a failed
+            // optional native scan must not abort Filament asset creation. The exact
+            // Filament bounds are registered below; native code then uses its safe
+            // trunk-collider fallback until the CPU-only scanner is available.
             if (i >= 11 && i <= 13) {
                 if (!MainActivity.filamentLoadModel(PROP_NAMES[i], bytes)) {
-                    throw new IllegalStateException("Native tree geometry scan failed: " + PROP_FILES[i]);
+                    Log.w(TAG, "Optional native tree geometry scan unavailable; using Filament bounds and fallback trunk collider: "
+                            + PROP_FILES[i]);
                 }
             }
             FilamentAsset asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
