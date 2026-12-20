@@ -182,6 +182,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<List<int[]>> pendingEntitySets = new ArrayList<>();
     private int nextResourceAssetIndex;
     private FilamentInstance weaponInstance;
+    private final FilamentInstance[] stoneToolInstances = new FilamentInstance[2];
+    private int selectedStoneTool = -1;
     private boolean sceneLoaded;
     private boolean resourcesReady;
     private boolean resumed;
@@ -730,33 +732,39 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         for (TreeCullCell cell : treeCullCells.values()) cell.finishBuild();
 
-        // Keep the supplied M1911 as a camera-space first-person weapon, using its existing basis.
-        byte[] pistolBytes = readAsset("models/m1911.glb");
-        FilamentAsset pistol = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
-        if (pistol != null) {
-            pendingResourceAssets.add(pistol);
-            weaponInstance = pistol.getInstance();
-            int muzzleTransform = engine.getTransformManager().getInstance(muzzleLightEntity);
-            engine.getTransformManager().setParent(muzzleTransform,
-                    engine.getTransformManager().getInstance(weaponInstance.getRoot()));
-            // The supplied M1911 GLB has a +90 degree X rotation on its mesh node.
-            // Its barrel tip was measured from the actual position accessor, then
-            // transformed into weapon-root coordinates so the flash light follows
-            // the real barrel axis rather than the unrotated bounding-box center.
-            final float muzzleX = 0.683f;
-            final float muzzleY = 0.594f;
-            final float muzzleZ = 0.002f;
-            engine.getTransformManager().setTransform(muzzleTransform, new float[]{
-                    1,0,0,0, 0,1,0,0, 0,0,1,0,
-                    muzzleX, muzzleY, muzzleZ, 1
-            });
-            int[] weaponEntities = weaponInstance.getEntities();
-            pendingEntitySets.add(java.util.Collections.singletonList(weaponEntities));
-            int rootInstance = engine.getTransformManager().getInstance(weaponInstance.getRoot());
-            int cameraTransform = engine.getTransformManager().getInstance(cameraEntity);
-            engine.getTransformManager().setParent(rootInstance, cameraTransform);
-            setWeaponTransform(0.0f);
-            ownedAssets.add(pistol);
+        // The new character starts with only the two supplied stone tools.
+        // Both GLBs are loaded as camera-space view models; native gameplay selects
+        // the pickaxe or axe and enforces the matching resource type.
+        final String[] toolFiles = {"models/stone_pickaxe.glb", "models/stone_axe.glb"};
+        final int cameraTransform = engine.getTransformManager().getInstance(cameraEntity);
+        for (int tool = 0; tool < toolFiles.length; tool++) {
+            byte[] toolBytes = readAsset(toolFiles[tool]);
+            FilamentAsset toolAsset = assetLoader.createAsset(ByteBuffer.wrap(toolBytes));
+            if (toolAsset == null) throw new IllegalStateException("Filament 无法解析初始工具模型：" + toolFiles[tool]);
+            ownedAssets.add(toolAsset);
+            FilamentInstance instance = toolAsset.getInstance();
+            if (instance == null) throw new IllegalStateException("初始工具实例创建失败：" + toolFiles[tool]);
+            stoneToolInstances[tool] = instance;
+            int root = engine.getTransformManager().getInstance(instance.getRoot());
+            engine.getTransformManager().setParent(root, cameraTransform);
+            float[] center = toolAsset.getBoundingBox().getCenter();
+            float[] half = toolAsset.getBoundingBox().getHalfExtent();
+            float maxDimension = Math.max(half[0] * 2.0f,
+                    Math.max(half[1] * 2.0f, half[2] * 2.0f));
+            if (!(maxDimension > 0.001f) || !Float.isFinite(maxDimension)) {
+                throw new IllegalStateException("初始工具模型包围盒无效：" + toolFiles[tool]);
+            }
+            float scale = 0.72f / maxDimension;
+            float[] toolTransform = {
+                    scale,0,0,0,
+                    0,scale,0,0,
+                    0,0,scale,0,
+                    0.34f-center[0]*scale,-0.23f-center[1]*scale,-0.56f-center[2]*scale,1
+            };
+            engine.getTransformManager().setTransform(root, toolTransform);
+            pendingResourceAssets.add(toolAsset);
+            pendingEntitySets.add(java.util.Collections.singletonList(instance.getEntities()));
+            Log.i(TAG, "Starting stone tool loaded: " + toolFiles[tool] + " scale=" + scale);
         }
 
         loadFilamentEnvironment();
@@ -835,6 +843,23 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 renderables.setCastShadows(renderables.getInstance(entity), false);
             }
         }
+    }
+
+    private void syncSelectedStoneTool() {
+        if (!resourcesReady || stoneToolInstances[0] == null || stoneToolInstances[1] == null) return;
+        int desired = Math.max(0, Math.min(1, MainActivity.filamentSelectedTool()));
+        if (desired == selectedStoneTool) return;
+        for (int i = 0; i < stoneToolInstances.length; i++) {
+            int[] entities = stoneToolInstances[i].getEntities();
+            if (i == desired) {
+                if (weaponVisible) scene.addEntities(entities);
+            } else {
+                scene.removeEntities(entities);
+            }
+        }
+        selectedStoneTool = desired;
+        weaponInstance = stoneToolInstances[desired];
+        Log.i(TAG, "Selected starting tool: " + (desired == 0 ? "stone pickaxe" : "stone axe"));
     }
 
     private void setWeaponTransform(float ignoredRecoil) {
@@ -1195,6 +1220,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
         syncBulletDecals(MainActivity.filamentShotEventCount());
         syncCollectedWorldProps();
+        syncSelectedStoneTool();
         if (lastTargetPollNanos == 0L || frameTimeNanos - lastTargetPollNanos >= 100_000_000L) {
             lastTargetPollNanos = frameTimeNanos;
             activity.publishFilamentTargetProp(MainActivity.filamentTargetProp());
@@ -1227,7 +1253,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // through retained FilamentInstance objects; renderFrame() must never query
         // an Animator after its owning asset has been collected. All assets are retained
         // in ownedAssets and explicitly destroyed during destroyFilament().
-        if (weaponInstance != null && weaponVisible) setWeaponTransform(0.0f);
         int shotEvents = (int) audioEventState;
         if (shotEvents != lastShotEvent) {
             lastShotEvent = shotEvents;
