@@ -1159,6 +1159,65 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
  }
  env->SetIntArrayRegion(out,0,valueCount,values);
 }
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSaveGameStateInto(JNIEnv* env,jclass,jintArray state,jfloatArray position){
+ constexpr jsize headerCount=7;
+ constexpr jsize stateCount=headerCount+InventoryState::SlotCapacity*2;
+ if(!state||!position||env->GetArrayLength(state)<stateCount||env->GetArrayLength(position)<4)return;
+ jint values[stateCount]{};
+ values[0]=1;
+ values[1]=playerHealth;
+ values[2]=playerHunger;
+ values[3]=playerThirst;
+ values[4]=ammo;
+ values[5]=reserveAmmo;
+ values[6]=selectedTool;
+ for(jsize i=0;i<InventoryState::SlotCapacity;i++){
+  const ItemStack& stack=inventory.slotAt(i);
+  values[headerCount+i*2]=static_cast<jint>(stack.id);
+  values[headerCount+i*2+1]=static_cast<jint>(stack.quantity);
+ }
+ const jfloat coordinates[4]={px,pz,std::remainder(yaw,6.283185307f),pitch};
+ env->SetIntArrayRegion(state,0,stateCount,values);
+ env->SetFloatArrayRegion(position,0,4,coordinates);
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestoreGameState(JNIEnv* env,jclass,jintArray state,jfloatArray position){
+ constexpr jsize headerCount=7;
+ constexpr jsize stateCount=headerCount+InventoryState::SlotCapacity*2;
+ if(!state||!position||env->GetArrayLength(state)!=stateCount||env->GetArrayLength(position)!=4)return JNI_FALSE;
+ jint values[stateCount]{};
+ jfloat coordinates[4]{};
+ env->GetIntArrayRegion(state,0,stateCount,values);
+ env->GetFloatArrayRegion(position,0,4,coordinates);
+ if(values[0]!=1||values[1]<0||values[1]>100||values[2]<0||values[2]>100||
+    values[3]<0||values[3]>100||values[4]<0||values[4]>30||
+    values[5]<0||values[5]>240||values[6]<0||values[6]>2)return JNI_FALSE;
+ for(jfloat coordinate:coordinates)if(!std::isfinite(coordinate))return JNI_FALSE;
+ if(std::fabs(coordinates[0])>5000.f||std::fabs(coordinates[1])>5000.f||
+    std::fabs(coordinates[2])>3.141593f||coordinates[3]<-1.25f||coordinates[3]>1.25f)return JNI_FALSE;
+ InventoryState restoredInventory;
+ for(jsize i=0;i<InventoryState::SlotCapacity;i++){
+  const jint item=values[headerCount+i*2],quantity=values[headerCount+i*2+1];
+  if(item<static_cast<jint>(ItemId::None)||item>static_cast<jint>(ItemId::Water))return JNI_FALSE;
+  if(!restoredInventory.setSlot(i,static_cast<ItemId>(item),quantity))return JNI_FALSE;
+ }
+ if(physicsWorldReady()&&!physicsWorldTeleportCharacter(
+        coordinates[0],landscapeHeight(coordinates[0],coordinates[1]),coordinates[1]))return JNI_FALSE;
+ inventory=restoredInventory;
+ playerHealth=values[1];playerHunger=values[2];playerThirst=values[3];
+ ammo=values[4];reserveAmmo=values[5];selectedTool=values[6];pistolSelected=selectedTool==2;
+ px=coordinates[0];pz=coordinates[1];yaw=coordinates[2];pitch=coordinates[3];
+ jumpOffset=0.f;jumpVelocity=0.f;fallbackVelocityX=0.f;fallbackVelocityZ=0.f;
+ moving=false;lookActive=false;fireHeld=false;hudFireHeld=false;aimHeld=false;crouched=false;
+ pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);
+ pendingRespawn.store(false,std::memory_order_relaxed);playerDeathElapsed=playerHealth>0?-1.f:0.f;
+ hudHealth.store(playerHealth,std::memory_order_relaxed);
+ hudHunger.store(playerHunger,std::memory_order_relaxed);
+ hudThirst.store(playerThirst,std::memory_order_relaxed);
+ hudAmmo.store(ammo,std::memory_order_relaxed);hudReserve.store(reserveAmmo,std::memory_order_relaxed);
+ hudSelectedTool.store(selectedTool,std::memory_order_relaxed);
+ publishInventoryHud();
+ return JNI_TRUE;
+}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetSelectedTool(JNIEnv*,jclass){return hudSelectedTool.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetToolSwingEventCount(JNIEnv*,jclass){return toolSwingEvents.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeUseItem(JNIEnv*,jclass,jint item){if(hudHealth.load(std::memory_order_relaxed)<=0)return JNI_FALSE;if(item==4){pendingFoodUses.fetch_add(1,std::memory_order_release);return JNI_TRUE;}if(item==5){pendingWaterUses.fetch_add(1,std::memory_order_release);return JNI_TRUE;}return JNI_FALSE;}

@@ -47,6 +47,17 @@ public:
         return slots_[static_cast<std::size_t>(index)];
     }
 
+    bool setSlot(int index, ItemId id, int quantity) {
+        if (!validSlot(index) || !validItem(id)) return false;
+        if (id == ItemId::None) {
+            if (quantity != 0) return false;
+        } else if (quantity <= 0 || quantity > StackLimit) {
+            return false;
+        }
+        slots_[static_cast<std::size_t>(index)] = ItemStack{id, quantity};
+        return true;
+    }
+
     bool canAdd(ItemId id, int quantity) const {
         if (id == ItemId::None || quantity <= 0) return quantity == 0;
         long long available = 0;
@@ -131,6 +142,20 @@ public:
     }
 
 private:
+    static bool validItem(ItemId id) {
+        switch (id) {
+            case ItemId::None:
+            case ItemId::Stone:
+            case ItemId::IronOre:
+            case ItemId::Coal:
+            case ItemId::Wood:
+            case ItemId::Food:
+            case ItemId::Water:
+                return true;
+        }
+        return false;
+    }
+
     static bool validSlot(int index) {
         return index >= 0 && index < SlotCapacity;
     }

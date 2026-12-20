@@ -49,4 +49,13 @@ int main() {
     assert(inventory.split(0, 0, 1) == false);
     inventory.clear();
     assert(inventory.occupiedSlots() == 0);
+
+    InventoryState restored;
+    assert(restored.setSlot(7, ItemId::Water, 4));
+    assert(restored.slotAt(7).id == ItemId::Water);
+    assert(restored.slotAt(7).quantity == 4);
+    assert(!restored.setSlot(-1, ItemId::Food, 1));
+    assert(!restored.setSlot(8, ItemId::None, 1));
+    assert(!restored.setSlot(8, ItemId::Food, 0));
+    assert(!restored.setSlot(8, static_cast<ItemId>(255), 1));
 }

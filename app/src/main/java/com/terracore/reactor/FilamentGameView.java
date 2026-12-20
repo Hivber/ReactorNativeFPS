@@ -723,6 +723,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).edit().putLong("seed", seed).apply();
         }
         MainActivity.filamentSetWorldSeed(seed);
+        activity.restoreSavedGameState();
         // The native world currently spawns seven fixed animals (2 chickens, 2 pigeons,
         // 2 coyotes, 1 polar bear). Allocate every FilamentInstance BEFORE the async
         // ResourceLoader finishes: releaseSourceData() makes later createInstance()
@@ -1665,6 +1666,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (renderChoreographer != null) renderChoreographer.removeFrameCallback(frameCallback);
             MainActivity.filamentReleaseTouches();
         });
+    }
+
+    void savePersistentState() {
+        if (shuttingDown) return;
+        renderHandler.post(activity::savePersistentGameState);
     }
 
     void onResume() {
