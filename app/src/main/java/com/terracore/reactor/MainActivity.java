@@ -123,7 +123,7 @@ public final class MainActivity extends Activity {
    if(inventoryOpen){if(x>w*.80f&&y<h*.20f||x<w*.105f||x>w*.895f||y<h*.105f||y>h*.895f)return 9;return 10;}
    if(rectHit(x,y,w*.82f,h*.125f,w*.985f,h*.225f))return 7;
    if(rectHit(x,y,w*.255f,h*.035f,w*.325f,h*.105f))return 9;
-   if(rectHit(x,y,w*.875f-r*1.22f,h*.58f-r*1.22f,w*.875f+r*1.22f,h*.58f+r*1.22f))return 1;
+   if(rectHit(x,y,w*.875f-r*1.65f,h*.58f-r*1.65f,w*.875f+r*1.65f,h*.58f+r*1.65f))return 1;
    if(rectHit(x,y,w*.745f-r*1.06f,h*.75f-r*1.06f,w*.745f+r*1.06f,h*.75f+r*1.06f))return 2;
    if(rectHit(x,y,w*.895f-r*1.06f,h*.82f-r*1.06f,w*.895f+r*1.06f,h*.82f+r*1.06f))return 3;
    if(rectHit(x,y,w*.785f-r*1.06f,h*.90f-r*1.06f,w*.785f+r*1.06f,h*.90f+r*1.06f))return 4;
