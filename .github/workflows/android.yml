@@ -208,6 +208,15 @@ jobs:
             assets/model-candidates/pine_tree_-_ps1_low_poly.glb \
             assets/model-candidates/sakura_tree_01_-_low_poly_model.glb
 
+      - name: Test native inventory stack and capacity rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -I app/src/main/cpp \
+            app/src/main/cpp/inventory_state_test.cpp \
+            -o /tmp/inventory_state_test
+          /tmp/inventory_state_test
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

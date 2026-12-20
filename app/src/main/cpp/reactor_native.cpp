@@ -14,6 +14,7 @@
 #include "glb_models.h"
 #include "landscape.h"
 #include "physics_world.h"
+#include "inventory_state.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
 static const char* SKY_VS=R"(#version 300 es
@@ -105,9 +106,31 @@ static V3 norm(V3 a){float l=sqrtf(a.x*a.x+a.y*a.y+a.z*a.z);return {a.x/l,a.y/l,
 static V3 sub(V3 a,V3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 static V3 cross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(s,f);M4 m=ident();m.v[0]=s.x;m.v[1]=u.x;m.v[2]=-f.x;m.v[4]=s.y;m.v[5]=u.y;m.v[6]=-f.y;m.v[8]=s.z;m.v[9]=u.z;m.v[10]=-f.z;m.v[12]=-(s.x*e.x+s.y*e.y+s.z*e.z);m.v[13]=-(u.x*e.x+u.y*e.y+u.z*e.z);m.v[14]=f.x*e.x+f.y*e.y+f.z*e.z;return m;}
-static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
-static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
-static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudSelectedTool{0};
+static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
+static InventoryState inventory;
+static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudInventorySlots{0},hudInventoryFullEvents{0},hudSelectedTool{0};
+static void publishInventoryHud(){
+ hudStone.store(inventory.count(ItemId::Stone),std::memory_order_relaxed);
+ hudIronOre.store(inventory.count(ItemId::IronOre),std::memory_order_relaxed);
+ hudCoal.store(inventory.count(ItemId::Coal),std::memory_order_relaxed);
+ hudWood.store(inventory.count(ItemId::Wood),std::memory_order_relaxed);
+ hudFood.store(inventory.count(ItemId::Food),std::memory_order_relaxed);
+ hudWater.store(inventory.count(ItemId::Water),std::memory_order_relaxed);
+ hudInventorySlots.store(inventory.occupiedSlots(),std::memory_order_relaxed);
+}
+static bool canAddInventoryItem(ItemId id,int quantity){return inventory.canAdd(id,quantity);}
+static int addInventoryItem(ItemId id,int quantity){
+ const int added=inventory.add(id,quantity);
+ if(added<quantity)hudInventoryFullEvents.fetch_add(1,std::memory_order_relaxed);
+ publishInventoryHud();
+ return added;
+}
+static int removeInventoryItem(ItemId id,int quantity){
+ const int removed=inventory.remove(id,quantity);
+ publishInventoryHud();
+ return removed;
+}
+static std::atomic<int> hudSelectedTool{0};
 static int selectedTool=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=false;static std::atomic<int> pendingFoodUses{0},pendingWaterUses{0};static std::atomic<bool> pendingRespawn{false};static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;static int toolSwingTicks=0,toolSwingCooldownTicks=0;static std::atomic<int> toolSwingEvents{0};
 static float simulationAccumulator=0.f;
 static std::mutex weaponTransformMutex;
@@ -164,8 +187,8 @@ static void hudControl(int control,bool down){
  case 6: if(down){selectedTool=(selectedTool+1)%3;pistolSelected=(selectedTool==2);if(pistolSelected){toolSwingTicks=0;}else{fireHeld=false;hudFireHeld=false;}hudSelectedTool.store(selectedTool,std::memory_order_relaxed);}break;
  case 7: if(down)thirdPersonView=!thirdPersonView;break;
  case 8: if(down)tryInteractTarget();break;
- case 9: if(down&&foodSupplies>0){foodSupplies--;playerHunger=std::min(100,playerHunger+35);hudFood.store(foodSupplies);hudHunger.store(playerHunger);healthRegenDelay=0;}break;
- case 10: if(down&&waterSupplies>0){waterSupplies--;playerThirst=std::min(100,playerThirst+40);hudWater.store(waterSupplies);hudThirst.store(playerThirst);}break;
+ case 9: if(down&&removeInventoryItem(ItemId::Food,1)>0){playerHunger=std::min(100,playerHunger+35);hudHunger.store(playerHunger);healthRegenDelay=0;}break;
+ case 10: if(down&&removeInventoryItem(ItemId::Water,1)>0){playerThirst=std::min(100,playerThirst+40);hudThirst.store(playerThirst);}break;
  default:break;
  }
 }
@@ -280,20 +303,18 @@ static void tryHarvestTarget(){
   return;
  }
  const int amount=resourceRandom(1,2);
- if(model==3){inventoryStone+=amount;hudStone.store(inventoryStone);}
- else if(model==4){inventoryIronOre+=amount;hudIronOre.store(inventoryIronOre);}
- else if(model==5){inventoryCoal+=amount;hudCoal.store(inventoryCoal);}
- else{inventoryWood+=amount;hudWood.store(inventoryWood);}
+ const ItemId item=model==3?ItemId::Stone:(model==4?ItemId::IronOre:(model==5?ItemId::Coal:ItemId::Wood));
+ const bool depleted=prop.harvestHits+1>=prop.harvestHitsRequired;
+ const int bonus=depleted?resourceRandom(3,6):0;
+ if(!canAddInventoryItem(item,amount+bonus)){
+  hudInventoryFullEvents.fetch_add(1,std::memory_order_relaxed);
+  return;
+ }
+ inventory.add(item,amount+bonus);
+ publishInventoryHud();
  ++prop.harvestHits;
  const int hits=prop.harvestHits,required=prop.harvestHitsRequired;
- const bool depleted=hits>=required;
- int bonus=0;
  if(depleted){
-  bonus=resourceRandom(3,6);
-  if(model==3){inventoryStone+=bonus;hudStone.store(inventoryStone);}
-  else if(model==4){inventoryIronOre+=bonus;hudIronOre.store(inventoryIronOre);}
-  else if(model==5){inventoryCoal+=bonus;hudCoal.store(inventoryCoal);}
-  else{inventoryWood+=bonus;hudWood.store(inventoryWood);}
   const uint32_t removedId=prop.id;
   LOGI("resource node depleted: id=%u model=%d hits=%d bonus=%d",removedId,model,hits,bonus);
   worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
@@ -321,27 +342,41 @@ static void tryInteractTarget(){
  size_t dropIndex;float dropDistance;
  if(findTargetDrop(dropIndex,dropDistance)){
   const AnimalDrop drop=animalDrops[dropIndex];
+  if(!canAddInventoryItem(ItemId::Food,drop.amount)){
+   hudInventoryFullEvents.fetch_add(1,std::memory_order_relaxed);
+   return;
+  }
   pushCombatEvent(3,drop.amount,drop.x,landscapeHeight(drop.x,drop.z)+.3f,drop.z);
-  foodSupplies=std::min(99,foodSupplies+drop.amount);hudFood.store(foodSupplies,std::memory_order_relaxed);
+  addInventoryItem(ItemId::Food,drop.amount);
   animalDrops.erase(animalDrops.begin()+static_cast<std::ptrdiff_t>(dropIndex));
   pickupEventCount.fetch_add(1,std::memory_order_relaxed);
-  LOGI("animal meat pickup confirmed: amount=%d distance=%.2f food=%d",drop.amount,dropDistance,foodSupplies);
+  LOGI("animal meat pickup confirmed: amount=%d distance=%.2f food=%d",drop.amount,dropDistance,inventory.count(ItemId::Food));
   return;
  }
  size_t best;float hitDistance;if(!findTargetProp(best,hitDistance))return;
  WorldProp& prop=worldProps[best];
  if(prop.opened||!isContainerModel(prop.modelIndex))return;
+ bool inventoryCanFit=true;
+ switch(prop.modelIndex){
+  case 2:inventoryCanFit=canAddInventoryItem(ItemId::IronOre,2)&&canAddInventoryItem(ItemId::Coal,2)&&canAddInventoryItem(ItemId::Food,1)&&canAddInventoryItem(ItemId::Water,1);break;
+  case 6:inventoryCanFit=canAddInventoryItem(ItemId::Stone,2);break;
+  case 7:inventoryCanFit=canAddInventoryItem(ItemId::IronOre,2)&&canAddInventoryItem(ItemId::Coal,1)&&canAddInventoryItem(ItemId::Food,2)&&canAddInventoryItem(ItemId::Water,2);break;
+  case 17:inventoryCanFit=canAddInventoryItem(ItemId::IronOre,1);break;
+  case 18:inventoryCanFit=canAddInventoryItem(ItemId::IronOre,2)&&canAddInventoryItem(ItemId::Food,1)&&canAddInventoryItem(ItemId::Water,1);break;
+  case 1:break;
+  default:return;
+ }
+ if(!inventoryCanFit){hudInventoryFullEvents.fetch_add(1,std::memory_order_relaxed);return;}
  prop.opened=true;
  switch(prop.modelIndex){
   case 1: reserveAmmo=std::min(240,reserveAmmo+30);hudReserve.store(reserveAmmo);break;
-  case 2: inventoryIronOre+=2;inventoryCoal+=2;foodSupplies=std::min(20,foodSupplies+1);waterSupplies=std::min(20,waterSupplies+1);break;
-  case 6: inventoryStone+=2;hudStone.store(inventoryStone);break;
-  case 7: inventoryIronOre+=2;inventoryCoal+=1;foodSupplies=std::min(20,foodSupplies+2);waterSupplies=std::min(20,waterSupplies+2);break;
-  case 17: reserveAmmo=std::min(240,reserveAmmo+30);inventoryIronOre+=1;hudReserve.store(reserveAmmo);hudIronOre.store(inventoryIronOre);break;
-  case 18: reserveAmmo=std::min(240,reserveAmmo+15);inventoryIronOre+=2;foodSupplies=std::min(20,foodSupplies+1);waterSupplies=std::min(20,waterSupplies+1);hudReserve.store(reserveAmmo);hudIronOre.store(inventoryIronOre);break;
+  case 2:addInventoryItem(ItemId::IronOre,2);addInventoryItem(ItemId::Coal,2);addInventoryItem(ItemId::Food,1);addInventoryItem(ItemId::Water,1);break;
+  case 6:addInventoryItem(ItemId::Stone,2);break;
+  case 7:addInventoryItem(ItemId::IronOre,2);addInventoryItem(ItemId::Coal,1);addInventoryItem(ItemId::Food,2);addInventoryItem(ItemId::Water,2);break;
+  case 17:reserveAmmo=std::min(240,reserveAmmo+30);addInventoryItem(ItemId::IronOre,1);hudReserve.store(reserveAmmo);break;
+  case 18:reserveAmmo=std::min(240,reserveAmmo+15);addInventoryItem(ItemId::IronOre,2);addInventoryItem(ItemId::Food,1);addInventoryItem(ItemId::Water,1);hudReserve.store(reserveAmmo);break;
   default:return;
  }
- hudIronOre.store(inventoryIronOre);hudCoal.store(inventoryCoal);hudFood.store(foodSupplies);hudWater.store(waterSupplies);
  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
  LOGI("container interaction complete: model=%d distance=%.2f",prop.modelIndex,hitDistance);
 }
@@ -918,10 +953,10 @@ static void updateGameSimulation(){
  }
  const int foodRequests=std::max(0,pendingFoodUses.exchange(0,std::memory_order_acq_rel));
  const int waterRequests=std::max(0,pendingWaterUses.exchange(0,std::memory_order_acq_rel));
- const int foodUsed=std::min(foodRequests,foodSupplies);
- const int waterUsed=std::min(waterRequests,waterSupplies);
- if(foodUsed>0){foodSupplies-=foodUsed;playerHunger=std::min(100,playerHunger+35*foodUsed);hudFood.store(foodSupplies);hudHunger.store(playerHunger);healthRegenDelay=0;}
- if(waterUsed>0){waterSupplies-=waterUsed;playerThirst=std::min(100,playerThirst+40*waterUsed);hudWater.store(waterSupplies);hudThirst.store(playerThirst);}
+ const int foodUsed=std::min(foodRequests,inventory.count(ItemId::Food));
+ const int waterUsed=std::min(waterRequests,inventory.count(ItemId::Water));
+ if(foodUsed>0){removeInventoryItem(ItemId::Food,foodUsed);playerHunger=std::min(100,playerHunger+35*foodUsed);hudHunger.store(playerHunger);healthRegenDelay=0;}
+ if(waterUsed>0){removeInventoryItem(ItemId::Water,waterUsed);playerThirst=std::min(100,playerThirst+40*waterUsed);hudThirst.store(playerThirst);}
  float moveVX=0.0f,moveVZ=0.0f;
  if(moving&&playerHealth>0){
   const float speed=crouched?3.3f:6.3f;
@@ -1094,6 +1129,18 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  env->SetFloatArrayRegion(out,0,count*7,values.data());return out;
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetInventorySlotsInto(JNIEnv* env,jclass,jintArray out){
+ constexpr jsize valuesPerSlot=2;
+ constexpr jsize valueCount=InventoryState::SlotCapacity*valuesPerSlot;
+ if(!out||env->GetArrayLength(out)<valueCount)return;
+ jint values[valueCount]{};
+ for(jsize i=0;i<InventoryState::SlotCapacity;i++){
+  const ItemStack& stack=inventory.slotAt(i);
+  values[i*valuesPerSlot]=static_cast<jint>(stack.id);
+  values[i*valuesPerSlot+1]=static_cast<jint>(stack.quantity);
+ }
+ env->SetIntArrayRegion(out,0,valueCount,values);
+}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetSelectedTool(JNIEnv*,jclass){return hudSelectedTool.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetToolSwingEventCount(JNIEnv*,jclass){return toolSwingEvents.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeUseItem(JNIEnv*,jclass,jint item){if(hudHealth.load(std::memory_order_relaxed)<=0)return JNI_FALSE;if(item==4){pendingFoodUses.fetch_add(1,std::memory_order_release);return JNI_TRUE;}if(item==5){pendingWaterUses.fetch_add(1,std::memory_order_release);return JNI_TRUE;}return JNI_FALSE;}
@@ -1117,8 +1164,8 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  for(jsize i=0;i<count;i++){const auto& e=combatEvents[static_cast<size_t>(i)];const size_t at=static_cast<size_t>(i)*5;values[at]=(jfloat)e.kind;values[at+1]=(jfloat)e.damage;values[at+2]=e.x;values[at+3]=e.y;values[at+4]=e.z;}
  env->SetFloatArrayRegion(out,0,count*5,values.data());combatEvents.clear();return out;
 }
-extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[14]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load(),hudSelectedTool.load()};jintArray out=env->NewIntArray(14);if(out)env->SetIntArrayRegion(out,0,14,values);return out;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStatsInto(JNIEnv* env,jclass,jintArray out){if(!out||env->GetArrayLength(out)<14)return;jint values[14]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load(),hudSelectedTool.load()};env->SetIntArrayRegion(out,0,14,values);}
+extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[16]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load(),hudSelectedTool.load(),hudInventorySlots.load(),hudInventoryFullEvents.load()};jintArray out=env->NewIntArray(16);if(out)env->SetIntArrayRegion(out,0,16,values);return out;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStatsInto(JNIEnv* env,jclass,jintArray out){if(!out||env->GetArrayLength(out)<16)return;jint values[16]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load(),hudSelectedTool.load(),hudInventorySlots.load(),hudInventoryFullEvents.load()};env->SetIntArrayRegion(out,0,16,values);}
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainVertices(JNIEnv* env,jclass){size_t n=landscapeVertexFloatCount();jfloatArray out=env->NewFloatArray((jsize)n);if(out&&n) {std::vector<jfloat> data(n);landscapeCopyVertices(data.data(),n);env->SetFloatArrayRegion(out,0,(jsize)n,data.data());}return out;}
 

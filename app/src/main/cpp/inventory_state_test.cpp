@@ -1,0 +1,52 @@
+#include "inventory_state.h"
+
+#include <cassert>
+
+int main() {
+    InventoryState inventory;
+    assert(inventory.count(ItemId::Stone) == 0);
+    assert(inventory.occupiedSlots() == 0);
+    assert(inventory.add(ItemId::None, 4) == 0);
+    assert(inventory.add(ItemId::Stone, 100) == 100);
+    assert(inventory.count(ItemId::Stone) == 100);
+    assert(inventory.occupiedSlots() == 2);
+    assert(inventory.slotAt(0).quantity == InventoryState::StackLimit);
+    assert(inventory.slotAt(1).quantity == 1);
+    assert(!inventory.move(0, 1));
+    assert(inventory.slotAt(0).quantity == InventoryState::StackLimit);
+    assert(inventory.slotAt(1).quantity == 1);
+
+    assert(inventory.add(ItemId::Wood, 60) == 60);
+    assert(inventory.split(2, 3, 25));
+    assert(inventory.count(ItemId::Wood) == 60);
+    assert(inventory.slotAt(2).quantity == 35);
+    assert(inventory.slotAt(3).quantity == 25);
+    assert(inventory.move(3, 2));
+    assert(inventory.count(ItemId::Wood) == 60);
+    assert(inventory.slotAt(3).id == ItemId::None);
+    assert(inventory.slotAt(2).quantity == 60);
+
+    assert(inventory.remove(ItemId::Stone, 99) == 99);
+    assert(inventory.occupiedSlots() == 2);
+    assert(inventory.remove(ItemId::Wood, 100) == 60);
+    assert(inventory.count(ItemId::Wood) == 0);
+    assert(inventory.occupiedSlots() == 1);
+
+    inventory.clear();
+    assert(inventory.add(ItemId::IronOre, InventoryState::SlotCapacity *
+                                               InventoryState::StackLimit) ==
+           InventoryState::SlotCapacity * InventoryState::StackLimit);
+    assert(inventory.occupiedSlots() == InventoryState::SlotCapacity);
+    assert(!inventory.canAdd(ItemId::Coal, 1));
+    assert(inventory.add(ItemId::Coal, 1) == 0);
+    assert(inventory.remove(ItemId::IronOre, InventoryState::StackLimit) ==
+           InventoryState::StackLimit);
+    assert(inventory.canAdd(ItemId::Coal, 1));
+    assert(inventory.add(ItemId::Coal, 1) == 1);
+    assert(inventory.count(ItemId::Coal) == 1);
+
+    assert(inventory.move(-1, 0) == false);
+    assert(inventory.split(0, 0, 1) == false);
+    inventory.clear();
+    assert(inventory.occupiedSlots() == 0);
+}
