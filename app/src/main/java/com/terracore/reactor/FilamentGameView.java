@@ -737,7 +737,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     pendingResourceAssets.add(asset);
                     pendingEntitySets.add(java.util.Collections.emptyList());
                 } else {
+                    // This model has no instances in the current world. Destroy its
+                    // default Filament instance and GPU resources instead of retaining
+                    // an unused asset for the entire game session.
                     asset.releaseSourceData();
+                    assetLoader.destroyAsset(asset);
+                    ownedAssets.remove(asset);
+                    modelAssets[model] = null;
                 }
                 continue;
             }
