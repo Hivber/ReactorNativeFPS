@@ -154,7 +154,7 @@ static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthM
 
 struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float trunkCenterX=0.f,trunkCenterY=0.f,trunkCenterZ=0.f,trunkHalfX=0.f,trunkHalfY=0.f,trunkHalfZ=0.f;bool trunkReady=false;};
-static constexpr int PROP_MODEL_COUNT=16;
+static constexpr int PROP_MODEL_COUNT=19;
 static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
  {"ammo_box",.62f,0,0,0,1,0,0,0,false},
@@ -172,6 +172,9 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"sakura_tree",32.0f,0,0,0,1,0,0,0,false},
  {"low_house",5.6f,0,0,0,1,0,0,0,false},
  {"box",.55f,0,0,0,1,0,0,0,false},
+ {"bazooka_rocket_launcher_low_poly",.22f,0,0,0,1,0,0,0,false},
+ {"cc0_free_low_poly_military_crate",.78f,0,0,0,1,0,0,0,false},
+ {"openable_crate__loot_box___chest",.92f,0,0,0,1,0,0,0,false},
 };
 static std::vector<WorldProp> worldProps;
 static uint32_t nextWorldPropId=1;
@@ -344,6 +347,11 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,11,7,-48.f,-34.f,-8.f,46.f);
  addPropRegion(rng,12,7,34.f,48.f,-8.f,46.f);
  addPropRegion(rng,13,6,-30.f,30.f,-54.f,-42.f);
+ // Newly approved authored supply assets. Weapons are currently world-display props;
+ // pickup/equipment behavior is intentionally not implied by their visual presence.
+ addPropRegion(rng,16,1,-18.f,18.f,48.f,58.f);
+ addPropRegion(rng,17,5,-42.f,-20.f,-45.f,-20.f);
+ addPropRegion(rng,18,2,20.f,42.f,-42.f,-22.f);
 
  LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
 }
