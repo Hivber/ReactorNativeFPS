@@ -247,7 +247,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int lastVisibleTreeCount;
     private int lastTotalTreeCount;
     private int lastTreeCullTransitions;
-    private final float[] cameraStateBuffer = new float[8];
+    private final float[] cameraStateBuffer = new float[11];
     private final float[] weaponTransformBuffer = new float[16];
     private final float[] stoneToolBaseTransform = new float[16];
     private final float[] stoneToolAnimatedTransform = new float[16];
@@ -1554,7 +1554,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     weaponVisible = showWeapon;
                 }
             }
-            camera.lookAt(state[0], state[1], state[2], state[3], state[4], state[5], 0.0, 1.0, 0.0);
+            camera.lookAt(state[0], state[1], state[2], state[3], state[4], state[5], state[8], state[9], state[10]);
             double fov = Math.toDegrees(state[6]);
             double projectionAspect = (double) Math.max(1, getWidth()) / Math.max(1, getHeight());
             if (Math.abs(fov - lastProjectionFov) > 0.01

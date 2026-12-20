@@ -105,7 +105,7 @@ static V3 norm(V3 a){float l=sqrtf(a.x*a.x+a.y*a.y+a.z*a.z);return {a.x/l,a.y/l,
 static V3 sub(V3 a,V3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 static V3 cross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(s,f);M4 m=ident();m.v[0]=s.x;m.v[1]=u.x;m.v[2]=-f.x;m.v[4]=s.y;m.v[5]=u.y;m.v[6]=-f.y;m.v[8]=s.z;m.v[9]=u.z;m.v[10]=-f.z;m.v[12]=-(s.x*e.x+s.y*e.y+s.z*e.z);m.v[13]=-(u.x*e.x+u.y*e.y+u.z*e.z);m.v[14]=f.x*e.x+f.y*e.y+f.z*e.z;return m;}
-static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
+static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
 static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudSelectedTool{0};
 static int selectedTool=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=false;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;static int toolSwingTicks=0,toolSwingCooldownTicks=0;static std::atomic<int> toolSwingEvents{0};
@@ -606,7 +606,7 @@ static void shoot(){
  }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;ammo=0;reserveAmmo=0;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;ammo=0;reserveAmmo=0;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeScanModelGeometry(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){
  if(!jname||!jdata)return JNI_FALSE;
@@ -832,8 +832,9 @@ static void drawAnimals(M4 vp,V3 eye){
  }
 }
 static void updateGameSimulation(){
+ if(playerHealth<=0){if(playerDeathElapsed<0.0f){playerDeathElapsed=0.0f;LOGI("player death camera animation started");}else playerDeathElapsed=std::min(2.5f,playerDeathElapsed+1.0f/60.0f);moving=false;fireHeld=false;joyX=0.0f;joyY=0.0f;}
  float moveVX=0.0f,moveVZ=0.0f;
- if(moving){
+ if(moving&&playerHealth>0){
   const float speed=crouched?3.3f:6.3f;
   // Normalize the virtual stick so diagonal movement never exceeds straight-line speed.
   const float inputLength=std::sqrt(joyX*joyX+joyY*joyY);
@@ -868,7 +869,7 @@ static void updateGameSimulation(){
  if(toolSwingTicks>0){if(toolSwingTicks==12)tryHarvestTarget();--toolSwingTicks;}
  if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;
  if(++hungerDrainTicks>=2700){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=1800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}
- if(playerHunger==0||playerThirst==0){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}
+ if(playerHealth>0){if(playerHunger==0||playerThirst==0){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}}
  updateAnimals();
  if(fireHeld&&pistolSelected&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;
 }
@@ -926,27 +927,27 @@ extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWeaponTransform(JNIEnv* env,jclass){M4 m=currentWeaponTransform();jfloatArray out=env->NewFloatArray(16);if(out)env->SetFloatArrayRegion(out,0,16,m.v);return out;}
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCameraState(JNIEnv* env,jclass){
- float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
- V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
- V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};
- V3 eye=playerEye;
- V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
+ float deathT=playerDeathElapsed<0.0f?0.0f:std::min(1.0f,playerDeathElapsed/1.35f);float fall=deathT*deathT*(3.0f-2.0f*deathT);
+ float renderPitch=playerDeathElapsed>=0.0f?pitch+(1.42f-pitch)*fall:std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};if(playerDeathElapsed>=0.0f)playerEye.y-=1.18f*fall;
+ V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
  if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};target={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}
- const float cameraOffset=cameraVerticalFeedback();eye.y+=cameraOffset;target.y+=cameraOffset;
- const jfloat values[8]={eye.x,eye.y,eye.z,target.x,target.y,target.z,cameraFovCurrent,thirdPersonView?1.f:0.f};
- jfloatArray out=env->NewFloatArray(8);if(out)env->SetFloatArrayRegion(out,0,8,values);return out;
+ float cameraOffset=playerDeathElapsed>=0.0f?0.0f:cameraVerticalFeedback();eye.y+=cameraOffset;target.y+=cameraOffset;
+ float roll=playerDeathElapsed>=0.0f?0.16f*fall:0.0f;V3 right=norm(cross(dir,{0.0f,1.0f,0.0f}));V3 up{right.x*sinf(roll),cosf(roll),right.z*sinf(roll)};
+ const jfloat values[11]={eye.x,eye.y,eye.z,target.x,target.y,target.z,cameraFovCurrent,thirdPersonView?1.f:0.f,up.x,up.y,up.z};
+ jfloatArray out=env->NewFloatArray(11);if(out)env->SetFloatArrayRegion(out,0,11,values);return out;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWeaponTransformInto(JNIEnv* env,jclass,jfloatArray out){if(!out||env->GetArrayLength(out)<16)return;M4 m=currentWeaponTransform();env->SetFloatArrayRegion(out,0,16,m.v);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCameraStateInto(JNIEnv* env,jclass,jfloatArray out){
- if(!out||env->GetArrayLength(out)<8)return;
- float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
- V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
- V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};
- V3 eye=playerEye;V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
+ if(!out||env->GetArrayLength(out)<11)return;
+ float deathT=playerDeathElapsed<0.0f?0.0f:std::min(1.0f,playerDeathElapsed/1.35f);float fall=deathT*deathT*(3.0f-2.0f*deathT);
+ float renderPitch=playerDeathElapsed>=0.0f?pitch+(1.42f-pitch)*fall:std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};if(playerDeathElapsed>=0.0f)playerEye.y-=1.18f*fall;
+ V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
  if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};target={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}
- const float cameraOffset=cameraVerticalFeedback();eye.y+=cameraOffset;target.y+=cameraOffset;
- const jfloat values[8]={eye.x,eye.y,eye.z,target.x,target.y,target.z,cameraFovCurrent,thirdPersonView?1.f:0.f};
- env->SetFloatArrayRegion(out,0,8,values);
+ float cameraOffset=playerDeathElapsed>=0.0f?0.0f:cameraVerticalFeedback();eye.y+=cameraOffset;target.y+=cameraOffset;
+ float roll=playerDeathElapsed>=0.0f?0.16f*fall:0.0f;V3 right=norm(cross(dir,{0.0f,1.0f,0.0f}));V3 up{right.x*sinf(roll),cosf(roll),right.z*sinf(roll)};
+ const jfloat values[11]={eye.x,eye.y,eye.z,target.x,target.y,target.z,cameraFovCurrent,thirdPersonView?1.f:0.f,up.x,up.y,up.z};env->SetFloatArrayRegion(out,0,11,values);
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAudioEventState(JNIEnv*,jclass){
  const uint64_t shots=static_cast<uint32_t>(shotEvents.load(std::memory_order_relaxed));
