@@ -230,6 +230,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final float[] weaponTransformBuffer = new float[16];
     private final float[] stoneToolBaseTransform = new float[16];
     private final float[] stoneToolAnimatedTransform = new float[16];
+    private final float[] stoneToolRotationX = new float[16];
+    private final float[] stoneToolRotationZ = new float[16];
+    private final float[] stoneToolDeltaTransform = new float[16];
     private int lastToolSwingEventCount = -1;
     private long toolSwingStartNanos = 0L;
 
@@ -899,21 +902,18 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         float roll = arc * 0.32f;
         float cx = (float) Math.cos(angle), sx = (float) Math.sin(angle);
         float cz = (float) Math.cos(roll), sz = (float) Math.sin(roll);
-        float[] rotationX = {
-                1,0,0,0,
-                0,cx,sx,0,
-                0,-sx,cx,0,
-                0,0,0,1
-        };
-        float[] rotationZ = {
-                cz,sz,0,0,
-                -sz,cz,0,0,
-                0,0,1,0,
-                0,0,0,1
-        };
-        float[] delta = multiplyTransforms(rotationX, rotationZ);
-        float[] animated = multiplyTransforms(stoneToolBaseTransform, delta);
-        System.arraycopy(animated, 0, stoneToolAnimatedTransform, 0, 16);
+        float[] rotationX = stoneToolRotationX;
+        rotationX[0]=1;rotationX[1]=0;rotationX[2]=0;rotationX[3]=0;
+        rotationX[4]=0;rotationX[5]=cx;rotationX[6]=sx;rotationX[7]=0;
+        rotationX[8]=0;rotationX[9]=-sx;rotationX[10]=cx;rotationX[11]=0;
+        rotationX[12]=0;rotationX[13]=0;rotationX[14]=0;rotationX[15]=1;
+        float[] rotationZ = stoneToolRotationZ;
+        rotationZ[0]=cz;rotationZ[1]=sz;rotationZ[2]=0;rotationZ[3]=0;
+        rotationZ[4]=-sz;rotationZ[5]=cz;rotationZ[6]=0;rotationZ[7]=0;
+        rotationZ[8]=0;rotationZ[9]=0;rotationZ[10]=1;rotationZ[11]=0;
+        rotationZ[12]=0;rotationZ[13]=0;rotationZ[14]=0;rotationZ[15]=1;
+        multiplyTransforms(stoneToolDeltaTransform, rotationX, rotationZ);
+        multiplyTransforms(stoneToolAnimatedTransform, stoneToolBaseTransform, stoneToolDeltaTransform);
         engine.getTransformManager().setTransform(
                 engine.getTransformManager().getInstance(weaponInstance.getRoot()),
                 stoneToolAnimatedTransform);
@@ -925,8 +925,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
-    private static float[] multiplyTransforms(float[] left, float[] right) {
-        float[] result = new float[16];
+    private static void multiplyTransforms(float[] result, float[] left, float[] right) {
         for (int column = 0; column < 4; column++) {
             for (int row = 0; row < 4; row++) {
                 float value = 0.0f;
@@ -936,7 +935,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 result[column * 4 + row] = value;
             }
         }
-        return result;
     }
 
     private void setWeaponTransform(float ignoredRecoil) {
