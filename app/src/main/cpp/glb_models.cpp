@@ -326,7 +326,7 @@ bool glbLoadModel(const char* name,const unsigned char* bytes,size_t size){
    GLBColliderBox box{1e30f,-1e30f,1e30f,-1e30f,1e30f,-1e30f};
    for(const auto& vertex:part.sourceVertices){float v[4]={vertex.p[0],vertex.p[1],vertex.p[2],1.f},t[4];transform4(nodeWorld,v,t);if(!std::isfinite(t[0])||!std::isfinite(t[1])||!std::isfinite(t[2]))continue;box.minX=std::min(box.minX,t[0]);box.maxX=std::max(box.maxX,t[0]);box.minY=std::min(box.minY,t[1]);box.maxY=std::max(box.maxY,t[1]);box.minZ=std::min(box.minZ,t[2]);box.maxZ=std::max(box.maxZ,t[2]);worldMinY=std::min(worldMinY,t[1]);worldMaxY=std::max(worldMaxY,t[1]);}
    float sx=box.maxX-box.minX,sy=box.maxY-box.minY,sz=box.maxZ-box.minZ;
-   if(std::isfinite(sx)&&std::isfinite(sy)&&std::isfinite(sz)&&!((sx>80.f&&sz>80.f)||sy<.12f||sx<.18f||sz<.18f))model.colliderBoxes.push_back(box);
+   if(std::isfinite(sx)&&std::isfinite(sy)&&std::isfinite(sz)&&!((sx>80.f&&sz>80.f)||sy<.12f||sx<.005f||sz<.005f))model.colliderBoxes.push_back(box);
   }
   if(std::isfinite(worldMinY)&&std::isfinite(worldMaxY)){
    const float contactTolerance=std::max(.005f,(worldMaxY-worldMinY)*.001f);double sumX=0.0,sumZ=0.0;size_t contacts=0;
