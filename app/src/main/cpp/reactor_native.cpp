@@ -261,9 +261,9 @@ static float buildingYawOffset=0.0f;
 
 // A wall is attached to one of the four perimeter sockets of a foundation.
 // Side order is +Z, +X, -Z, -X in foundation-local space.
-struct WallSocket { float x=0.0f,z=0.0f,yaw=0.0f,distance=0.0f; int side=-1; };
+struct BuildingWallSocket { float x=0.0f,z=0.0f,yaw=0.0f,distance=0.0f; int side=-1; };
 static bool resolveWallSocket(const BuiltPiece& foundation,float targetX,float targetZ,
-                              float rotationOffset,WallSocket* out){
+                              float rotationOffset,BuildingWallSocket* out){
  if(!out||foundation.type!=0)return false;
  const int quarterTurns=static_cast<int>(lroundf(rotationOffset/1.5707963267948966f));
  reactor::building::WallSocket socket{};
@@ -1256,10 +1256,10 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   if(terrain.code!=PlacementCode::Valid||!footprintInsideWorld(makeFootprint(PieceType::Foundation,transform)))return JNI_FALSE;
   baseY=(terrain.minHeight+terrain.maxHeight)*0.5f;
  }else{
-  const BuiltPiece* support=nullptr;WallSocket bestSocket{};bestSocket.distance=std::numeric_limits<float>::infinity();
+  const BuiltPiece* support=nullptr;BuildingWallSocket bestSocket{};bestSocket.distance=std::numeric_limits<float>::infinity();
   for(const auto& piece:builtPieces){
    if(piece.type!=0)continue;
-   WallSocket candidate{};
+   BuildingWallSocket candidate{};
    if(resolveWallSocket(piece,targetX,targetZ,buildingYawOffset,&candidate)
       &&candidate.distance<bestSocket.distance){support=&piece;bestSocket=candidate;}
   }
