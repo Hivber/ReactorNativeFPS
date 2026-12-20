@@ -174,9 +174,11 @@ public final class MainActivity extends Activity {
   private float compassSmoothedHeading=0f;
   private boolean compassHeadingInitialized=false;
   private long compassLastFrameNanos=0L;
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[16];private final int[] currentHudStats=new int[16];private final int[] inventorySlotSnapshot=new int[48],lastInventorySlotSnapshot=new int[48],inventoryDrawSnapshot=new int[48];private final ArrayList<CombatText> combatTexts=new ArrayList<>();private long hitMarkerUntilMs=0,damageVignetteUntilMs=0;private boolean lastHitWasKill=false;private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1,lastObservedInventoryFullEvents=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1,inventoryPointer=-1,inventorySourceSlot=-1;private float inventoryDownX,inventoryDownY;private long inventoryDownAtMs;private boolean inventoryDragActive;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[16];private final int[] currentHudStats=new int[16];private final int[] inventorySlotSnapshot=new int[48],lastInventorySlotSnapshot=new int[48],inventoryDrawSnapshot=new int[48],quickbarItemIds=new int[6];private final ArrayList<CombatText> combatTexts=new ArrayList<>();private long hitMarkerUntilMs=0,damageVignetteUntilMs=0;private boolean lastHitWasKill=false;private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1,lastObservedInventoryFullEvents=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1,inventoryPointer=-1,inventorySourceSlot=-1;private float inventoryDownX,inventoryDownY;private long inventoryDownAtMs;private boolean inventoryDragActive;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
   private static final class CombatText{float x,y;int damage;long born;boolean kill;CombatText(float x,float y,int damage,long born,boolean kill){this.x=x;this.y=y;this.damage=damage;this.born=born;this.kill=kill;}}
-  HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
+  HudView(){super(MainActivity.this);loadQuickbarBindings();muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
+  private void loadQuickbarBindings(){android.content.SharedPreferences prefs=getSharedPreferences("reactor_world",Context.MODE_PRIVATE);for(int i=0;i<quickbarItemIds.length;i++){int itemId=prefs.getInt("quickbar_item_"+i,0);quickbarItemIds[i]=itemId>=0&&itemId<=6?itemId:0;}}
+  private void bindQuickbarItem(int slot,int itemId){if(slot<0||slot>=quickbarItemIds.length||itemId<1||itemId>6)return;quickbarItemIds[slot]=itemId;getSharedPreferences("reactor_world",Context.MODE_PRIVATE).edit().putInt("quickbar_item_"+slot,itemId).apply();pickupToastText="快捷栏已绑定："+inventoryItemName(itemId);pickupToastUntilMs=System.currentTimeMillis()+1500;}
   void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18||model==20||model==21)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
   void refreshIfChanged(int shot){
    boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;
@@ -422,7 +424,13 @@ public final class MainActivity extends Activity {
     float x=qx+i*(qw+qgap);
     inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,0x443b4640,false);
     inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,0x66849388,true);
-    inventoryText(c,String.valueOf(i+1),x+qw*.5f,qy+qh*.76f,h*.018f,0xffdce6df,true,Paint.Align.CENTER);
+    int itemId=quickbarItemIds[i],itemCount=0;
+    if(itemId!=0){synchronized(inventorySlotSnapshot){for(int slot=0;slot<24;slot++)if(inventorySlotSnapshot[slot*2]==itemId)itemCount+=inventorySlotSnapshot[slot*2+1];}}
+    if(itemId!=0&&itemCount>0){
+     drawItemGlyph(c,x+qw*.5f,qy+qh*.40f,Math.min(qw,qh)*.43f,inventoryItemGlyph(itemId));
+     inventoryText(c,String.valueOf(i+1),x+qw*.16f,qy+qh*.24f,h*.014f,0xffdce6df,true,Paint.Align.LEFT);
+     inventoryText(c,String.valueOf(itemCount),x+qw*.90f,qy+qh*.91f,h*.014f,0xfff0d49b,true,Paint.Align.RIGHT);
+    }else inventoryText(c,String.valueOf(i+1),x+qw*.5f,qy+qh*.76f,h*.018f,0xffdce6df,true,Paint.Align.CENTER);
    }
    int selectedId=selectedInventorySlot>=0?inventoryDrawSnapshot[selectedInventorySlot*2]:0;
    int selectedCount=selectedInventorySlot>=0?inventoryDrawSnapshot[selectedInventorySlot*2+1]:0;
@@ -430,7 +438,15 @@ public final class MainActivity extends Activity {
   }
   private void handleInventoryTap(float x,float y){
    int slot=inventorySlotAt(x,y);
-   if(slot<0)return;
+   if(slot<0){
+    int quickbarSlot=quickbarSlotAt(x,y);
+    if(quickbarSlot>=0){
+     int itemId=quickbarItemIds[quickbarSlot],itemCount=0;
+     synchronized(inventorySlotSnapshot){for(int i=0;i<24;i++)if(inventorySlotSnapshot[i*2]==itemId)itemCount+=inventorySlotSnapshot[i*2+1];}
+     if(itemCount>0&&(itemId==5||itemId==6))MainActivity.filamentUseItem(itemId==5?4:5);
+    }
+    return;
+   }
    int itemId; synchronized(inventorySlotSnapshot){itemId=inventorySlotSnapshot[slot*2];}
    selectedInventorySlot=itemId!=0?slot:-1;
    if(itemId==5||itemId==6){MainActivity.filamentUseItem(itemId==5?4:5);selectedInventorySlot=-1;}
@@ -448,6 +464,12 @@ public final class MainActivity extends Activity {
    if(x>cellLeft+cellW||y>cellTop+cellH)return -1;
    return row*6+col;
   }
+  private int quickbarSlotAt(float x,float y){
+   float w=getWidth(),h=getHeight(),l=w*.035f,b=h*.955f,qx=l+w*.018f,qy=b-h*.125f;
+   float qw=w*.047f,qgap=w*.009f,qh=h*.075f;
+   for(int i=0;i<6;i++){float left=qx+i*(qw+qgap);if(x>=left&&x<=left+qw&&y>=qy&&y<=qy+qh)return i;}
+   return -1;
+  }
   private void beginInventoryTouch(int pointer,float x,float y){
    if(inventoryPointer!=-1&&inventoryPointer!=pointer)return;
    inventoryPointer=pointer;inventorySourceSlot=inventorySlotAt(x,y);
@@ -455,8 +477,12 @@ public final class MainActivity extends Activity {
    inventoryDragActive=false;
   }
   private void finishInventoryTouch(float x,float y){
-   int source=inventorySourceSlot,destination=inventorySlotAt(x,y);
-   if(inventoryDragActive&&source>=0&&destination>=0&&source!=destination){
+   int source=inventorySourceSlot,destination=inventorySlotAt(x,y),quickbarSlot=quickbarSlotAt(x,y);
+   if(inventoryDragActive&&source>=0&&quickbarSlot>=0){
+    int itemId; synchronized(inventorySlotSnapshot){itemId=inventorySlotSnapshot[source*2];}
+    if(itemId!=0)bindQuickbarItem(quickbarSlot,itemId);
+    selectedInventorySlot=source;invalidate();
+   }else if(inventoryDragActive&&source>=0&&destination>=0&&source!=destination){
     int fromId,fromCount,toId,toCount;
     synchronized(inventorySlotSnapshot){
      fromId=inventorySlotSnapshot[source*2];fromCount=inventorySlotSnapshot[source*2+1];
