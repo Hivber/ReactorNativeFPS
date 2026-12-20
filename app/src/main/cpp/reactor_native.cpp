@@ -15,6 +15,7 @@
 #include "glb_models.h"
 #include "landscape.h"
 #include "physics_world.h"
+#include "building_system.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
 static const char* SKY_VS=R"(#version 300 es
@@ -250,6 +251,15 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"openable_crate__loot_box___chest",.92f,0,0,0,1,0,0,0,false},
 };
 static std::vector<WorldProp> worldProps;
+struct BuiltPiece {
+ uint32_t id=0; int type=0; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; uint32_t collider=0;
+};
+static std::vector<BuiltPiece> builtPieces;
+static uint32_t nextBuiltPieceId=1;
+static bool buildingHeightQuery(float x,float z,float* out){
+ if(!out||!std::isfinite(x)||!std::isfinite(z))return false;
+ *out=landscapeHeight(x,z);return std::isfinite(*out);
+}
 struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,homeX=0.f,homeZ=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f,wanderTargetX=0.f,wanderTargetZ=0.f;int wanderPauseTicks=0;bool hasWanderTarget=false;float animationSpeed=1.0f;};
 struct AnimalDrop{uint32_t id=0;float x=0.f,z=0.f;int amount=1;};
 static uint32_t nextAnimalId=1,nextAnimalDropId=1;
@@ -687,7 +697,7 @@ static void shoot(){
  }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){nativeStateInitialized=false;nativeWorldInitialized=false;playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);for(auto& slot:inventorySlots)slot=InventoryStack{};{std::lock_guard<std::mutex> lock(inventoryCommandMutex);inventoryMoveCommands.clear();}syncInventoryCounters();playerHunger=100;playerThirst=100;hudHunger.store(100);hudThirst.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);pendingAmmoCrafts.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);nativeStateInitialized=true;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){nativeStateInitialized=false;nativeWorldInitialized=false;playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);for(auto& slot:inventorySlots)slot=InventoryStack{};{std::lock_guard<std::mutex> lock(inventoryCommandMutex);inventoryMoveCommands.clear();}syncInventoryCounters();playerHunger=100;playerThirst=100;hudHunger.store(100);hudThirst.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);pendingAmmoCrafts.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();builtPieces.clear();nextBuiltPieceId=1;physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);nativeStateInitialized=true;}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPersistentState(JNIEnv* env,jclass){
  constexpr jint SAVE_MAGIC=0x52535431;
  if(!nativeStateInitialized)return nullptr;
@@ -1195,6 +1205,64 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
     JNIEnv*, jclass, jint handle) {
     return handle > 0 && physicsWorldRemoveBuilding(static_cast<std::uint32_t>(handle))
         ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePlaceBuilding(JNIEnv*,jclass,jint requestedType){
+ if(playerHealth<=0||requestedType<0||requestedType>1||!physicsWorldReady())return JNI_FALSE;
+ using namespace reactor::building;
+ const float directionX=-sinf(yaw),directionZ=-cosf(yaw);
+ const float targetX=px+directionX*4.0f,targetZ=pz+directionZ*4.0f;
+ Transform transform{targetX,targetZ,yaw};
+ float baseY=0.0f;
+ if(requestedType==0){
+  const TerrainResult terrain=validateTerrain(PieceType::Foundation,transform,buildingHeightQuery);
+  if(terrain.code!=PlacementCode::Valid||!footprintInsideWorld(makeFootprint(PieceType::Foundation,transform)))return JNI_FALSE;
+  baseY=(terrain.minHeight+terrain.maxHeight)*0.5f;
+ }else{
+  const BuiltPiece* support=nullptr;float nearest=4.2f;
+  for(const auto& piece:builtPieces){if(piece.type!=0)continue;float dx=targetX-piece.x,dz=targetZ-piece.z,d=sqrtf(dx*dx+dz*dz);if(d<nearest){nearest=d;support=&piece;}}
+  if(!support)return JNI_FALSE;
+  transform.x=support->x+directionX*1.66f;transform.z=support->z+directionZ*1.66f;transform.yawRadians=support->yaw;
+  baseY=support->baseY+0.25f;
+  if(!footprintInsideWorld(makeFootprint(PieceType::Wall,transform)))return JNI_FALSE;
+ }
+ const Footprint footprint=makeFootprint(requestedType==0?PieceType::Foundation:PieceType::Wall,transform);
+ for(const auto& old:builtPieces){
+  const PieceType oldType=old.type==0?PieceType::Foundation:PieceType::Wall;
+  if(footprintsOverlap(footprint,makeFootprint(oldType,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;
+ }
+ const float halfX=1.5f,halfY=requestedType==0?0.125f:1.5f,halfZ=requestedType==0?1.5f:0.15f;
+ const float centerY=requestedType==0?baseY+halfY:baseY+halfY;
+ std::uint32_t collider=0;
+ if(!physicsWorldAddBuildingBox(transform.x,centerY,transform.z,halfX,halfY,halfZ,transform.yawRadians,0.92f,&collider))return JNI_FALSE;
+ BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(piece.id==0)piece.id=nextBuiltPieceId++;
+ piece.type=requestedType;piece.x=transform.x;piece.z=transform.z;piece.yaw=transform.yawRadians;piece.baseY=baseY;piece.collider=collider;
+ builtPieces.push_back(piece);
+ LOGI("Building placed: id=%u type=%d x=%.2f y=%.2f z=%.2f",piece.id,piece.type,piece.x,piece.baseY,piece.z);
+ return JNI_TRUE;
+}
+extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingState(JNIEnv* env,jclass){
+ constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=6;
+ std::vector<jint> state;state.reserve(3+builtPieces.size()*FIELDS);
+ state.push_back(MAGIC);state.push_back(1);state.push_back(static_cast<jint>(builtPieces.size()));
+ for(const auto& p:builtPieces){state.push_back(static_cast<jint>(p.id));state.push_back(p.type);state.push_back(persistentFloatBits(p.x));state.push_back(persistentFloatBits(p.z));state.push_back(persistentFloatBits(p.yaw));state.push_back(persistentFloatBits(p.baseY));}
+ jintArray out=env->NewIntArray(static_cast<jsize>(state.size()));if(out)env->SetIntArrayRegion(out,0,static_cast<jsize>(state.size()),state.data());return out;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestoreBuildingState(JNIEnv* env,jclass,jintArray input){
+ constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=6;
+ if(!input||!physicsWorldReady())return JNI_FALSE;jsize n=env->GetArrayLength(input);if(n<3)return JNI_FALSE;
+ std::vector<jint> state(static_cast<size_t>(n));env->GetIntArrayRegion(input,0,n,state.data());
+ if(env->ExceptionCheck()||state[0]!=MAGIC||state[1]!=1||state[2]<0||state[2]>10000||n!=3+state[2]*FIELDS)return JNI_FALSE;
+ std::vector<BuiltPiece> restored;restored.reserve(state[2]);uint32_t maxId=0;size_t at=3;
+ for(int i=0;i<state[2];++i){BuiltPiece p{};p.id=static_cast<uint32_t>(state[at++]);p.type=state[at++];p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.baseY=persistentBitsFloat(state[at++]);
+  if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
+  for(const auto& old:restored){using namespace reactor::building;if(footprintsOverlap(makeFootprint(p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw}),makeFootprint(old.type==0?PieceType::Foundation:PieceType::Wall,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;}
+  restored.push_back(p);maxId=std::max(maxId,p.id);
+ }
+ for(auto& old:builtPieces)if(old.collider)physicsWorldRemoveBuilding(old.collider);
+ builtPieces.clear();
+ for(auto& p:restored){const float hy=p.type==0?.125f:1.5f,hz=p.type==0?1.5f:.15f;uint32_t handle=0;if(!physicsWorldAddBuildingBox(p.x,p.baseY+hy,p.z,1.5f,hy,hz,p.yaw,.92f,&handle)){for(auto& made:builtPieces)physicsWorldRemoveBuilding(made.collider);builtPieces.clear();return JNI_FALSE;}p.collider=handle;builtPieces.push_back(p);}
+ nextBuiltPieceId=maxId+1;if(nextBuiltPieceId==0)nextBuiltPieceId=1;return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetShotEventCount(JNIEnv*,jclass){return shotEvents.load();}
