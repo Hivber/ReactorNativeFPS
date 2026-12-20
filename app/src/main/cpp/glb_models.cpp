@@ -360,15 +360,18 @@ bool glbDrawModel(const char* name,const float* vp,const float* world,const floa
  glActiveTexture(GL_TEXTURE0);glEnable(GL_CULL_FACE);return true;
 }
 int glbGetModelColliderBoxes(const char* name,GLBColliderBox* out,int capacity){
+  const int scanned=glbGetScannedModelColliderBoxes(name,out,capacity);
+  if(scanned>0)return scanned;
   auto it=gModels.find(name?name:"");if(it==gModels.end())return 0;
   const auto& boxes=it->second.colliderBoxes;int count=(int)boxes.size();
   if(out&&capacity>0)std::copy_n(boxes.begin(),std::min((size_t)capacity,boxes.size()),out);
   return count;
 }
 bool glbGetModelGroundAnchor(const char* name,float* outX,float* outY,float* outZ){
+  if(glbGetScannedModelGroundAnchor(name,outX,outY,outZ))return true;
   if(!name||!outX||!outY||!outZ)return false;
   auto it=gModels.find(name);if(it==gModels.end()||!it->second.groundAnchorValid)return false;
   *outX=it->second.groundAnchorX;*outY=it->second.groundAnchorY;*outZ=it->second.groundAnchorZ;
   return true;
 }
-void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}}
+void glbReleaseModels(){for(auto& entry:gModels)for(auto& p:entry.second.parts){glDeleteBuffers(1,&p.vbo);glDeleteBuffers(1,&p.ebo);glDeleteVertexArrays(1,&p.vao);if(p.baseTex)glDeleteTextures(1,&p.baseTex);if(p.mrTex)glDeleteTextures(1,&p.mrTex);if(p.normalTex)glDeleteTextures(1,&p.normalTex);}gModels.clear();glbClearScannedModelGeometry();if(gProgram){glDeleteProgram(gProgram);gProgram=0;}}
