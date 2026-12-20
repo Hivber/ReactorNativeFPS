@@ -26,7 +26,7 @@ const char* materialTierName(MaterialTier tier){
  switch(tier){case MaterialTier::Thatch:return "茅草";case MaterialTier::Wood:return "木质";case MaterialTier::Stone:return "石头";case MaterialTier::Brick:return "砖";case MaterialTier::Iron:return "铁质";case MaterialTier::Steel:return "钢制";case MaterialTier::TitaniumAlloy:return "钛合金";case MaterialTier::DiamondComposite:return "金刚复合";}return "未知";
 }
 bool isValidMaterialTier(MaterialTier tier){return static_cast<std::uint8_t>(tier)<=static_cast<std::uint8_t>(MaterialTier::DiamondComposite);}
-Footprint makeFootprint(PieceType type,const Transform&t){const PieceSpec&s=pieceSpec(type);return {t.x,t.z,s.length*.5f,s.thickness*.5f,t.yawRadians};}
+Footprint makeFootprint(PieceType type,const Transform&t){const PieceSpec&s=pieceSpec(type);return {t.x,t.z,s.length*.5f,s.depth*.5f,t.yawRadians};}
 bool footprintsOverlap(const Footprint&a,const Footprint&b,float clearance){
  if(!finiteFootprint(a)||!finiteFootprint(b)||!std::isfinite(clearance)||clearance<0)return false;
  const auto aa=axes(a.yawRadians),ba=axes(b.yawRadians);
