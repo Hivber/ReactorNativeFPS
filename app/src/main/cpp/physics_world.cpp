@@ -148,8 +148,11 @@ bool physicsWorldAddBuildingBox(float cx, float cy, float cz,
         !std::isfinite(yawRadians) || hx <= 0.0f || hy <= 0.0f || hz <= 0.0f)
         return false;
     RefConst<Shape> shape = new BoxShape(Vec3(hx, hy, hz));
+    // Filament building vertices use x'=c*x-s*z, z'=s*x+c*z.
+    // Jolt's right-handed +Y quaternion rotates in the opposite X/Z sign convention,
+    // so negate yaw here or the visible wall and its rectangular collider diverge.
     BodyCreationSettings settings(shape, RVec3(cx, cy, cz),
-        Quat::sRotation(Vec3::sAxisY(), yawRadians),
+        Quat::sRotation(Vec3::sAxisY(), -yawRadians),
         EMotionType::Static, Layers::NON_MOVING);
     settings.mFriction = std::max(0.0f, std::min(1.5f, friction));
     BodyInterface& bodies = gPhysics.system->GetBodyInterface();
