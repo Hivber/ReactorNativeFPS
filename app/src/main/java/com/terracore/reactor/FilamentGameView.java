@@ -737,6 +737,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // the pickaxe or axe and enforces the matching resource type.
         final String[] toolFiles = {"models/stone_pickaxe.glb", "models/stone_axe.glb"};
         final int cameraTransform = engine.getTransformManager().getInstance(cameraEntity);
+        float[] pickaxeViewTransform = null;
         for (int tool = 0; tool < toolFiles.length; tool++) {
             byte[] toolBytes = readAsset(toolFiles[tool]);
             FilamentAsset toolAsset = assetLoader.createAsset(ByteBuffer.wrap(toolBytes));
@@ -755,12 +756,21 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 throw new IllegalStateException("初始工具模型包围盒无效：" + toolFiles[tool]);
             }
             float scale = 0.72f / maxDimension;
-            float[] toolTransform = {
-                    scale,0,0,0,
-                    0,scale,0,0,
-                    0,0,scale,0,
-                    0.34f-center[0]*scale,-0.23f-center[1]*scale,-0.56f-center[2]*scale,1
-            };
+            float[] toolTransform;
+            if (tool == 0) {
+                toolTransform = new float[] {
+                        scale,0,0,0,
+                        0,scale,0,0,
+                        0,0,scale,0,
+                        0.34f-center[0]*scale,-0.23f-center[1]*scale,-0.56f-center[2]*scale,1
+                };
+                pickaxeViewTransform = toolTransform.clone();
+            } else {
+                if (pickaxeViewTransform == null) {
+                    throw new IllegalStateException("石镐第一人称基准变换尚未建立");
+                }
+                toolTransform = pickaxeViewTransform.clone();
+            }
             engine.getTransformManager().setTransform(root, toolTransform);
             disableShadowsForEntities(instance.getEntities());
             pendingResourceAssets.add(toolAsset);
