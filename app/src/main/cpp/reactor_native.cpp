@@ -746,7 +746,7 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_0
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestorePersistentWorldState(JNIEnv* env,jclass,jintArray input){
  constexpr jint WORLD_MAGIC=0x52535731;
- constexpr size_t HEADER=10,PROP_FIELDS=9,ANIMAL_FIELDS=18,DROP_FIELDS=4;
+ constexpr size_t HEADER=12,PROP_FIELDS=9,ANIMAL_FIELDS=18,DROP_FIELDS=4;
  if(!nativeWorldInitialized||!input)return JNI_FALSE;
  const jsize length=env->GetArrayLength(input);if(length<static_cast<jsize>(HEADER))return JNI_FALSE;
  std::vector<jint> state(static_cast<size_t>(length));
