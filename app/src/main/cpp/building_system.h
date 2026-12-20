@@ -5,7 +5,7 @@ namespace reactor::building {
 enum class PieceType : std::uint8_t { Foundation=0, Wall=1 };
 enum class MaterialTier : std::uint8_t { Thatch=0, Wood=1, Stone=2, Brick=3, Iron=4, Steel=5, TitaniumAlloy=6, DiamondComposite=7 };
 enum class PlacementCode : std::uint8_t { Valid=0, InvalidTransform, OutsideWorld, TerrainUnavailable, TerrainTooUneven, TerrainTooSteep, ProtectedFacility, Collision, MissingSupport };
-struct PieceSpec { float length,height,thickness,maxHeightVariance,maxSlopeDegrees; };
+struct PieceSpec { float length,height,depth,maxHeightVariance,maxSlopeDegrees; };
 struct Transform { float x,z,yawRadians; };
 struct Footprint { float x,z,halfLength,halfWidth,yawRadians; };
 struct MonumentZone { float x,z,halfLength,halfWidth,yawRadians; };

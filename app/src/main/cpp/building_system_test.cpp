@@ -7,7 +7,7 @@ using namespace reactor::building;
 namespace { enum class Mode{Flat,Slope,Step}; Mode mode=Mode::Flat;
 bool height(float x,float,float*out){if(!out)return false;if(mode==Mode::Flat)*out=0;else if(mode==Mode::Slope)*out=x*.30f;else *out=x>0?.5f:0;return true;} }
 int main(){
- const PieceSpec&w=pieceSpec(PieceType::Wall);assert(std::fabs(w.length-3)<1e-5f&&std::fabs(w.height-3)<1e-5f&&std::fabs(w.thickness-.30f)<1e-5f);
+ const PieceSpec&w=pieceSpec(PieceType::Wall);assert(std::fabs(w.length-3)<1e-5f&&std::fabs(w.height-3)<1e-5f&&std::fabs(w.depth-.30f)<1e-5f);
  Transform t{0,0,0};mode=Mode::Flat;auto flat=validateTerrain(PieceType::Wall,t,height);assert(flat.code==PlacementCode::Valid&&flat.sampleCount==15);
  mode=Mode::Slope;auto slope=validateTerrain(PieceType::Wall,t,height);assert(slope.code==PlacementCode::TerrainTooSteep||slope.code==PlacementCode::TerrainTooUneven);
  mode=Mode::Step;assert(validateTerrain(PieceType::Wall,t,height).code==PlacementCode::TerrainTooUneven);
