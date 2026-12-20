@@ -128,18 +128,18 @@ public final class MainActivity extends Activity {
    float w=getWidth(),h=getHeight(),r=radius();
    if(inventoryOpen){if(x>w*.80f&&y<h*.20f||x<w*.105f||x>w*.895f||y<h*.105f||y>h*.895f)return 9;return 10;}
    if(rectHit(x,y,w*.82f,h*.125f,w*.985f,h*.225f))return 7;
-   if(rectHit(x,y,w*.255f,h*.035f,w*.325f,h*.105f))return 9;
-   if(rectHit(x,y,w*.875f-r*1.65f,h*.58f-r*1.65f,w*.875f+r*1.65f,h*.58f+r*1.65f))return 1;
-   if(rectHit(x,y,w*.745f-r*1.06f,h*.75f-r*1.06f,w*.745f+r*1.06f,h*.75f+r*1.06f))return 2;
-   if(rectHit(x,y,w*.895f-r*1.06f,h*.82f-r*1.06f,w*.895f+r*1.06f,h*.82f+r*1.06f))return 3;
-   if(rectHit(x,y,w*.785f-r*1.06f,h*.90f-r*1.06f,w*.785f+r*1.06f,h*.90f+r*1.06f))return 4;
-   if(rectHit(x,y,w*.615f-r*1.06f,h*.89f-r*1.06f,w*.615f+r*1.06f,h*.89f+r*1.06f))return 5;
-   if(rectHit(x,y,w*.60f-r*1.06f,h*.70f-r*1.06f,w*.60f+r*1.06f,h*.70f+r*1.06f))return 6;
+   if(circleHit(x,y,w*.29f,h*.07f,r*.657f))return 9;
+   if(circleHit(x,y,w*.875f,h*.58f,r*1.647f))return 1;
+   if(circleHit(x,y,w*.745f,h*.75f,r*1.06f))return 2;
+   if(circleHit(x,y,w*.895f,h*.82f,r*1.06f))return 3;
+   if(circleHit(x,y,w*.785f,h*.90f,r*1.06f))return 4;
+   if(circleHit(x,y,w*.615f,h*.89f,r*1.06f))return 5;
+   if(circleHit(x,y,w*.60f,h*.70f,r*1.06f))return 6;
    if(isContainerTarget()){float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;if(x>=left&&x<=right&&y>=top&&y<=bottom)return 11;}
-
    return 0;
   }
   private boolean rectHit(float x,float y,float l,float t,float r,float b){return x>=l&&x<=r&&y>=t&&y<=b;}
+  private boolean circleHit(float x,float y,float cx,float cy,float radius){float dx=x-cx,dy=y-cy;return dx*dx+dy*dy<=radius*radius;}
   private float dist(float x,float y,float cx,float cy){float dx=x-cx,dy=y-cy;return (float)Math.sqrt(dx*dx+dy*dy);}
   private void icon(Canvas c,float x,float y,float r,int type){
    p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2.4f,r*.105f));p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
@@ -150,15 +150,14 @@ public final class MainActivity extends Activity {
    else if(type==4){c.drawCircle(x-u*.2f,y-u*.48f,u*.17f,p);c.drawLine(x-u*.1f,y-u*.25f,x+u*.25f,y+u*.12f,p);c.drawLine(x+u*.25f,y+u*.12f,x+u*.68f,y+u*.12f,p);c.drawLine(x+u*.05f,y-u*.02f,x-u*.45f,y+u*.48f,p);c.drawLine(x+u*.25f,y+u*.12f,x+u*.5f,y+u*.55f,p);}
    else if(type==5){android.graphics.RectF a=new android.graphics.RectF(x-u,y-u,x+u,y+u);c.drawArc(a,35,285,false,p);c.drawLine(x+u*.83f,y-u*.1f,x+u*.35f,y-u*.12f,p);c.drawLine(x+u*.83f,y-u*.1f,x+u*.72f,y-u*.58f,p);}
    else if(type==6){c.drawLine(x-u,y-u*.35f,x+u*.75f,y-u*.35f,p);c.drawLine(x+u*.75f,y-u*.35f,x+u*.4f,y-u*.68f,p);c.drawLine(x+u*.75f,y-u*.35f,x+u*.4f,y-u*.02f,p);c.drawLine(x+u,y+u*.35f,x-u*.75f,y+u*.35f,p);c.drawLine(x-u*.75f,y+u*.35f,x-u*.4f,y+u*.02f,p);c.drawLine(x-u*.75f,y+u*.35f,x-u*.4f,y+u*.68f,p);}
-   else if(type==8){c.drawRect(x-u*.72f,y-u*.48f,x+u*.72f,y+u*.62f,p);c.drawArc(new android.graphics.RectF(x-u*.38f,y-u*.82f,x+u*.38f,y+u*.02f),180,180,false,p);c.drawLine(x-u*.25f,y-u*.05f,x-u*.25f,y+u*.35f,p);c.drawLine(x+u*.25f,y-u*.05f,x+u*.25f,y+u*.35f,p);}
+   else if(type==8){android.graphics.Path hand=new android.graphics.Path();hand.moveTo(x-u*.62f,y+u*.08f);hand.lineTo(x-u*.62f,y-u*.30f);hand.quadTo(x-u*.62f,y-u*.48f,x-u*.45f,y-u*.48f);hand.quadTo(x-u*.30f,y-u*.48f,x-u*.30f,y-u*.20f);hand.lineTo(x-u*.30f,y-u*.62f);hand.quadTo(x-u*.30f,y-u*.80f,x-u*.13f,y-u*.80f);hand.quadTo(x+u*.03f,y-u*.80f,x+u*.03f,y-u*.60f);hand.lineTo(x+u*.03f,y-u*.20f);hand.lineTo(x+u*.17f,y-u*.50f);hand.quadTo(x+u*.26f,y-u*.68f,x+u*.40f,y-u*.59f);hand.quadTo(x+u*.52f,y-u*.51f,x+u*.43f,y-u*.31f);hand.lineTo(x+u*.22f,y+u*.34f);hand.quadTo(x+u*.10f,y+u*.62f,x-u*.18f,y+u*.62f);hand.quadTo(x-u*.43f,y+u*.60f,x-u*.62f,y+u*.08f);c.drawPath(hand,p);}
    else if(type==9){c.drawRect(x-u*.68f,y-u*.38f,x+u*.68f,y+u*.68f,p);c.drawLine(x-u*.42f,y-u*.38f,x-u*.32f,y-u*.76f,p);c.drawLine(x-u*.32f,y-u*.76f,x+u*.32f,y-u*.76f,p);c.drawLine(x+u*.32f,y-u*.76f,x+u*.42f,y-u*.38f,p);c.drawLine(x-u*.68f,y-u*.05f,x+u*.68f,y-u*.05f,p);}
   }
   private boolean isPressed(int type){for(int i=0;i<active.size();i++)if(active.valueAt(i)==type)return true;return false;}
   private void button(Canvas c,float x,float y,float r,int type,boolean large){
-   boolean down=isPressed(type);float halfW=r*(large?1.22f:1.06f),halfH=r*(large?1.22f:1.06f),corner=r*.24f;
-   android.graphics.RectF bounds=new android.graphics.RectF(x-halfW,y-halfH,x+halfW,y+halfH);
-   p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(down?0xb34b5b50:0x99202a2b);c.drawRoundRect(bounds,corner,corner,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,r*.075f));p.setColor(down?0xffffc36b:0xbbaabbb4);c.drawRoundRect(bounds,corner,corner,p);
+   boolean down=isPressed(type);float buttonRadius=r*(large?1.22f:1.06f);
+   p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(down?0xb34b5b50:0x99202a2b);c.drawCircle(x,y,buttonRadius,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,r*.075f));p.setColor(down?0xffffc36b:0xbbaabbb4);c.drawCircle(x,y,buttonRadius,p);
    icon(c,x,y,r*.82f,type);p.setStyle(Paint.Style.FILL);
   }
   @Override protected void onDraw(Canvas c){
