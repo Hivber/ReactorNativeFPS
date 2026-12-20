@@ -182,6 +182,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final FilamentAsset[] animalAssets = new FilamentAsset[ANIMAL_FILES.length];
     private FilamentAsset animalDropAsset;
     private final Map<Integer, FilamentInstance> animalInstances = new HashMap<>();
+    @SuppressWarnings("unchecked")
+    private final ArrayDeque<FilamentInstance>[] animalInstancePools = new ArrayDeque[ANIMAL_FILES.length];
     private final Map<Integer, Animator> animalAnimators = new HashMap<>();
     private final Map<Integer, Float> animalAnimationTimes = new HashMap<>();
     private final Map<Integer, FilamentInstance> animalDropInstances = new HashMap<>();
@@ -679,6 +681,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
         for (int i = 0; i < ANIMAL_FILES.length; i++) {
+            animalInstancePools[i] = new ArrayDeque<>();
             byte[] bytes = readAsset(ANIMAL_FILES[i]);
             FilamentAsset asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
             if (asset == null) throw new IllegalStateException("Filament 无法解析动物模型：" + ANIMAL_FILES[i]);
@@ -691,6 +694,40 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 throw new IllegalStateException("动物模型包围盒无效：" + ANIMAL_FILES[i]);
             }
         }
+        // The native world currently spawns seven fixed animals (2 chickens, 2 pigeons,
+        // 2 coyotes, 1 polar bear). Allocate every FilamentInstance BEFORE the async
+        // ResourceLoader finishes: releaseSourceData() makes later createInstance()
+        // calls invalid according to Filament's AssetLoader contract.
+        int[] initialAnimalCounts = new int[ANIMAL_FILES.length];
+        float[] initialAnimalStates = MainActivity.filamentAnimalStates();
+        if (initialAnimalStates != null) {
+            for (int i = 0; i + 8 < initialAnimalStates.length; i += 9) {
+                int species = Math.round(initialAnimalStates[i + 1]);
+                if (species >= 0 && species < initialAnimalCounts.length) initialAnimalCounts[species]++;
+            }
+        }
+        for (int species = 0; species < animalAssets.length; species++) {
+            FilamentAsset asset = animalAssets[species];
+            int requested = initialAnimalCounts[species];
+            if (requested <= 0) continue;
+            FilamentInstance primary = asset.getInstance();
+            if (primary == null) {
+                throw new IllegalStateException("Filament 动物主实例不存在：" + ANIMAL_FILES[species]
+                        + "，entities=" + asset.getEntities().length);
+            }
+            animalInstancePools[species].addLast(primary);
+            for (int n = 1; n < requested; n++) {
+                FilamentInstance extra = assetLoader.createInstance(asset);
+                if (extra == null) {
+                    throw new IllegalStateException("Filament 动物预分配实例失败：" + ANIMAL_FILES[species]
+                            + "，已分配=" + n + "，需要=" + requested);
+                }
+                animalInstancePools[species].addLast(extra);
+            }
+            Log.i(TAG, "Preallocated animal instances before source release: "
+                    + ANIMAL_FILES[species] + " count=" + animalInstancePools[species].size());
+        }
+
         byte[] dropBytes = readAsset(DROP_FILE);
         animalDropAsset = assetLoader.createAsset(ByteBuffer.wrap(dropBytes));
         if (animalDropAsset == null) throw new IllegalStateException("Filament 无法解析动物掉落占位模型：" + DROP_FILE);
@@ -1249,6 +1286,20 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
+    private float statesForAnimalSpecies(int animalId) {
+        float[] current = MainActivity.filamentAnimalStates();
+        if (current != null) {
+            for (int i = 0; i + 8 < current.length; i += 9) {
+                if (Math.round(current[i]) == animalId) return current[i + 1];
+            }
+        }
+        // Species is stable for an animal; preserve it in the instance-id mapping instead
+        // of inferring it from a state array that no longer contains dead animals.
+        return animalSpeciesById.getOrDefault(animalId, -1);
+    }
+
+    private final Map<Integer, Integer> animalSpeciesById = new HashMap<>();
+
     private void syncAnimalEntities(float deltaSeconds) {
         if (!resourcesReady || animalAssets[0] == null) return;
         float[] states = MainActivity.filamentAnimalStates();
@@ -1258,14 +1309,17 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 int id = Math.round(states[i]), species = Math.round(states[i + 1]);
                 if (species < 0 || species >= animalAssets.length) continue;
                 activeAnimals.add(id);
+                animalSpeciesById.put(id, species);
                 FilamentInstance instance = animalInstances.get(id);
                 if (instance == null) {
-                    FilamentAsset asset = animalAssets[species];
-                    // Always request an explicit instance from AssetLoader. The asset's
-                    // convenience getInstance() can be null for assets loaded without a
-                    // pre-created default instance, which otherwise aborts the render loop.
-                    instance = assetLoader.createInstance(asset);
-                    if (instance == null) throw new IllegalStateException("动物 Filament 实例创建失败：" + ANIMAL_FILES[species]);
+                    // Reuse an instance allocated while the source hierarchy was still
+                    // available; createInstance() is forbidden after releaseSourceData().
+                    instance = animalInstancePools[species].pollFirst();
+                    if (instance == null) {
+                        Log.e(TAG, "No preallocated animal instance available: " + ANIMAL_FILES[species]
+                                + " active=" + animalInstances.size() + " pool=" + animalInstancePools[species].size());
+                        continue;
+                    }
                     animalInstances.put(id, instance);
                     int[] entities = instance.getEntities();
                     scene.addEntities(entities);
@@ -1309,6 +1363,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 forgetOwnedEntitySet(entities);
                 animalAnimators.remove(entry.getKey());
                 animalAnimationTimes.remove(entry.getKey());
+                int species = Math.round(statesForAnimalSpecies(entry.getKey()));
+                if (species >= 0 && species < animalInstancePools.length) {
+                    animalInstancePools[species].addLast(entry.getValue());
+                }
+                animalSpeciesById.remove(entry.getKey());
                 animalIterator.remove();
             }
         }
