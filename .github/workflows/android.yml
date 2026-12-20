@@ -133,19 +133,39 @@ jobs:
           fi
           echo "Scene-object geometry and no-fog checks passed; terrain generation remains unresolved."
 
-      - name: Verify tree ground-anchor and trunk-collider invariants
+      - name: Verify CPU-only tree geometry scan and collider invariants
         shell: bash
         run: |
           set -euo pipefail
+          scanner=app/src/main/cpp/glb_geometry_scan.cpp
           native=app/src/main/cpp/reactor_native.cpp
-          glb=app/src/main/cpp/glb_models.cpp
-          if grep -Fq 'info.centerX=info.trunkCenterX' "$native"; then
-            echo "::error::Tree trunk bounds must not replace the render ground anchor."
+          view=app/src/main/java/com/terracore/reactor/FilamentGameView.java
+          grep -Fq 'cgltf_node_transform_world' "$scanner"
+          grep -Fq 'cgltf_accessor_unpack_floats' "$scanner"
+          grep -Fq 'filamentScanModelGeometry' "$view"
+          grep -Fq 'baseCenterReady' "$native"
+          if grep -En 'ensureProgram|glCreateShader|glGenBuffers|glBindBuffer|glTexImage2D|glGenerateMipmap' "$scanner"; then
+            echo "::error::CPU geometry scanner must not call GLES or renderer initialization."
             exit 1
           fi
-          grep -Fq 'bx<=.005f||bz<=.005f||bx>height*.12f||bz>height*.12f' "$native"
-          grep -Fq 'sx<.005f||sz<.005f' "$glb"
-          echo "Tree render anchors remain independent; narrow trunk primitives are retained for collider fitting."
+          if grep -En 'fallback enabled|conservative fallback|fallback trunk collider' "$native" "$view"; then
+            echo "::error::Tree collider fallbacks are forbidden; require measured GLB geometry."
+            exit 1
+          fi
+          echo "CPU-only GLB scan and no-fallback tree collider invariants passed."
+
+      - name: Test CPU-only scanner against all three source tree GLBs
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -I app/src/main/cpp \
+            app/src/main/cpp/glb_geometry_scan.cpp \
+            app/src/main/cpp/glb_geometry_scan_test.cpp \
+            -o /tmp/glb_geometry_scan_test
+          /tmp/glb_geometry_scan_test \
+            assets/model-candidates/leaf_tree_-_ps1_low_poly.glb \
+            assets/model-candidates/pine_tree_-_ps1_low_poly.glb \
+            assets/model-candidates/sakura_tree_01_-_low_poly_model.glb
 
       - uses: actions/setup-java@v4
         with:
