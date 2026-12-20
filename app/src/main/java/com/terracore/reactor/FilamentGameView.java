@@ -228,6 +228,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int lastTreeCullTransitions;
     private final float[] cameraStateBuffer = new float[8];
     private final float[] weaponTransformBuffer = new float[16];
+    private final float[] stoneToolBaseTransform = new float[16];
+    private final float[] stoneToolAnimatedTransform = new float[16];
+    private int lastToolSwingEventCount = -1;
+    private long toolSwingStartNanos = 0L;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
@@ -772,6 +776,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 toolTransform = pickaxeViewTransform.clone();
             }
             engine.getTransformManager().setTransform(root, toolTransform);
+            if (tool == 0) System.arraycopy(toolTransform, 0, stoneToolBaseTransform, 0, 16);
             disableShadowsForEntities(instance.getEntities());
             pendingResourceAssets.add(toolAsset);
             pendingEntitySets.add(java.util.Collections.singletonList(instance.getEntities()));
@@ -873,6 +878,61 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         selectedStoneTool = desired;
         weaponInstance = stoneToolInstances[desired];
         Log.i(TAG, "Selected starting tool: " + (desired == 0 ? "stone pickaxe" : "stone axe"));
+    }
+
+    private void updateStoneToolSwingAnimation(long frameTimeNanos) {
+        if (!resourcesReady || weaponInstance == null) return;
+        int eventCount = MainActivity.filamentToolSwingEventCount();
+        if (eventCount != lastToolSwingEventCount) {
+            lastToolSwingEventCount = eventCount;
+            toolSwingStartNanos = frameTimeNanos;
+        }
+        if (toolSwingStartNanos == 0L) return;
+        float phase = Math.max(0.0f, Math.min(1.0f,
+                (frameTimeNanos - toolSwingStartNanos) / 400_000_000.0f));
+        float arc = (float) Math.sin(Math.PI * phase);
+        float angle = arc * 1.08f;
+        float roll = arc * 0.32f;
+        float cx = (float) Math.cos(angle), sx = (float) Math.sin(angle);
+        float cz = (float) Math.cos(roll), sz = (float) Math.sin(roll);
+        float[] rotationX = {
+                1,0,0,0,
+                0,cx,sx,0,
+                0,-sx,cx,0,
+                0,0,0,1
+        };
+        float[] rotationZ = {
+                cz,sz,0,0,
+                -sz,cz,0,0,
+                0,0,1,0,
+                0,0,0,1
+        };
+        float[] delta = multiplyTransforms(rotationX, rotationZ);
+        float[] animated = multiplyTransforms(stoneToolBaseTransform, delta);
+        System.arraycopy(animated, 0, stoneToolAnimatedTransform, 0, 16);
+        engine.getTransformManager().setTransform(
+                engine.getTransformManager().getInstance(weaponInstance.getRoot()),
+                stoneToolAnimatedTransform);
+        if (phase >= 1.0f) {
+            toolSwingStartNanos = 0L;
+            engine.getTransformManager().setTransform(
+                    engine.getTransformManager().getInstance(weaponInstance.getRoot()),
+                    stoneToolBaseTransform);
+        }
+    }
+
+    private static float[] multiplyTransforms(float[] left, float[] right) {
+        float[] result = new float[16];
+        for (int column = 0; column < 4; column++) {
+            for (int row = 0; row < 4; row++) {
+                float value = 0.0f;
+                for (int k = 0; k < 4; k++) {
+                    value += left[k * 4 + row] * right[column * 4 + k];
+                }
+                result[column * 4 + row] = value;
+            }
+        }
+        return result;
     }
 
     private void setWeaponTransform(float ignoredRecoil) {
@@ -1234,6 +1294,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         syncBulletDecals(MainActivity.filamentShotEventCount());
         syncCollectedWorldProps();
         syncSelectedStoneTool();
+        updateStoneToolSwingAnimation(frameTimeNanos);
         if (lastTargetPollNanos == 0L || frameTimeNanos - lastTargetPollNanos >= 100_000_000L) {
             lastTargetPollNanos = frameTimeNanos;
             activity.publishFilamentTargetProp(MainActivity.filamentTargetProp());
