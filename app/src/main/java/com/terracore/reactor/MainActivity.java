@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
   @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight();
    c.drawColor(Color.rgb(8,15,17));p.setStyle(Paint.Style.FILL);p.setColor(0xff142326);c.drawRect(0,h*.12f,w,h*.88f,p);
    p.setColor(0xff243b3b);c.drawRect(0,h*.12f,w,h*.125f,p);c.drawRect(0,h*.875f,w,h*.88f,p);
-   p.setColor(0xffd5b36b);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.035f);c.drawText("REACTOR  /  CONTAINMENT ZONE",w*.075f,h*.22f,p);
+   p.setColor(0xffd5b36b);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.035f);c.drawText("WASTELAND",w*.075f,h*.22f,p);
    p.setColor(0xffe8eee8);p.setTextSize(h*.065f);c.drawText("正在部署",w*.075f,h*.43f,p);
    p.setColor(0xff9eafa9);p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(h*.025f);c.drawText(message,w*.075f,h*.51f,p);
    float x=w*.075f,y=h*.61f,bw=w*.85f,bh=Math.max(8,h*.014f);p.setColor(0xff304343);c.drawRect(x,y,x+bw,y+bh,p);
