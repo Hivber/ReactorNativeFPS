@@ -861,14 +861,16 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             float scale = 0.72f / maxDimension;
             float[] toolTransform;
             if (tool == 1) {
-                // The authored axe is laid over on its side. Rotate its local Y axis
-                // into camera-space Z so the head is upright and faces forward.
+                // The authored axe is laid over on its side. Keep the existing
+                // local-axis correction, then flip the complete axe 180 degrees
+                // around the camera-space forward axis (screen-space upside down).
+                // Translation is recomputed so the rotated model remains centered.
                 toolTransform = new float[] {
-                        scale,0,0,0,
-                        0,0,-scale,0,
+                        -scale,0,0,0,
+                        0,0,scale,0,
                         0,scale,0,0,
-                        0.22f-center[0]*scale,-0.27f-center[2]*scale,
-                        -0.54f+center[1]*scale,1
+                        0.22f+center[0]*scale,-0.27f-center[2]*scale,
+                        -0.54f-center[1]*scale,1
                 };
             } else {
                 toolTransform = new float[] {
