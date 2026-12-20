@@ -203,6 +203,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<List<int[]>> pendingEntitySets = new ArrayList<>();
     private int nextResourceAssetIndex;
     private FilamentInstance weaponInstance;
+    private FilamentInstance pistolInstance;
     private final FilamentInstance[] stoneToolInstances = new FilamentInstance[2];
     private int selectedStoneTool = -1;
     private boolean sceneLoaded;
@@ -887,6 +888,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     + " half=" + Arrays.toString(half));
         }
 
+        byte[] pistolBytes = readAsset("models/m1911.glb");
+        FilamentAsset pistolAsset = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
+        if (pistolAsset == null) throw new IllegalStateException("Filament 无法解析 M1911：models/m1911.glb");
+        ownedAssets.add(pistolAsset);
+        pistolInstance = pistolAsset.getInstance();
+        if (pistolInstance == null) throw new IllegalStateException("M1911 Filament 实例创建失败");
+        int pistolRoot = engine.getTransformManager().getInstance(pistolInstance.getRoot());
+        engine.getTransformManager().setParent(pistolRoot, cameraTransform);
+        disableShadowsForEntities(pistolInstance.getEntities());
+        pendingResourceAssets.add(pistolAsset);
+        pendingEntitySets.add(java.util.Collections.singletonList(pistolInstance.getEntities()));
+        Log.i(TAG, "M1911 Filament view model loaded: models/m1911.glb");
+
         loadFilamentEnvironment();
         updateCameraProjection();
         activity.publishFilamentLoading(92, "正在上传模型和材质资源");
@@ -966,26 +980,26 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     private void syncSelectedStoneTool() {
-        if (!resourcesReady || stoneToolInstances[0] == null || stoneToolInstances[1] == null) return;
-        int desired = Math.max(0, Math.min(1, MainActivity.filamentSelectedTool()));
+        if (!resourcesReady || stoneToolInstances[0] == null || stoneToolInstances[1] == null || pistolInstance == null) return;
+        int desired = Math.max(0, Math.min(2, MainActivity.filamentSelectedTool()));
         if (desired == selectedStoneTool) return;
+        FilamentInstance next = desired == 2 ? pistolInstance : stoneToolInstances[desired];
         if (selectedStoneTool < 0) {
-            // Both tool entity sets were attached by the resource loader.
-            // Keep the selected one and remove the inactive view model once.
-            for (int i = 0; i < stoneToolInstances.length; i++) {
-                if (i != desired) scene.removeEntities(stoneToolInstances[i].getEntities());
-            }
-        } else {
-            scene.removeEntities(stoneToolInstances[selectedStoneTool].getEntities());
-            if (weaponVisible) scene.addEntities(stoneToolInstances[desired].getEntities());
+            // All three view models were attached by the resource loader.
+            for (FilamentInstance tool : stoneToolInstances) scene.removeEntities(tool.getEntities());
+            scene.removeEntities(pistolInstance.getEntities());
+        } else if (weaponInstance != null) {
+            scene.removeEntities(weaponInstance.getEntities());
         }
         selectedStoneTool = desired;
-        weaponInstance = stoneToolInstances[desired];
-        Log.i(TAG, "Selected starting tool: " + (desired == 0 ? "stone pickaxe" : "stone axe"));
+        weaponInstance = next;
+        if (weaponVisible) scene.addEntities(next.getEntities());
+        if (desired == 2) setWeaponTransform(0.0f);
+        Log.i(TAG, "Selected equipment: " + (desired == 0 ? "stone pickaxe" : desired == 1 ? "stone axe" : "M1911"));
     }
 
     private void updateStoneToolSwingAnimation(long frameTimeNanos) {
-        if (!resourcesReady || weaponInstance == null) return;
+        if (!resourcesReady || weaponInstance == null || selectedStoneTool < 0 || selectedStoneTool > 1) return;
         int eventCount = MainActivity.filamentToolSwingEventCount();
         if (lastToolSwingEventCount < 0) {
             lastToolSwingEventCount = eventCount;
@@ -1549,6 +1563,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         syncCollectedWorldProps();
         syncAnimalEntities(deltaSeconds);
         syncSelectedStoneTool();
+        if (selectedStoneTool == 2) setWeaponTransform(0.0f);
         updateStoneToolSwingAnimation(frameTimeNanos);
         if (lastTargetPollNanos == 0L || frameTimeNanos - lastTargetPollNanos >= 100_000_000L) {
             lastTargetPollNanos = frameTimeNanos;
@@ -1708,6 +1723,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 }
                 ownedEntitySets.clear();
                 weaponInstance = null;
+                pistolInstance = null;
                 for (FilamentAsset asset : ownedAssets) {
                     try { assetLoader.destroyAsset(asset); } catch (Throwable ignored) { }
                 }
