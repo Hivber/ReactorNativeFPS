@@ -1383,6 +1383,14 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainIndices(JNIEnv* env,jclass){size_t n=landscapeIndexCount();jintArray out=env->NewIntArray((jsize)n);if(out&&n){std::vector<jint> data(n);landscapeCopyIndices(reinterpret_cast<unsigned int*>(data.data()),n);env->SetIntArrayRegion(out,0,(jsize)n,data.data());}return out;}
 
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePrepareFilament(JNIEnv*,jclass){landscapeBuildMesh();landscapeBuildTextures();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePrepareFilament(JNIEnv*,jclass){
+ landscapeBuildMesh();landscapeBuildTextures();physicsWorldShutdown();
+ if(!physicsWorldInit()){LOGI("Jolt physics initialization failed; using fallback movement");return;}
+ for(auto& piece:builtPieces){
+  const float hy=piece.type==0?.125f:1.5f,hz=piece.type==0?1.5f:.15f;piece.collider=0;
+  if(!physicsWorldAddBuildingBox(piece.x,piece.baseY+hy,piece.z,1.5f,hy,hz,piece.yaw,.92f,&piece.collider))
+   LOGI("ERROR failed to restore building collider after terrain physics rebuild: id=%u",piece.id);
+ }
+}
 
 extern "C" JNIEXPORT jbyteArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTerrainTexture(JNIEnv* env,jclass,jint index){size_t n=landscapeTextureByteCount(index);if(n==0)return nullptr;jbyteArray out=env->NewByteArray((jsize)n);if(out){std::vector<jbyte> data(n);landscapeCopyTexture(index,reinterpret_cast<unsigned char*>(data.data()),n);env->SetByteArrayRegion(out,0,(jsize)n,data.data());}return out;}
