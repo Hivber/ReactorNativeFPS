@@ -508,8 +508,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   LOGI("Filament model bounds registered: %s height=%.3f scale=%.4f",name,height,info.baseScale);
   break;
  }
- env->ReleaseStringUTFChars(jname,name);
  if(!registered)LOGI("ERROR no native world-prop registration matched Filament model: %s",name);
+ env->ReleaseStringUTFChars(jname,name);
  return registered?JNI_TRUE:JNI_FALSE;
 }
 
