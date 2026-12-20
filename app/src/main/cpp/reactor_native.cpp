@@ -274,17 +274,9 @@ static bool resolveWallSocket(const BuiltPiece& foundation,float targetX,float t
  return true;
 }
 static bool wallSupportedByFoundation(const BuiltPiece& wall,const BuiltPiece& foundation){
- if(wall.type!=1||foundation.type!=0)return false;
- constexpr float kTolerance=0.055f,kPiHalf=1.5707963267948966f;
- const float c=cosf(foundation.yaw),s=sinf(foundation.yaw);
- const float dx=wall.x-foundation.x,dz=wall.z-foundation.z;
- const float lx=dx*c+dz*s,lz=-dx*s+dz*c;
- const bool onX=fabsf(fabsf(lx)-1.5f)<=kTolerance&&fabsf(lz)<=1.5f+kTolerance;
- const bool onZ=fabsf(fabsf(lz)-1.5f)<=kTolerance&&fabsf(lx)<=1.5f+kTolerance;
- const float expectedYaw=(onX?foundation.yaw+kPiHalf:foundation.yaw);
- const bool aligned=fabsf(remainderf(wall.yaw-expectedYaw,3.1415926535897932f))<=0.055f;
- const bool height=fabsf(wall.baseY-(foundation.baseY+0.25f))<=kTolerance;
- return (onX||onZ)&&aligned&&height;
+ return reactor::building::wallSupportedByFoundation(
+     {wall.x,wall.z,wall.yaw},wall.baseY,
+     {foundation.x,foundation.z,foundation.yaw},foundation.baseY);
 }
 static bool buildingHeightQuery(float x,float z,float* out){
  if(!out||!std::isfinite(x)||!std::isfinite(z))return false;

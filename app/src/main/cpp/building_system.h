@@ -18,6 +18,7 @@ const char* materialTierName(MaterialTier tier);
 bool isValidMaterialTier(MaterialTier tier);
 Footprint makeFootprint(PieceType type,const Transform& transform);
 bool resolveWallSocket(const Transform& foundation,float targetX,float targetZ,int quarterTurns,WallSocket* out,float maxSnapDistance=2.45f);
+bool wallSupportedByFoundation(const Transform& wall,float wallBaseY,const Transform& foundation,float foundationBaseY,float tolerance=0.055f);
 bool footprintsOverlap(const Footprint& a,const Footprint& b,float clearance=0.0f);
 bool footprintIntersectsZone(const Footprint& footprint,const MonumentZone& zone);
 bool footprintInsideWorld(const Footprint& footprint,float worldMin=-98.0f,float worldMax=98.0f);

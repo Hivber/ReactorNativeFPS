@@ -27,6 +27,10 @@ int main(){
  assert(resolveWallSocket({0,0,0},0,1.5f,1,&socket));
  assert(socket.edge==FoundationEdge::PositiveX);
  assert(!resolveWallSocket({0,0,0},0,5.0f,0,&socket));
+ assert(wallSupportedByFoundation({0,1.5f,0},0.25f,{0,0,0},0));
+ assert(wallSupportedByFoundation({1.5f,0,1.5707963f},0.25f,{0,0,0},0));
+ assert(!wallSupportedByFoundation({0,1.66f,0},0.25f,{0,0,0},0));
+ assert(!wallSupportedByFoundation({0,1.5f,0},0.50f,{0,0,0},0));
  assert(footprintsOverlap(a,touch));assert(!footprintsOverlap(a,gap));
  MonumentZone facility{2,0,2,2,0},distant{20,20,2,2,0};assert(footprintIntersectsZone(a,facility));assert(!footprintIntersectsZone(a,distant));
  assert(!footprintInsideWorld(Footprint{97,0,1.5f,.15f,0}));

@@ -47,6 +47,21 @@ bool resolveWallSocket(const Transform& foundation,float targetX,float targetZ,i
  out->x=wx;out->z=wz;out->yawRadians=wallYaw;out->distance=distance;out->edge=static_cast<FoundationEdge>(side);
  return true;
 }
+bool wallSupportedByFoundation(const Transform& wall,float wallBaseY,const Transform& foundation,float foundationBaseY,float tolerance){
+ if(!std::isfinite(wall.x)||!std::isfinite(wall.z)||!std::isfinite(wall.yawRadians)
+    ||!std::isfinite(wallBaseY)||!std::isfinite(foundation.x)||!std::isfinite(foundation.z)
+    ||!std::isfinite(foundation.yawRadians)||!std::isfinite(foundationBaseY)
+    ||!std::isfinite(tolerance)||tolerance<=0)return false;
+ constexpr float half=1.5f,halfPi=1.57079632679489661923f,kPi=3.14159265358979323846f;
+ const float c=std::cos(foundation.yawRadians),s=std::sin(foundation.yawRadians);
+ const float dx=wall.x-foundation.x,dz=wall.z-foundation.z;
+ const float lx=dx*c+dz*s,lz=-dx*s+dz*c;
+ const bool onX=std::fabs(std::fabs(lx)-half)<=tolerance&&std::fabs(lz)<=half+tolerance;
+ const bool onZ=std::fabs(std::fabs(lz)-half)<=tolerance&&std::fabs(lx)<=half+tolerance;
+ const float expectedYaw=foundation.yawRadians+(onX?halfPi:0.0f);
+ const bool aligned=std::fabs(std::remainder(wall.yawRadians-expectedYaw,kPi))<=tolerance;
+ return (onX||onZ)&&aligned&&std::fabs(wallBaseY-(foundationBaseY+0.25f))<=tolerance;
+}
 bool footprintsOverlap(const Footprint&a,const Footprint&b,float clearance){
  if(!finiteFootprint(a)||!finiteFootprint(b)||!std::isfinite(clearance)||clearance<0)return false;
  const auto aa=axes(a.yawRadians),ba=axes(b.yawRadians);
