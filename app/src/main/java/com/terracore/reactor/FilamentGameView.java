@@ -658,7 +658,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             {{-hx,-hy,-hz},{hx,-hy,-hz},{hx,-hy,hz},{-hx,-hy,hz}}
         };
         final float[] uv = {0,0, 3,0, 3,3, 0,3};
-        ByteBuffer vertices = ByteBuffer.allocateDirect(24 * 12 * 4).order(ByteOrder.nativeOrder());
+        ByteBuffer vertices = ByteBuffer.allocateDirect(24 * 9 * 4).order(ByteOrder.nativeOrder());
         ByteBuffer indices = ByteBuffer.allocateDirect(36 * 2).order(ByteOrder.nativeOrder());
         for (int face = 0; face < 6; face++) {
             float nx = normals[face][0], ny = normals[face][1], nz = normals[face][2];
@@ -672,9 +672,25 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 float tl = (float)Math.sqrt(tx * tx + tz * tz);
                 tx /= Math.max(1.0e-6f, tl); tz /= Math.max(1.0e-6f, tl);
                 float wtX = tx * c - tz * sn, wtZ = tx * sn + tz * c;
+                float bx = corners[face][3][0] - corners[face][0][0];
+                float bz = corners[face][3][2] - corners[face][0][2];
+                float bl = (float)Math.sqrt(bx * bx + bz * bz);
+                bx /= Math.max(1.0e-6f, bl); bz /= Math.max(1.0e-6f, bl);
+                float wbX = bx * c - bz * sn, wbZ = bx * sn + bz * c;
+                float crossX = ny * wtZ - wnZ * 0.0f;
+                float crossY = wnZ * wtX - wnX * wtZ;
+                float crossZ = wnX * 0.0f - ny * wtX;
+                float handedness = (crossX * 0.0f + crossY * 0.0f + crossZ * 0.0f);
+                handedness = (crossX * wbX + crossY * 0.0f + crossZ * wbZ) >= 0.0f ? 1.0f : -1.0f;
+                float bX = crossX * handedness, bY = crossY * handedness, bZ = crossZ * handedness;
+                float m00=wtX,m01=bX,m02=wnX,m10=0.0f,m11=bY,m12=ny,m20=wtZ,m21=bZ,m22=wnZ;
+                float qx,qy,qz,qw,trace=m00+m11+m22;
+                if(trace>0.0f){float q= (float)Math.sqrt(trace+1.0f)*2.0f;qw=.25f*q;qx=(m21-m12)/q;qy=(m02-m20)/q;qz=(m10-m01)/q;}
+                else if(m00>m11&&m00>m22){float q=(float)Math.sqrt(1.0f+m00-m11-m22)*2.0f;qw=(m21-m12)/q;qx=.25f*q;qy=(m01+m10)/q;qz=(m02+m20)/q;}
+                else if(m11>m22){float q=(float)Math.sqrt(1.0f+m11-m00-m22)*2.0f;qw=(m02-m20)/q;qx=(m01+m10)/q;qy=.25f*q;qz=(m12+m21)/q;}
+                else{float q=(float)Math.sqrt(1.0f+m22-m00-m11)*2.0f;qw=(m10-m01)/q;qx=(m02+m20)/q;qy=(m12+m21)/q;qz=.25f*q;}
                 vertices.putFloat(wx).putFloat(baseY + hy + ly).putFloat(wz);
-                vertices.putFloat(wnX).putFloat(ny).putFloat(wnZ);
-                vertices.putFloat(wtX).putFloat(0.0f).putFloat(wtZ).putFloat(1.0f);
+                vertices.putFloat(qx).putFloat(qy).putFloat(qz).putFloat(qw);
                 vertices.putFloat(uv[v * 2]).putFloat(uv[v * 2 + 1]);
             }
             int base = face * 4;
@@ -685,10 +701,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         VertexBuffer vb = null; IndexBuffer ib = null; int entity = 0;
         try {
             vb = new VertexBuffer.Builder().vertexCount(24).bufferCount(1)
-                    .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 48)
-                    .attribute(VertexBuffer.VertexAttribute.NORMAL, 0, VertexBuffer.AttributeType.FLOAT3, 12, 48)
-                    .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.FLOAT4, 24, 48)
-                    .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 40, 48)
+                    .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 36)
+                    .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.FLOAT4, 12, 36)
+                    .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 28, 36)
                     .build(engine);
             vb.setBufferAt(engine, 0, vertices);
             ib = new IndexBuffer.Builder().indexCount(36)
