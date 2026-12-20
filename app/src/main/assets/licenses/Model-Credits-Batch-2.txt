@@ -1,0 +1,27 @@
+ReactorNativeFPS — Batch 2 model credits
+
+Integrated as static world props:
+
+1. Bazooka / Rocket Launcher Low Poly
+   Author: Shaz (@shaz13)
+   License shown on Sketchfab: CC Attribution (CC BY)
+   Source: https://sketchfab.com/3d-models/bazooka-rocket-launcher-low-poly-bf7d92ee041b4506973841f46b14ce62
+
+2. Openable Crate / Loot Box / Chest
+   Author: Shaz (@shaz13)
+   License shown on Sketchfab: CC Attribution (CC BY)
+   Source: https://sketchfab.com/3d-models/openable-crate-loot-box-chest-93d4333ad5764cf7941744b09cafff78
+   Note: Currently rendered as a static world prop; lid animation and storage interaction are not enabled.
+
+3. CC0 Free Low Poly Military Crate
+   The supplied model description identifies it as a low-poly derivative of a Poly Haven CC0 crate originally made by Jack Mava.
+   License shown on the downloaded Sketchfab model: CC0.
+   Source: https://sketchfab.com/3d-models/cc0-free-low-poly-military-crate-03c58eda07b946278e9a54d6504a237a
+   Note: This provenance record does not grant rights to any third-party content not owned by the uploader.
+
+Not integrated in this change:
+- 5.56 cartridge: source, author, and license have not yet been verified.
+- Revolver: exact source page, author, and license have not yet been independently verified.
+- Stylized furnace: held for visual-similarity review because it was previously flagged as potentially resembling a Rust-style furnace.
+
+The integrated models are visual world props only. Weapon pickup/equipment, loot-container interaction, lid animation, and physics collision are not implied.
