@@ -8,6 +8,7 @@ The game loads the following user-supplied GLB assets through the native cgltf /
 |---|---|---|
 | stone_pickaxe | assets/model-pack/pickaxe_-_stone_ageprimal.glb | Starting first-person harvesting tool |
 | stone_axe | assets/model-pack/fiexed_-_stone_axe_free.glb | Starting first-person tree-harvesting tool |
+| first_person_arms | assets/model-candidates/first-person-arms/survivor_arms.glb | Static first-person arms and hands |
 | m1911 | app/src/main/assets/models/m1911.glb | Deferred firearm loot/equipment; not part of the starting loadout |
 | barrel | app/src/main/assets/models/barrel.glb | Industrial prop |
 | ammo_box | app/src/main/assets/models/ammo_box.glb | Supply prop |
@@ -22,7 +23,7 @@ The game loads the following user-supplied GLB assets through the native cgltf /
 | dry_grass | assets/model-pack/dry_grass.glb | Ground vegetation |
 | tree_animate | assets/model-pack/tree_animate.glb | Animated tree |
 
-The Gradle prepareModelPackAssets task copies only the selected nine models into the APK under assets/models/. Other collected files remain in assets/model-pack/ for later review and are not packaged by this task.
+The Gradle prepareModelPackAssets task copies the selected world/tool models and the existing rigged first-person arms asset into the APK under assets/models/. Other collected files remain in assets/model-pack/ for later review and are not packaged by this task.
 
 ## Deferred assets
 
@@ -45,3 +46,10 @@ A successful CI build verifies compilation and APK packaging, not the appearance
 ## Asset authorization
 
 These models were supplied by the user. Their individual upstream redistribution licenses and attribution requirements have not yet been independently verified. Confirm each source license before public/commercial redistribution of the APK or model files.
+
+
+## First-person view-model alignment
+
+- The axe and pickaxe each derive their own camera-space transform from their own Filament bounding box. They no longer reuse the pickaxe's center and scale.
+- The supplied survivor-arms GLB is attached to the camera and is hidden together with the active tool in third-person view.
+- The arms currently use the GLB's authored static rig pose. Weapon-specific hand inverse-kinematics, grip animation, and animated arm movement remain separate future work and are not represented as completed.

@@ -204,6 +204,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int nextResourceAssetIndex;
     private FilamentInstance weaponInstance;
     private final FilamentInstance[] stoneToolInstances = new FilamentInstance[2];
+    private FilamentAsset firstPersonArmsAsset;
+    private FilamentInstance firstPersonArmsInstance;
+    private boolean armsVisible = true;
     private int selectedStoneTool = -1;
     private boolean sceneLoaded;
     private boolean resourcesReady;
@@ -249,7 +252,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int lastTreeCullTransitions;
     private final float[] cameraStateBuffer = new float[11];
     private final float[] weaponTransformBuffer = new float[16];
-    private final float[] stoneToolBaseTransform = new float[16];
+    private final float[][] stoneToolBaseTransforms = {new float[16], new float[16]};
     private final float[] stoneToolAnimatedTransform = new float[16];
     private final float[] stoneToolRotationX = new float[16];
     private final float[] stoneToolRotationZ = new float[16];
@@ -835,12 +838,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         for (TreeCullCell cell : treeCullCells.values()) cell.finishBuild();
 
-        // The new character starts with only the two supplied stone tools.
-        // Both GLBs are loaded as camera-space view models; native gameplay selects
-        // the pickaxe or axe and enforces the matching resource type.
+        // Give each view model its own bounds-derived transform. The axe and pickaxe
+        // have different authored origins and dimensions; sharing the pickaxe matrix
+        // can place the axe outside the camera-space view.
         final String[] toolFiles = {"models/stone_pickaxe.glb", "models/stone_axe.glb"};
         final int cameraTransform = engine.getTransformManager().getInstance(cameraEntity);
-        float[] pickaxeViewTransform = null;
         for (int tool = 0; tool < toolFiles.length; tool++) {
             byte[] toolBytes = readAsset(toolFiles[tool]);
             FilamentAsset toolAsset = assetLoader.createAsset(ByteBuffer.wrap(toolBytes));
@@ -859,28 +861,60 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 throw new IllegalStateException("初始工具模型包围盒无效：" + toolFiles[tool]);
             }
             float scale = 0.72f / maxDimension;
-            float[] toolTransform;
-            if (tool == 0) {
-                toolTransform = new float[] {
-                        scale,0,0,0,
-                        0,scale,0,0,
-                        0,0,scale,0,
-                        0.34f-center[0]*scale,-0.23f-center[1]*scale,-0.56f-center[2]*scale,1
-                };
-                pickaxeViewTransform = toolTransform.clone();
-            } else {
-                if (pickaxeViewTransform == null) {
-                    throw new IllegalStateException("石镐第一人称基准变换尚未建立");
-                }
-                toolTransform = pickaxeViewTransform.clone();
-            }
+            float[] toolTransform = new float[] {
+                    scale,0,0,0,
+                    0,scale,0,0,
+                    0,0,scale,0,
+                    0.22f-center[0]*scale,-0.27f-center[1]*scale,-0.54f-center[2]*scale,1
+            };
             engine.getTransformManager().setTransform(root, toolTransform);
-            if (tool == 0) System.arraycopy(toolTransform, 0, stoneToolBaseTransform, 0, 16);
+            System.arraycopy(toolTransform, 0, stoneToolBaseTransforms[tool], 0, 16);
             disableShadowsForEntities(instance.getEntities());
             pendingResourceAssets.add(toolAsset);
             pendingEntitySets.add(java.util.Collections.singletonList(instance.getEntities()));
-            Log.i(TAG, "Starting stone tool loaded: " + toolFiles[tool] + " scale=" + scale);
+            Log.i(TAG, "Starting stone tool loaded: " + toolFiles[tool]
+                    + " scale=" + scale + " center=" + Arrays.toString(center)
+                    + " half=" + Arrays.toString(half));
         }
+
+        // Load the existing, authored rigged FPS-arms asset. No replacement hands
+        // or procedural geometry are generated.
+        byte[] armsBytes = readAsset("models/survivor_arms.glb");
+        firstPersonArmsAsset = assetLoader.createAsset(ByteBuffer.wrap(armsBytes));
+        if (firstPersonArmsAsset == null) {
+            throw new IllegalStateException("Filament 无法解析第一人称手臂模型：models/survivor_arms.glb");
+        }
+        ownedAssets.add(firstPersonArmsAsset);
+        firstPersonArmsInstance = firstPersonArmsAsset.getInstance();
+        if (firstPersonArmsInstance == null) {
+            throw new IllegalStateException("第一人称手臂模型实例创建失败：models/survivor_arms.glb");
+        }
+        int armsRoot = engine.getTransformManager().getInstance(firstPersonArmsInstance.getRoot());
+        engine.getTransformManager().setParent(armsRoot, cameraTransform);
+        float[] armsCenter = firstPersonArmsAsset.getBoundingBox().getCenter();
+        float[] armsHalf = firstPersonArmsAsset.getBoundingBox().getHalfExtent();
+        float armsWidth = armsHalf[0] * 2.0f;
+        if (!(armsWidth > 0.001f) || !Float.isFinite(armsWidth)) {
+            armsWidth = Math.max(armsHalf[1] * 2.0f, armsHalf[2] * 2.0f);
+        }
+        if (!(armsWidth > 0.001f) || !Float.isFinite(armsWidth)) {
+            throw new IllegalStateException("第一人称手臂模型包围盒无效：models/survivor_arms.glb");
+        }
+        float armsScale = 0.82f / armsWidth;
+        float[] armsTransform = new float[] {
+                armsScale,0,0,0,
+                0,armsScale,0,0,
+                0,0,armsScale,0,
+                -armsCenter[0]*armsScale,-0.36f-armsCenter[1]*armsScale,
+                -0.48f-armsCenter[2]*armsScale,1
+        };
+        engine.getTransformManager().setTransform(armsRoot, armsTransform);
+        disableShadowsForEntities(firstPersonArmsInstance.getEntities());
+        pendingResourceAssets.add(firstPersonArmsAsset);
+        pendingEntitySets.add(java.util.Collections.singletonList(firstPersonArmsInstance.getEntities()));
+        Log.i(TAG, "First-person survivor arms loaded: models/survivor_arms.glb"
+                + " scale=" + armsScale + " center=" + Arrays.toString(armsCenter)
+                + " half=" + Arrays.toString(armsHalf));
 
         loadFilamentEnvironment();
         updateCameraProjection();
@@ -1009,7 +1043,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         rotationZ[8]=0;rotationZ[9]=0;rotationZ[10]=1;rotationZ[11]=0;
         rotationZ[12]=0;rotationZ[13]=0;rotationZ[14]=0;rotationZ[15]=1;
         multiplyTransforms(stoneToolDeltaTransform, rotationX, rotationZ);
-        multiplyTransforms(stoneToolAnimatedTransform, stoneToolBaseTransform, stoneToolDeltaTransform);
+        multiplyTransforms(stoneToolAnimatedTransform, stoneToolBaseTransforms[Math.max(0, Math.min(1, selectedStoneTool))], stoneToolDeltaTransform);
         engine.getTransformManager().setTransform(
                 engine.getTransformManager().getInstance(weaponInstance.getRoot()),
                 stoneToolAnimatedTransform);
@@ -1017,7 +1051,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             toolSwingStartNanos = 0L;
             engine.getTransformManager().setTransform(
                     engine.getTransformManager().getInstance(weaponInstance.getRoot()),
-                    stoneToolBaseTransform);
+                    stoneToolBaseTransforms[Math.max(0, Math.min(1, selectedStoneTool))]);
         }
     }
 
@@ -1547,11 +1581,18 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         activity.publishRenderedCameraState(state);
         if (state.length >= 7) {
             if (state.length >= 8) {
-                boolean showWeapon = state[7] < 0.5f;
-                if (showWeapon != weaponVisible && weaponInstance != null) {
-                    if (showWeapon) scene.addEntities(weaponInstance.getEntities());
-                    else scene.removeEntities(weaponInstance.getEntities());
-                    weaponVisible = showWeapon;
+                boolean showFirstPersonViewModel = state[7] < 0.5f;
+                if (showFirstPersonViewModel != weaponVisible) {
+                    if (weaponInstance != null) {
+                        if (showFirstPersonViewModel) scene.addEntities(weaponInstance.getEntities());
+                        else scene.removeEntities(weaponInstance.getEntities());
+                    }
+                    if (firstPersonArmsInstance != null && showFirstPersonViewModel != armsVisible) {
+                        if (showFirstPersonViewModel) scene.addEntities(firstPersonArmsInstance.getEntities());
+                        else scene.removeEntities(firstPersonArmsInstance.getEntities());
+                    }
+                    weaponVisible = showFirstPersonViewModel;
+                    armsVisible = showFirstPersonViewModel;
                 }
             }
             camera.lookAt(state[0], state[1], state[2], state[3], state[4], state[5], state[8], state[9], state[10]);
@@ -1694,6 +1735,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 }
                 ownedEntitySets.clear();
                 weaponInstance = null;
+                firstPersonArmsInstance = null;
+                firstPersonArmsAsset = null;
                 for (FilamentAsset asset : ownedAssets) {
                     try { assetLoader.destroyAsset(asset); } catch (Throwable ignored) { }
                 }
