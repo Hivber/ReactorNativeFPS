@@ -732,6 +732,16 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         animalDropAsset = assetLoader.createAsset(ByteBuffer.wrap(dropBytes));
         if (animalDropAsset == null) throw new IllegalStateException("Filament 无法解析动物掉落占位模型：" + DROP_FILE);
         ownedAssets.add(animalDropAsset);
+        // Meat drops use the same gltfio lifetime rule: pre-create their reusable
+        // instances before the resource loader releases the source hierarchy.
+        FilamentInstance firstDropInstance = animalDropAsset.getInstance();
+        if (firstDropInstance == null) throw new IllegalStateException("动物掉落实例不存在：" + DROP_FILE);
+        animalDropInstancePool.addLast(firstDropInstance);
+        for (int n = 1; n < 7; n++) {
+            FilamentInstance extraDropInstance = assetLoader.createInstance(animalDropAsset);
+            if (extraDropInstance == null) throw new IllegalStateException("动物掉落实例预分配失败：" + DROP_FILE + "，已分配=" + n);
+            animalDropInstancePool.addLast(extraDropInstance);
+        }
         pendingResourceAssets.add(animalDropAsset);
         pendingEntitySets.add(java.util.Collections.emptyList());
 
@@ -1381,8 +1391,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (instance == null) {
                     instance = animalDropInstancePool.pollFirst();
                     if (instance == null) {
-                        instance = assetLoader.createInstance(animalDropAsset);
-                        if (instance == null) throw new IllegalStateException("动物掉落模型实例创建失败");
+                        Log.e(TAG, "No preallocated meat-drop instance available; active drops=" + animalDropInstances.size());
+                        continue;
+                    }
+                    if (!ownedEntitySets.contains(instance.getEntities())) {
                         int[] entities = instance.getEntities();
                         ownedEntitySets.add(entities);
                         disableShadowsForEntities(entities);
