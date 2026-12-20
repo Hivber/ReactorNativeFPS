@@ -1824,6 +1824,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     void touchExternal(int id, int action, float x, float y) {
         touch(id, action, x, y, getWidth(), getHeight());
     }
+    void rotateBuilding() {
+        if (shuttingDown) return;
+        renderHandler.post(() -> { if (!shuttingDown) MainActivity.filamentRotateBuilding(); });
+    }
+
     void placeBuilding(int type) {
         if (shuttingDown || type < 0 || type > 1) return;
         renderHandler.post(() -> {

@@ -257,6 +257,7 @@ struct BuiltPiece {
 static std::vector<BuiltPiece> builtPieces;
 static std::mutex buildingMutex;
 static uint32_t nextBuiltPieceId=1;
+static float buildingYawOffset=0.0f;
 static bool buildingHeightQuery(float x,float z,float* out){
  if(!out||!std::isfinite(x)||!std::isfinite(z))return false;
  *out=landscapeHeight(x,z);return std::isfinite(*out);
@@ -1217,13 +1218,18 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
         ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRotateBuilding(JNIEnv*,jclass){
+ std::lock_guard<std::mutex> lock(buildingMutex);
+ buildingYawOffset=std::remainder(buildingYawOffset+1.57079632679f,6.28318530718f);
+}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePlaceBuilding(JNIEnv*,jclass,jint requestedType){
  if(playerHealth<=0||requestedType<0||requestedType>1||!physicsWorldReady())return JNI_FALSE;
  std::lock_guard<std::mutex> lock(buildingMutex);
  using namespace reactor::building;
+ const float placementYaw=yaw+buildingYawOffset;
  const float directionX=-sinf(yaw),directionZ=-cosf(yaw);
  const float targetX=px+directionX*4.0f,targetZ=pz+directionZ*4.0f;
- Transform transform{targetX,targetZ,yaw};
+ Transform transform{targetX,targetZ,placementYaw};
  float baseY=0.0f;uint32_t supportId=0;
  if(requestedType==0){
   const TerrainResult terrain=validateTerrain(PieceType::Foundation,transform,buildingHeightQuery);
@@ -1234,7 +1240,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   for(const auto& piece:builtPieces){if(piece.type!=0)continue;float dx=targetX-piece.x,dz=targetZ-piece.z,d=sqrtf(dx*dx+dz*dz);if(d<nearest){nearest=d;support=&piece;}}
   if(!support)return JNI_FALSE;
   supportId=support->id;
-  transform.x=support->x+directionX*1.66f;transform.z=support->z+directionZ*1.66f;transform.yawRadians=support->yaw;
+  const float wallX=-sinf(support->yaw),wallZ=-cosf(support->yaw);
+  transform.x=support->x+wallX*1.66f;transform.z=support->z+wallZ*1.66f;transform.yawRadians=support->yaw;
   baseY=support->baseY+0.25f;
   if(!footprintInsideWorld(makeFootprint(PieceType::Wall,transform)))return JNI_FALSE;
  }
