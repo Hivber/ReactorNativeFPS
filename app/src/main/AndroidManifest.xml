@@ -3,7 +3,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="true"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <application android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
-        android:label="Wasteland Survival" android:hasCode="true"
+        android:label="Wasteland" android:hasCode="true"
         android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".FilamentPreviewActivity" android:screenOrientation="landscape" android:exported="false" />
         <activity android:name=".MainActivity" android:screenOrientation="landscape"
