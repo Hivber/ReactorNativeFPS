@@ -7,6 +7,7 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Character/CharacterVirtual.h>
@@ -121,6 +122,29 @@ bool physicsWorldAddStaticBox(float cx, float cy, float cz,
     BodyCreationSettings settings(shape, RVec3(cx, cy, cz),
         Quat::sRotation(Vec3::sAxisY(), yawRadians),
         EMotionType::Static, Layers::NON_MOVING);
+    settings.mFriction = std::max(0.0f, std::min(1.5f, friction));
+    BodyInterface& bodies = gPhysics.system->GetBodyInterface();
+    BodyID id = bodies.CreateAndAddBody(settings, EActivation::DontActivate);
+    if (id.IsInvalid()) return false;
+    gPhysics.staticBodies.push_back(id);
+    return true;
+}
+
+bool physicsWorldAddStaticCylinder(float cx, float cy, float cz,
+                                   float radius, float halfHeight, float friction) {
+    if (!gPhysics.initialized || !gPhysics.system) return false;
+    if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz) ||
+        !std::isfinite(radius) || !std::isfinite(halfHeight) ||
+        radius <= 0.0f || halfHeight <= 0.0f) return false;
+    const float safeRadius = std::max(0.05f, radius);
+    const float safeHalfHeight = std::max(0.10f, halfHeight);
+    CylinderShapeSettings shapeSettings(safeHalfHeight, safeRadius,
+                                         std::min(0.02f, safeRadius * 0.1f));
+    ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
+    if (shapeResult.HasError()) return false;
+    RefConst<Shape> shape = shapeResult.Get();
+    BodyCreationSettings settings(shape, RVec3(cx, cy, cz),
+        Quat::sIdentity(), EMotionType::Static, Layers::NON_MOVING);
     settings.mFriction = std::max(0.0f, std::min(1.5f, friction));
     BodyInterface& bodies = gPhysics.system->GetBodyInterface();
     BodyID id = bodies.CreateAndAddBody(settings, EActivation::DontActivate);
