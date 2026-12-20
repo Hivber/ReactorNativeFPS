@@ -27,6 +27,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.io.IOException;
 import android.media.AudioAttributes;
 import android.media.SoundPool;
@@ -77,6 +79,9 @@ public final class MainActivity extends Activity {
  static void filamentHudStatsInto(int[] out){GameRenderer.nativeGetHudStatsInto(out);}
  static int filamentShotEventCount(){return GameRenderer.nativeGetShotEventCount();}
  static int filamentPickupEventCount(){return GameRenderer.nativeGetPickupEventCount();}
+ static float[] filamentCombatEvents(){return GameRenderer.nativeGetCombatEvents();}
+ static float[] filamentAnimalStates(){return GameRenderer.nativeGetAnimalStates();}
+ static float[] filamentAnimalDropStates(){return GameRenderer.nativeGetAnimalDropStates();}
  static int filamentSelectedTool(){return GameRenderer.nativeGetSelectedTool();}
  static int filamentToolSwingEventCount(){return GameRenderer.nativeGetToolSwingEventCount();}
  static float[] filamentBulletMarks(){return GameRenderer.nativeGetBulletMarks();}
@@ -118,10 +123,11 @@ public final class MainActivity extends Activity {
   private float compassSmoothedHeading=0f;
   private boolean compassHeadingInitialized=false;
   private long compassLastFrameNanos=0L;
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private final ArrayList<CombatText> combatTexts=new ArrayList<>();private long hitMarkerUntilMs=0,damageVignetteUntilMs=0;private boolean lastHitWasKill=false;private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
+  private static final class CombatText{float x,y;int damage;long born;boolean kill;CombatText(float x,float y,int damage,long born,boolean kill){this.x=x;this.y=y;this.damage=damage;this.born=born;this.kill=kill;}}
   HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
-  void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
-  void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){if(lastObservedPickupEvent>=0){pickupToastText="采集成功";pickupToastUntilMs=System.currentTimeMillis()+1800;}lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
+  void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18||model==20||model==21)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
+  void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){if(lastObservedPickupEvent>=0){pickupToastText="物资已收入背包";pickupToastUntilMs=System.currentTimeMillis()+1800;}lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
@@ -161,7 +167,7 @@ public final class MainActivity extends Activity {
    icon(c,x,y,r*.82f,type);p.setStyle(Paint.Style.FILL);
   }
   @Override protected void onDraw(Canvas c){
-   super.onDraw(c);float w=getWidth(),h=getHeight(),r=radius();
+   super.onDraw(c);float w=getWidth(),h=getHeight(),r=radius();consumeCombatEvents(w,h);
    p.setStyle(Paint.Style.FILL);p.setColor(0x38202b30);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0x88d6e4df);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
    p.setStyle(Paint.Style.FILL);p.setColor(0x665f7773);float sx=stickPointer>=0?stickX:w*.16f,sy=stickPointer>=0?stickY:h*.77f;c.drawCircle(sx,sy,r*.82f,p);
@@ -198,9 +204,16 @@ public final class MainActivity extends Activity {
     if(value>0)c.drawRect(barL,rowY[i]+h*.012f,barL+(barR-barL)*value/100f,rowY[i]+h*.020f,p);
    }
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
+   if(hasTargetProp&&Math.round(targetPropState[0])==21&&!inventoryOpen){
+    float ratio=Math.max(0f,Math.min(1f,targetPropState[9]/Math.max(1f,targetPropState[10])));
+    float bw=w*.105f,bh=Math.max(4f,h*.008f),cx=w*.5f,by=h*.5f+h*.062f;
+    p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x99070b0d);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);
+    p.setColor(0xffd95f52);if(ratio>0)c.drawRoundRect(cx-bw*.5f,by,cx-bw*.5f+bw*ratio,by+bh,bh,bh,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(0x99e5e9e4);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);
+   }
    if(isContainerTarget()&&!inventoryOpen)drawOpenButton(c,w,h);
    if(System.currentTimeMillis()<pickupToastUntilMs){p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRoundRect(w*.40f,h*.79f,w*.60f,h*.84f,h*.012f,h*.012f,p);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);c.drawText(pickupToastText,w*.5f,h*.823f,p);}
-   drawMuzzleFlash(c,w,h);
+   drawMuzzleFlash(c,w,h);drawCombatFeedback(c,w,h);
    if(inventoryOpen)drawInventory(c,w,h,health,stone,iron,coal,magazine,reserve,hunger,thirst,food,water);
    postInvalidateOnAnimation();
    
@@ -335,6 +348,58 @@ public final class MainActivity extends Activity {
    return Float.isFinite(out[0])&&Float.isFinite(out[1])
        &&out[0]>=-w*.1f&&out[0]<=w*1.1f&&out[1]>=-h*.1f&&out[1]<=h*1.1f;
   }
+  private boolean projectWorldPoint(float x,float y,float z,float w,float h,float[] out){
+   MainActivity.filamentCameraStateInto(muzzleCameraState);
+   float ex=muzzleCameraState[0],ey=muzzleCameraState[1],ez=muzzleCameraState[2];
+   float fx=muzzleCameraState[3]-ex,fy=muzzleCameraState[4]-ey,fz=muzzleCameraState[5]-ez;
+   float fl=(float)Math.sqrt(fx*fx+fy*fy+fz*fz);if(fl<1e-5f)return false;fx/=fl;fy/=fl;fz/=fl;
+   float rx=-fz,rz=fx,rl=(float)Math.sqrt(rx*rx+rz*rz);if(rl<1e-5f)return false;rx/=rl;rz/=rl;
+   float ux=-fy*rz,uy=rz*fx-rx*fz,uz=-fy*rx;
+   float vx=x-ex,vy=y-ey,vz=z-ez,depth=vx*fx+vy*fy+vz*fz;if(depth<=.05f)return false;
+   float tan=(float)Math.tan(muzzleCameraState[6]*.5f),aspect=w/h;
+   float nx=(vx*rx+vy*0f+vz*rz)/(depth*tan*aspect),ny=(vx*ux+vy*uy+vz*uz)/(depth*tan);
+   out[0]=(nx*.5f+.5f)*w;out[1]=(.5f-ny*.5f)*h;
+   return Float.isFinite(out[0])&&Float.isFinite(out[1])&&out[0]>=0&&out[0]<=w&&out[1]>=0&&out[1]<=h;
+  }
+  private void consumeCombatEvents(float w,float h){
+   float[] events=MainActivity.filamentCombatEvents();if(events==null)return;long now=System.currentTimeMillis();
+   for(int i=0;i+4<events.length;i+=5){
+    int kind=Math.round(events[i]),damage=Math.round(events[i+1]);
+    if(kind==2){damageVignetteUntilMs=now+520;continue;}
+    if(kind==3){pickupToastText="获得生肉 ×"+damage;pickupToastUntilMs=now+1800;continue;}
+    boolean kill=kind==1;hitMarkerUntilMs=now+220;lastHitWasKill=kill;
+    float[] screen=new float[2];if(projectWorldPoint(events[i+2],events[i+3],events[i+4],w,h,screen))
+     combatTexts.add(new CombatText(screen[0],screen[1],damage,now,kill));
+   }
+   while(combatTexts.size()>12)combatTexts.remove(0);
+  }
+  private void drawCombatFeedback(Canvas c,float w,float h){
+   long now=System.currentTimeMillis();
+   if(now<damageVignetteUntilMs){
+    float fade=(damageVignetteUntilMs-now)/520f,alpha=Math.min(.62f,.62f*fade);
+    int edge=0x00ff0000|((int)(190*alpha)<<24)|0x00a02020;
+    p.setShader(new RadialGradient(w*.5f,h*.5f,(float)Math.sqrt(w*w+h*h)*.62f,new int[]{0x00ff0000,0x00ff0000,edge},new float[]{0f,.58f,1f},Shader.TileMode.CLAMP));
+    p.setStyle(Paint.Style.FILL);c.drawRect(0,0,w,h,p);p.setShader(null);
+   }
+   Iterator<CombatText> it=combatTexts.iterator();
+   while(it.hasNext()){
+    CombatText t=it.next();float progress=(now-t.born)/650f;if(progress>=1f){it.remove();continue;}
+    float rise=progress*h*.075f,alpha=1f-progress;
+    p.setShader(null);p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
+    p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.max(15f,h*.030f));
+    p.setColor(((int)(255*alpha)<<24)|(t.kill?0x00ff665b:0x00ffe2a4));
+    c.drawText("-"+t.damage,t.x,t.y-rise,p);
+   }
+   if(now<hitMarkerUntilMs){
+    float alpha=(hitMarkerUntilMs-now)/220f,unit=Math.min(w,h);
+    p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(Math.max(2f,unit*.003f));
+    p.setColor(((int)(255*alpha)<<24)|(lastHitWasKill?0x00ff6258:0x00f2f4ef));
+    float cx=w*.5f,cy=h*.5f,s=unit*.014f,g=unit*.006f;
+    c.drawLine(cx-s,cy-s,cx-g,cy-g,p);c.drawLine(cx+s,cy-s,cx+g,cy-g,p);
+    c.drawLine(cx-s,cy+s,cx-g,cy+g,p);c.drawLine(cx+s,cy+s,cx+g,cy+g,p);
+   }
+   if(now<damageVignetteUntilMs||now<hitMarkerUntilMs||!combatTexts.isEmpty())postInvalidateDelayed(16);
+  }
   private void drawCompass(Canvas c,float w,float h){
    MainActivity.filamentCameraStateInto(muzzleCameraState);
    float dx=muzzleCameraState[3]-muzzleCameraState[0];
@@ -369,7 +434,7 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.FILL);p.setTextSize(h*.014f);p.setColor(0xffffd27a);
    c.drawText(String.format(java.util.Locale.US,"%03.0f°",heading),center,h*.03f,p);
   }
-  private boolean isContainerTarget(){if(!hasTargetProp)return false;int model=Math.round(targetPropState[0]);return model==1||model==2||model==6||model==7||model==17||model==18;}
+  private boolean isContainerTarget(){if(!hasTargetProp)return false;int model=Math.round(targetPropState[0]);return model==1||model==2||model==6||model==7||model==17||model==18||model==20;}
   private void drawOpenButton(Canvas c,float w,float h){
    float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;
    p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x99535b60);c.drawRect(left,top,right,bottom,p);
@@ -379,7 +444,7 @@ public final class MainActivity extends Activity {
    c.drawLine(right-corner,bottom,right,bottom,p);c.drawLine(right,bottom-corner,right,bottom,p);
    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(Math.max(11f,unit*.031f));p.setColor(0xe8f0f1f1);
    p.setTextSize(Math.max(11f,unit*.031f));
-   c.drawText("打开",(left+right)*.5f,(top+bottom)*.5f-(p.ascent()+p.descent())*.5f,p);
+   c.drawText(Math.round(targetPropState[0])==20?"拾取":"打开",(left+right)*.5f,(top+bottom)*.5f-(p.ascent()+p.descent())*.5f,p);
   }
   private void drawMuzzleFlash(Canvas c,float w,float h){
    int shot=MainActivity.filamentShotEventCount();
@@ -475,6 +540,6 @@ public final class MainActivity extends Activity {
   float[] worldProps(){return nativeGetWorldProps();}
   void setRenderSize(int w,int h){nativeSetRenderSize(w,h);}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native boolean nativeUseItem(int item);private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }

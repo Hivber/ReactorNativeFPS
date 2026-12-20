@@ -89,6 +89,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             "models/cc0_free_low_poly_military_crate.glb",
             "models/openable_crate__loot_box___chest.glb"
     };
+    private static final String[] ANIMAL_NAMES = {"chicken","pigeon","coyote","polarbear"};
+    private static final String[] ANIMAL_FILES = {
+            "models/chicken.glb","models/pigeon.glb","models/coyote.glb","models/polarbear.glb"
+    };
+    private static final String DROP_FILE = "models/apple.glb";
 
     // Spatial cells are only a broad phase; every world model shares the same 100 m limit.
     private static final float TREE_CULL_CELL_SIZE = 24.0f;
@@ -171,6 +176,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<int[]> ownedEntitySets = new ArrayList<>();
     private final List<FilamentAsset> pendingResourceAssets = new ArrayList<>();
     private final Map<Integer, int[]> worldPropEntities = new HashMap<>();
+    private final FilamentAsset[] animalAssets = new FilamentAsset[ANIMAL_FILES.length];
+    private FilamentAsset animalDropAsset;
+    private final Map<Integer, FilamentInstance> animalInstances = new HashMap<>();
+    private final Map<Integer, FilamentInstance> animalDropInstances = new HashMap<>();
+    private final int[] animalInstanceCounts = new int[ANIMAL_FILES.length];
+    private int animalDropInstanceCount;
     // Keep per-object culling data only for non-tree props. Trees are represented by cells.
     private final Map<Integer, int[]> nonTreeWorldPropEntities = new HashMap<>();
     // World-space X/Z, conservative horizontal bounding radius, and draw distance.
@@ -659,6 +670,26 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 throw new IllegalStateException("Tree geometry metadata registration failed: " + PROP_FILES[i]);
             }
         }
+        for (int i = 0; i < ANIMAL_FILES.length; i++) {
+            byte[] bytes = readAsset(ANIMAL_FILES[i]);
+            FilamentAsset asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
+            if (asset == null) throw new IllegalStateException("Filament 无法解析动物模型：" + ANIMAL_FILES[i]);
+            animalAssets[i] = asset;
+            ownedAssets.add(asset);
+            pendingResourceAssets.add(asset);
+            pendingEntitySets.add(java.util.Collections.emptyList());
+            float[] half = asset.getBoundingBox().getHalfExtent();
+            if (half == null || half.length < 3 || !(half[1] > 0.001f) || !Float.isFinite(half[1])) {
+                throw new IllegalStateException("动物模型包围盒无效：" + ANIMAL_FILES[i]);
+            }
+        }
+        byte[] dropBytes = readAsset(DROP_FILE);
+        animalDropAsset = assetLoader.createAsset(ByteBuffer.wrap(dropBytes));
+        if (animalDropAsset == null) throw new IllegalStateException("Filament 无法解析动物掉落占位模型：" + DROP_FILE);
+        ownedAssets.add(animalDropAsset);
+        pendingResourceAssets.add(animalDropAsset);
+        pendingEntitySets.add(java.util.Collections.emptyList());
+
         long seed = activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).getLong("seed", 0L);
         if (seed == 0L) {
             seed = new java.security.SecureRandom().nextLong();
@@ -1182,6 +1213,78 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
+    private void syncAnimalEntities() {
+        if (!resourcesReady || animalAssets[0] == null) return;
+        float[] states = MainActivity.filamentAnimalStates();
+        HashSet<Integer> activeAnimals = new HashSet<>();
+        if (states != null) {
+            for (int i = 0; i + 7 < states.length; i += 8) {
+                int id = Math.round(states[i]), species = Math.round(states[i + 1]);
+                if (species < 0 || species >= animalAssets.length) continue;
+                activeAnimals.add(id);
+                FilamentInstance instance = animalInstances.get(id);
+                if (instance == null) {
+                    FilamentAsset asset = animalAssets[species];
+                    instance = animalInstanceCounts[species]++ == 0
+                            ? asset.getInstance() : assetLoader.createInstance(asset);
+                    if (instance == null) throw new IllegalStateException("动物 Filament 实例创建失败：" + ANIMAL_FILES[species]);
+                    animalInstances.put(id, instance);
+                    int[] entities = instance.getEntities();
+                    scene.addEntities(entities);
+                    ownedEntitySets.add(entities);
+                    disableShadowsForEntities(entities);
+                }
+                float[] center = animalAssets[species].getBoundingBox().getCenter();
+                float[] half = animalAssets[species].getBoundingBox().getHalfExtent();
+                float targetHeight = species == 0 ? 0.72f : (species == 1 ? 0.42f : (species == 2 ? 1.05f : 1.65f));
+                float scale = targetHeight / Math.max(0.001f, half[1] * 2.0f);
+                setWorldTransform(instance.getRoot(), states[i + 2], states[i + 3], states[i + 4],
+                        states[i + 5], scale, center[0], center[1] - half[1], center[2]);
+            }
+        }
+        Iterator<Map.Entry<Integer, FilamentInstance>> animalIterator = animalInstances.entrySet().iterator();
+        while (animalIterator.hasNext()) {
+            Map.Entry<Integer, FilamentInstance> entry = animalIterator.next();
+            if (!activeAnimals.contains(entry.getKey())) {
+                scene.removeEntities(entry.getValue().getEntities());
+                animalIterator.remove();
+            }
+        }
+
+        float[] drops = MainActivity.filamentAnimalDropStates();
+        HashSet<Integer> activeDrops = new HashSet<>();
+        if (drops != null) {
+            for (int i = 0; i + 4 < drops.length; i += 5) {
+                int id = Math.round(drops[i]);
+                activeDrops.add(id);
+                FilamentInstance instance = animalDropInstances.get(id);
+                if (instance == null) {
+                    instance = animalDropInstanceCount++ == 0
+                            ? animalDropAsset.getInstance() : assetLoader.createInstance(animalDropAsset);
+                    if (instance == null) throw new IllegalStateException("动物掉落模型实例创建失败");
+                    animalDropInstances.put(id, instance);
+                    int[] entities = instance.getEntities();
+                    scene.addEntities(entities);
+                    ownedEntitySets.add(entities);
+                    disableShadowsForEntities(entities);
+                }
+                float[] center = animalDropAsset.getBoundingBox().getCenter();
+                float[] half = animalDropAsset.getBoundingBox().getHalfExtent();
+                float scale = 0.24f / Math.max(0.001f, Math.max(half[0] * 2f, Math.max(half[1] * 2f, half[2] * 2f)));
+                setWorldTransform(instance.getRoot(), drops[i + 1], drops[i + 2] + 0.06f, drops[i + 3],
+                        0f, scale, center[0], center[1] - half[1], center[2]);
+            }
+        }
+        Iterator<Map.Entry<Integer, FilamentInstance>> dropIterator = animalDropInstances.entrySet().iterator();
+        while (dropIterator.hasNext()) {
+            Map.Entry<Integer, FilamentInstance> entry = dropIterator.next();
+            if (!activeDrops.contains(entry.getKey())) {
+                scene.removeEntities(entry.getValue().getEntities());
+                dropIterator.remove();
+            }
+        }
+    }
+
     private boolean isWorldPropBoundsVisible(float[] bounds, float eyeX, float eyeZ) {
         final float dx = bounds[0] - eyeX, dz = bounds[1] - eyeZ;
         // The culling boundary is the model origin at exactly 100 m for every
@@ -1295,6 +1398,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
         syncBulletDecals(MainActivity.filamentShotEventCount());
         syncCollectedWorldProps();
+        syncAnimalEntities();
         syncSelectedStoneTool();
         updateStoneToolSwingAnimation(frameTimeNanos);
         if (lastTargetPollNanos == 0L || frameTimeNanos - lastTargetPollNanos >= 100_000_000L) {
