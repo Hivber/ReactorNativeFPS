@@ -35,7 +35,6 @@ tasks.register('prepareModelPackAssets', Copy) {
   include 'box.glb', 'leaf_tree_-_ps1_low_poly.glb', 'pine_tree_-_ps1_low_poly.glb', 'sakura_tree_01_-_low_poly_model.glb', 'low__house__building__apocalypse__dirty.glb'
  }
  from(rootProject.file('assets/model-candidates/first-person-arms')) {
-  include 'survivor_arms.glb'
  }
  from(rootProject.file('assets/model-candidates/batch-2')) {
   include 'bazooka_rocket_launcher_low_poly.glb', 'cc0_free_low_poly_military_crate.glb', 'openable_crate__loot_box___chest.glb'
