@@ -398,8 +398,8 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,13,8,-58.f,58.f,-90.f,-64.f);
  addPropRegion(rng,11,8,-58.f,58.f,64.f,90.f);
  // Resource outcrops are distributed in separate peripheral clusters rather than around spawn.
- addPropRegion(rng,3,8,-88.f,-66.f,-78.f,-48.f);
- addPropRegion(rng,3,8,66.f,88.f,48.f,78.f);
+ addPropRegion(rng,3,8,-88.f,-66.f,42.f,72.f);
+ addPropRegion(rng,3,8,66.f,88.f,-78.f,-48.f);
  addPropRegion(rng,4,8,65.f,88.f,-72.f,-46.f);
  addPropRegion(rng,5,4,-85.f,-68.f,45.f,70.f);
  // Additional authored shrubs and ground cover soften the edges of the forest and settlements.
