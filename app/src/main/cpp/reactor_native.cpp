@@ -807,7 +807,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeResize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);glViewport(0,0,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetRenderSize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);}
 static void spawnAnimals(uint64_t seed){
- animals.clear();animalDrops.clear();{std::lock_guard<std::mutex> lock(combatEventsMutex);combatEvents.clear();}
+ animals.clear();animalDrops.clear();nextAnimalId=1;nextAnimalDropId=1;{std::lock_guard<std::mutex> lock(combatEventsMutex);combatEvents.clear();}
  uint64_t state=seed^0x9e3779b97f4a7c15ULL;
  const int speciesList[]={0,0,1,1,2,2,3};
  for(int i=0;i<7;i++){
@@ -1272,6 +1272,112 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  worldProps.swap(restoredProps);
  rebuildJoltWorld();
  LOGI("Persistent world resource state restored: remaining props=%zu",worldProps.size());
+ return JNI_TRUE;
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPersistentAnimalState(JNIEnv* env,jclass){
+ constexpr jsize headerCount=3,animalValues=18,dropValues=4;
+ const jsize animalCount=static_cast<jsize>(animals.size()),dropCount=static_cast<jsize>(animalDrops.size());
+ const jsize valueCount=headerCount+animalCount*animalValues+dropCount*dropValues;
+ jfloatArray out=env->NewFloatArray(valueCount);
+ if(!out)return nullptr;
+ std::vector<jfloat> values(static_cast<size_t>(valueCount));
+ values[0]=1.f;values[1]=static_cast<jfloat>(animalCount);values[2]=static_cast<jfloat>(dropCount);
+ for(jsize i=0;i<animalCount;i++){
+  const AnimalEntity& animal=animals[static_cast<size_t>(i)];
+  const size_t at=headerCount+static_cast<size_t>(i)*animalValues;
+  values[at]=static_cast<jfloat>(animal.id);values[at+1]=static_cast<jfloat>(animal.species);
+  values[at+2]=static_cast<jfloat>(animal.state);values[at+3]=static_cast<jfloat>(animal.attackCooldown);
+  values[at+4]=animal.provoked?1.f:0.f;values[at+5]=static_cast<jfloat>(animal.wanderPauseTicks);
+  values[at+6]=animal.hasWanderTarget?1.f:0.f;values[at+7]=animal.x;values[at+8]=animal.z;
+  values[at+9]=animal.homeX;values[at+10]=animal.homeZ;values[at+11]=animal.yaw;
+  values[at+12]=animal.health;values[at+13]=animal.maxHealth;values[at+14]=animal.wanderPhase;
+  values[at+15]=animal.wanderTargetX;values[at+16]=animal.wanderTargetZ;values[at+17]=animal.animationSpeed;
+ }
+ const size_t dropsAt=headerCount+static_cast<size_t>(animalCount)*animalValues;
+ for(jsize i=0;i<dropCount;i++){
+  const AnimalDrop& drop=animalDrops[static_cast<size_t>(i)];
+  const size_t at=dropsAt+static_cast<size_t>(i)*dropValues;
+  values[at]=static_cast<jfloat>(drop.id);values[at+1]=drop.x;
+  values[at+2]=drop.z;values[at+3]=static_cast<jfloat>(drop.amount);
+ }
+ env->SetFloatArrayRegion(out,0,valueCount,values.data());
+ return out;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestorePersistentAnimalState(JNIEnv* env,jclass,jfloatArray state){
+ constexpr jsize headerCount=3,animalValues=18,dropValues=4;
+ if(!state||!worldPropsGenerated)return JNI_FALSE;
+ const jsize valueCount=env->GetArrayLength(state);
+ if(valueCount<headerCount)return JNI_FALSE;
+ jfloat header[headerCount]{};
+ env->GetFloatArrayRegion(state,0,headerCount,header);
+ for(jfloat value:header)if(!std::isfinite(value)||std::floor(value)!=value)return JNI_FALSE;
+ if(header[0]!=1.f||header[1]<0.f||header[1]>1000.f||header[2]<0.f||header[2]>10000.f||
+    valueCount!=headerCount+static_cast<jsize>(header[1])*animalValues+
+        static_cast<jsize>(header[2])*dropValues)return JNI_FALSE;
+ std::vector<jfloat> values(static_cast<size_t>(valueCount));
+ env->GetFloatArrayRegion(state,0,valueCount,values.data());
+ for(jfloat value:values)if(!std::isfinite(value))return JNI_FALSE;
+ std::unordered_map<uint32_t,const AnimalEntity*> seededAnimals;
+ seededAnimals.reserve(animals.size());
+ for(const AnimalEntity& animal:animals)seededAnimals.emplace(animal.id,&animal);
+ std::unordered_map<uint32_t,AnimalEntity> restoredAnimals;
+ restoredAnimals.reserve(static_cast<size_t>(header[1]));
+ for(jsize i=0;i<static_cast<jsize>(header[1]);i++){
+  const size_t at=headerCount+static_cast<size_t>(i)*animalValues;
+  const jfloat idValue=values[at],speciesValue=values[at+1],stateValue=values[at+2];
+  const jfloat cooldownValue=values[at+3],provokedValue=values[at+4],pauseValue=values[at+5],hasTargetValue=values[at+6];
+  if(std::floor(idValue)!=idValue||std::floor(speciesValue)!=speciesValue||
+     std::floor(stateValue)!=stateValue||std::floor(cooldownValue)!=cooldownValue||
+     std::floor(provokedValue)!=provokedValue||std::floor(pauseValue)!=pauseValue||
+     std::floor(hasTargetValue)!=hasTargetValue||idValue<1.f||idValue>100000.f||
+     speciesValue<0.f||speciesValue>3.f||
+     stateValue<0.f||stateValue>2.f||cooldownValue<0.f||cooldownValue>300.f||
+     (provokedValue!=0.f&&provokedValue!=1.f)||pauseValue<0.f||pauseValue>1000.f||
+     (hasTargetValue!=0.f&&hasTargetValue!=1.f))return JNI_FALSE;
+  const uint32_t id=static_cast<uint32_t>(idValue);
+  const auto seeded=seededAnimals.find(id);
+  if(seeded==seededAnimals.end()||seeded->second->species!=static_cast<int>(speciesValue))return JNI_FALSE;
+  AnimalEntity animal=*seeded->second;
+  animal.state=static_cast<int>(stateValue);animal.attackCooldown=static_cast<int>(cooldownValue);
+  animal.provoked=provokedValue!=0.f;animal.wanderPauseTicks=static_cast<int>(pauseValue);
+  animal.hasWanderTarget=hasTargetValue!=0.f;animal.x=values[at+7];animal.z=values[at+8];
+  animal.homeX=values[at+9];animal.homeZ=values[at+10];animal.yaw=values[at+11];
+  animal.health=values[at+12];animal.maxHealth=values[at+13];animal.wanderPhase=values[at+14];
+  animal.wanderTargetX=values[at+15];animal.wanderTargetZ=values[at+16];animal.animationSpeed=values[at+17];
+  if(std::fabs(animal.x)>100.f||std::fabs(animal.z)>100.f||std::fabs(animal.homeX)>100.f||
+     std::fabs(animal.homeZ)>100.f||std::fabs(animal.wanderTargetX)>110.f||
+     std::fabs(animal.wanderTargetZ)>110.f||std::fabs(animal.yaw)>10.f||
+     std::fabs(animal.wanderPhase)>100.f||animal.health<=0.f||
+     animal.health>animal.maxHealth||std::fabs(animal.maxHealth-seeded->second->maxHealth)>.01f||
+     animal.animationSpeed<0.f||animal.animationSpeed>4.f)return JNI_FALSE;
+  if(!restoredAnimals.emplace(id,animal).second)return JNI_FALSE;
+ }
+ std::vector<AnimalDrop> restoredDrops;
+ restoredDrops.reserve(static_cast<size_t>(header[2]));
+ std::unordered_map<uint32_t,bool> dropIds;
+ dropIds.reserve(static_cast<size_t>(header[2]));
+ const size_t dropsAt=headerCount+static_cast<size_t>(header[1])*animalValues;
+ uint32_t highestDropId=0;
+ for(jsize i=0;i<static_cast<jsize>(header[2]);i++){
+  const size_t at=dropsAt+static_cast<size_t>(i)*dropValues;
+  const jfloat idValue=values[at],amountValue=values[at+3];
+  if(std::floor(idValue)!=idValue||std::floor(amountValue)!=amountValue||
+     idValue<1.f||idValue>100000.f||amountValue<1.f||amountValue>10.f||
+     std::fabs(values[at+1])>100.f||std::fabs(values[at+2])>100.f)return JNI_FALSE;
+  const uint32_t id=static_cast<uint32_t>(idValue);
+  if(!dropIds.emplace(id,true).second)return JNI_FALSE;
+  highestDropId=std::max(highestDropId,id);
+  restoredDrops.push_back({id,values[at+1],values[at+2],static_cast<int>(amountValue)});
+ }
+ std::vector<AnimalEntity> liveAnimals;
+ liveAnimals.reserve(restoredAnimals.size());
+ for(const AnimalEntity& animal:animals){
+  const auto restored=restoredAnimals.find(animal.id);
+  if(restored!=restoredAnimals.end())liveAnimals.push_back(restored->second);
+ }
+ animals.swap(liveAnimals);animalDrops.swap(restoredDrops);
+ nextAnimalDropId=highestDropId+1;
+ LOGI("Persistent animal state restored: animals=%zu drops=%zu",animals.size(),animalDrops.size());
  return JNI_TRUE;
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetSelectedTool(JNIEnv*,jclass){return hudSelectedTool.load(std::memory_order_relaxed);}
