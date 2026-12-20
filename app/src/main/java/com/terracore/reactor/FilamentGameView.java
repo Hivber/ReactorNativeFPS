@@ -762,6 +762,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     0.34f-center[0]*scale,-0.23f-center[1]*scale,-0.56f-center[2]*scale,1
             };
             engine.getTransformManager().setTransform(root, toolTransform);
+            disableShadowsForEntities(instance.getEntities());
             pendingResourceAssets.add(toolAsset);
             pendingEntitySets.add(java.util.Collections.singletonList(instance.getEntities()));
             Log.i(TAG, "Starting stone tool loaded: " + toolFiles[tool] + " scale=" + scale);
