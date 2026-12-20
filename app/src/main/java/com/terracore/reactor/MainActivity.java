@@ -187,8 +187,13 @@ public final class MainActivity extends Activity {
    drawCompass(c,w,h);
    int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water,wood,selectedTool;boolean reloading;synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];wood=currentHudStats[12];selectedTool=currentHudStats[13];}
    // Tool status remains text-only; no grey HUD card.
-   p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.043f);c.drawText(selectedTool==1?"石斧":"石镐",w*.95f,h*.855f,p);
-   p.setColor(0xffaabbb4);p.setTextSize(h*.020f);c.drawText("工具",w*.95f,h*.895f,p);
+   p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.043f);c.drawText(selectedTool==2?"M1911":selectedTool==1?"石斧":"石镐",w*.95f,h*.855f,p);
+   if(selectedTool==2){
+    p.setTextSize(h*.026f);p.setColor(magazine<=5?0xffff786b:0xffd6a84e);c.drawText(magazine+" / "+reserve,w*.95f,h*.886f,p);
+    if(reloading){float progress=1f-Math.max(0f,Math.min(72f,currentHudStats[4]))/72f;p.setColor(0x66303b37);c.drawRect(w*.835f,h*.900f,w*.95f,h*.907f,p);p.setColor(0xffd6ad62);c.drawRect(w*.835f,h*.900f,w*(.835f+.115f*progress),h*.907f,p);p.setTextSize(h*.016f);p.setColor(0xffd6ad62);c.drawText("换弹",w*.95f,h*.928f,p);
+    }else if(magazine==0){p.setTextSize(h*.017f);p.setColor(0xffff6258);c.drawText("空仓 · 请换弹",w*.95f,h*.912f,p);}
+    else{p.setTextSize(h*.016f);p.setColor(0xffaabbb4);c.drawText("弹药",w*.95f,h*.912f,p);}
+   }else{p.setTextSize(h*.020f);p.setColor(0xffaabbb4);c.drawText("工具",w*.95f,h*.895f,p);}
    p.setColor(0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.020f);c.drawText("切换",w*.815f,h*.855f,p);
    // Minimal survival HUD: labels, values and their corresponding bars only.
    final float statusL=w*.025f,statusR=w*.255f,statusT=h*.045f;
@@ -207,7 +212,7 @@ public final class MainActivity extends Activity {
     p.setColor(i==0&&value<=25?0xffe76e62:fills[i]);
     if(value>0)c.drawRect(barL,rowY[i]+h*.012f,barL+(barR-barL)*value/100f,rowY[i]+h*.020f,p);
    }
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
+   long reticleNow=System.currentTimeMillis();float shotPulse=reticleNow<flashUntilMs?1f-(flashUntilMs-reticleNow)/105f:0f;float reticleGap=h*(.004f+shotPulse*.004f),reticleArm=h*(.012f+shotPulse*.004f);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(reticleNow<hitMarkerUntilMs?0xffffe8b0:reticleNow<flashUntilMs?0xffffd27a:0x99d6e4df);c.drawLine(w*.5f-reticleArm,h*.5f,w*.5f-reticleGap,h*.5f,p);c.drawLine(w*.5f+reticleGap,h*.5f,w*.5f+reticleArm,h*.5f,p);c.drawLine(w*.5f,h*.5f-reticleArm,w*.5f,h*.5f-reticleGap,p);c.drawLine(w*.5f,h*.5f+reticleGap,w*.5f,h*.5f+reticleArm,p);
    if(hasTargetProp&&Math.round(targetPropState[0])==21&&!inventoryOpen){
     float ratio=Math.max(0f,Math.min(1f,targetPropState[9]/Math.max(1f,targetPropState[10])));
     float bw=w*.105f,bh=Math.max(4f,h*.008f),cx=w*.5f,by=h*.5f+h*.062f;
