@@ -222,6 +222,16 @@ jobs:
           fi
           echo "Timed tool swings, upright axe transform, animal melee damage, death lock and container-only open prompts verified."
 
+      - name: Test building footprint and terrain validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -I app/src/main/cpp \
+            app/src/main/cpp/building_system.cpp \
+            app/src/main/cpp/building_system_test.cpp \
+            -o /tmp/building_system_test
+          /tmp/building_system_test
+
       - name: Test CPU-only scanner against all three source tree GLBs
         shell: bash
         run: |
