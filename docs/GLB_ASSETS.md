@@ -8,7 +8,6 @@ The game loads the following user-supplied GLB assets through the native cgltf /
 |---|---|---|
 | stone_pickaxe | assets/model-pack/pickaxe_-_stone_ageprimal.glb | Starting first-person harvesting tool |
 | stone_axe | assets/model-pack/fiexed_-_stone_axe_free.glb | Starting first-person tree-harvesting tool |
-| first_person_arms | assets/model-candidates/first-person-arms/survivor_arms.glb | Static first-person arms and hands |
 | m1911 | app/src/main/assets/models/m1911.glb | Deferred firearm loot/equipment; not part of the starting loadout |
 | barrel | app/src/main/assets/models/barrel.glb | Industrial prop |
 | ammo_box | app/src/main/assets/models/ammo_box.glb | Supply prop |
@@ -23,7 +22,7 @@ The game loads the following user-supplied GLB assets through the native cgltf /
 | dry_grass | assets/model-pack/dry_grass.glb | Ground vegetation |
 | tree_animate | assets/model-pack/tree_animate.glb | Animated tree |
 
-The Gradle prepareModelPackAssets task copies the selected world/tool models and the existing rigged first-person arms asset into the APK under assets/models/. Other collected files remain in assets/model-pack/ for later review and are not packaged by this task.
+The Gradle prepareModelPackAssets task copies only the selected world and tool models into the APK under assets/models/. Other collected files remain in the source asset packs for later review and are not packaged by this task.
 
 ## Deferred assets
 
@@ -39,7 +38,7 @@ The AK-47 variants, DZJ-08 launcher, C4, sci-fi rocket, melee weapons/tools, and
 
 ## Gameplay and validation limits
 
-The world now includes multi-hit harvesting for stone/ore/coal nodes and all three tree variants, plus target-based container opening. Depleted resources are removed from the render scene and Jolt static collision world. Inventory persistence, crafting, weapon pickup/equipment, and world-save serialization are not implemented.
+The world now includes multi-hit harvesting for stone/ore/coal nodes and all three tree variants, target-based container opening, and short-range stone-tool melee damage against animals. Depleted resources are removed from the render scene and Jolt static collision world. Inventory persistence, crafting, weapon pickup/equipment, and world-save serialization are not implemented.
 
 A successful CI build verifies compilation and APK packaging, not the appearance, scale, animation quality, frame time, or thermal behavior on a physical Android device.
 
@@ -51,5 +50,4 @@ These models were supplied by the user. Their individual upstream redistribution
 ## First-person view-model alignment
 
 - The axe and pickaxe each derive their own camera-space transform from their own Filament bounding box. They no longer reuse the pickaxe's center and scale.
-- The supplied survivor-arms GLB is attached to the camera and is hidden together with the active tool in third-person view.
-- The arms currently use the GLB's authored static rig pose. Weapon-specific hand inverse-kinematics, grip animation, and animated arm movement remain separate future work and are not represented as completed.
+- No first-person arm or hand model is currently loaded; the active stone tool is rendered independently in camera space.
