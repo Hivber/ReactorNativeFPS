@@ -2,6 +2,7 @@ package com.terracore.reactor;
 
 import android.content.Context;
 import android.os.Build;
+import android.os.Debug;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.view.Choreographer;
@@ -50,6 +51,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.List;
 import java.util.HashMap;
@@ -183,6 +185,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final Map<Integer, Animator> animalAnimators = new HashMap<>();
     private final Map<Integer, Float> animalAnimationTimes = new HashMap<>();
     private final Map<Integer, FilamentInstance> animalDropInstances = new HashMap<>();
+    // Reuse dropped-item instances instead of allocating new Filament entities after every pickup.
+    private final ArrayDeque<FilamentInstance> animalDropInstancePool = new ArrayDeque<>();
+    private long lastMemoryLogNanos;
     private final int[] animalInstanceCounts = new int[ANIMAL_FILES.length];
     private int animalDropInstanceCount;
     // Keep per-object culling data only for non-tree props. Trees are represented by cells.
@@ -1166,6 +1171,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
 
+    private void logRuntimeMemory(long frameTimeNanos) {
+        if (lastMemoryLogNanos != 0L && frameTimeNanos - lastMemoryLogNanos < 10_000_000_000L) return;
+        lastMemoryLogNanos = frameTimeNanos;
+        Debug.MemoryInfo memory = new Debug.MemoryInfo();
+        Debug.getMemoryInfo(memory);
+        Runtime runtime = Runtime.getRuntime();
+        long javaUsed = runtime.totalMemory() - runtime.freeMemory();
+        Log.i(TAG, String.format(Locale.US,
+                "TOTAL_MEMORY pss=%dKB nativePss=%dKB dalvikPss=%dKB otherPss=%dKB nativeHeap=%dKB javaHeapUsed=%dKB javaHeapMax=%dKB",
+                memory.getTotalPss(), memory.nativePss, memory.dalvikPss, memory.otherPss,
+                Debug.getNativeHeapAllocatedSize() / 1024L, javaUsed / 1024L, runtime.maxMemory() / 1024L));
+    }
+
     private void beginNextResourceLoad() {
         if (nextResourceAssetIndex >= pendingResourceAssets.size()) {
             if (resourceLoader != null) resourceLoader.evictResourceData();
@@ -1184,6 +1202,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         asyncResourceLoadInFlight = true;
     }
 
+    private void forgetOwnedEntitySet(int[] entities) {
+        if (entities == null) return;
+        Iterator<int[]> iterator = ownedEntitySets.iterator();
+        while (iterator.hasNext()) {
+            if (Arrays.equals(iterator.next(), entities)) iterator.remove();
+        }
+    }
+
     private void syncCollectedWorldProps() {
         int pickupEvents = MainActivity.filamentPickupEventCount();
         if (pickupEvents == lastPickupEvent || !resourcesReady) return;
@@ -1200,6 +1226,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             Map.Entry<Integer, int[]> entry = iterator.next();
             if (!activeIds.contains(entry.getKey())) {
                 scene.removeEntities(entry.getValue());
+                forgetOwnedEntitySet(entry.getValue());
                 worldPropCullData.remove(entry.getKey());
                 worldPropVisible.remove(entry.getKey());
                 nonTreeWorldPropEntities.remove(entry.getKey());
@@ -1271,7 +1298,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         while (animalIterator.hasNext()) {
             Map.Entry<Integer, FilamentInstance> entry = animalIterator.next();
             if (!activeAnimals.contains(entry.getKey())) {
-                scene.removeEntities(entry.getValue().getEntities());
+                int[] entities = entry.getValue().getEntities();
+                scene.removeEntities(entities);
+                forgetOwnedEntitySet(entities);
                 animalAnimators.remove(entry.getKey());
                 animalAnimationTimes.remove(entry.getKey());
                 animalIterator.remove();
@@ -1285,13 +1314,16 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 activeDrops.add(id);
                 FilamentInstance instance = animalDropInstances.get(id);
                 if (instance == null) {
-                    instance = assetLoader.createInstance(animalDropAsset);
-                    if (instance == null) throw new IllegalStateException("动物掉落模型实例创建失败");
+                    instance = animalDropInstancePool.pollFirst();
+                    if (instance == null) {
+                        instance = assetLoader.createInstance(animalDropAsset);
+                        if (instance == null) throw new IllegalStateException("动物掉落模型实例创建失败");
+                        int[] entities = instance.getEntities();
+                        ownedEntitySets.add(entities);
+                        disableShadowsForEntities(entities);
+                    }
                     animalDropInstances.put(id, instance);
-                    int[] entities = instance.getEntities();
-                    scene.addEntities(entities);
-                    ownedEntitySets.add(entities);
-                    disableShadowsForEntities(entities);
+                    scene.addEntities(instance.getEntities());
                 }
                 float[] center = animalDropAsset.getBoundingBox().getCenter();
                 float[] half = animalDropAsset.getBoundingBox().getHalfExtent();
@@ -1305,6 +1337,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             Map.Entry<Integer, FilamentInstance> entry = dropIterator.next();
             if (!activeDrops.contains(entry.getKey())) {
                 scene.removeEntities(entry.getValue().getEntities());
+                // Keep the Filament instance alive for reuse; repeated animal kills
+                // must not allocate an unbounded chain of native renderable entities.
+                animalDropInstancePool.addLast(entry.getValue());
                 dropIterator.remove();
             }
         }
@@ -1392,6 +1427,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     // Choreographer callback does not wait for a callback that is already executing.
     private synchronized boolean renderFrame(long frameTimeNanos) {
         if (swapChain == null || renderer == null || filamentView == null) return false;
+        logRuntimeMemory(frameTimeNanos);
         // Choreographer is the actual frame scheduler and follows the display's vsync.
         // This does not force 120 FPS: the delivered rate depends on the device/display.
         if (!resourcesReady && resourceLoader != null && nextResourceAssetIndex < pendingResourceAssets.size()) {
