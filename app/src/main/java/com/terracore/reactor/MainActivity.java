@@ -113,10 +113,10 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[13];private final int[] currentHudStats=new int[13];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[11];private boolean hasTargetProp=false;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
   HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
-  void setTargetProp(float[] target){int model=target!=null&&target.length>=11?(int)target[0]:-1;boolean valid=target!=null&&target.length>=11&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<11;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,11);}hasTargetProp=valid;if(changed)postInvalidate();}
-  void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){if(lastObservedPickupEvent>=0){pickupToastText="物资已收集";pickupToastUntilMs=System.currentTimeMillis()+1800;}lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
+  void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
+  void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){if(lastObservedPickupEvent>=0){pickupToastText="采集成功";pickupToastUntilMs=System.currentTimeMillis()+1800;}lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private int hit(float x,float y){
@@ -171,11 +171,11 @@ public final class MainActivity extends Activity {
    button(c,w*.29f,h*.07f,r*.62f,9,false);
    p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(Math.max(12,h*.022f));c.drawText(thirdPersonMode?"第三人称":"第一人称",w*.9025f,h*.185f,p);
    drawCompass(c,w,h);
-   int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water,wood;boolean reloading;synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];wood=currentHudStats[12];}
+   int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water,wood,selectedTool;boolean reloading;synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];wood=currentHudStats[12];selectedTool=currentHudStats[13];}
    rounded(c,w*.80f,h*.775f,w*.975f,h*.925f,h*.012f,0xb30b1113,false);rounded(c,w*.80f,h*.775f,w*.975f,h*.925f,h*.012f,0x997f918b,true);
-   p.setColor(magazine<=5?0xffff705e:0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.060f);c.drawText(String.format(java.util.Locale.US,"%02d",magazine),w*.95f,h*.855f,p);
-   p.setColor(0xffaabbb4);p.setTextSize(h*.024f);c.drawText("/ "+reserve,w*.95f,h*.895f,p);
-   p.setColor(reloading?0xffffd27a:0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.020f);c.drawText(reloading?"换弹中":"弹药",w*.815f,h*.855f,p);
+   p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.043f);c.drawText(selectedTool==1?"石斧":"石镐",w*.95f,h*.855f,p);
+   p.setColor(0xffaabbb4);p.setTextSize(h*.020f);c.drawText("可用工具",w*.95f,h*.895f,p);
+   p.setColor(0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.020f);c.drawText("切换",w*.815f,h*.855f,p);
    // One integrated survival HUD: health, hunger and thirst share a single
    // restrained panel and a consistent three-row hierarchy.
    final float statusL=w*.025f,statusR=w*.255f,statusT=h*.045f,statusB=h*.270f;
@@ -251,7 +251,7 @@ public final class MainActivity extends Activity {
    inventoryBox(c,charL,bodyTop,charR,bodyBottom,h*.012f,0x33394340,false);
    inventoryText(c,"装备",charL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
    inventoryText(c,"空槽位可用于后续装备",charL+w*.014f,bodyTop+h*.069f,h*.016f,0xffaebbb3,false,Paint.Align.LEFT);
-   String[] gear={"头部","胸部","腿部","主武器","副武器","背包"};
+   String[] gear={"头部","胸部","腿部","石镐","石斧","背包"};
    for(int i=0;i<gear.length;i++){
     int col=i%2,row=i/2;
     float gx=charL+w*(.014f+col*.188f),gy=bodyTop+h*(.18f+row*.14f);
@@ -370,8 +370,10 @@ public final class MainActivity extends Activity {
    c.drawLine(right-corner,bottom,right,bottom,p);c.drawLine(right,bottom-corner,right,bottom,p);
    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(Math.max(11f,unit*.031f));p.setColor(0xe8f0f1f1);
    int model=Math.round(targetPropState[0]);
-   String action=(model==3||model==4||model==5||(model>=11&&model<=13))?"采集":"打开";
-   if(action.equals("采集")&&targetPropState[10]>0.0f)action+=" "+Math.round(targetPropState[9])+"/"+Math.round(targetPropState[10]);
+   boolean harvest=model==3||model==4||model==5||(model>=11&&model<=13);
+   String action="打开";
+   if(harvest){boolean needsAxe=targetPropState[12]>.5f;boolean selectedAxe=targetPropState[11]>.5f;action=needsAxe==selectedAxe?"采集":"换"+(needsAxe?"石斧":"石镐");}
+   p.setTextSize(Math.max(9f,unit*(action.length()>2?.021f:.031f)));
    c.drawText(action,(left+right)*.5f,(top+bottom)*.5f-(p.ascent()+p.descent())*.5f,p);
   }
   private void drawMuzzleFlash(Canvas c,float w,float h){
