@@ -3,10 +3,12 @@ material {
     shadingModel : lit,
     parameters : [
         { type : sampler2d, name : baseColorMap },
+        { type : sampler2d, name : normalMap },
+        { type : sampler2d, name : roughnessMap },
         { type : sampler2d, name : armMap },
         { type : sampler2d, name : aoMap }
     ],
-    requires : [ uv0 ]
+    requires : [ uv0, tangents ]
 }
 
 fragment {
@@ -17,7 +19,8 @@ fragment {
         vec3 arm = texture(materialParams_armMap, uv).rgb;
         float ao = texture(materialParams_aoMap, uv).r;
         material.baseColor = base;
-        material.roughness = clamp(arm.g, 0.04, 1.0);
+        material.normal = texture(materialParams_normalMap, uv).xyz * 2.0 - 1.0;
+        material.roughness = clamp(texture(materialParams_roughnessMap, uv).r, 0.04, 1.0);
         material.metallic = clamp(arm.b, 0.0, 1.0);
         material.ambientOcclusion = clamp(arm.r * ao, 0.0, 1.0);
     }

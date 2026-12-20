@@ -1258,7 +1258,14 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  std::vector<BuiltPiece> restored;restored.reserve(state[2]);uint32_t maxId=0;size_t at=3;
  for(int i=0;i<state[2];++i){BuiltPiece p{};p.id=static_cast<uint32_t>(state[at++]);p.type=state[at++];p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.baseY=persistentBitsFloat(state[at++]);
   if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
-  for(const auto& old:restored){using namespace reactor::building;if(footprintsOverlap(makeFootprint(p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw}),makeFootprint(old.type==0?PieceType::Foundation:PieceType::Wall,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;}
+  for(const auto& old:restored){
+   using namespace reactor::building;
+   if(p.type==1&&old.type==0){
+    const float dx=p.x-old.x,dz=p.z-old.z,dist=sqrtf(dx*dx+dz*dz);
+    if(fabsf(dist-1.66f)<0.04f&&fabsf(remainderf(p.yaw-old.yaw,6.2831853f))<0.04f)continue;
+   }
+   if(footprintsOverlap(makeFootprint(p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw}),makeFootprint(old.type==0?PieceType::Foundation:PieceType::Wall,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;
+  }
   restored.push_back(p);maxId=std::max(maxId,p.id);
  }
  for(auto& old:builtPieces)if(old.collider)physicsWorldRemoveBuilding(old.collider);
