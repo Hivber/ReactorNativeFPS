@@ -1086,7 +1086,7 @@ static void updateGameSimulation(){
   for(auto& touch:touches)touch=TouchState{};
   return;
  }
- std::vector<std::pair<int,int>> moveCommands;{std::lock_guard<std::mutex> lock(inventoryCommandMutex);moveCommands.swap(inventoryMoveCommands);}
+ std::vector<InventoryCommand> moveCommands;{std::lock_guard<std::mutex> lock(inventoryCommandMutex);moveCommands.swap(inventoryMoveCommands);}
  for(const auto& command:moveCommands)moveInventorySlots(command.from,command.to,command.amount);
  const int foodRequests=std::max(0,pendingFoodUses.exchange(0,std::memory_order_acq_rel));
  const int waterRequests=std::max(0,pendingWaterUses.exchange(0,std::memory_order_acq_rel));
