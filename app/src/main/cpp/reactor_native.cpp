@@ -375,10 +375,38 @@ static void generateWorldProps(uint64_t seed){
  // Authored post-apocalyptic houses are placed as solid world structures.
  addPropRegion(rng,14,3,-48.f,-36.f,16.f,42.f);
  addPropRegion(rng,14,3,36.f,48.f,16.f,42.f);
- // Authored low-poly tree assets; use narrow trunk collision, never the canopy bounds.
+ // Small remote settlement buildings extend the playable area without adding generated geometry.
+ addPropRegion(rng,14,2,-86.f,-72.f,-70.f,-48.f);
+ addPropRegion(rng,14,2,72.f,86.f,48.f,70.f);
+ // Two authored salvage sites provide distinct loot destinations away from the spawn clearing.
+ addPropRegion(rng,0,4,-86.f,-70.f,10.f,35.f);
+ addPropRegion(rng,1,2,-86.f,-70.f,10.f,35.f);
+ addPropRegion(rng,17,2,-86.f,-70.f,10.f,35.f);
+ addPropRegion(rng,18,1,-86.f,-70.f,10.f,35.f);
+ addPropRegion(rng,6,2,-86.f,-70.f,10.f,35.f);
+ addPropRegion(rng,0,4,70.f,86.f,-35.f,-10.f);
+ addPropRegion(rng,1,2,70.f,86.f,-35.f,-10.f);
+ addPropRegion(rng,17,2,70.f,86.f,-35.f,-10.f);
+ addPropRegion(rng,7,2,70.f,86.f,-35.f,-10.f);
+ // Authored low-poly tree assets form four woodland belts around the clear central service area.
+ // Use narrow trunk collision, never the canopy bounds.
  addPropRegion(rng,11,7,-48.f,-34.f,-8.f,46.f);
  addPropRegion(rng,12,7,34.f,48.f,-8.f,46.f);
  addPropRegion(rng,13,6,-30.f,30.f,-54.f,-42.f);
+ addPropRegion(rng,11,8,-90.f,-62.f,-72.f,72.f);
+ addPropRegion(rng,12,8,62.f,90.f,-72.f,72.f);
+ addPropRegion(rng,13,8,-58.f,58.f,-90.f,-64.f);
+ addPropRegion(rng,11,8,-58.f,58.f,64.f,90.f);
+ // Resource outcrops are distributed in separate peripheral clusters rather than around spawn.
+ addPropRegion(rng,3,8,-88.f,-66.f,-78.f,-48.f);
+ addPropRegion(rng,3,8,66.f,88.f,48.f,78.f);
+ addPropRegion(rng,4,8,65.f,88.f,-72.f,-46.f);
+ addPropRegion(rng,5,4,-85.f,-68.f,45.f,70.f);
+ // Additional authored shrubs and ground cover soften the edges of the forest and settlements.
+ addPropRegion(rng,9,10,-92.f,-82.f,-65.f,65.f);
+ addPropRegion(rng,9,10,82.f,92.f,-65.f,65.f);
+ addPropRegion(rng,10,16,-80.f,80.f,-92.f,-78.f);
+ addPropRegion(rng,10,16,-80.f,80.f,78.f,92.f);
  // Newly approved authored supply assets. Weapons are currently world-display props;
  // pickup/equipment behavior is intentionally not implied by their visual presence.
  addPropRegion(rng,16,1,-18.f,18.f,48.f,58.f);
