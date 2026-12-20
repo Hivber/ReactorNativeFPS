@@ -22,5 +22,7 @@
 - Placement uses the persistent Android SharedPreferences value reactor_world/seed. The seed is generated automatically and is not player-entered.
 - Re-entering the app keeps the same placement layout. This is a placement seed for the current prototype, not seed-driven terrain generation.
 - Props are distance-culled. Treasure chests use a shorter draw distance; vegetation uses separate limits.
-- Placement is visual only: harvesting, opening, pickup, inventory persistence, physics collision, and world-save serialization remain separate gameplay work.
+- Resource nodes and all three tree types now use target-based multi-hit harvesting. Stone/ore/coal require the pickaxe; trees require the axe. Each hit grants 1–2 matching resources and depletion grants an additional 3–6.
+- Depleted node IDs are removed from the native world list, their Filament entities are removed on the next render synchronization, and the Jolt static world is rebuilt without the depleted node's collider.
+- Container opening remains separate from resource harvesting. Full inventory persistence, world-state serialization, and weapon pickup/equipment remain unfinished.
 - tree.glb is deliberately excluded because its 2,070 meshes and 3,713 nodes create a high scene traversal/draw-call risk. The AK-47 variants, DZJ-08 launcher, C4, sci-fi rocket, and melee tools are deferred until weapon/equipment/inventory interactions exist.
