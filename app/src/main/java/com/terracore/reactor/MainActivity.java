@@ -178,6 +178,13 @@ public final class MainActivity extends Activity {
    p.setColor(reloading?0xffffd27a:0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.018f);c.drawText(reloading?"换弹中":"弹药",w*.815f,h*.845f,p);
    p.setColor(0xb30b1113);c.drawRect(w*.025f,h*.045f,w*.205f,h*.105f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.025f,h*.045f,w*.205f,h*.105f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextSize(h*.019f);c.drawText("生命值  "+health+"%",w*.04f,h*.073f,p);
    p.setColor(0xb30b1113);c.drawRect(w*.025f,h*.12f,w*.245f,h*.165f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.025f,h*.12f,w*.245f,h*.165f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextSize(h*.018f);c.drawText("石 "+stone+"   铁 "+iron+"   煤 "+coal,w*.04f,h*.148f,p);p.setColor(0xff34423e);c.drawRect(w*.04f,h*.082f,w*.19f,h*.093f,p);p.setColor(health<=25?0xffed6558:0xff78c79a);c.drawRect(w*.04f,h*.082f,w*(.04f+.15f*Math.max(0,Math.min(100,health))/100f),h*.093f,p);
+   p.setColor(0xb30b1113);c.drawRect(w*.025f,h*.18f,w*.245f,h*.245f,p);
+   p.setColor(0xffdce8e2);p.setTextSize(h*.014f);c.drawText("饥饿 "+hunger+"%",w*.04f,h*.19f,p);
+   p.setColor(0xff34423e);c.drawRect(w*.04f,h*.195f,w*.19f,h*.203f,p);
+   p.setColor(hunger<=20?0xffed6558:0xffd6a84e);c.drawRect(w*.04f,h*.195f,w*(.04f+.15f*Math.max(0,Math.min(100,hunger))/100f),h*.203f,p);
+   p.setColor(0xffdce8e2);c.drawText("口渴 "+thirst+"%",w*.04f,h*.22f,p);
+   p.setColor(0xff34423e);c.drawRect(w*.04f,h*.225f,w*.19f,h*.233f,p);
+   p.setColor(thirst<=20?0xffed6558:0xff6baed0);c.drawRect(w*.04f,h*.225f,w*(.04f+.15f*Math.max(0,Math.min(100,thirst))/100f),h*.233f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
    if(hasTargetProp&&!inventoryOpen)drawOpenButton(c,w,h);
    drawMuzzleFlash(c,w,h);
@@ -189,7 +196,7 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent?0xffc49a55:0xff65756f);c.drawRect(l,t,r,b,p);
    p.setStyle(Paint.Style.FILL);
   }
-  private int selectedInventorySlot=-1;
+  private int selectedInventorySlot=-1;private final int[] inventoryItemTypes=new int[6];
   private int inventoryVisibleCount=0;
   private void rounded(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
    p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);p.setStrokeWidth(stroke?Math.max(1.5f,getHeight()*.0022f):1f);p.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,p);p.setStyle(Paint.Style.FILL);
@@ -251,12 +258,12 @@ public final class MainActivity extends Activity {
    float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f;
    float gap=w*.006f,cellW=(gridR-gridL-gap*5)/6f,cellH=(bodyBottom-gridTop-h*.018f-gap*3)/4f;
    int[] counts=new int[6];String[] names=new String[6];int[] glyphs=new int[6];int itemCount=0;
-   if(stone>0){counts[itemCount]=stone;names[itemCount]="石头";glyphs[itemCount]=0;itemCount++;}
-   if(iron>0){counts[itemCount]=iron;names[itemCount]="铁矿";glyphs[itemCount]=1;itemCount++;}
-   if(coal>0){counts[itemCount]=coal;names[itemCount]="煤炭";glyphs[itemCount]=2;itemCount++;}
-   if(reserve>0){counts[itemCount]=reserve;names[itemCount]="弹药";glyphs[itemCount]=3;itemCount++;}
-   if(food>0){counts[itemCount]=food;names[itemCount]="食物";glyphs[itemCount]=0;itemCount++;}
-   if(water>0){counts[itemCount]=water;names[itemCount]="饮水";glyphs[itemCount]=2;itemCount++;}
+   if(stone>0){counts[itemCount]=stone;names[itemCount]="石头";glyphs[itemCount]=0;inventoryItemTypes[itemCount]=0;itemCount++;}
+   if(iron>0){counts[itemCount]=iron;names[itemCount]="铁矿";glyphs[itemCount]=1;inventoryItemTypes[itemCount]=1;itemCount++;}
+   if(coal>0){counts[itemCount]=coal;names[itemCount]="煤炭";glyphs[itemCount]=2;inventoryItemTypes[itemCount]=2;itemCount++;}
+   if(reserve>0){counts[itemCount]=reserve;names[itemCount]="弹药";glyphs[itemCount]=3;inventoryItemTypes[itemCount]=3;itemCount++;}
+   if(food>0){counts[itemCount]=food;names[itemCount]="食物";glyphs[itemCount]=0;inventoryItemTypes[itemCount]=4;itemCount++;}
+   if(water>0){counts[itemCount]=water;names[itemCount]="饮水";glyphs[itemCount]=2;inventoryItemTypes[itemCount]=5;itemCount++;}
    inventoryVisibleCount=itemCount;
    if(selectedInventorySlot>=inventoryVisibleCount)selectedInventorySlot=-1;
    for(int i=0;i<24;i++){
@@ -291,7 +298,7 @@ public final class MainActivity extends Activity {
     int col=Math.max(0,Math.min(5,(int)((x-gridL)/(cellW+gap))));
     int row=Math.max(0,Math.min(3,(int)((y-gridTop)/(cellH+gap))));
     int slot=row*6+col;
-    selectedInventorySlot=slot<inventoryVisibleCount?slot:-1;if(slot==4||slot==5){MainActivity.filamentUseItem(slot);selectedInventorySlot=-1;}invalidate();
+    selectedInventorySlot=slot<inventoryVisibleCount?slot:-1;if(selectedInventorySlot>=0){int type=inventoryItemTypes[selectedInventorySlot];if(type==4||type==5){MainActivity.filamentUseItem(type);selectedInventorySlot=-1;}}invalidate();
    }
   }
   private boolean projectMuzzleToScreen(float w,float h,float[] out){
