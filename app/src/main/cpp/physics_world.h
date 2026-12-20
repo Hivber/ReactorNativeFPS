@@ -7,6 +7,8 @@ void physicsWorldClearStatic();
 bool physicsWorldAddStaticBox(float centerX, float centerY, float centerZ,
                               float halfX, float halfY, float halfZ,
                               float yawRadians, float friction);
+bool physicsWorldAddStaticCylinder(float centerX, float centerY, float centerZ,
+                                   float radius, float halfHeight, float friction);
 bool physicsWorldSetTerrain(const float* samples, unsigned int sampleCount,
                             float originX, float originZ, float spacing);
 bool physicsWorldCreateCharacter(float x, float feetY, float z);
