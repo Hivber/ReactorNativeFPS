@@ -164,6 +164,23 @@ jobs:
           fi
           echo "CPU-only GLB scan and no-fallback tree collider invariants passed."
 
+      - name: Verify persistent player inventory and survival state
+        shell: bash
+        run: |
+          set -euo pipefail
+          native=app/src/main/cpp/reactor_native.cpp
+          activity=app/src/main/java/com/terracore/reactor/MainActivity.java
+          grep -Fq 'nativeGetPersistentState' "$native"
+          grep -Fq 'nativeRestorePersistentState' "$native"
+          grep -Fq 'SAVE_MAGIC=0x52535431' "$native"
+          grep -Fq 'SAVE_LENGTH=62' "$native"
+          grep -Fq 'INVENTORY_SLOT_COUNT;i++' "$native"
+          grep -Fq 'savePersistentState(true)' "$activity"
+          grep -Fq 'restorePersistentState();' "$activity"
+          grep -Fq '15_000_000_000L' "$activity"
+          grep -Fq 'player_state_v1' "$activity"
+          echo "Player inventory/survival snapshot, validation, lifecycle save, and periodic autosave hooks verified."
+
       - name: Verify timed tool swings and container-only interaction
         shell: bash
         run: |
