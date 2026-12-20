@@ -258,6 +258,48 @@ static std::vector<BuiltPiece> builtPieces;
 static std::mutex buildingMutex;
 static uint32_t nextBuiltPieceId=1;
 static float buildingYawOffset=0.0f;
+
+// A wall is attached to one of the four perimeter sockets of a foundation.
+// Side order is +Z, +X, -Z, -X in foundation-local space.
+struct WallSocket { float x=0.0f,z=0.0f,yaw=0.0f,distance=0.0f; int side=-1; };
+static bool resolveWallSocket(const BuiltPiece& foundation,float targetX,float targetZ,
+                              float rotationOffset,WallSocket* out){
+ if(!out||foundation.type!=0)return false;
+ constexpr float kHalf=1.5f,kMaxSnapDistance=2.45f,kQuarterPi=1.5707963267948966f;
+ const float c=cosf(foundation.yaw),s=sinf(foundation.yaw);
+ const float dx=targetX-foundation.x,dz=targetZ-foundation.z;
+ const float localX=dx*c+dz*s,localZ=-dx*s+dz*c;
+ int side;
+ if(fabsf(localX)>fabsf(localZ))side=localX>=0.0f?1:3;
+ else side=localZ>=0.0f?0:2;
+ int turns=static_cast<int>(lroundf(rotationOffset/kQuarterPi));
+ side=(side+turns)%4;if(side<0)side+=4;
+ float sx=0.0f,sz=0.0f,wallYaw=foundation.yaw;
+ if(side==0){sx=std::clamp(localX,-kHalf,kHalf);sz=kHalf;}
+ else if(side==1){sx=kHalf;sz=std::clamp(localZ,-kHalf,kHalf);wallYaw+=kQuarterPi;}
+ else if(side==2){sx=std::clamp(localX,-kHalf,kHalf);sz=-kHalf;}
+ else {sx=-kHalf;sz=std::clamp(localZ,-kHalf,kHalf);wallYaw+=kQuarterPi;}
+ const float wx=foundation.x+sx*c-sz*s;
+ const float wz=foundation.z+sx*s+sz*c;
+ const float ex=targetX-wx,ez=targetZ-wz;
+ const float distance=sqrtf(ex*ex+ez*ez);
+ if(distance>kMaxSnapDistance)return false;
+ out->x=wx;out->z=wz;out->yaw=wallYaw;out->distance=distance;out->side=side;
+ return true;
+}
+static bool wallSupportedByFoundation(const BuiltPiece& wall,const BuiltPiece& foundation){
+ if(wall.type!=1||foundation.type!=0)return false;
+ constexpr float kTolerance=0.055f,kPiHalf=1.5707963267948966f;
+ const float c=cosf(foundation.yaw),s=sinf(foundation.yaw);
+ const float dx=wall.x-foundation.x,dz=wall.z-foundation.z;
+ const float lx=dx*c+dz*s,lz=-dx*s+dz*c;
+ const bool onX=fabsf(fabsf(lx)-1.5f)<=kTolerance&&fabsf(lz)<=1.5f+kTolerance;
+ const bool onZ=fabsf(fabsf(lz)-1.5f)<=kTolerance&&fabsf(lx)<=1.5f+kTolerance;
+ const float expectedYaw=(onX?foundation.yaw+kPiHalf:foundation.yaw);
+ const bool aligned=fabsf(remainderf(wall.yaw-expectedYaw,3.1415926535897932f))<=0.055f;
+ const bool height=fabsf(wall.baseY-(foundation.baseY+0.25f))<=kTolerance;
+ return (onX||onZ)&&aligned&&height;
+}
 static bool buildingHeightQuery(float x,float z,float* out){
  if(!out||!std::isfinite(x)||!std::isfinite(z))return false;
  *out=landscapeHeight(x,z);return std::isfinite(*out);
@@ -1236,12 +1278,16 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   if(terrain.code!=PlacementCode::Valid||!footprintInsideWorld(makeFootprint(PieceType::Foundation,transform)))return JNI_FALSE;
   baseY=(terrain.minHeight+terrain.maxHeight)*0.5f;
  }else{
-  const BuiltPiece* support=nullptr;float nearest=4.2f;
-  for(const auto& piece:builtPieces){if(piece.type!=0)continue;float dx=targetX-piece.x,dz=targetZ-piece.z,d=sqrtf(dx*dx+dz*dz);if(d<nearest){nearest=d;support=&piece;}}
+  const BuiltPiece* support=nullptr;WallSocket bestSocket{};bestSocket.distance=std::numeric_limits<float>::infinity();
+  for(const auto& piece:builtPieces){
+   if(piece.type!=0)continue;
+   WallSocket candidate{};
+   if(resolveWallSocket(piece,targetX,targetZ,buildingYawOffset,&candidate)
+      &&candidate.distance<bestSocket.distance){support=&piece;bestSocket=candidate;}
+  }
   if(!support)return JNI_FALSE;
   supportId=support->id;
-  const float wallX=-sinf(support->yaw),wallZ=-cosf(support->yaw);
-  transform.x=support->x+wallX*1.66f;transform.z=support->z+wallZ*1.66f;transform.yawRadians=support->yaw;
+  transform.x=bestSocket.x;transform.z=bestSocket.z;transform.yawRadians=bestSocket.yaw;
   baseY=support->baseY+0.25f;
   if(!footprintInsideWorld(makeFootprint(PieceType::Wall,transform)))return JNI_FALSE;
  }
@@ -1252,13 +1298,13 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   if(footprintsOverlap(footprint,makeFootprint(oldType,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;
  }
  const float halfX=1.5f,halfY=requestedType==0?0.125f:1.5f,halfZ=requestedType==0?1.5f:0.15f;
- const float centerY=requestedType==0?baseY+halfY:baseY+halfY;
+ const float centerY=baseY+halfY;
  std::uint32_t collider=0;
  if(!physicsWorldAddBuildingBox(transform.x,centerY,transform.z,halfX,halfY,halfZ,transform.yawRadians,0.92f,&collider))return JNI_FALSE;
  BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(piece.id==0)piece.id=nextBuiltPieceId++;
  piece.type=requestedType;piece.x=transform.x;piece.z=transform.z;piece.yaw=transform.yawRadians;piece.baseY=baseY;piece.collider=collider;
  builtPieces.push_back(piece);
- LOGI("Building placed: id=%u type=%d x=%.2f y=%.2f z=%.2f",piece.id,piece.type,piece.x,piece.baseY,piece.z);
+ LOGI("Building socket placed: id=%u type=%d support=%u x=%.2f y=%.2f z=%.2f yaw=%.3f",piece.id,piece.type,supportId,piece.x,piece.baseY,piece.z,piece.yaw);
  return JNI_TRUE;
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingState(JNIEnv* env,jclass){
@@ -1279,10 +1325,9 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
   for(const auto& old:restored){
    using namespace reactor::building;
-   if(p.type==1&&old.type==0){
-    const float dx=p.x-old.x,dz=p.z-old.z,dist=sqrtf(dx*dx+dz*dz);
-    if(fabsf(dist-1.66f)<0.04f&&fabsf(remainderf(p.yaw-old.yaw,6.2831853f))<0.04f)continue;
-   }
+   const bool validSupport=(p.type==1&&wallSupportedByFoundation(p,old))
+       ||(old.type==1&&wallSupportedByFoundation(old,p));
+   if(validSupport)continue;
    if(footprintsOverlap(makeFootprint(p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw}),makeFootprint(old.type==0?PieceType::Foundation:PieceType::Wall,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;
   }
   restored.push_back(p);maxId=std::max(maxId,p.id);
