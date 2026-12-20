@@ -79,6 +79,7 @@ public final class MainActivity extends Activity {
  static byte[] filamentTerrainTexture(int index){return GameRenderer.nativeGetTerrainTexture(index);}
  static int[] filamentHudStats(){return GameRenderer.nativeGetHudStats();}
  static boolean filamentUseItem(int item){return GameRenderer.nativeUseItem(item);}
+ static boolean filamentCraftAmmo(){return GameRenderer.nativeCraftAmmo();}
  static void filamentHudStatsInto(int[] out){GameRenderer.nativeGetHudStatsInto(out);}
  static int filamentShotEventCount(){return GameRenderer.nativeGetShotEventCount();}
  static int filamentPickupEventCount(){return GameRenderer.nativeGetPickupEventCount();}
@@ -276,6 +277,10 @@ public final class MainActivity extends Activity {
    float closeL=r-w*.095f,closeT=t+h*.018f,closeR=r-w*.018f,closeB=t+h*.078f;
    inventoryBox(c,closeL,closeT,closeR,closeB,h*.012f,0x553b4945,false);
    inventoryText(c,"关闭  ×",(closeL+closeR)*.5f,closeT+h*.041f,h*.021f,0xffe4eae5,true,Paint.Align.CENTER);
+   float craftL=r-w*.205f,craftR=r-w*.112f;
+   inventoryBox(c,craftL,closeT,craftR,closeB,h*.012f,0x66516b5c,false);
+   inventoryBox(c,craftL,closeT,craftR,closeB,h*.012f,0xff8ca996,true);
+   inventoryText(c,"制作弹药",(craftL+craftR)*.5f,closeT+h*.041f,h*.019f,0xffe4eee6,true,Paint.Align.CENTER);
    p.setColor(0x557d9187);p.setStrokeWidth(1.4f);c.drawLine(l+w*.018f,t+h*.105f,r-w*.018f,t+h*.105f,p);
    float bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
    float charL=l+w*.018f,charR=l+w*.405f,invL=l+w*.425f,invR=r-w*.018f;
@@ -340,6 +345,11 @@ public final class MainActivity extends Activity {
   private void handleInventoryTap(float x,float y){
    float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
    if(x>r-w*.105f&&y<t+h*.09f){inventoryOpen=false;selectedInventorySlot=-1;invalidate();return;}
+   if(x>r-w*.205f&&x<r-w*.112f&&y>t+h*.018f&&y<t+h*.078f){
+    boolean queued=MainActivity.filamentCraftAmmo();
+    android.widget.Toast.makeText(getContext(),queued?"制作请求已提交：2铁矿 + 1煤炭 → 10发弹药":"材料不足、弹药储备已满或制作队列繁忙",android.widget.Toast.LENGTH_SHORT).show();
+    invalidate();return;
+   }
    float invL=l+w*.425f,invR=r-w*.018f,bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
    float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f,gap=w*.006f;
    float cellW=(gridR-gridL-gap*5)/6f,cellH=(bodyBottom-gridTop-h*.018f-gap*3)/4f;
@@ -612,6 +622,6 @@ public final class MainActivity extends Activity {
   float[] worldProps(){return nativeGetWorldProps();}
   void setRenderSize(int w,int h){nativeSetRenderSize(w,h);}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native int[] nativeGetPersistentState();private static native boolean nativeRestorePersistentState(int[] state);private static native int[] nativeGetPersistentWorldState();private static native boolean nativeRestorePersistentWorldState(int[] state);private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native int[] nativeGetPersistentState();private static native boolean nativeRestorePersistentState(int[] state);private static native int[] nativeGetPersistentWorldState();private static native boolean nativeRestorePersistentWorldState(int[] state);private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native boolean nativeCraftAmmo();private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }
