@@ -373,7 +373,7 @@ public final class MainActivity extends Activity {
    int model=Math.round(targetPropState[0]);
    boolean harvest=model==3||model==4||model==5||(model>=11&&model<=13);
    String action="打开";
-   if(harvest){boolean needsAxe=targetPropState[12]>.5f;boolean selectedAxe=targetPropState[11]>.5f;action=needsAxe==selectedAxe?"采集":"换"+(needsAxe?"石斧":"石镐");}
+   if(harvest){boolean needsAxe=targetPropState[12]>.5f;boolean selectedAxe=targetPropState[11]>.5f;action=needsAxe==selectedAxe?"采集":"换"+(needsAxe?"石斧":"石镐");if(action.equals("采集")&&targetPropState[10]>0.0f)action+=" "+Math.round(targetPropState[9])+"/"+Math.round(targetPropState[10]);}
    p.setTextSize(Math.max(9f,unit*(action.length()>2?.021f:.031f)));
    c.drawText(action,(left+right)*.5f,(top+bottom)*.5f-(p.ascent()+p.descent())*.5f,p);
   }
