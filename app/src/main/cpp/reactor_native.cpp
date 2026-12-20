@@ -1213,7 +1213,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  const float directionX=-sinf(yaw),directionZ=-cosf(yaw);
  const float targetX=px+directionX*4.0f,targetZ=pz+directionZ*4.0f;
  Transform transform{targetX,targetZ,yaw};
- float baseY=0.0f;
+ float baseY=0.0f;uint32_t supportId=0;
  if(requestedType==0){
   const TerrainResult terrain=validateTerrain(PieceType::Foundation,transform,buildingHeightQuery);
   if(terrain.code!=PlacementCode::Valid||!footprintInsideWorld(makeFootprint(PieceType::Foundation,transform)))return JNI_FALSE;
@@ -1222,12 +1222,14 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   const BuiltPiece* support=nullptr;float nearest=4.2f;
   for(const auto& piece:builtPieces){if(piece.type!=0)continue;float dx=targetX-piece.x,dz=targetZ-piece.z,d=sqrtf(dx*dx+dz*dz);if(d<nearest){nearest=d;support=&piece;}}
   if(!support)return JNI_FALSE;
+  supportId=support->id;
   transform.x=support->x+directionX*1.66f;transform.z=support->z+directionZ*1.66f;transform.yawRadians=support->yaw;
   baseY=support->baseY+0.25f;
   if(!footprintInsideWorld(makeFootprint(PieceType::Wall,transform)))return JNI_FALSE;
  }
  const Footprint footprint=makeFootprint(requestedType==0?PieceType::Foundation:PieceType::Wall,transform);
  for(const auto& old:builtPieces){
+  if(requestedType==1&&old.id==supportId)continue;
   const PieceType oldType=old.type==0?PieceType::Foundation:PieceType::Wall;
   if(footprintsOverlap(footprint,makeFootprint(oldType,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;
  }
