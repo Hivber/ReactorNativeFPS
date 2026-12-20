@@ -73,7 +73,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
             "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass",
-            "leaf_tree", "pine_tree", "sakura_tree", "low_house", "box"
+            "leaf_tree", "pine_tree", "sakura_tree", "low_house", "box",
+            "bazooka_rocket_launcher_low_poly", "cc0_free_low_poly_military_crate",
+            "openable_crate__loot_box___chest"
     };
     private static final String[] PROP_FILES = {
             "models/barrel.glb", "models/ammo_box.glb", "models/treasure_chest.glb",
@@ -82,7 +84,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb",
             "models/leaf_tree_-_ps1_low_poly.glb", "models/pine_tree_-_ps1_low_poly.glb",
             "models/sakura_tree_01_-_low_poly_model.glb",
-            "models/low__house__building__apocalypse__dirty.glb", "models/box.glb"
+            "models/low__house__building__apocalypse__dirty.glb", "models/box.glb",
+            "models/bazooka_rocket_launcher_low_poly.glb",
+            "models/cc0_free_low_poly_military_crate.glb",
+            "models/openable_crate__loot_box___chest.glb"
     };
 
     // Spatial cells are only a broad phase; every world model shares the same 100 m limit.
