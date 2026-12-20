@@ -241,22 +241,43 @@ static void preparePropModels(){
   float height=maxY-minY;if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("world prop model has invalid bounds: %s",info.name);continue;}
   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;if(glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ)){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}info.baseScale=info.targetHeight/height;float halfX=(maxX-minX)*.5f,halfY=(maxY-minY)*.5f,halfZ=(maxZ-minZ)*.5f;info.halfX=halfX;info.halfY=halfY;info.halfZ=halfZ;info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;info.radiusXZ=sqrtf(halfX*halfX+halfZ*halfZ);info.trunkReady=false;
   if(strcmp(info.name,"leaf_tree")==0||strcmp(info.name,"pine_tree")==0||strcmp(info.name,"sakura_tree")==0){
+   // Keep the render/ground anchor independent from the trunk collider. The old
+   // code replaced the model anchor with the trunk center, lifting or burying
+   // assets whose trunk mesh did not start at the lowest ground-contact vertex.
    float bestScore=1e30f;
    for(int bi=0;bi<std::min(count,64);++bi){
-    const auto& b=boxes[bi];const float bx=b.maxX-b.minX,by=b.maxY-b.minY,bz=b.maxZ-b.minZ;
-    if(!(by>=height*.22f&&by<=height*.92f&&bx>.025f&&bz>.025f))continue;
-    if(bx>height*.24f||bz>height*.24f)continue;
-    const float score=(bx*bz)+.015f/(by/height);
-    if(score<bestScore){bestScore=score;info.trunkCenterX=(b.minX+b.maxX)*.5f;info.trunkCenterY=(b.minY+b.maxY)*.5f;info.trunkCenterZ=(b.minZ+b.maxZ)*.5f;info.trunkHalfX=std::max(bx*.5f,.10f);info.trunkHalfY=by*.5f;info.trunkHalfZ=std::max(bz*.5f,.10f);info.trunkReady=true;}
+    const auto& b=boxes[bi];
+    const float bx=b.maxX-b.minX,by=b.maxY-b.minY,bz=b.maxZ-b.minZ;
+    const float bottomOffset=b.minY-minY;
+    if(!std::isfinite(bx)||!std::isfinite(by)||!std::isfinite(bz))continue;
+    // A trunk must start close to the actual model base, extend vertically,
+    // and remain narrow compared with the complete tree. This rejects canopy
+    // primitives and thin branches that do not reach the ground.
+    if(by<height*.22f||by>height*.88f||bottomOffset>height*.16f)continue;
+    if(bx<=.005f||bz<=.005f||bx>height*.12f||bz>height*.12f)continue;
+    const float score=(bx*bz)*(1.0f+bottomOffset/height);
+    if(score<bestScore){
+     bestScore=score;
+     info.trunkCenterX=(b.minX+b.maxX)*.5f;
+     info.trunkCenterY=(b.minY+b.maxY)*.5f;
+     info.trunkCenterZ=(b.minZ+b.maxZ)*.5f;
+     info.trunkHalfX=bx*.5f;
+     info.trunkHalfY=by*.5f;
+     info.trunkHalfZ=bz*.5f;
+     info.trunkReady=true;
+    }
    }
-   if(info.trunkReady){info.centerX=info.trunkCenterX;info.centerZ=info.trunkCenterZ;info.minY=info.trunkCenterY-info.trunkHalfY;}
-   else{
-    info.trunkCenterX=info.centerX;info.trunkCenterY=info.minY+height*.45f;info.trunkCenterZ=info.centerZ;
-    info.trunkHalfX=std::max(.18f,std::min(halfX*.12f,height*.06f));
-    info.trunkHalfY=height*.45f;
-    info.trunkHalfZ=std::max(.18f,std::min(halfZ*.12f,height*.06f));
+   if(!info.trunkReady){
+    // Conservative fallback derived from the authored tree width; never use
+    // a fixed 0.10/0.18 local-unit minimum that expands with model scaling.
+    info.trunkCenterX=info.centerX;
+    info.trunkCenterY=info.minY+height*.40f;
+    info.trunkCenterZ=info.centerZ;
+    info.trunkHalfX=std::max(.012f,std::min(halfX*.055f,height*.012f));
+    info.trunkHalfY=height*.40f;
+    info.trunkHalfZ=std::max(.012f,std::min(halfZ*.055f,height*.012f));
     info.trunkReady=true;
-    LOGI("tree trunk collider fallback enabled: %s",info.name);
+    LOGI("tree trunk collider conservative fallback enabled: %s",info.name);
    }
   }
   info.ready=true;
