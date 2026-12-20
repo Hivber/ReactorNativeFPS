@@ -1,9 +1,0 @@
-First-person survivor arms — attribution
-
-Title: FREE [FPS Arms] GameReady - RIGGED
-Author: BAMEN (Sketchfab: https://sketchfab.com/bamenwo05)
-Source: https://sketchfab.com/3d-models/free-fps-arms-gameready-rigged-296d30fc705b4dff85c2c8a2d2724e7f
-License: Creative Commons Attribution 4.0 International (CC BY 4.0)
-License URL: https://creativecommons.org/licenses/by/4.0/
-
-This game includes the above model in its original authored form as a static first-person arms view model. The model is not represented as an original ReactorNativeFPS asset. Changes to runtime placement and scale do not change the upstream authorship.
