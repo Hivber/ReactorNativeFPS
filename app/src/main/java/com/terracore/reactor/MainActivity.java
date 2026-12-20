@@ -130,7 +130,11 @@ public final class MainActivity extends Activity {
   void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){if(lastObservedPickupEvent>=0){pickupToastText="物资已收入背包";pickupToastUntilMs=System.currentTimeMillis()+1800;}lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
+  private boolean isPlayerDead(){
+   synchronized(currentHudStats){return hasHudSnapshot&&currentHudStats[3]<=0;}
+  }
   private int hit(float x,float y){
+   if(isPlayerDead())return 12;
    float w=getWidth(),h=getHeight(),r=radius();
    if(inventoryOpen){if(x>w*.80f&&y<h*.20f||x<w*.105f||x>w*.895f||y<h*.105f||y>h*.895f)return 9;return 10;}
    if(rectHit(x,y,w*.82f,h*.125f,w*.985f,h*.225f))return 7;
@@ -214,7 +218,17 @@ public final class MainActivity extends Activity {
    if(isContainerTarget()&&!inventoryOpen)drawOpenButton(c,w,h);
    if(System.currentTimeMillis()<pickupToastUntilMs){p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRoundRect(w*.40f,h*.79f,w*.60f,h*.84f,h*.012f,h*.012f,p);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);c.drawText(pickupToastText,w*.5f,h*.823f,p);}
    drawMuzzleFlash(c,w,h);drawCombatFeedback(c,w,h);
-   if(inventoryOpen)drawInventory(c,w,h,health,stone,iron,coal,magazine,reserve,hunger,thirst,food,water);
+   if(inventoryOpen&&!isPlayerDead())drawInventory(c,w,h,health,stone,iron,coal,magazine,reserve,hunger,thirst,food,water);
+   if(isPlayerDead()){
+    p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0xb9000000);c.drawRect(0,0,w,h,p);
+    float panelW=w*.72f,panelH=h*.34f,left=(w-panelW)*.5f,top=(h-panelH)*.5f;
+    p.setColor(0xe20d1416);c.drawRoundRect(left,top,left+panelW,top+panelH,h*.018f,h*.018f,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,h*.0025f));p.setColor(0xffa85b52);c.drawRoundRect(left,top,left+panelW,top+panelH,h*.018f,h*.018f,p);
+    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
+    p.setTextSize(h*.060f);p.setColor(0xfff0e8e2);c.drawText("你已死亡",w*.5f,top+panelH*.43f,p);
+    p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(h*.023f);p.setColor(0xffc0aaa4);
+    c.drawText("生命值已归零，本次生存结束",w*.5f,top+panelH*.66f,p);
+   }
    postInvalidateOnAnimation();
    
   }
@@ -465,6 +479,12 @@ public final class MainActivity extends Activity {
   void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();stickPointer=-1;invalidate();}
   @Override public boolean onTouchEvent(MotionEvent e){
    int a=e.getActionMasked(),idx=e.getActionIndex();
+   if(isPlayerDead()){
+    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN)active.put(e.getPointerId(idx),12);
+    else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP)active.delete(e.getPointerId(idx));
+    else if(a==MotionEvent.ACTION_CANCEL)active.clear();
+    return true;
+   }
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
