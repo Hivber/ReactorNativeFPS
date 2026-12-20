@@ -99,6 +99,7 @@ public final class MainActivity extends Activity {
  static int filamentAddBuildingCollider(float x,float y,float z,float halfX,float halfY,float halfZ,float yaw){return GameRenderer.nativeAddBuildingCollider(x,y,z,halfX,halfY,halfZ,yaw);}
  static boolean filamentRemoveBuildingCollider(int handle){return GameRenderer.nativeRemoveBuildingCollider(handle);}
  static boolean filamentPlaceBuilding(int type){return GameRenderer.nativePlaceBuilding(type);}
+ static int[] filamentBuildingState(){return GameRenderer.nativeGetBuildingState();}
  static void filamentReleaseTouches(){GameRenderer.nativeReleaseTouches();}
 
  private final class LoadingView extends View {
