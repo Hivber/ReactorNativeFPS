@@ -11,6 +11,8 @@
 #include <cstring>
 #include <cstdint>
 #include <chrono>
+#include <unordered_map>
+#include <utility>
 #include "glb_models.h"
 #include "landscape.h"
 #include "physics_world.h"
@@ -226,6 +228,7 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"openable_crate__loot_box___chest",.92f,0,0,0,1,0,0,0,false},
 };
 static std::vector<WorldProp> worldProps;
+static bool worldPropsGenerated=false;
 struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,homeX=0.f,homeZ=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f,wanderTargetX=0.f,wanderTargetZ=0.f;int wanderPauseTicks=0;bool hasWanderTarget=false;float animationSpeed=1.0f;};
 struct AnimalDrop{uint32_t id=0;float x=0.f,z=0.f;int amount=1;};
 static uint32_t nextAnimalId=1,nextAnimalDropId=1;
@@ -450,7 +453,7 @@ static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,flo
  }
 }
 static void generateWorldProps(uint64_t seed){
- worldProps.clear();nextWorldPropId=1;preparePropModels();uint64_t rng=seed?seed:0x4d595df4d0f33173ULL;
+ worldPropsGenerated=false;worldProps.clear();nextWorldPropId=1;preparePropModels();uint64_t rng=seed?seed:0x4d595df4d0f33173ULL;
  // Existing industrial service and supply areas.
  addPropRegion(rng,0,8,-34.f,34.f,-45.f,-18.f);
  addPropRegion(rng,1,4,-35.f,-20.f,20.f,48.f);
@@ -509,6 +512,7 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,17,5,-42.f,-20.f,-45.f,-20.f);
  addPropRegion(rng,18,2,20.f,42.f,-42.f,-22.f);
 
+ worldPropsGenerated=true;
  LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
 }
 static void drawWorldProps(M4 vp,V3 eye){
@@ -677,7 +681,7 @@ static void shoot(){
  }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pendingInventoryOperation.store(0,std::memory_order_relaxed);inventoryOperationResult.store(0,std::memory_order_relaxed);pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pendingInventoryOperation.store(0,std::memory_order_relaxed);inventoryOperationResult.store(0,std::memory_order_relaxed);worldPropsGenerated=false;pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeScanModelGeometry(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){
  if(!jname||!jdata)return JNI_FALSE;
@@ -1216,6 +1220,58 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  hudAmmo.store(ammo,std::memory_order_relaxed);hudReserve.store(reserveAmmo,std::memory_order_relaxed);
  hudSelectedTool.store(selectedTool,std::memory_order_relaxed);
  publishInventoryHud();
+ return JNI_TRUE;
+}
+extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPersistentWorldState(JNIEnv* env,jclass){
+ if(!worldPropsGenerated)return nullptr;
+ const jsize propCount=static_cast<jsize>(worldProps.size());
+ jintArray out=env->NewIntArray(2+propCount*3);
+ if(!out)return nullptr;
+ std::vector<jint> values(static_cast<size_t>(2+propCount*3));
+ values[0]=1;values[1]=propCount;
+ for(jsize i=0;i<propCount;i++){
+  const WorldProp& prop=worldProps[static_cast<size_t>(i)];
+  const size_t at=2+static_cast<size_t>(i)*3;
+  values[at]=static_cast<jint>(prop.id);
+  values[at+1]=prop.opened?1:0;
+  values[at+2]=prop.harvestHits;
+ }
+ env->SetIntArrayRegion(out,0,static_cast<jsize>(values.size()),values.data());
+ return out;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestorePersistentWorldState(JNIEnv* env,jclass,jintArray state){
+ if(!state||!worldPropsGenerated)return JNI_FALSE;
+ const jsize valueCount=env->GetArrayLength(state);
+ if(valueCount<2)return JNI_FALSE;
+ jint header[2]{};
+ env->GetIntArrayRegion(state,0,2,header);
+ if(header[0]!=1||header[1]<0||header[1]>10000||
+    valueCount!=2+header[1]*3)return JNI_FALSE;
+ std::vector<jint> values(static_cast<size_t>(valueCount));
+ env->GetIntArrayRegion(state,0,valueCount,values.data());
+ std::unordered_map<uint32_t,std::pair<bool,int>> savedProps;
+ savedProps.reserve(static_cast<size_t>(header[1]));
+ for(jsize i=0;i<header[1];i++){
+  const size_t at=2+static_cast<size_t>(i)*3;
+  const jint id=values[at],opened=values[at+1],harvestHits=values[at+2];
+  if(id<=0||opened<0||opened>1||harvestHits<0)return JNI_FALSE;
+  const uint32_t propId=static_cast<uint32_t>(id);
+  if(!savedProps.emplace(propId,std::make_pair(opened!=0,static_cast<int>(harvestHits))).second)return JNI_FALSE;
+  const auto current=std::find_if(worldProps.begin(),worldProps.end(),[propId](const WorldProp& prop){return prop.id==propId;});
+  if(current==worldProps.end()||harvestHits>current->harvestHitsRequired)return JNI_FALSE;
+ }
+ std::vector<WorldProp> restoredProps;
+ restoredProps.reserve(savedProps.size());
+ for(WorldProp prop:worldProps){
+  const auto saved=savedProps.find(prop.id);
+  if(saved==savedProps.end())continue;
+  prop.opened=saved->second.first;
+  prop.harvestHits=saved->second.second;
+  restoredProps.push_back(prop);
+ }
+ worldProps.swap(restoredProps);
+ rebuildJoltWorld();
+ LOGI("Persistent world resource state restored: remaining props=%zu",worldProps.size());
  return JNI_TRUE;
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetSelectedTool(JNIEnv*,jclass){return hudSelectedTool.load(std::memory_order_relaxed);}

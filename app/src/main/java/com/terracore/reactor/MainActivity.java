@@ -58,11 +58,17 @@ public final class MainActivity extends Activity {
  void pollAudio(long audioState){int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;long now=System.nanoTime();if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB&&(lastHudRefreshNanos==0L||now-lastHudRefreshNanos>=100_000_000L)){lastHudRefreshNanos=now;hud.refreshIfChanged(shotEvent);}if(lastPersistentSaveNanos==0L||now-lastPersistentSaveNanos>=15_000_000_000L){lastPersistentSaveNanos=now;savePersistentGameState();}}
  void savePersistentGameState(){
   int[] state=new int[SAVE_STATE_INT_COUNT];float[] position=new float[4];
+  int[] worldState=filamentPersistentWorldState();
+  if(worldState==null){android.util.Log.e("ReactorFPS","Unable to snapshot world resource state; player save was not replaced");return;}
   filamentSaveGameStateInto(state,position);
   StringBuilder serialized=new StringBuilder(240);
   for(int value:state){if(serialized.length()>0)serialized.append(',');serialized.append(value);}
   for(float value:position){serialized.append(',').append(value);}
-  getSharedPreferences("reactor_world",Context.MODE_PRIVATE).edit().putString("player_state_v1",serialized.toString()).apply();
+  StringBuilder serializedWorld=new StringBuilder(worldState.length*5);
+  for(int value:worldState){if(serializedWorld.length()>0)serializedWorld.append(',');serializedWorld.append(value);}
+  getSharedPreferences("reactor_world",Context.MODE_PRIVATE).edit()
+   .putString("player_state_v1",serialized.toString())
+   .putString("world_state_v1",serializedWorld.toString()).apply();
  }
  boolean restoreSavedGameState(){
   if(restoredSavedGameState)return true;
@@ -76,8 +82,20 @@ public final class MainActivity extends Activity {
    for(int i=0;i<position.length;i++)position[i]=Float.parseFloat(values[state.length+i]);
   }catch(NumberFormatException error){android.util.Log.w("ReactorFPS","Saved player state contains invalid numbers",error);return false;}
   if(!filamentRestoreGameState(state,position)){android.util.Log.w("ReactorFPS","Native code rejected the saved player state");return false;}
+  String serializedWorld=getSharedPreferences("reactor_world",Context.MODE_PRIVATE).getString("world_state_v1",null);
+  if(serializedWorld!=null&&!serializedWorld.isEmpty()){
+   String[] worldValues=serializedWorld.split(",",-1);
+   if(worldValues.length<2||worldValues.length>30002){android.util.Log.w("ReactorFPS","Saved world resource state has an invalid field count");}
+   else{
+    int[] worldState=new int[worldValues.length];
+    try{
+     for(int i=0;i<worldState.length;i++)worldState[i]=Integer.parseInt(worldValues[i]);
+     if(!filamentRestorePersistentWorldState(worldState))android.util.Log.w("ReactorFPS","Native code rejected the saved world resource state");
+    }catch(NumberFormatException error){android.util.Log.w("ReactorFPS","Saved world resource state contains invalid numbers",error);}
+   }
+  }
   restoredSavedGameState=true;
-  android.util.Log.i("ReactorFPS","Restored player, survival, ammunition and inventory state");
+  android.util.Log.i("ReactorFPS","Restored player, survival, ammunition, inventory and compatible world resource state");
   return true;
  }
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
@@ -108,6 +126,8 @@ public final class MainActivity extends Activity {
  static void filamentInventorySlotsInto(int[] out){GameRenderer.nativeGetInventorySlotsInto(out);}
  static void filamentSaveGameStateInto(int[] state,float[] position){GameRenderer.nativeSaveGameStateInto(state,position);}
  static boolean filamentRestoreGameState(int[] state,float[] position){return GameRenderer.nativeRestoreGameState(state,position);}
+ static int[] filamentPersistentWorldState(){return GameRenderer.nativeGetPersistentWorldState();}
+ static boolean filamentRestorePersistentWorldState(int[] state){return GameRenderer.nativeRestorePersistentWorldState(state);}
  static int filamentShotEventCount(){return GameRenderer.nativeGetShotEventCount();}
  static int filamentPickupEventCount(){return GameRenderer.nativeGetPickupEventCount();}
  static float[] filamentCombatEvents(){return GameRenderer.nativeGetCombatEvents();}
@@ -675,6 +695,6 @@ public final class MainActivity extends Activity {
   float[] worldProps(){return nativeGetWorldProps();}
   void setRenderSize(int w,int h){nativeSetRenderSize(w,h);}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native void nativeGetInventorySlotsInto(int[] out);private static native void nativeSaveGameStateInto(int[] state,float[] position);private static native boolean nativeRestoreGameState(int[] state,float[] position);private static native boolean nativeMoveInventorySlot(int from,int to,int splitQuantity);private static native int nativeConsumeInventoryOperationResult();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native void nativeRequestRespawn();private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native void nativeGetInventorySlotsInto(int[] out);private static native void nativeSaveGameStateInto(int[] state,float[] position);private static native boolean nativeRestoreGameState(int[] state,float[] position);private static native int[] nativeGetPersistentWorldState();private static native boolean nativeRestorePersistentWorldState(int[] state);private static native boolean nativeMoveInventorySlot(int from,int to,int splitQuantity);private static native int nativeConsumeInventoryOperationResult();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native void nativeRequestRespawn();private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }
