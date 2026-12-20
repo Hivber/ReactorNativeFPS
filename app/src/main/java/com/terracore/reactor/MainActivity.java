@@ -167,8 +167,7 @@ public final class MainActivity extends Activity {
    button(c,w*.43f,h*.89f,r*.88f,8,false);
    button(c,w*.29f,h*.07f,r*.62f,9,false);
    p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(Math.max(12,h*.022f));c.drawText(thirdPersonMode?"第三人称":"第一人称",w*.9025f,h*.185f,p);
-   p.setStyle(Paint.Style.FILL);p.setColor(0x990b1113);c.drawRect(w*.39f,h*.035f,w*.61f,h*.095f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x887f918b);c.drawRect(w*.39f,h*.035f,w*.61f,h*.095f,p);p.setStyle(Paint.Style.FILL);
-   p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.max(12,h*.022f));p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));c.drawText("反应堆  /  隔离区",w*.5f,h*.075f,p);
+   drawCompass(c,w,h);
    p.setColor(0x990b1113);c.drawRect(w*.78f,h*.035f,w*.97f,h*.10f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x887f918b);c.drawRect(w*.78f,h*.035f,w*.97f,h*.10f,p);p.setStyle(Paint.Style.FILL);
    p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);c.drawCircle(w*.875f,h*.067f,h*.012f,p);c.drawLine(w*.855f,h*.067f,w*.895f,h*.067f,p);c.drawLine(w*.875f,h*.047f,w*.875f,h*.087f,p);
    int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water;boolean reloading;synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];}
@@ -322,6 +321,27 @@ public final class MainActivity extends Activity {
    out[1]=(.5f-ndcY*.5f)*h;
    return Float.isFinite(out[0])&&Float.isFinite(out[1])
        &&out[0]>=-w*.1f&&out[0]<=w*1.1f&&out[1]>=-h*.1f&&out[1]<=h*1.1f;
+  }
+  private void drawCompass(Canvas c,float w,float h){
+   MainActivity.filamentCameraStateInto(muzzleCameraState);
+   float dx=muzzleCameraState[3]-muzzleCameraState[0],dz=muzzleCameraState[5]-muzzleCameraState[2];
+   float heading=(float)Math.toDegrees(Math.atan2(-dx,-dz));if(heading<0)heading+=360f;
+   float center=w*.5f,baseY=h*.055f,half=w*.18f,scale=half/90f;
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x990b1113);c.drawRect(center-half, h*.018f, center+half, h*.092f,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(0x887f918b);c.drawRect(center-half,h*.018f,center+half,h*.092f,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,h*.002f));p.setColor(0xbfdce8e2);
+   c.drawLine(center, h*.018f, center, h*.032f,p);
+   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
+   for(int offset=-90;offset<=90;offset+=15){
+    float x=center+offset*scale;float y=baseY;
+    p.setColor(offset==0?0xffffd27a:0xffdce8e2);p.setStrokeWidth(offset%45==0?2.2f:1.2f);
+    c.drawLine(x,h*.035f,x,h*(offset%45==0?.052f:.044f),p);
+    if(offset%45==0){int bearing=((Math.round(heading+offset)%360)+360)%360;String label;
+     switch((bearing+22)/45%8){case 0:label="N";break;case 1:label="NE";break;case 2:label="E";break;case 3:label="SE";break;case 4:label="S";break;case 5:label="SW";break;case 6:label="W";break;default:label="NW";break;}
+     p.setTextSize(h*.019f);c.drawText(label,x,h*.078f,p);
+    }
+   }
+   p.setTextSize(h*.014f);p.setColor(0xffffd27a);c.drawText(String.format(java.util.Locale.US,"%03.0f°",heading),center,h*.03f,p);
   }
   private void drawOpenButton(Canvas c,float w,float h){
    float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;
