@@ -131,7 +131,7 @@ public final class MainActivity extends Activity {
    if(rectHit(x,y,w*.785f-r*1.06f,h*.90f-r*1.06f,w*.785f+r*1.06f,h*.90f+r*1.06f))return 4;
    if(rectHit(x,y,w*.615f-r*1.06f,h*.89f-r*1.06f,w*.615f+r*1.06f,h*.89f+r*1.06f))return 5;
    if(rectHit(x,y,w*.60f-r*1.06f,h*.70f-r*1.06f,w*.60f+r*1.06f,h*.70f+r*1.06f))return 6;
-   if(hasTargetProp){float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;if(x>=left&&x<=right&&y>=top&&y<=bottom)return 11;}
+   if(isContainerTarget()){float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;if(x>=left&&x<=right&&y>=top&&y<=bottom)return 11;}
 
    return 0;
   }
@@ -173,39 +173,29 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(Math.max(12,h*.022f));c.drawText(thirdPersonMode?"第三人称":"第一人称",w*.9025f,h*.185f,p);
    drawCompass(c,w,h);
    int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water,wood,selectedTool;boolean reloading;synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];wood=currentHudStats[12];selectedTool=currentHudStats[13];}
-   rounded(c,w*.80f,h*.775f,w*.975f,h*.925f,h*.012f,0xb30b1113,false);rounded(c,w*.80f,h*.775f,w*.975f,h*.925f,h*.012f,0x997f918b,true);
+   // Tool status remains text-only; no grey HUD card.
    p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.043f);c.drawText(selectedTool==1?"石斧":"石镐",w*.95f,h*.855f,p);
-   p.setColor(0xffaabbb4);p.setTextSize(h*.020f);c.drawText("可用工具",w*.95f,h*.895f,p);
+   p.setColor(0xffaabbb4);p.setTextSize(h*.020f);c.drawText("工具",w*.95f,h*.895f,p);
    p.setColor(0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.020f);c.drawText("切换",w*.815f,h*.855f,p);
-   // One integrated survival HUD: health, hunger and thirst share a single
-   // restrained panel and a consistent three-row hierarchy.
-   final float statusL=w*.025f,statusR=w*.255f,statusT=h*.045f,statusB=h*.270f;
-   rounded(c,statusL,statusT,statusR,statusB,h*.014f,0xc90b1113,false);
-   rounded(c,statusL,statusT,statusR,statusB,h*.014f,0x667f918b,true);
-   p.setStyle(Paint.Style.FILL);p.setColor(0xffffd27a);c.drawRect(statusL+w*.012f,statusT+h*.020f,statusL+w*.015f,statusT+h*.052f,p);
-   p.setColor(0xffe5ece7);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.019f);
-   c.drawText("生存状态",statusL+w*.026f,statusT+h*.043f,p);
-   final float labelX=statusL+w*.016f,valueX=statusR-w*.016f,barL=statusL+w*.016f,barR=statusR-w*.016f;
-   final float rowY[]={statusT+h*.083f,statusT+h*.137f,statusT+h*.191f};
+   // Minimal survival HUD: labels, values and their corresponding bars only.
+   final float statusL=w*.025f,statusR=w*.255f,statusT=h*.045f;
+   final float labelX=statusL,valueX=statusR,barL=statusL,barR=statusR;
+   final float rowY[]={statusT+h*.030f,statusT+h*.105f,statusT+h*.180f};
    final int vals[]={health,hunger,thirst};
    final String labels[]={"生命","饥饿","口渴"};
    final int fills[]={0xff79c99a,0xffd6ad62,0xff75b9d2};
    for(int i=0;i<3;i++){
     float value=Math.max(0,Math.min(100,vals[i]));
     p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-    p.setTextSize(h*.017f);p.setColor(0xffdce5df);c.drawText(labels[i],labelX,rowY[i],p);
+    p.setTextSize(h*.018f);p.setColor(0xffe5ece7);c.drawText(labels[i],labelX,rowY[i],p);
     p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(i==0&&value<=25?0xffff786b:0xffe4ebe6);
     c.drawText(String.format(java.util.Locale.US,"%d%%",Math.round(value)),valueX,rowY[i],p);
-    p.setColor(0xff303b37);c.drawRoundRect(barL,rowY[i]+h*.009f,barR,rowY[i]+h*.017f,h*.004f,h*.004f,p);
+    p.setColor(0x66303b37);c.drawRect(barL,rowY[i]+h*.012f,barR,rowY[i]+h*.020f,p);
     p.setColor(i==0&&value<=25?0xffe76e62:fills[i]);
-    if(value>0)c.drawRoundRect(barL,rowY[i]+h*.009f,barL+(barR-barL)*value/100f,rowY[i]+h*.017f,h*.004f,h*.004f,p);
+    if(value>0)c.drawRect(barL,rowY[i]+h*.012f,barL+(barR-barL)*value/100f,rowY[i]+h*.020f,p);
    }
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(0x447f918b);
-   c.drawLine(statusL+w*.014f,statusB-h*.040f,statusR-w*.014f,statusB-h*.040f,p);
-   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(h*.014f);p.setColor(0xffaab9b1);
-   c.drawText("石 "+stone+"   木 "+wood+"   铁 "+iron+"   煤 "+coal,statusL+w*.016f,statusB-h*.014f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
-   if(hasTargetProp&&!inventoryOpen)drawOpenButton(c,w,h);
+   if(isContainerTarget()&&!inventoryOpen)drawOpenButton(c,w,h);
    if(System.currentTimeMillis()<pickupToastUntilMs){p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRoundRect(w*.40f,h*.79f,w*.60f,h*.84f,h*.012f,h*.012f,p);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);c.drawText(pickupToastText,w*.5f,h*.823f,p);}
    drawMuzzleFlash(c,w,h);
    if(inventoryOpen)drawInventory(c,w,h,health,stone,iron,coal,magazine,reserve,hunger,thirst,food,water);
@@ -362,6 +352,7 @@ public final class MainActivity extends Activity {
    }
    p.setTextSize(h*.014f);p.setColor(0xffffd27a);c.drawText(String.format(java.util.Locale.US,"%03.0f°",heading),center,h*.03f,p);
   }
+  private boolean isContainerTarget(){if(!hasTargetProp)return false;int model=Math.round(targetPropState[0]);return model==1||model==2||model==6||model==7||model==17||model==18;}
   private void drawOpenButton(Canvas c,float w,float h){
    float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;
    p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x99535b60);c.drawRect(left,top,right,bottom,p);
@@ -370,12 +361,8 @@ public final class MainActivity extends Activity {
    c.drawLine(left,top,left+corner,top,p);c.drawLine(left,top,left,top+corner,p);
    c.drawLine(right-corner,bottom,right,bottom,p);c.drawLine(right,bottom-corner,right,bottom,p);
    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(Math.max(11f,unit*.031f));p.setColor(0xe8f0f1f1);
-   int model=Math.round(targetPropState[0]);
-   boolean harvest=model==3||model==4||model==5||(model>=11&&model<=13);
-   String action="打开";
-   if(harvest){boolean needsAxe=targetPropState[12]>.5f;boolean selectedAxe=targetPropState[11]>.5f;action=needsAxe==selectedAxe?"采集":"换"+(needsAxe?"石斧":"石镐");if(action.equals("采集")&&targetPropState[10]>0.0f)action+=" "+Math.round(targetPropState[9])+"/"+Math.round(targetPropState[10]);}
-   p.setTextSize(Math.max(9f,unit*(action.length()>2?.021f:.031f)));
-   c.drawText(action,(left+right)*.5f,(top+bottom)*.5f-(p.ascent()+p.descent())*.5f,p);
+   p.setTextSize(Math.max(11f,unit*.031f));
+   c.drawText("打开",(left+right)*.5f,(top+bottom)*.5f-(p.ascent()+p.descent())*.5f,p);
   }
   private void drawMuzzleFlash(Canvas c,float w,float h){
    int shot=MainActivity.filamentShotEventCount();
@@ -399,7 +386,7 @@ public final class MainActivity extends Activity {
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
-    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){int model=hasTargetProp?Math.round(targetPropState[0]):-1;boolean harvest=model==3||model==4||model==5||(model>=11&&model<=13);boolean needsAxe=harvest&&targetPropState[12]>.5f;boolean selectedAxe=targetPropState[11]>.5f;game.control(harvest&&needsAxe!=selectedAxe?6:8,true);}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
     invalidate();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
