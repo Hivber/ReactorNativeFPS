@@ -156,7 +156,7 @@ static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthM
 
 struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float trunkCenterX=0.f,trunkCenterY=0.f,trunkCenterZ=0.f,trunkHalfX=0.f,trunkHalfY=0.f,trunkHalfZ=0.f;bool trunkReady=false;};
-static constexpr float TREE_TRUNK_COLLIDER_RADIUS=0.28f;
+static constexpr float TREE_TRUNK_COLLIDER_RADIUS=0.36f;
 static constexpr float TREE_GROUND_SINK=0.12f;
 static constexpr float TREE_COLLIDER_HEIGHT_RATIO=0.72f;
 static constexpr int PROP_MODEL_COUNT=19;
@@ -476,8 +476,56 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetModelBounds(JNIEnv* env,jclass,jstring jname,jfloat minX,jfloat minY,jfloat minZ,jfloat maxX,jfloat maxY,jfloat maxZ){
- if(!jname)return;const char* name=env->GetStringUTFChars(jname,nullptr);if(!name)return;
- for(auto& info:propModelInfo){if(strcmp(info.name,name)==0){float height=maxY-minY;if(height>.001f&&std::isfinite(height)){info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;info.baseScale=info.targetHeight/height;info.halfX=(maxX-minX)*.5f;info.halfY=(maxY-minY)*.5f;info.halfZ=(maxZ-minZ)*.5f;info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;info.radiusXZ=sqrtf(info.halfX*info.halfX+info.halfZ*info.halfZ);info.ready=true;LOGI("Filament model bounds registered: %s height=%.3f scale=%.4f",name,height,info.baseScale);}break;}}
+ if(!jname)return;
+ const char* name=env->GetStringUTFChars(jname,nullptr);
+ if(!name)return;
+ for(auto& info:propModelInfo){
+  if(strcmp(info.name,name)!=0)continue;
+  const float height=maxY-minY;
+  if(height>.001f&&std::isfinite(height)){
+   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
+   float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;
+   const bool tree=strcmp(name,"leaf_tree")==0||strcmp(name,"pine_tree")==0||strcmp(name,"sakura_tree")==0;
+   if(glbGetModelGroundAnchor(name,&groundX,&groundY,&groundZ)){
+    info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;
+   }
+   info.baseScale=info.targetHeight/height;
+   info.halfX=(maxX-minX)*.5f;info.halfY=height*.5f;info.halfZ=(maxZ-minZ)*.5f;
+   info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;
+   info.radiusXZ=sqrtf(info.halfX*info.halfX+info.halfZ*info.halfZ);
+   if(tree){
+    info.trunkReady=false;
+    GLBColliderBox boxes[64];const int count=glbGetModelColliderBoxes(name,boxes,64);
+    float bestScore=1e30f;
+    for(int bi=0;bi<std::min(count,64);++bi){
+     const auto& b=boxes[bi];
+     const float bx=b.maxX-b.minX,by=b.maxY-b.minY,bz=b.maxZ-b.minZ;
+     const float bottomOffset=b.minY-minY;
+     if(!std::isfinite(bx)||!std::isfinite(by)||!std::isfinite(bz))continue;
+     if(by<height*.22f||by>height*.88f||bottomOffset>height*.16f)continue;
+     if(bx<=.005f||bz<=.005f||bx>height*.12f||bz>height*.12f)continue;
+     const float score=(bx*bz)*(1.0f+bottomOffset/height);
+     if(score<bestScore){
+      bestScore=score;info.trunkCenterX=(b.minX+b.maxX)*.5f;info.trunkCenterY=(b.minY+b.maxY)*.5f;info.trunkCenterZ=(b.minZ+b.maxZ)*.5f;
+      info.trunkHalfX=bx*.5f;info.trunkHalfY=by*.5f;info.trunkHalfZ=bz*.5f;info.trunkReady=true;
+     }
+    }
+    if(!info.trunkReady){
+     info.trunkCenterX=info.centerX;info.trunkCenterY=info.minY+height*.40f;info.trunkCenterZ=info.centerZ;
+     info.trunkHalfX=std::max(.012f,std::min(info.halfX*.055f,height*.012f));
+     info.trunkHalfY=height*.40f;info.trunkHalfZ=std::max(.012f,std::min(info.halfZ*.055f,height*.012f));
+     info.trunkReady=true;
+     LOGI("tree trunk collider fallback enabled: %s",name);
+    }
+    LOGI("tree geometry anchors scanned: %s ground=(%.3f,%.3f,%.3f) trunk=(%.3f,%.3f,%.3f) half=(%.3f,%.3f,%.3f)",
+      name,info.centerX,info.minY,info.centerZ,info.trunkCenterX,info.trunkCenterY,info.trunkCenterZ,
+      info.trunkHalfX,info.trunkHalfY,info.trunkHalfZ);
+   }
+   info.ready=true;
+   LOGI("Filament model bounds registered: %s height=%.3f scale=%.4f",name,height,info.baseScale);
+  }
+  break;
+ }
  env->ReleaseStringUTFChars(jname,name);
 }
 
@@ -507,7 +555,12 @@ static void rebuildJoltWorld(){
    const float groundY=landscapeHeight(prop.x,prop.z);
    const float halfHeight=(colliderHeight+TREE_GROUND_SINK)*0.5f;
    const float centerY=groundY+(colliderHeight-TREE_GROUND_SINK)*0.5f;
-   if(physicsWorldAddStaticCylinder(prop.x,centerY,prop.z,
+   const float c=cosf(prop.yaw),sn=sinf(prop.yaw);
+   const float localTrunkX=info.trunkCenterX-info.centerX;
+   const float localTrunkZ=info.trunkCenterZ-info.centerZ;
+   const float trunkWorldX=prop.x+s*(c*localTrunkX+sn*localTrunkZ);
+   const float trunkWorldZ=prop.z+s*(-sn*localTrunkX+c*localTrunkZ);
+   if(physicsWorldAddStaticCylinder(trunkWorldX,centerY,trunkWorldZ,
        TREE_TRUNK_COLLIDER_RADIUS,halfHeight,0.82f))++bodyCount;
    continue;
   }

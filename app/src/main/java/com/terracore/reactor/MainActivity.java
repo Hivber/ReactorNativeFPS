@@ -175,16 +175,35 @@ public final class MainActivity extends Activity {
    p.setColor(magazine<=5?0xffff705e:0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.060f);c.drawText(String.format(java.util.Locale.US,"%02d",magazine),w*.95f,h*.855f,p);
    p.setColor(0xffaabbb4);p.setTextSize(h*.024f);c.drawText("/ "+reserve,w*.95f,h*.895f,p);
    p.setColor(reloading?0xffffd27a:0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.020f);c.drawText(reloading?"换弹中":"弹药",w*.815f,h*.855f,p);
-   rounded(c,w*.025f,h*.045f,w*.245f,h*.112f,h*.009f,0xb30b1113,false);rounded(c,w*.025f,h*.045f,w*.245f,h*.112f,h*.009f,0x997f918b,true);
-   p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.023f);c.drawText("生命  "+health+"%",w*.04f,h*.078f,p);
-   p.setColor(0xff34423e);c.drawRect(w*.04f,h*.088f,w*.225f,h*.100f,p);p.setColor(health<=25?0xffed6558:0xff78c79a);c.drawRect(w*.04f,h*.088f,w*(.04f+.185f*Math.max(0,Math.min(100,health))/100f),h*.100f,p);
-   rounded(c,w*.025f,h*.125f,w*.245f,h*.174f,h*.008f,0x99303a36,false);
-   p.setColor(0xffc6d1ca);p.setTextSize(h*.020f);c.drawText("石 "+stone+"    铁 "+iron+"    煤 "+coal,w*.04f,h*.156f,p);
-   rounded(c,w*.025f,h*.187f,w*.245f,h*.258f,h*.008f,0x99303a36,false);
-   p.setColor(0xffdce8e2);p.setTextSize(h*.019f);c.drawText("饥饿  "+hunger+"%",w*.04f,h*.207f,p);
-   p.setColor(0xff34423e);c.drawRect(w*.04f,h*.213f,w*.225f,h*.221f,p);p.setColor(hunger<=20?0xffed6558:0xffd6a84e);c.drawRect(w*.04f,h*.213f,w*(.04f+.185f*Math.max(0,Math.min(100,hunger))/100f),h*.221f,p);
-   p.setColor(0xffdce8e2);c.drawText("口渴  "+thirst+"%",w*.04f,h*.239f,p);
-   p.setColor(0xff34423e);c.drawRect(w*.04f,h*.245f,w*.225f,h*.253f,p);p.setColor(thirst<=20?0xffed6558:0xff6baed0);c.drawRect(w*.04f,h*.245f,w*(.04f+.185f*Math.max(0,Math.min(100,thirst))/100f),h*.253f,p);
+   // One integrated survival HUD: health, hunger and thirst share a single
+   // restrained panel and a consistent three-row hierarchy.
+   final float statusL=w*.025f,statusR=w*.255f,statusT=h*.045f,statusB=h*.270f;
+   rounded(c,statusL,statusT,statusR,statusB,h*.014f,0xc90b1113,false);
+   rounded(c,statusL,statusT,statusR,statusB,h*.014f,0x667f918b,true);
+   p.setStyle(Paint.Style.FILL);p.setColor(0xffffd27a);c.drawRect(statusL+w*.012f,statusT+h*.020f,statusL+w*.015f,statusT+h*.052f,p);
+   p.setColor(0xffe5ece7);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.019f);
+   c.drawText("生存状态",statusL+w*.026f,statusT+h*.043f,p);
+   p.setColor(0xff82928a);p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(h*.014f);
+   c.drawText("SURVIVAL",statusR-w*.014f,statusT+h*.041f,p);
+   final float labelX=statusL+w*.016f,valueX=statusR-w*.016f,barL=statusL+w*.016f,barR=statusR-w*.016f;
+   final float rowY[]={statusT+h*.083f,statusT+h*.137f,statusT+h*.191f};
+   final int vals[]={health,hunger,thirst};
+   final String labels[]={"生命","饥饿","口渴"};
+   final int fills[]={0xff79c99a,0xffd6ad62,0xff75b9d2};
+   for(int i=0;i<3;i++){
+    float value=Math.max(0,Math.min(100,vals[i]));
+    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+    p.setTextSize(h*.017f);p.setColor(0xffdce5df);c.drawText(labels[i],labelX,rowY[i],p);
+    p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(i==0&&value<=25?0xffff786b:0xffe4ebe6);
+    c.drawText(String.format(java.util.Locale.US,"%d%%",Math.round(value)),valueX,rowY[i],p);
+    p.setColor(0xff303b37);c.drawRoundRect(barL,rowY[i]+h*.009f,barR,rowY[i]+h*.017f,h*.004f,h*.004f,p);
+    p.setColor(i==0&&value<=25?0xffe76e62:fills[i]);
+    if(value>0)c.drawRoundRect(barL,rowY[i]+h*.009f,barL+(barR-barL)*value/100f,rowY[i]+h*.017f,h*.004f,h*.004f,p);
+   }
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(0x447f918b);
+   c.drawLine(statusL+w*.014f,statusB-h*.040f,statusR-w*.014f,statusB-h*.040f,p);
+   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(h*.014f);p.setColor(0xffaab9b1);
+   c.drawText("石 "+stone+"   铁 "+iron+"   煤 "+coal,statusL+w*.016f,statusB-h*.014f,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(0x99d6e4df);c.drawLine(w*.5f-h*.012f,h*.5f,w*.5f-h*.004f,h*.5f,p);c.drawLine(w*.5f+h*.004f,h*.5f,w*.5f+h*.012f,h*.5f,p);c.drawLine(w*.5f,h*.5f-h*.012f,w*.5f,h*.5f-h*.004f,p);c.drawLine(w*.5f,h*.5f+h*.004f,w*.5f,h*.5f+h*.012f,p);
    if(hasTargetProp&&!inventoryOpen)drawOpenButton(c,w,h);
    if(System.currentTimeMillis()<pickupToastUntilMs){p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRoundRect(w*.40f,h*.79f,w*.60f,h*.84f,h*.012f,h*.012f,p);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);c.drawText(pickupToastText,w*.5f,h*.823f,p);}
