@@ -265,26 +265,12 @@ struct WallSocket { float x=0.0f,z=0.0f,yaw=0.0f,distance=0.0f; int side=-1; };
 static bool resolveWallSocket(const BuiltPiece& foundation,float targetX,float targetZ,
                               float rotationOffset,WallSocket* out){
  if(!out||foundation.type!=0)return false;
- constexpr float kHalf=1.5f,kMaxSnapDistance=2.45f,kQuarterPi=1.5707963267948966f;
- const float c=cosf(foundation.yaw),s=sinf(foundation.yaw);
- const float dx=targetX-foundation.x,dz=targetZ-foundation.z;
- const float localX=dx*c+dz*s,localZ=-dx*s+dz*c;
- int side;
- if(fabsf(localX)>fabsf(localZ))side=localX>=0.0f?1:3;
- else side=localZ>=0.0f?0:2;
- int turns=static_cast<int>(lroundf(rotationOffset/kQuarterPi));
- side=(side+turns)%4;if(side<0)side+=4;
- float sx=0.0f,sz=0.0f,wallYaw=foundation.yaw;
- if(side==0){sx=std::clamp(localX,-kHalf,kHalf);sz=kHalf;}
- else if(side==1){sx=kHalf;sz=std::clamp(localZ,-kHalf,kHalf);wallYaw+=kQuarterPi;}
- else if(side==2){sx=std::clamp(localX,-kHalf,kHalf);sz=-kHalf;}
- else {sx=-kHalf;sz=std::clamp(localZ,-kHalf,kHalf);wallYaw+=kQuarterPi;}
- const float wx=foundation.x+sx*c-sz*s;
- const float wz=foundation.z+sx*s+sz*c;
- const float ex=targetX-wx,ez=targetZ-wz;
- const float distance=sqrtf(ex*ex+ez*ez);
- if(distance>kMaxSnapDistance)return false;
- out->x=wx;out->z=wz;out->yaw=wallYaw;out->distance=distance;out->side=side;
+ const int quarterTurns=static_cast<int>(lroundf(rotationOffset/1.5707963267948966f));
+ reactor::building::WallSocket socket{};
+ if(!reactor::building::resolveWallSocket({foundation.x,foundation.z,foundation.yaw},
+      targetX,targetZ,quarterTurns,&socket,2.45f))return false;
+ out->x=socket.x;out->z=socket.z;out->yaw=socket.yawRadians;
+ out->distance=socket.distance;out->side=static_cast<int>(socket.edge);
  return true;
 }
 static bool wallSupportedByFoundation(const BuiltPiece& wall,const BuiltPiece& foundation){
