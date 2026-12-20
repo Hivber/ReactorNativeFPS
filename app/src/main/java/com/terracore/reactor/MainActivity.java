@@ -72,7 +72,8 @@ public final class MainActivity extends Activity {
  static float[] filamentTerrainVertices(){return GameRenderer.nativeGetTerrainVertices();}
  static int[] filamentTerrainIndices(){return GameRenderer.nativeGetTerrainIndices();}
  static byte[] filamentTerrainTexture(int index){return GameRenderer.nativeGetTerrainTexture(index);}
- static int[] filamentHudStats(){return GameRenderer.nativeGetHudStats();}\n static boolean filamentUseItem(int item){return GameRenderer.nativeUseItem(item);}
+ static int[] filamentHudStats(){return GameRenderer.nativeGetHudStats();}
+ static boolean filamentUseItem(int item){return GameRenderer.nativeUseItem(item);}
  static void filamentHudStatsInto(int[] out){GameRenderer.nativeGetHudStatsInto(out);}
  static int filamentShotEventCount(){return GameRenderer.nativeGetShotEventCount();}
  static int filamentPickupEventCount(){return GameRenderer.nativeGetPickupEventCount();}
@@ -236,7 +237,8 @@ public final class MainActivity extends Activity {
     inventoryText(c,gear[i],gx+gw*.5f,gy+gh*.60f,h*.018f,0xffd4ddd7,false,Paint.Align.CENTER);
    }
    int safeHealth=Math.max(0,Math.min(100,health));
-   inventoryText(c,"生命状态",charL+w*.014f,bodyBottom-h*.072f,h*.017f,0xff9eaea5,false,Paint.Align.LEFT);\n   inventoryText(c,"饥饿 "+hunger+"%   口渴 "+thirst+"%",charL+w*.014f,bodyBottom-h*.095f,h*.017f,0xffd7e2da,false,Paint.Align.LEFT);
+   inventoryText(c,"生命状态",charL+w*.014f,bodyBottom-h*.072f,h*.017f,0xff9eaea5,false,Paint.Align.LEFT);
+   inventoryText(c,"饥饿 "+hunger+"%   口渴 "+thirst+"%",charL+w*.014f,bodyBottom-h*.095f,h*.017f,0xffd7e2da,false,Paint.Align.LEFT);
    inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charR-w*.014f,bodyBottom-h*.040f,h*.006f,0xff34443e,false);
    float healthWidth=(charR-charL-w*.028f)*(safeHealth/100f);
    if(healthWidth>0)inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charL+w*.014f+healthWidth,bodyBottom-h*.040f,h*.006f,0xff79b98d,false);
@@ -252,7 +254,9 @@ public final class MainActivity extends Activity {
    if(stone>0){counts[itemCount]=stone;names[itemCount]="石头";glyphs[itemCount]=0;itemCount++;}
    if(iron>0){counts[itemCount]=iron;names[itemCount]="铁矿";glyphs[itemCount]=1;itemCount++;}
    if(coal>0){counts[itemCount]=coal;names[itemCount]="煤炭";glyphs[itemCount]=2;itemCount++;}
-   if(reserve>0){counts[itemCount]=reserve;names[itemCount]="弹药";glyphs[itemCount]=3;itemCount++;}\n   if(food>0){counts[itemCount]=food;names[itemCount]="食物";glyphs[itemCount]=0;itemCount++;}\n   if(water>0){counts[itemCount]=water;names[itemCount]="饮水";glyphs[itemCount]=2;itemCount++;}
+   if(reserve>0){counts[itemCount]=reserve;names[itemCount]="弹药";glyphs[itemCount]=3;itemCount++;}
+   if(food>0){counts[itemCount]=food;names[itemCount]="食物";glyphs[itemCount]=0;itemCount++;}
+   if(water>0){counts[itemCount]=water;names[itemCount]="饮水";glyphs[itemCount]=2;itemCount++;}
    inventoryVisibleCount=itemCount;
    if(selectedInventorySlot>=inventoryVisibleCount)selectedInventorySlot=-1;
    for(int i=0;i<24;i++){
