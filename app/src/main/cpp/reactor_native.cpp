@@ -1183,6 +1183,20 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeControl(JNIEnv*,jclass,jint control,jboolean down){if(playerHealth<=0)return;hudControl(control,down==JNI_TRUE);}
 
+extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeAddBuildingCollider(
+    JNIEnv*, jclass, jfloat x, jfloat y, jfloat z, jfloat halfX, jfloat halfY,
+    jfloat halfZ, jfloat yawRadians) {
+    std::uint32_t handle = 0;
+    if (!physicsWorldAddBuildingBox(x, y, z, halfX, halfY, halfZ,
+                                    yawRadians, 0.92f, &handle)) return 0;
+    return static_cast<jint>(handle);
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRemoveBuildingCollider(
+    JNIEnv*, jclass, jint handle) {
+    return handle > 0 && physicsWorldRemoveBuilding(static_cast<std::uint32_t>(handle))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetShotEventCount(JNIEnv*,jclass){return shotEvents.load();}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetReloadEventCount(JNIEnv*,jclass){return reloadEvents.load();}
 
