@@ -307,7 +307,7 @@ public final class MainActivity extends Activity {
    if(iron>0){counts[itemCount]=iron;names[itemCount]="铁矿";glyphs[itemCount]=1;inventoryItemTypes[itemCount]=1;itemCount++;}
    if(coal>0){counts[itemCount]=coal;names[itemCount]="煤炭";glyphs[itemCount]=2;inventoryItemTypes[itemCount]=2;itemCount++;}
    if(wood>0){counts[itemCount]=wood;names[itemCount]="木材";glyphs[itemCount]=5;inventoryItemTypes[itemCount]=6;itemCount++;}
-   if(reserve>0{counts[itemCount]=reserve;names[itemCount]="弹药";glyphs[itemCount]=3;inventoryItemTypes[itemCount]=3;itemCount++;}
+   if(reserve>0){counts[itemCount]=reserve;names[itemCount]="弹药";glyphs[itemCount]=3;inventoryItemTypes[itemCount]=3;itemCount++;}
    if(food>0){counts[itemCount]=food;names[itemCount]="食物";glyphs[itemCount]=0;inventoryItemTypes[itemCount]=4;itemCount++;}
    if(water>0){counts[itemCount]=water;names[itemCount]="饮水";glyphs[itemCount]=2;inventoryItemTypes[itemCount]=5;itemCount++;}
    inventoryVisibleCount=itemCount;
