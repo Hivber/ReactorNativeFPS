@@ -8,6 +8,9 @@
 - stone and iron_ore: resource-node visuals.
 - coal_burlap: coal supply visual.
 - wooden_box and wooden_storage_box: storage-area props.
+- bazooka_rocket_launcher_low_poly: one static weapon-display/loot prop near the northern supply area; pickup/equipment behavior is not yet implemented.
+- cc0_free_low_poly_military_crate: low-poly supply-crate props in the industrial supply area.
+- openable_crate__loot_box___chest: static loot-container props in the eastern supply area; lid animation and storage interaction are not yet implemented.
 - bonfire: campfire prop.
 - cliff_shrub, dry_grass, and tree_animate: authored vegetation assets.
 
