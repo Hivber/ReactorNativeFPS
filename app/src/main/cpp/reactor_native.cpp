@@ -108,8 +108,11 @@ static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(
 static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
 static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudSelectedTool{0};
-static int selectedTool=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=false;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;static int toolSwingTicks=0,toolSwingCooldownTicks=0;static std::atomic<int> toolSwingEvents{0};
+static int selectedTool=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=false;static std::atomic<int> pendingFoodUses{0},pendingWaterUses{0};static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;static int toolSwingTicks=0,toolSwingCooldownTicks=0;static std::atomic<int> toolSwingEvents{0};
 static float simulationAccumulator=0.f;
+static std::mutex weaponTransformMutex;
+static M4 publishedWeaponTransform=ident();
+static M4 currentWeaponTransform();
 // Camera-only feedback: never feeds back into player physics or jump parameters.
 static float cameraFovCurrent=1.18f,cameraImpactOffset=0.0f;
 static bool cameraWasGrounded=true;
@@ -158,7 +161,7 @@ static void hudControl(int control,bool down){
  case 3: if(down)jumpRequested.store(true,std::memory_order_relaxed);break;
  case 4: if(down)crouched=!crouched;break;
  case 5: if(down&&pistolSelected&&ammo<30&&reserveAmmo>0&&reloadTicks==0){reloadTicks=72;reloadEvents.fetch_add(1);hudReloadTicks.store(reloadTicks);}break;
- case 6: if(down){selectedTool=1-selectedTool;hudSelectedTool.store(selectedTool,std::memory_order_relaxed);pistolSelected=false;}break;
+ case 6: if(down){selectedTool=(selectedTool+1)%3;pistolSelected=(selectedTool==2);if(pistolSelected){toolSwingTicks=0;}else{fireHeld=false;hudFireHeld=false;}hudSelectedTool.store(selectedTool,std::memory_order_relaxed);}break;
  case 7: if(down)thirdPersonView=!thirdPersonView;break;
  case 8: if(down)tryInteractTarget();break;
  case 9: if(down&&foodSupplies>0){foodSupplies--;playerHunger=std::min(100,playerHunger+35);hudFood.store(foodSupplies);hudHunger.store(playerHunger);healthRegenDelay=0;}break;
@@ -889,6 +892,12 @@ static void updateGameSimulation(){
   for(auto& touch:touches)touch=TouchState{};
   return;
  }
+ const int foodRequests=std::max(0,pendingFoodUses.exchange(0,std::memory_order_acq_rel));
+ const int waterRequests=std::max(0,pendingWaterUses.exchange(0,std::memory_order_acq_rel));
+ const int foodUsed=std::min(foodRequests,foodSupplies);
+ const int waterUsed=std::min(waterRequests,waterSupplies);
+ if(foodUsed>0){foodSupplies-=foodUsed;playerHunger=std::min(100,playerHunger+35*foodUsed);hudFood.store(foodSupplies);hudHunger.store(playerHunger);healthRegenDelay=0;}
+ if(waterUsed>0){waterSupplies-=waterUsed;playerThirst=std::min(100,playerThirst+40*waterUsed);hudWater.store(waterSupplies);hudThirst.store(playerThirst);}
  float moveVX=0.0f,moveVZ=0.0f;
  if(moving&&playerHealth>0){
   const float speed=crouched?3.3f:6.3f;
@@ -928,6 +937,7 @@ static void updateGameSimulation(){
  if(playerHealth>0){if(playerHunger==0||playerThirst==0){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}}
  updateAnimals();
  if(fireHeld&&pistolSelected&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;
+ {std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}
 }
 
 static M4 currentWeaponTransform(){
@@ -980,7 +990,7 @@ extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024G
 
 
 
-extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWeaponTransform(JNIEnv* env,jclass){M4 m=currentWeaponTransform();jfloatArray out=env->NewFloatArray(16);if(out)env->SetFloatArrayRegion(out,0,16,m.v);return out;}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWeaponTransform(JNIEnv* env,jclass){M4 m;{std::lock_guard<std::mutex> lock(weaponTransformMutex);m=publishedWeaponTransform;}jfloatArray out=env->NewFloatArray(16);if(out)env->SetFloatArrayRegion(out,0,16,m.v);return out;}
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCameraState(JNIEnv* env,jclass){
  float deathT=playerDeathElapsed<0.0f?0.0f:std::min(1.0f,playerDeathElapsed/1.35f);float fall=deathT*deathT*(3.0f-2.0f*deathT);
@@ -993,7 +1003,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  const jfloat values[11]={eye.x,eye.y,eye.z,target.x,target.y,target.z,cameraFovCurrent,thirdPersonView?1.f:0.f,up.x,up.y,up.z};
  jfloatArray out=env->NewFloatArray(11);if(out)env->SetFloatArrayRegion(out,0,11,values);return out;
 }
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWeaponTransformInto(JNIEnv* env,jclass,jfloatArray out){if(!out||env->GetArrayLength(out)<16)return;M4 m=currentWeaponTransform();env->SetFloatArrayRegion(out,0,16,m.v);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetWeaponTransformInto(JNIEnv* env,jclass,jfloatArray out){if(!out||env->GetArrayLength(out)<16)return;M4 m;{std::lock_guard<std::mutex> lock(weaponTransformMutex);m=publishedWeaponTransform;}env->SetFloatArrayRegion(out,0,16,m.v);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCameraStateInto(JNIEnv* env,jclass,jfloatArray out){
  if(!out||env->GetArrayLength(out)<11)return;
  float deathT=playerDeathElapsed<0.0f?0.0f:std::min(1.0f,playerDeathElapsed/1.35f);float fall=deathT*deathT*(3.0f-2.0f*deathT);
@@ -1062,7 +1072,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPickupEventCount(JNIEnv*,jclass){return pickupEventCount.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetSelectedTool(JNIEnv*,jclass){return hudSelectedTool.load(std::memory_order_relaxed);}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetToolSwingEventCount(JNIEnv*,jclass){return toolSwingEvents.load(std::memory_order_relaxed);}
-extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeUseItem(JNIEnv*,jclass,jint item){if(item==4&&foodSupplies>0){foodSupplies--;playerHunger=std::min(100,playerHunger+35);hudFood.store(foodSupplies);hudHunger.store(playerHunger);return JNI_TRUE;}if(item==5&&waterSupplies>0){waterSupplies--;playerThirst=std::min(100,playerThirst+40);hudWater.store(waterSupplies);hudThirst.store(playerThirst);return JNI_TRUE;}return JNI_FALSE;}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeUseItem(JNIEnv*,jclass,jint item){if(hudHealth.load(std::memory_order_relaxed)<=0)return JNI_FALSE;if(item==4){pendingFoodUses.fetch_add(1,std::memory_order_release);return JNI_TRUE;}if(item==5){pendingWaterUses.fetch_add(1,std::memory_order_release);return JNI_TRUE;}return JNI_FALSE;}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAnimalStates(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(animals.size());jfloatArray out=env->NewFloatArray(count*9);if(!out||count<=0)return out;
  std::vector<jfloat> values(static_cast<size_t>(count)*9);
