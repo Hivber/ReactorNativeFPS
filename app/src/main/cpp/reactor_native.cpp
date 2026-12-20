@@ -156,6 +156,9 @@ static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthM
 
 struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float trunkCenterX=0.f,trunkCenterY=0.f,trunkCenterZ=0.f,trunkHalfX=0.f,trunkHalfY=0.f,trunkHalfZ=0.f;bool trunkReady=false;};
+static constexpr float TREE_TRUNK_COLLIDER_RADIUS=0.28f;
+static constexpr float TREE_GROUND_SINK=0.12f;
+static constexpr float TREE_COLLIDER_HEIGHT_RATIO=0.72f;
 static constexpr int PROP_MODEL_COUNT=19;
 static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
@@ -372,8 +375,11 @@ static void drawWorldProps(M4 vp,V3 eye){
   if(dx*dx+dz*dz>maxDistance*maxDistance)continue;
   float s=info.baseScale*prop.scale;
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
-  // Snap each authored model's bounding-box base to the sampled terrain height.
-  M4 world=mul(trans(prop.x,landscapeHeight(prop.x,prop.z),prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
+  // Sample the terrain directly under the model's scanned center. Sink tree
+  // roots slightly into the ground to avoid visible floating from coarse bounds.
+  const bool tree=prop.modelIndex>=11&&prop.modelIndex<=13;
+  const float groundY=landscapeHeight(prop.x,prop.z)-(tree?TREE_GROUND_SINK:0.0f);
+  M4 world=mul(trans(prop.x,groundY,prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
   glbDrawModel(info.name,vp.v,world.v,viewPos,0.f,-1,true);
  }
 }
@@ -492,19 +498,30 @@ static void rebuildJoltWorld(){
   const auto& info=propModelInfo[prop.modelIndex];
   if(!info.ready||prop.modelIndex==9||prop.modelIndex==10)continue;
   const float s=info.baseScale*prop.scale;
-  // Match the collision box to the imported model's measured local bounds and
-  // the same ground-anchor transform used by Filament rendering.
-  const float c=cosf(prop.yaw),sn=sinf(prop.yaw);
   const bool tree=prop.modelIndex>=11&&prop.modelIndex<=13;
-  const float localCenterX=tree&&info.trunkReady?info.trunkCenterX-info.centerX:info.boundsCenterX-info.centerX;
-  const float localCenterY=tree&&info.trunkReady?info.trunkCenterY-info.minY:info.boundsCenterY-info.minY;
-  const float localCenterZ=tree&&info.trunkReady?info.trunkCenterZ-info.centerZ:info.boundsCenterZ-info.centerZ;
+  if(tree){
+   // Trees use one narrow, world-space cylinder at the scanned model center.
+   // Its radius stays constant across tree variants and never follows the canopy AABB.
+   const float treeHeight=std::max(0.5f,info.halfY*2.0f*s);
+   const float colliderHeight=std::max(0.5f,treeHeight*TREE_COLLIDER_HEIGHT_RATIO);
+   const float groundY=landscapeHeight(prop.x,prop.z);
+   const float halfHeight=(colliderHeight+TREE_GROUND_SINK)*0.5f;
+   const float centerY=groundY+(colliderHeight-TREE_GROUND_SINK)*0.5f;
+   if(physicsWorldAddStaticCylinder(prop.x,centerY,prop.z,
+       TREE_TRUNK_COLLIDER_RADIUS,halfHeight,0.82f))++bodyCount;
+   continue;
+  }
+  // Non-tree props retain their measured oriented box collision.
+  const float c=cosf(prop.yaw),sn=sinf(prop.yaw);
+  const float localCenterX=info.boundsCenterX-info.centerX;
+  const float localCenterY=info.boundsCenterY-info.minY;
+  const float localCenterZ=info.boundsCenterZ-info.centerZ;
   const float centerX=prop.x+s*(c*localCenterX+sn*localCenterZ);
   const float centerY=landscapeHeight(prop.x,prop.z)+s*localCenterY;
   const float centerZ=prop.z+s*(-sn*localCenterX+c*localCenterZ);
-  const float halfX=tree&&info.trunkReady?info.trunkHalfX:info.halfX;
-  const float halfY=tree&&info.trunkReady?info.trunkHalfY:info.halfY;
-  const float halfZ=tree&&info.trunkReady?info.trunkHalfZ:info.halfZ;
+  const float halfX=info.halfX;
+  const float halfY=info.halfY;
+  const float halfZ=info.halfZ;
   if(physicsWorldAddStaticBox(centerX,centerY,centerZ,halfX*s,halfY*s,halfZ*s,prop.yaw,0.82f))++bodyCount;
  }
  if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz)+jumpOffset,pz)){
