@@ -108,7 +108,7 @@ static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(
 static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
 static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudSelectedTool{0};
-static int selectedTool=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=false;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;
+static int selectedTool=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};static bool pistolSelected=false;static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;static int toolSwingTicks=0,toolSwingCooldownTicks=0;
 static float simulationAccumulator=0.f;
 // Camera-only feedback: never feeds back into player physics or jump parameters.
 static float cameraFovCurrent=1.18f,cameraImpactOffset=0.0f;
@@ -135,9 +135,20 @@ static void updateTouch(int id,int action,float x,float y,int w,int h){
  else if(action==2){t=TouchState{};moving=lookActive=false;fireHeld=hudFireHeld;joyX=joyY=0;for(const auto &p:touches)if(p.active){if(p.mode==1)moving=true;if(p.mode==2)lookActive=true;if(p.mode==3)fireHeld=true;}for(const auto &p:touches)if(p.active&&p.mode==1){joyX=std::max(-1.f,std::min(1.f,(p.lastX-p.originX)/std::max(1.f,w*.13f)));joyY=std::max(-1.f,std::min(1.f,(p.originY-p.lastY)/std::max(1.f,h*.22f)));break;}}
 }
 static void tryInteractTarget();
+static void tryHarvestTarget();
+static void beginToolSwing(){
+ if(pistolSelected||toolSwingTicks>0||toolSwingCooldownTicks>0)return;
+ toolSwingTicks=24;
+ toolSwingCooldownTicks=42;
+}
 static void hudControl(int control,bool down){
  switch(control){
- case 1: hudFireHeld=down;fireHeld=hudFireHeld;for(const auto &p:touches)if(p.active&&p.mode==3)fireHeld=true;break;
+ case 1:
+  if(down){
+   if(pistolSelected){hudFireHeld=true;fireHeld=true;for(const auto &p:touches)if(p.active&&p.mode==3)fireHeld=true;}
+   else{hudFireHeld=false;fireHeld=false;beginToolSwing();}
+  }else{hudFireHeld=false;fireHeld=false;for(const auto &p:touches)if(p.active&&p.mode==3&&pistolSelected)fireHeld=true;}
+  break;
  case 2: aimHeld=down;break;
  case 3: if(down)jumpRequested.store(true,std::memory_order_relaxed);break;
  case 4: if(down)crouched=!crouched;break;
@@ -189,7 +200,8 @@ static void rebuildJoltWorld();
 static uint64_t activeWorldSeed=0;
 static float propRandom01(uint64_t& state);
 static bool isHarvestableModel(int model){return model==3||model==4||model==5||(model>=11&&model<=13);}
-static bool isInteractableModel(int model){return model==1||model==2||model==6||model==7||model==17||model==18||isHarvestableModel(model);}
+static bool isContainerModel(int model){return model==1||model==2||model==6||model==7||model==17||model==18;}
+static bool isInteractableModel(int model){return isContainerModel(model)||isHarvestableModel(model);}
 static int resourceRandom(int minimum,int maximum){if(maximum<=minimum)return minimum;return minimum+static_cast<int>(propRandom01(activeWorldSeed)*(maximum-minimum+1));}
 static bool findTargetProp(size_t& best,float& bestDistance){
  best=worldProps.size();bestDistance=5.5f;
@@ -237,40 +249,42 @@ static bool findTargetProp(size_t& best,float& bestDistance){
  }
  return best<worldProps.size();
 }
-static void tryInteractTarget(){
+static void tryHarvestTarget(){
  size_t best;float hitDistance;if(!findTargetProp(best,hitDistance))return;
- WorldProp& prop=worldProps[best];if(prop.opened)return;
- if(isHarvestableModel(prop.modelIndex)){
-  const int model=prop.modelIndex;
-  const bool requiresAxe=model>=11&&model<=13;
-  if((requiresAxe&&selectedTool!=1)||(!requiresAxe&&selectedTool!=0)){
-   LOGI("harvest rejected: wrong stone tool selected model=%d selectedTool=%d",model,selectedTool);
-   return;
-  }
-  const int amount=resourceRandom(1,2);
-  if(model==3){inventoryStone+=amount;hudStone.store(inventoryStone);}
-  else if(model==4){inventoryIronOre+=amount;hudIronOre.store(inventoryIronOre);}
-  else if(model==5){inventoryCoal+=amount;hudCoal.store(inventoryCoal);}
-  else{inventoryWood+=amount;hudWood.store(inventoryWood);}
-  ++prop.harvestHits;
-  const int hits=prop.harvestHits,required=prop.harvestHitsRequired;
-  const bool depleted=hits>=required;
-  int bonus=0;
-  if(depleted){
-   bonus=resourceRandom(3,6);
-   if(model==3){inventoryStone+=bonus;hudStone.store(inventoryStone);}
-   else if(model==4){inventoryIronOre+=bonus;hudIronOre.store(inventoryIronOre);}
-   else if(model==5){inventoryCoal+=bonus;hudCoal.store(inventoryCoal);}
-   else{inventoryWood+=bonus;hudWood.store(inventoryWood);}
-   const uint32_t removedId=prop.id;
-   LOGI("resource node depleted: id=%u model=%d hits=%d bonus=%d",removedId,model,hits,bonus);
-   worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
-   rebuildJoltWorld();
-  }
-  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
-  LOGI("resource harvest: model=%d hit=%d/%d amount=%d bonus=%d distance=%.2f",model,hits,required,amount,bonus,hitDistance);
+ WorldProp& prop=worldProps[best];if(prop.opened||!isHarvestableModel(prop.modelIndex))return;
+ const int model=prop.modelIndex;
+ const bool requiresAxe=model>=11&&model<=13;
+ if((requiresAxe&&selectedTool!=1)||(!requiresAxe&&selectedTool!=0)){
+  LOGI("harvest rejected: wrong stone tool selected model=%d selectedTool=%d",model,selectedTool);
   return;
  }
+ const int amount=resourceRandom(1,2);
+ if(model==3){inventoryStone+=amount;hudStone.store(inventoryStone);}
+ else if(model==4){inventoryIronOre+=amount;hudIronOre.store(inventoryIronOre);}
+ else if(model==5){inventoryCoal+=amount;hudCoal.store(inventoryCoal);}
+ else{inventoryWood+=amount;hudWood.store(inventoryWood);}
+ ++prop.harvestHits;
+ const int hits=prop.harvestHits,required=prop.harvestHitsRequired;
+ const bool depleted=hits>=required;
+ int bonus=0;
+ if(depleted){
+  bonus=resourceRandom(3,6);
+  if(model==3){inventoryStone+=bonus;hudStone.store(inventoryStone);}
+  else if(model==4){inventoryIronOre+=bonus;hudIronOre.store(inventoryIronOre);}
+  else if(model==5){inventoryCoal+=bonus;hudCoal.store(inventoryCoal);}
+  else{inventoryWood+=bonus;hudWood.store(inventoryWood);}
+  const uint32_t removedId=prop.id;
+  LOGI("resource node depleted: id=%u model=%d hits=%d bonus=%d",removedId,model,hits,bonus);
+  worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
+  rebuildJoltWorld();
+ }
+ pickupEventCount.fetch_add(1,std::memory_order_relaxed);
+ LOGI("resource harvest: model=%d hit=%d/%d amount=%d bonus=%d distance=%.2f",model,hits,required,amount,bonus,hitDistance);
+}
+static void tryInteractTarget(){
+ size_t best;float hitDistance;if(!findTargetProp(best,hitDistance))return;
+ WorldProp& prop=worldProps[best];
+ if(prop.opened||!isContainerModel(prop.modelIndex))return;
  prop.opened=true;
  switch(prop.modelIndex){
   case 1: reserveAmmo=std::min(240,reserveAmmo+30);hudReserve.store(reserveAmmo);break;
@@ -279,7 +293,7 @@ static void tryInteractTarget(){
   case 7: inventoryIronOre+=2;inventoryCoal+=1;foodSupplies=std::min(20,foodSupplies+2);waterSupplies=std::min(20,waterSupplies+2);break;
   case 17: reserveAmmo=std::min(240,reserveAmmo+30);inventoryIronOre+=1;hudReserve.store(reserveAmmo);hudIronOre.store(inventoryIronOre);break;
   case 18: reserveAmmo=std::min(240,reserveAmmo+15);inventoryIronOre+=2;foodSupplies=std::min(20,foodSupplies+1);waterSupplies=std::min(20,waterSupplies+1);hudReserve.store(reserveAmmo);hudIronOre.store(inventoryIronOre);break;
-  default:prop.opened=false;return;
+  default:return;
  }
  hudIronOre.store(inventoryIronOre);hudCoal.store(inventoryCoal);hudFood.store(foodSupplies);hudWater.store(waterSupplies);
  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
@@ -521,7 +535,7 @@ static void shoot(){
  }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;ammo=0;reserveAmmo=0;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){toolSwingTicks=0;toolSwingCooldownTicks=0;selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;ammo=0;reserveAmmo=0;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeScanModelGeometry(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){
  if(!jname||!jdata)return JNI_FALSE;
@@ -678,10 +692,13 @@ static void updateGameSimulation(){
   cameraGrounded=jumpOffset<=0.001f&&jumpVelocity<=0.0f;
  }
  updateCameraFeedback(cameraGrounded);
- if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;
+ if(cooldown>0)cooldown--;
+ if(toolSwingCooldownTicks>0)--toolSwingCooldownTicks;
+ if(toolSwingTicks>0){if(toolSwingTicks==12)tryHarvestTarget();--toolSwingTicks;}
+ if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;
  if(++hungerDrainTicks>=2700){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=1800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}
  if(playerHunger==0||playerThirst==0){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}
- if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;
+ if(fireHeld&&pistolSelected&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;
 }
 
 static M4 currentWeaponTransform(){
@@ -689,9 +706,13 @@ static M4 currentWeaponTransform(){
  float sway=moving?sinf(animClock*6.f)*.014f:sinf(animClock*1.4f)*.003f;
  float reloadPhase=reloadTicks>0?1.f-(float)reloadTicks/72.f:0.f;
  float reloadDip=reloadTicks>0?sinf(reloadPhase*3.1415926f):0.f;
- float gs=.22f;M4 weaponPose=mul(rotZ(sway*1.8f),rotX(-weaponKick*1.8f+reloadDip*.42f));
+ float swingPhase=toolSwingTicks>0?1.f-(float)toolSwingTicks/24.f:0.f;
+ float swingArc=toolSwingTicks>0?sinf(swingPhase*3.1415926f):0.f;
+ float swingRoll=swingArc*.34f;
+ float swingPitch=swingArc*1.12f;
+ float gs=.22f;M4 weaponPose=mul(rotZ(sway*1.8f-swingRoll),rotX(-weaponKick*1.8f+reloadDip*.42f+swingPitch));
  M4 pistolBasis=ident();pistolBasis.v[0]=0.f;pistolBasis.v[1]=0.f;pistolBasis.v[2]=-gs;pistolBasis.v[4]=0.f;pistolBasis.v[5]=gs;pistolBasis.v[6]=0.f;pistolBasis.v[8]=gs;pistolBasis.v[9]=0.f;pistolBasis.v[10]=0.f;
- return mul(trans(.20f+sway,-.14f-walkBob-.07f*reloadDip,-.36f-weaponKick*.20f),mul(pistolBasis,weaponPose));
+ return mul(trans(.20f+sway,-.14f-walkBob-.07f*reloadDip-.045f*swingArc,-.36f-weaponKick*.20f),mul(pistolBasis,weaponPose));
 }
 static void renderLegacyGameFrame(){M4 proj=perspective(cameraFovCurrent,aspect,.08f,700);V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f),pz};playerEye.y+=jumpOffset;float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 cameraTarget{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};cameraTarget={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}M4 vp=mul(proj,look(eye,cameraTarget,{0,1,0}));landscapeDraw(vp.v);drawWorldProps(vp,eye);float viewPos[3]={eye.x,eye.y,eye.z};
 M4 pistolGun=currentWeaponTransform();if(!thirdPersonView){glClear(GL_DEPTH_BUFFER_BIT);const float cameraOrigin[3]={0.f,0.f,0.f};glbDrawModel("m1911",proj.v,pistolGun.v,cameraOrigin,0.f,-1,true);}
