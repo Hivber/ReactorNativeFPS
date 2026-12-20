@@ -115,6 +115,9 @@ public final class MainActivity extends Activity {
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
  private final class HudView extends View {
+  private float compassSmoothedHeading=0f;
+  private boolean compassHeadingInitialized=false;
+  private long compassLastFrameNanos=0L;
   private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
   HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
   void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
@@ -200,6 +203,7 @@ public final class MainActivity extends Activity {
    if(System.currentTimeMillis()<pickupToastUntilMs){p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRoundRect(w*.40f,h*.79f,w*.60f,h*.84f,h*.012f,h*.012f,p);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);c.drawText(pickupToastText,w*.5f,h*.823f,p);}
    drawMuzzleFlash(c,w,h);
    if(inventoryOpen)drawInventory(c,w,h,health,stone,iron,coal,magazine,reserve,hunger,thirst,food,water);
+   postInvalidateOnAnimation();
    
   }
   private void panel(Canvas c,float l,float t,float r,float b,boolean accent){
@@ -334,24 +338,37 @@ public final class MainActivity extends Activity {
   }
   private void drawCompass(Canvas c,float w,float h){
    MainActivity.filamentCameraStateInto(muzzleCameraState);
-   float dx=muzzleCameraState[3]-muzzleCameraState[0],dz=muzzleCameraState[5]-muzzleCameraState[2];
-   float heading=(float)Math.toDegrees(Math.atan2(-dx,-dz));if(heading<0)heading+=360f;
-   float center=w*.5f,baseY=h*.055f,half=w*.18f,scale=half/90f;
-   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x990b1113);c.drawRect(center-half, h*.018f, center+half, h*.092f,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);p.setColor(0x887f918b);c.drawRect(center-half,h*.018f,center+half,h*.092f,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,h*.002f));p.setColor(0xbfdce8e2);
-   c.drawLine(center, h*.018f, center, h*.032f,p);
+   float dx=muzzleCameraState[3]-muzzleCameraState[0];
+   float dz=muzzleCameraState[5]-muzzleCameraState[2];
+   float rawHeading=(float)Math.toDegrees(Math.atan2(-dx,-dz));
+   if(rawHeading<0)rawHeading+=360f;
+   long now=System.nanoTime();
+   if(!compassHeadingInitialized){compassSmoothedHeading=rawHeading;compassHeadingInitialized=true;}
+   else{
+    float delta=((rawHeading-compassSmoothedHeading+540f)%360f)-180f;
+    float dt=compassLastFrameNanos==0L?1f/60f:Math.min(.05f,(now-compassLastFrameNanos)*1.0e-9f);
+    float alpha=1f-(float)Math.exp(-dt*24f);
+    compassSmoothedHeading=(compassSmoothedHeading+delta*alpha+360f)%360f;
+   }
+   compassLastFrameNanos=now;
+   float heading=compassSmoothedHeading,center=w*.5f,half=w*.18f,scale=half/90f;
+   p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,h*.002f));p.setColor(0xbfdce8e2);
+   c.drawLine(center,h*.018f,center,h*.032f,p);
    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
-   for(int offset=-90;offset<=90;offset+=15){
-    float x=center+offset*scale;float y=baseY;
-    p.setColor(offset==0?0xffffd27a:0xffdce8e2);p.setStrokeWidth(offset%45==0?2.2f:1.2f);
-    c.drawLine(x,h*.035f,x,h*(offset%45==0?.052f:.044f),p);
-    if(offset%45==0){int bearing=((Math.round(heading+offset)%360)+360)%360;String label;
-     switch((bearing+22)/45%8){case 0:label="N";break;case 1:label="NE";break;case 2:label="E";break;case 3:label="SE";break;case 4:label="S";break;case 5:label="SW";break;case 6:label="W";break;default:label="NW";break;}
-     p.setTextSize(h*.019f);c.drawText(label,x,h*.078f,p);
+   for(int bearing=0;bearing<360;bearing+=15){
+    float relative=((bearing-heading+540f)%360f)-180f;
+    if(Math.abs(relative)>90f)continue;
+    float x=center+relative*scale;boolean major=bearing%45==0;
+    p.setColor(Math.abs(relative)<7.5f?0xffffd27a:0xffdce8e2);p.setStrokeWidth(major?2.2f:1.2f);p.setStyle(Paint.Style.STROKE);
+    c.drawLine(x,h*.035f,x,h*(major?.052f:.044f),p);
+    if(major){
+     String label;
+     switch((bearing/45)%8){case 0:label="N";break;case 1:label="NE";break;case 2:label="E";break;case 3:label="SE";break;case 4:label="S";break;case 5:label="SW";break;case 6:label="W";break;default:label="NW";break;}
+     p.setStyle(Paint.Style.FILL);p.setColor(Math.abs(relative)<22.5f?0xffffd27a:0xffdce8e2);p.setTextSize(h*.019f);c.drawText(label,x,h*.078f,p);
     }
    }
-   p.setTextSize(h*.014f);p.setColor(0xffffd27a);c.drawText(String.format(java.util.Locale.US,"%03.0f°",heading),center,h*.03f,p);
+   p.setStyle(Paint.Style.FILL);p.setTextSize(h*.014f);p.setColor(0xffffd27a);
+   c.drawText(String.format(java.util.Locale.US,"%03.0f°",heading),center,h*.03f,p);
   }
   private boolean isContainerTarget(){if(!hasTargetProp)return false;int model=Math.round(targetPropState[0]);return model==1||model==2||model==6||model==7||model==17||model==18;}
   private void drawOpenButton(Canvas c,float w,float h){
