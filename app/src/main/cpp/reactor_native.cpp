@@ -143,7 +143,9 @@ static void hudControl(int control,bool down){
  case 5: if(down&&ammo<30&&reserveAmmo>0&&reloadTicks==0){reloadTicks=72;reloadEvents.fetch_add(1);hudReloadTicks.store(reloadTicks);}break;
  case 6: if(down)pistolSelected=true;break;
  case 7: if(down)thirdPersonView=!thirdPersonView;break;
- case 8: if(down)tryInteractTarget();break;\n case 9: if(down&&foodSupplies>0){foodSupplies--;playerHunger=std::min(100,playerHunger+35);hudFood.store(foodSupplies);hudHunger.store(playerHunger);healthRegenDelay=0;}break;\n case 10: if(down&&waterSupplies>0){waterSupplies--;playerThirst=std::min(100,playerThirst+40);hudWater.store(waterSupplies);hudThirst.store(playerThirst);}break;
+ case 8: if(down)tryInteractTarget();break;
+ case 9: if(down&&foodSupplies>0){foodSupplies--;playerHunger=std::min(100,playerHunger+35);hudFood.store(foodSupplies);hudHunger.store(playerHunger);healthRegenDelay=0;}break;
+ case 10: if(down&&waterSupplies>0){waterSupplies--;playerThirst=std::min(100,playerThirst+40);hudWater.store(waterSupplies);hudThirst.store(playerThirst);}break;
  default:break;
  }
 }
@@ -542,7 +544,10 @@ static void updateGameSimulation(){
   cameraGrounded=jumpOffset<=0.001f&&jumpVelocity<=0.0f;
  }
  updateCameraFeedback(cameraGrounded);
- if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;\n if(++hungerDrainTicks>=2700){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=1800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}\n if(playerHunger==0||playerThirst==0){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}\n if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;
+ if(cooldown>0)cooldown--;if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;
+ if(++hungerDrainTicks>=2700){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=1800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}
+ if(playerHunger==0||playerThirst==0){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}
+ if(fireHeld&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;
 }
 
 static M4 currentWeaponTransform(){
