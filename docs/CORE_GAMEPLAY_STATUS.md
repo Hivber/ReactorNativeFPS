@@ -19,21 +19,20 @@ This document tracks implemented behavior, not planned features.
 | Simulation timing | Active `FilamentGameView` already passed measured frame delta to `nativeSimulationTick`, which used the 60 Hz fixed-step accumulator. The legacy `nativeFrame` path called simulation once per frame. | Active path already fixed-step; this branch aligns the unused legacy fallback. No active-path timing improvement is claimed. |
 | Terrain collision | Jolt heightfield built from the existing terrain height sampler | Implemented in code; device validation pending. |
 | Solid prop collision | Static oriented boxes derived from approved GLB bounds | Approximate bounds only; not per-triangle collision. |
-| Vegetation collision | Trees/shrubs/grass excluded from static boxes | Not implemented; tree-trunk-only collision remains a requirement. |
-| Weapon firing | Ammo, cooldown, reload, recoil and shot event counters exist | Basic firing feedback exists; projectile/raycast hit resolution and damage are not implemented in the inspected path. |
+| Vegetation collision | Tree trunk colliders use CPU-scanned base anchors; shrubs/grass remain non-solid | Tree collision exists; harvesting now removes the tree collider on depletion. |
+| Weapon firing | Fire control is routed to repeated tool swings while the new-game loadout has only stone tools | Firearms are not currently equipped at spawn; world weapon pickup/equipment is still pending. |
 | Enemies / AI | No gameplay enemy entity or AI update path found in the inspected runtime | Not implemented. |
-| Inventory / pickup | World props are rendered as instances; no item ownership, pickup or inventory state found in the inspected runtime | Not implemented. |
+| Inventory / pickup | Resource counters, target-based harvesting, container interaction and starting tool selection are implemented in source | Partial; no persistent item grid, stack management or save/load. Phone validation pending. |
 | Survival / crafting / building | No runtime systems found in the inspected path | Not implemented. |
 | Save / load | A persistent world seed is stored in Android preferences | Only seed persistence; player/world gameplay state persistence is not implemented. |
 
 ## Basic loot interaction added
 
-- Added a dedicated pickup control.
-- Pickup selects the nearest supported loot prop within 2.8 m and within a forward-facing cone; stable prop IDs let the Filament renderer remove the corresponding scene entities after collection.
-- Fixed a world-loading omission: approved GLB prop instances are now added to the asynchronous resource-loading queue and their entity arrays are attached to the scene when resources finish uploading.
-- Ammo boxes add 30 reserve rounds (capped at 300); stone, iron ore and coal increment separate inventory counters.
-- The Jolt static collision world is rebuilt after a pickup so the removed prop's collision box does not remain behind. The player height offset is preserved when recreating the CharacterVirtual controller.
-- HUD displays the three resource counts. This is a first functional interaction, not a finished inventory/container system.
+- The camera ray selects the exact world prop; the HUD distinguishes container opening, resource harvesting and the required tool.
+- The player starts with a stone pickaxe and stone axe. The pickaxe is selected by default; the tool-switch control selects the axe. The M1911 is no longer the starting view model.
+- Stone, iron ore and coal require the pickaxe; the three tree species require the axe. Each valid hit grants 1–2 matching resources. Resource nodes require multiple hits (rocks/ore/coal: 4–6; trees: 5–7), then grant an additional 3–6 matching resources.
+- A depleted node is removed from the native world-prop list. The Filament renderer removes its entities on the next ID synchronization, and the Jolt static world is rebuilt without its collider.
+- HUD displays stone, wood, iron and coal counts. This is a resource-harvesting foundation, not a finished persistent inventory, crafting, or weapon-equipment system.
 
 ## First gameplay-foundation correction
 
