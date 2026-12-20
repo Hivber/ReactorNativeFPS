@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics, core-gameplay-foundation, fix-black-screen-circular-hud-vfx, perf/tree-culling-math, perf/tree-leaf-culling, stable/reactor-nativefps-baseline]
+    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics, core-gameplay-foundation, fix-black-screen-circular-hud-vfx, perf/tree-culling-math, perf/tree-leaf-culling, stable/reactor-nativefps-baseline, fix/thread-safe-gameplay-and-m1911]
   workflow_dispatch:
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -154,6 +154,10 @@ jobs:
           grep -Fq 'nativeGetSelectedTool' "$native"
           grep -Fq 'models/stone_pickaxe.glb' "$view"
           grep -Fq 'models/stone_axe.glb' "$view"
+          grep -Fq 'models/m1911.glb' "$view"
+          grep -Fq 'pendingFoodUses.exchange' "$native"
+          grep -Fq 'pendingWaterUses.exchange' "$native"
+          grep -Fq 'publishedWeaponTransform=currentWeaponTransform()' "$native"
           if grep -En 'ensureProgram|glCreateShader|glGenBuffers|glBindBuffer|glTexImage2D|glGenerateMipmap' "$scanner"; then
             echo "::error::CPU geometry scanner must not call GLES or renderer initialization."
             exit 1
