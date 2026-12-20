@@ -212,6 +212,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          grep -Fq 'enum class CraftRecipe' app/src/main/cpp/crafting_state.h
+          grep -Fq 'CookedMeat' app/src/main/cpp/crafting_state.h
+          grep -Fq 'PurifiedWater' app/src/main/cpp/crafting_state.h
+          grep -Fq 'AmmoBundle' app/src/main/cpp/crafting_state.h
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -I app/src/main/cpp \
             app/src/main/cpp/inventory_state_test.cpp \
             -o /tmp/inventory_state_test

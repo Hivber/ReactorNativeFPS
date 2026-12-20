@@ -137,6 +137,8 @@ public final class MainActivity extends Activity {
  static boolean filamentUseItem(int item){return GameRenderer.nativeUseItem(item);}
  static boolean filamentMoveInventorySlot(int from,int to,int splitQuantity){return GameRenderer.nativeMoveInventorySlot(from,to,splitQuantity);}
  static int filamentConsumeInventoryOperationResult(){return GameRenderer.nativeConsumeInventoryOperationResult();}
+ static boolean filamentCraftItem(int recipe){return GameRenderer.nativeCraftItem(recipe);}
+ static int filamentConsumeCraftingOperationResult(){return GameRenderer.nativeConsumeCraftingOperationResult();}
  static void filamentRequestRespawn(){GameRenderer.nativeRequestRespawn();}
  static void filamentHudStatsInto(int[] out){GameRenderer.nativeGetHudStatsInto(out);}
  static void filamentInventorySlotsInto(int[] out){GameRenderer.nativeGetInventorySlotsInto(out);}
@@ -204,6 +206,14 @@ public final class MainActivity extends Activity {
    if(inventoryResult!=0){
     pickupToastText=inventoryResult>0?"物品槽已更新":"物品槽状态已变化，操作未完成";
     pickupToastUntilMs=System.currentTimeMillis()+1500;changed=true;
+   }
+   int craftingResult=MainActivity.filamentConsumeCraftingOperationResult();
+   if(craftingResult>0){
+    pickupToastText=craftingResult==1?"已制作熟肉":craftingResult==2?"已制作净水":"已制作弹药包";
+    pickupToastUntilMs=System.currentTimeMillis()+1800;changed=true;
+   }else if(craftingResult<0){
+    pickupToastText="制作失败：材料不足或背包已满";
+    pickupToastUntilMs=System.currentTimeMillis()+1800;changed=true;
    }
    int pickups=MainActivity.filamentPickupEventCount();
    if(pickups!=lastObservedPickupEvent){
@@ -407,6 +417,15 @@ public final class MainActivity extends Activity {
     inventoryBox(c,gx,gy,gx+gw,gy+gh,h*.009f,0x667f9187,true);
     inventoryText(c,gear[i],gx+gw*.5f,gy+gh*.60f,h*.018f,0xffd4ddd7,false,Paint.Align.CENTER);
    }
+   inventoryText(c,"制作",charL+w*.014f,bodyTop+h*.452f,h*.020f,0xffe1e9e3,true,Paint.Align.LEFT);
+   String[] recipes={"熟肉  食物×1 木材×1","净水  饮水×1 木材×1","弹药包  铁×2 煤×1 木×1"};
+   for(int i=0;i<recipes.length;i++){
+    float ry=bodyTop+h*(.477f+i*.055f);
+    float rl=charL+w*.014f,rr=charR-w*.014f,rh=h*.043f;
+    inventoryBox(c,rl,ry,rr,ry+rh,h*.007f,0x443f4944,false);
+    inventoryBox(c,rl,ry,rr,ry+rh,h*.007f,0x66808f84,true);
+    inventoryText(c,recipes[i],(rl+rr)*.5f,ry+rh*.65f,h*.014f,0xffd4ddd7,false,Paint.Align.CENTER);
+   }
    int safeHealth=Math.max(0,Math.min(100,health));
    inventoryText(c,"生命状态",charL+w*.014f,bodyBottom-h*.072f,h*.017f,0xff9eaea5,false,Paint.Align.LEFT);
    inventoryText(c,"饥饿 "+hunger+"%   口渴 "+thirst+"%",charL+w*.014f,bodyBottom-h*.095f,h*.017f,0xffd7e2da,false,Paint.Align.LEFT);
@@ -455,6 +474,15 @@ public final class MainActivity extends Activity {
    inventoryText(c,selectedId!=0?inventoryItemName(selectedId)+"  ×"+selectedCount:"食物/饮水可点用 · 拖动移动 · 长拖拆半",invL,b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
   }
   private void handleInventoryTap(float x,float y){
+   int recipe=craftRecipeAt(x,y);
+   if(recipe>0){
+    if(!MainActivity.filamentCraftItem(recipe)){
+     pickupToastText="制作正在处理中，请稍后重试";
+     pickupToastUntilMs=System.currentTimeMillis()+1500;
+    }
+    invalidate();
+    return;
+   }
    int slot=inventorySlotAt(x,y);
    if(slot<0){
     int quickbarSlot=quickbarSlotAt(x,y);
@@ -487,6 +515,17 @@ public final class MainActivity extends Activity {
    float qw=w*.047f,qgap=w*.009f,qh=h*.075f;
    for(int i=0;i<6;i++){float left=qx+i*(qw+qgap);if(x>=left&&x<=left+qw&&y>=qy&&y<=qy+qh)return i;}
    return -1;
+  }
+  private int craftRecipeAt(float x,float y){
+   float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,b=h*.955f;
+   float bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
+   float charL=l+w*.018f,charR=l+w*.405f;
+   float rl=charL+w*.014f,rr=charR-w*.014f,rh=h*.043f;
+   for(int i=0;i<3;i++){
+    float top=bodyTop+h*(.477f+i*.055f),bottom=top+rh;
+    if(x>=rl&&x<=rr&&y>=top&&y<=bottom)return i+1;
+   }
+   return 0;
   }
   private void beginInventoryTouch(int pointer,float x,float y){
    if(inventoryPointer!=-1&&inventoryPointer!=pointer)return;
@@ -739,6 +778,6 @@ public final class MainActivity extends Activity {
   float[] worldProps(){return nativeGetWorldProps();}
   void setRenderSize(int w,int h){nativeSetRenderSize(w,h);}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native void nativeGetInventorySlotsInto(int[] out);private static native void nativeSaveGameStateInto(int[] state,float[] position);private static native boolean nativeRestoreGameState(int[] state,float[] position);private static native int[] nativeGetPersistentWorldState();private static native boolean nativeRestorePersistentWorldState(int[] state);private static native float[] nativeGetPersistentAnimalState();private static native boolean nativeRestorePersistentAnimalState(float[] state);private static native boolean nativeMoveInventorySlot(int from,int to,int splitQuantity);private static native int nativeConsumeInventoryOperationResult();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native void nativeRequestRespawn();private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
+  private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native void nativeGetInventorySlotsInto(int[] out);private static native void nativeSaveGameStateInto(int[] state,float[] position);private static native boolean nativeRestoreGameState(int[] state,float[] position);private static native int[] nativeGetPersistentWorldState();private static native boolean nativeRestorePersistentWorldState(int[] state);private static native float[] nativeGetPersistentAnimalState();private static native boolean nativeRestorePersistentAnimalState(float[] state);private static native boolean nativeMoveInventorySlot(int from,int to,int splitQuantity);private static native int nativeConsumeInventoryOperationResult();private static native boolean nativeCraftItem(int recipe);private static native int nativeConsumeCraftingOperationResult();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native void nativeRequestRespawn();private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
  }
 }

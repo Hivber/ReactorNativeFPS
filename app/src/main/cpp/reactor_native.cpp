@@ -17,6 +17,7 @@
 #include "landscape.h"
 #include "physics_world.h"
 #include "inventory_state.h"
+#include "crafting_state.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
 static const char* SKY_VS=R"(#version 300 es
@@ -113,6 +114,8 @@ static InventoryState inventory;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudInventorySlots{0},hudInventoryFullEvents{0},hudSelectedTool{0};
 static std::atomic<unsigned int> pendingInventoryOperation{0};
 static std::atomic<int> inventoryOperationResult{0};
+static std::atomic<unsigned int> pendingCraftRequest{0};
+static std::atomic<int> craftingOperationResult{0};
 static void publishInventoryHud(){
  hudStone.store(inventory.count(ItemId::Stone),std::memory_order_relaxed);
  hudIronOre.store(inventory.count(ItemId::IronOre),std::memory_order_relaxed);
@@ -681,7 +684,7 @@ static void shoot(){
  }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pendingInventoryOperation.store(0,std::memory_order_relaxed);inventoryOperationResult.store(0,std::memory_order_relaxed);worldPropsGenerated=false;pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pendingInventoryOperation.store(0,std::memory_order_relaxed);inventoryOperationResult.store(0,std::memory_order_relaxed);pendingCraftRequest.store(0,std::memory_order_relaxed);craftingOperationResult.store(0,std::memory_order_relaxed);worldPropsGenerated=false;pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadModel(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){if(!jname||!jdata)return JNI_FALSE;const char* name=env->GetStringUTFChars(jname,nullptr);jsize len=env->GetArrayLength(jdata);std::vector<unsigned char> bytes((size_t)len);env->GetByteArrayRegion(jdata,0,len,reinterpret_cast<jbyte*>(bytes.data()));bool ok=glbLoadModel(name,bytes.data(),bytes.size());env->ReleaseStringUTFChars(jname,name);return ok?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeScanModelGeometry(JNIEnv* env,jclass,jstring jname,jbyteArray jdata){
  if(!jname||!jdata)return JNI_FALSE;
@@ -965,6 +968,20 @@ static void updateGameSimulation(){
    inventoryOperationResult.store(changed?1:-1,std::memory_order_release);
    if(changed)publishInventoryHud();
   }
+  const unsigned int craftRequest=pendingCraftRequest.exchange(0,std::memory_order_acq_rel);
+  if(craftRequest!=0){
+   const int recipeValue=static_cast<int>(craftRequest&0xffu);
+   const bool changed=CraftingState::craft(inventory,reserveAmmo,static_cast<CraftRecipe>(recipeValue));
+   craftingOperationResult.store(changed?recipeValue:-1,std::memory_order_release);
+   if(changed){
+    hudReserve.store(reserveAmmo,std::memory_order_relaxed);
+    publishInventoryHud();
+    pickupEventCount.fetch_add(1,std::memory_order_relaxed);
+    LOGI("crafting complete: recipe=%d reserveAmmo=%d",recipeValue,reserveAmmo);
+   }else{
+    LOGI("crafting rejected: missing materials, full inventory or ammo cap recipe=%d",recipeValue);
+   }
+  }
  const int foodRequests=std::max(0,pendingFoodUses.exchange(0,std::memory_order_acq_rel));
  const int waterRequests=std::max(0,pendingWaterUses.exchange(0,std::memory_order_acq_rel));
  const int foodUsed=std::min(foodRequests,inventory.count(ItemId::Food));
@@ -1151,6 +1168,13 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  return pendingInventoryOperation.compare_exchange_strong(expected,operation,std::memory_order_release,std::memory_order_relaxed)?JNI_TRUE:JNI_FALSE;
 }
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeConsumeInventoryOperationResult(JNIEnv*,jclass){return inventoryOperationResult.exchange(0,std::memory_order_acq_rel);}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeCraftItem(JNIEnv*,jclass,jint recipe){
+ if(recipe<1||recipe>3||pendingCraftRequest.load(std::memory_order_acquire)!=0)return JNI_FALSE;
+ craftingOperationResult.store(0,std::memory_order_relaxed);
+ pendingCraftRequest.store(static_cast<unsigned int>(recipe),std::memory_order_release);
+ return JNI_TRUE;
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeConsumeCraftingOperationResult(JNIEnv*,jclass){return craftingOperationResult.exchange(0,std::memory_order_acq_rel);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetInventorySlotsInto(JNIEnv* env,jclass,jintArray out){
  constexpr jsize valuesPerSlot=2;
  constexpr jsize valueCount=InventoryState::SlotCapacity*valuesPerSlot;
