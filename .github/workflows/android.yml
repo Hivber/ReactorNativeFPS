@@ -164,6 +164,29 @@ jobs:
           fi
           echo "CPU-only GLB scan and no-fallback tree collider invariants passed."
 
+      - name: Verify timed tool swings and container-only interaction
+        shell: bash
+        run: |
+          set -euo pipefail
+          native=app/src/main/cpp/reactor_native.cpp
+          activity=app/src/main/java/com/terracore/reactor/MainActivity.java
+          view=app/src/main/java/com/terracore/reactor/FilamentGameView.java
+          grep -Fq 'toolSwingTicks=24' "$native"
+          grep -Fq 'toolSwingCooldownTicks=42' "$native"
+          grep -Fq 'toolSwingTicks==12' "$native"
+          grep -Fq 'toolSwingEvents.fetch_add' "$native"
+          grep -Fq 'tryHarvestTarget();' "$native"
+          grep -Fq 'isContainerModel(prop.modelIndex)' "$native"
+          grep -Fq 'isContainerTarget()' "$activity"
+          grep -Fq 'nativeGetToolSwingEventCount' "$activity"
+          grep -Fq 'updateStoneToolSwingAnimation(frameTimeNanos)' "$view"
+          grep -Fq 'pickaxeViewTransform.clone()' "$view"
+          if grep -Eq 'action=needsAxe|action.equals\("采集"\)|game.control\(harvest&&' "$activity"; then
+            echo "::error::Harvestable targets must not expose a tap-to-harvest or switch-tool prompt."
+            exit 1
+          fi
+          echo "Timed tool swings, fixed harvest cadence, shared pickaxe placement and container-only open prompts verified."
+
       - name: Test CPU-only scanner against all three source tree GLBs
         shell: bash
         run: |
