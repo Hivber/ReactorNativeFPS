@@ -133,7 +133,7 @@ public final class MainActivity extends Activity {
   private float compassSmoothedHeading=0f;
   private boolean compassHeadingInitialized=false;
   private long compassLastFrameNanos=0L;
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private final ArrayList<CombatText> combatTexts=new ArrayList<>();private long hitMarkerUntilMs=0,damageVignetteUntilMs=0;private boolean lastHitWasKill=false;private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private final ArrayList<CombatText> combatTexts=new ArrayList<>();private long hitMarkerUntilMs=0,damageVignetteUntilMs=0;private boolean lastHitWasKill=false;private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false,buildingMode=false;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
   private static final class CombatText{float x,y;int damage;long born;boolean kill;CombatText(float x,float y,int damage,long born,boolean kill){this.x=x;this.y=y;this.damage=damage;this.born=born;this.kill=kill;}}
   HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
   void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18||model==20||model==21)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
@@ -147,6 +147,9 @@ public final class MainActivity extends Activity {
    if(isPlayerDead())return 12;
    float w=getWidth(),h=getHeight(),r=radius();
    if(inventoryOpen){if(x>w*.80f&&y<h*.20f||x<w*.105f||x>w*.895f||y<h*.105f||y>h*.895f)return 9;return 10;}
+   if(rectHit(x,y,w*.405f,h*.105f,w*.595f,h*.175f))return 13;
+   if(buildingMode&&rectHit(x,y,w*.385f,h*.185f,w*.495f,h*.265f))return 14;
+   if(buildingMode&&rectHit(x,y,w*.505f,h*.185f,w*.615f,h*.265f))return 15;
    if(rectHit(x,y,w*.82f,h*.125f,w*.985f,h*.225f))return 7;
    if(circleHit(x,y,w*.29f,h*.07f,r*.657f))return 9;
    if(circleHit(x,y,w*.875f,h*.58f,r*1.647f))return 1;
@@ -195,6 +198,8 @@ public final class MainActivity extends Activity {
    button(c,w*.29f,h*.07f,r*.62f,9,false);
    p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(Math.max(12,h*.022f));c.drawText(thirdPersonMode?"第三人称":"第一人称",w*.9025f,h*.185f,p);
    drawCompass(c,w,h);
+   p.setStyle(Paint.Style.FILL);p.setColor(buildingMode?0xe0a8793f:0xb30b1113);c.drawRoundRect(w*.405f,h*.105f,w*.595f,h*.175f,h*.012f,h*.012f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(buildingMode?0xffffd27a:0x997f918b);c.drawRoundRect(w*.405f,h*.105f,w*.595f,h*.175f,h*.012f,h*.012f,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(h*.022f);p.setColor(0xffe8eee8);c.drawText(buildingMode?"退出建造":"建造",w*.5f,h*.151f,p);
+   if(buildingMode){p.setColor(0xe00b1113);c.drawRoundRect(w*.385f,h*.185f,w*.615f,h*.265f,h*.01f,h*.01f,p);p.setStyle(Paint.Style.STROKE);p.setColor(0xffc49a55);c.drawRoundRect(w*.385f,h*.185f,w*.495f,h*.265f,h*.01f,h*.01f,p);c.drawRoundRect(w*.505f,h*.185f,w*.615f,h*.265f,h*.01f,h*.01f,p);p.setStyle(Paint.Style.FILL);p.setTextSize(h*.019f);p.setColor(0xffe8eee8);c.drawText("石地基",w*.44f,h*.217f,p);c.drawText("石墙",w*.56f,h*.217f,p);p.setTextSize(h*.014f);p.setColor(0xffc0c9c1);c.drawText("选择部件后点击放置",w*.5f,h*.247f,p);}
    int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water,wood,selectedTool;boolean reloading;synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];wood=currentHudStats[12];selectedTool=currentHudStats[13];}
    // Tool status remains text-only; no grey HUD card.
    p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.043f);c.drawText(selectedTool==2?"M1911":selectedTool==1?"石斧":"石镐",w*.95f,h*.855f,p);
@@ -535,7 +540,7 @@ public final class MainActivity extends Activity {
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
-    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else if(control==13){buildingMode=!buildingMode;invalidate();}else if(control==14||control==15){game.placeBuilding(control==14?0:1);}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
     invalidate();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
@@ -543,7 +548,7 @@ public final class MainActivity extends Activity {
    }
    if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
     int id=e.getPointerId(idx),at=active.indexOfKey(id);
-    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else if(control==11){game.control(8,false);}else if(control!=9&&control!=10){if(control==1)game.touchExternal(id,2,e.getX(idx),e.getY(idx));game.control(control,false);}if(id==stickPointer)stickPointer=-1;invalidate();}
+    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else if(control==11){game.control(8,false);}else if(control!=9&&control!=10&&control!=13&&control!=14&&control!=15){if(control==1)game.touchExternal(id,2,e.getX(idx),e.getY(idx));game.control(control,false);}if(id==stickPointer)stickPointer=-1;invalidate();}
     return true;
    }
    if(a==MotionEvent.ACTION_CANCEL){releaseControls();return true;}

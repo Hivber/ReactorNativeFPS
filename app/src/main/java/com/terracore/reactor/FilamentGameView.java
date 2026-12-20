@@ -1644,6 +1644,18 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     void touchExternal(int id, int action, float x, float y) {
         touch(id, action, x, y, getWidth(), getHeight());
     }
+    void placeBuilding(int type) {
+        if (shuttingDown || type < 0 || type > 1) return;
+        renderHandler.post(() -> {
+            if (!shuttingDown) {
+                boolean placed = MainActivity.filamentPlaceBuilding(type);
+                activity.runOnUiThread(() -> android.widget.Toast.makeText(activity,
+                        placed ? (type == 0 ? "石地基已放置" : "石墙已放置") : "无法放置：地形、支撑或占地条件不满足",
+                        android.widget.Toast.LENGTH_SHORT).show());
+            }
+        });
+    }
+
     void control(int id, boolean down) {
         if (shuttingDown) return;
         renderHandler.post(() -> { if (!shuttingDown) MainActivity.filamentControl(id, down); });
