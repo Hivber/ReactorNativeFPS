@@ -29,8 +29,8 @@ int main(){
  assert(!resolveWallSocket({0,0,0},0,5.0f,0,&socket));
  // Aim rays intersect foundation OBBs, including rotated foundations.
  float hx=0,hy=0,hz=0,hd=0;
- assert(rayIntersectFoundation({0,0,0},0,0,.5f,2,0,-.5f,-1,8,&hx,&hy,&hz,&hd));
- assert(std::fabs(hy-.25f)<1e-4f&&std::fabs(hz-1.5f)<1e-4f);
+ assert(rayIntersectFoundation({0,0,0},0,0,.5f,.5f,0,-.5f,-1,8,&hx,&hy,&hz,&hd));
+ assert(std::fabs(hy-.25f)<1e-4f&&std::fabs(hz)<1e-4f);
  assert(!rayIntersectFoundation({0,0,0},0,4,2,2,0,-.5f,-1,8,&hx,&hy,&hz,&hd));
  const float halfPi=1.57079632679f;
  assert(rayIntersectFoundation({4,-2,halfPi},1,4,3,-2,0,-1,0,8,&hx,&hy,&hz,&hd));

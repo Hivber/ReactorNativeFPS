@@ -53,8 +53,10 @@ bool rayIntersectFoundation(const Transform& f,float baseY,float ox,float oy,flo
  const float co=std::cos(f.yawRadians),si=std::sin(f.yawRadians),px=ox-f.x,pz=oz-f.z;
  const float o[3]={px*co+pz*si,oy,-px*si+pz*co},d[3]={dx*co+dz*si,dy,-dx*si+dz*co};
  const float mn[3]={-1.5f,baseY,-1.5f},mx[3]={1.5f,baseY+.25f,1.5f};float enter=0,leave=maxD;
- for(int i=0;i<3;i++){if(std::fabs(d[i])<1e-7f){if(o[i]<mn[i]||o[i]>mx[i])return false;continue;}float a=(mn[i]-o[i])/d[i],b=(mx[i]-o[i])/d[i];if(a>b)std::swap(a,b);enter=std::max(enter,a);leave=std::min(leave,b);if(enter>leave)return false;}
- if(leave<0||enter>maxD)return false;float distance=enter>=0?enter:leave;if(distance<0||distance>maxD)return false;
+ for(int i=0;i<3;i++){if(std::fabs(d[i])<1e-7f){if(o[i]<mn[i]||o[i]>mx[i])return false;continue;}float a=(mn[i]-o[i])/d[i],b=(mx[i]-o[i])/d[i];if(a>b)std::swap(a,b);enter=std::max(enter,a);leave=std::min(leave,b);if(enter>leave+1.0e-5f)return false;}
+ if(leave<0||enter>maxD)return false;
+ const float distance=enter>=0?enter:leave;
+ if(distance<0||distance>maxD)return false;
  *hx=ox+dx*distance;*hy=oy+dy*distance;*hz=oz+dz*distance;*hd=distance;return true;
 }
 bool wallSupportedByFoundation(const Transform& wall,float wallBaseY,const Transform& foundation,float foundationBaseY,float tolerance){
