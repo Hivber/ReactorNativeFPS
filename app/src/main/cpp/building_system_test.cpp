@@ -12,6 +12,33 @@ int main(){
  mode=Mode::Slope;auto slope=validateTerrain(PieceType::Wall,t,height);assert(slope.code==PlacementCode::Valid&&slope.sampleCount==15);
  mode=Mode::Step;auto step=validateTerrain(PieceType::Wall,t,height);assert(step.code==PlacementCode::Valid&&step.sampleCount==15);
  Footprint a{0,0,1.5f,.15f,0},touch{0,.30f,1.5f,.15f,0},gap{0,.36f,1.5f,.15f,0};
+ // Regression: a 4x4 foundation grid must connect as one building network,
+ // and every outside edge must accept a complete wall segment.
+ std::vector<NetworkPiece> grid;
+ for(int z=0;z<4;++z)for(int x=0;x<4;++x){
+  const std::uint32_t id=static_cast<std::uint32_t>(1+z*4+x);
+  grid.push_back({id,PieceType::Foundation,{x*3.0f,z*3.0f,0.0f},0.0f});
+ }
+ auto gridComponents=buildNetworkComponentIds(grid.data(),grid.size());
+ assert(gridComponents.size()==16);
+ for(const auto id:gridComponents)assert(id==1);
+ int perimeterWalls=0;
+ for(int z=0;z<4;++z)for(int x=0;x<4;++x){
+  const Transform foundation{x*3.0f,z*3.0f,0.0f};
+  const float baseY=0.0f;
+  if(z==0){assert(wallSupportedByFoundation({foundation.x,foundation.z-1.5f,0.0f},.25f,foundation,baseY));++perimeterWalls;}
+  if(z==3){assert(wallSupportedByFoundation({foundation.x,foundation.z+1.5f,0.0f},.25f,foundation,baseY));++perimeterWalls;}
+  if(x==0){assert(wallSupportedByFoundation({foundation.x-1.5f,foundation.z,1.5707963f},.25f,foundation,baseY));++perimeterWalls;}
+  if(x==3){assert(wallSupportedByFoundation({foundation.x+1.5f,foundation.z,1.5707963f},.25f,foundation,baseY));++perimeterWalls;}
+ }
+ assert(perimeterWalls==16);
+ // Wall preview face points toward the builder on all four edges; camera yaw is absent.
+ const float pi=3.14159265358979323846f;
+ assert(std::fabs(wallYawFacingBuilder(0,0,0,0,2)-0)<1e-5f);
+ assert(std::fabs(wallYawFacingBuilder(0,0,0,0,-2)-pi)<1e-5f);
+ assert(std::fabs(wallYawFacingBuilder(1.57079632679f,0,0,-2,0)-1.57079632679f)<1e-5f);
+ assert(std::fabs(wallYawFacingBuilder(1.57079632679f,0,0,2,0)-(1.57079632679f+pi))<1e-5f);
+
  // Foundation sockets snap square foundations exactly edge-to-edge.
  FoundationSocket fs{};
  assert(resolveFoundationSocket({0,0,0},0,1.5f,0,&fs));
