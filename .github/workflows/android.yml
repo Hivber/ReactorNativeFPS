@@ -301,20 +301,28 @@ jobs:
             head -c 4 "$verify_model" | grep -q 'glTF'
             rm -f "$verify_model"
           done
-          unexpected_tree_assets="$(unzip -Z1 "$APK" | grep -Ei 'assets/models/.*(tree|forest).*\.glb$' | while IFS= read -r asset; do
+          unexpected_tree_assets=()
+          while IFS= read -r asset; do
             asset_name="${asset##*/}"
             case "$asset_name" in
-              leaf_tree_-_ps1_low_poly.glb|pine_tree_-_ps1_low_poly.glb|sakura_tree_01_-_low_poly_model.glb) ;;
-              *) printf '%s\n' "$asset" ;;
+              *tree*.glb|*forest*.glb)
+                case "$asset_name" in
+                  leaf_tree_-_ps1_low_poly.glb|pine_tree_-_ps1_low_poly.glb|sakura_tree_01_-_low_poly_model.glb)
+                    echo "Verified approved tree model: $asset"
+                    ;;
+                  *)
+                    unexpected_tree_assets+=("$asset")
+                    ;;
+                esac
+                ;;
             esac
-          done || true)"
-          if [[ -n "$unexpected_tree_assets" ]]; then
-            echo "::error::Unapproved tree model was packaged:"
-            printf '%s\n' "$unexpected_tree_assets"
+          done < <(unzip -Z1 "$APK")
+          if (( ${#unexpected_tree_assets[@]} > 0 )); then
+            echo "::error::Unapproved tree model(s) were packaged:"
+            printf '%s\\n' "${unexpected_tree_assets[@]}"
             exit 1
           fi
-          echo "All packaged tree models match the three approved source assets."
-          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
+          echo "All packaged tree models match the three approved source assets."          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
           echo "HDRI source and Filament IBL/skybox packaging verification passed."
