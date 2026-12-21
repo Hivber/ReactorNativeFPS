@@ -252,8 +252,22 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
 };
 static std::vector<WorldProp> worldProps;
 struct BuiltPiece {
- uint32_t id=0; int type=0; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; uint32_t collider=0; uint32_t networkId=0;
+ uint32_t id=0; int type=0; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; float health=500.f,maxHealth=500.f; uint32_t collider=0; uint32_t networkId=0;
 };
+static bool raycastBuiltPiece(const BuiltPiece& p,const V3& o,const V3& d,float maxD,float* distance,V3* point){
+ if(!distance||!point||maxD<=0.f)return false;const float c=cosf(p.yaw),sn=sinf(p.yaw),dx=o.x-p.x,dz=o.z-p.z;
+ const float ro[3]={dx*c+dz*sn,o.y,-dx*sn+dz*c},rd[3]={d.x*c+d.z*sn,d.y,-d.x*sn+d.z*c};
+ const float hy=p.type==0?.125f:1.5f,hz=p.type==0?1.5f:.15f,mn[3]={-1.5f,p.baseY,-hz},mx[3]={1.5f,p.baseY+2.f*hy,hz};
+ float lo=0.f,hi=maxD;for(int a=0;a<3;a++){if(fabsf(rd[a])<1e-7f){if(ro[a]<mn[a]||ro[a]>mx[a])return false;continue;}float x=(mn[a]-ro[a])/rd[a],y=(mx[a]-ro[a])/rd[a];if(x>y)std::swap(x,y);lo=std::max(lo,x);hi=std::min(hi,y);if(lo>hi)return false;}
+ float t=lo>.02f?lo:hi;if(t<=.02f||t>maxD)return false;*distance=t;*point={o.x+d.x*t,o.y+d.y*t,o.z+d.z*t};return true;
+}
+static bool tryDamageBuiltPiece(float maxD,float damage){
+ const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 dir=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
+ if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
+ size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
+ if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
+ if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));rebuildBuildingNetworkIds();}return true;
+}
 static std::vector<BuiltPiece> builtPieces;
 static void rebuildBuildingNetworkIds(){
  using namespace reactor::building;
@@ -808,6 +822,7 @@ static bool tryHitAnimal(){
   direction=norm(sub(target,cameraOrigin));origin=cameraOrigin;
  }
  V3 hitPoint{};size_t index=animals.size();float distance=80.0f;
+ if(tryDamageBuiltPiece(2.85f,selectedTool==1?42.f:30.f))return true;
  if(!raycastAnimal(origin,direction,index,distance,hitPoint)||distance>2.85f)return false;
  V3 obstruction{},normal{};const bool blocked=raycastBulletImpact(origin,direction,obstruction,normal);
  if(blocked){
