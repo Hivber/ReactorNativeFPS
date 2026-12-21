@@ -299,6 +299,7 @@ static void rebuildBuildingNetworkIds(){
  for(std::size_t i=0;i<builtPieces.size()&&i<ids.size();++i)builtPieces[i].networkId=ids[i];
 }
 static void pushCombatEvent(int kind,int damage,float x,float y,float z);
+static void pruneUnsupportedWalls();
 static bool raycastBuiltPiece(const BuiltPiece& p,const V3& o,const V3& d,float maxD,float* distance,V3* point){
  if(!distance||!point||maxD<=0.f)return false;const float c=cosf(p.yaw),sn=sinf(p.yaw),dx=o.x-p.x,dz=o.z-p.z;
  const float ro[3]={dx*c+dz*sn,o.y,-dx*sn+dz*c},rd[3]={d.x*c+d.z*sn,d.y,-d.x*sn+d.z*c};
@@ -311,7 +312,7 @@ static bool tryDamageBuiltPiece(float maxD,float damage){
  if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
  if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
- if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));invalidateBuildingSpatialIndex();rebuildBuildingNetworkIds();}return true;
+ if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildBuildingNetworkIds();}return true;
 }
 
 static std::mutex buildingMutex;
@@ -344,6 +345,31 @@ static bool wallSupportedByFoundation(const BuiltPiece& wall,const BuiltPiece& f
  return reactor::building::wallSupportedByFoundation(
      {wall.x,wall.z,wall.yaw},wall.baseY,
      {foundation.x,foundation.z,foundation.yaw},foundation.baseY);
+}
+static void pruneUnsupportedWalls(){
+ // Removing a support invalidates every wall tier that depended on it.
+ // Iterate to a fixed point so a multi-storey stack collapses from top to bottom.
+ bool removed=true;
+ while(removed){
+  removed=false;
+  for(std::size_t i=0;i<builtPieces.size();++i){
+   const BuiltPiece& wall=builtPieces[i];if(wall.type!=1)continue;
+   bool supported=false;
+   for(const auto& base:builtPieces){
+    if(base.type==0&&wallSupportedByFoundation(wall,base)){supported=true;break;}
+   }
+   if(!supported)for(const auto& lower:builtPieces){
+    if(lower.type==1&&lower.id!=wall.id
+       &&reactor::building::wallSupportedByWall({wall.x,wall.z,wall.yaw},wall.baseY,
+          {lower.x,lower.z,lower.yaw},lower.baseY)){supported=true;break;}
+   }
+   if(!supported){
+    if(wall.collider)physicsWorldRemoveBuilding(wall.collider);
+    builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(i));
+    removed=true;break;
+   }
+  }
+ }
 }
 // A wall on one foundation may terminate exactly at a corner of a
 // neighboring, edge-connected foundation. The small box overlap at that
