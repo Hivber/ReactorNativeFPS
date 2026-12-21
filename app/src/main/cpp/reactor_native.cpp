@@ -781,6 +781,7 @@ static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNorma
    hitNormal=norm({c*localNormal.x+s*localNormal.z,localNormal.y,-s*localNormal.x+c*localNormal.z});found=true;
   }
  }
+  for(const auto& piece:builtPieces){float d=0.f;V3 p{};if(raycastBuiltPiece(piece,origin,direction,bestDistance,&d,&p)&&d<bestDistance){bestDistance=d;hitPoint=p;hitNormal=norm({-direction.x,0.25f,-direction.z});found=true;}}
  // Height-field ray test: sample only when the shot is descending toward terrain.
  float previousT=0.05f;
  float previousGap=(origin.y+direction.y*previousT)-landscapeHeight(origin.x+direction.x*previousT,origin.z+direction.z*previousT);
