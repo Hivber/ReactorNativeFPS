@@ -253,7 +253,7 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
 };
 static std::vector<WorldProp> worldProps;
 struct BuiltPiece {
- uint32_t id=0; int type=0; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; float health=500.f,maxHealth=500.f; uint32_t collider=0; uint32_t networkId=0;
+ uint32_t id=0; int type=0; int materialTier=2; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; float health=500.f,maxHealth=500.f; uint32_t collider=0; uint32_t networkId=0;
 };
 static std::vector<BuiltPiece> builtPieces;
 // Revisioned 3 m spatial hash. Its cached vector indices are valid only until
@@ -309,12 +309,39 @@ static bool raycastBuiltPiece(const BuiltPiece& p,const V3& o,const V3& d,float 
  float lo=0.f,hi=maxD;for(int a=0;a<3;a++){if(fabsf(rd[a])<1e-7f){if(ro[a]<mn[a]||ro[a]>mx[a])return false;continue;}float x=(mn[a]-ro[a])/rd[a],y=(mx[a]-ro[a])/rd[a];if(x>y)std::swap(x,y);lo=std::max(lo,x);hi=std::min(hi,y);if(lo>hi)return false;}
  float t=lo>.02f?lo:hi;if(t<=.02f||t>maxD)return false;*distance=t;*point={o.x+d.x*t,o.y+d.y*t,o.z+d.z*t};return true;
 }
-static bool tryDamageBuiltPiece(float maxD,float damage){
+enum BuildingAttackType : int { BUILDING_ATTACK_PICKAXE=0, BUILDING_ATTACK_HATCHET=1, BUILDING_ATTACK_PISTOL=2 };
+struct BuildingMaterialProfile {
+ float maxHealth;
+ float pickaxeDamage;
+ float hatchetDamage;
+ float pistolDamage;
+};
+// One exterior damage profile is used for every hit point and orientation.
+// No front/back, inner/outer, soft-side, or hard-side calculation is performed.
+static constexpr BuildingMaterialProfile kBuildingMaterialProfiles[] = {
+ {10.f,25.f,18.f,5.f},       // Twig
+ {250.f,5.f,3.f,2.5f},       // Wood
+ {500.f,2.f,1.f,0.35f},      // Stone (current placed-building material)
+ {1000.f,0.8f,0.4f,0.18f},   // Iron / sheet metal
+ {2000.f,0.35f,0.18f,0.08f}, // Steel / armored
+ {3000.f,0.15f,0.08f,0.04f}  // Titanium (custom tier)
+};
+static float buildingDamageFor(const BuiltPiece& piece,BuildingAttackType attack){
+ if(piece.materialTier<0||piece.materialTier>=static_cast<int>(sizeof(kBuildingMaterialProfiles)/sizeof(kBuildingMaterialProfiles[0])))return 0.f;
+ const auto& profile=kBuildingMaterialProfiles[piece.materialTier];
+ switch(attack){
+  case BUILDING_ATTACK_PICKAXE:return profile.pickaxeDamage;
+  case BUILDING_ATTACK_HATCHET:return profile.hatchetDamage;
+  case BUILDING_ATTACK_PISTOL:return profile.pistolDamage;
+  default:return 0.f;
+ }
+}
+static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack){
  std::lock_guard<std::mutex> buildingLock(buildingMutex);
  const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 dir=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
  if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
- if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
+ if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack);if(damage<=0.f)return false;float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
  if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildBuildingNetworkIds();}return true;
 }
 
@@ -927,7 +954,7 @@ static bool tryHitAnimal(){
   direction=norm(sub(target,cameraOrigin));origin=cameraOrigin;
  }
  V3 hitPoint{};size_t index=animals.size();float distance=80.0f;
- if(tryDamageBuiltPiece(2.85f,selectedTool==1?42.f:30.f))return true;
+ if(tryDamageBuiltPiece(2.85f,selectedTool==1?BUILDING_ATTACK_HATCHET:BUILDING_ATTACK_PICKAXE))return true;
  if(!raycastAnimal(origin,direction,index,distance,hitPoint)||distance>2.85f)return false;
  V3 obstruction{},normal{};const bool blocked=raycastBulletImpact(origin,direction,obstruction,normal);
  if(blocked){
@@ -983,7 +1010,7 @@ static void shoot(){
    animals.erase(animals.begin()+static_cast<std::ptrdiff_t>(animalIndex));
   }
  }else if(worldHit){
-   tryDamageBuiltPiece(worldDistance,1.0f); // Ordinary pistol rounds barely damage stone building blocks.
+   tryDamageBuiltPiece(worldDistance,BUILDING_ATTACK_PISTOL); // Ordinary pistol rounds use the material-specific building profile.
   std::lock_guard<std::mutex> lock(bulletMarksMutex);
   if(bulletMarks.size()>=5)bulletMarks.erase(bulletMarks.begin());
   bulletMarks.push_back({point,normal,std::fmod((float)event*2.3999632f,6.2831853f)});
@@ -1540,7 +1567,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  if(!physicsWorldAddBuildingBox(candidate.transform.x,candidate.baseY+halfY,
      candidate.transform.z,1.5f,halfY,halfZ,candidate.transform.yawRadians,0.92f,&collider))return JNI_FALSE;
  BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(piece.id==0)piece.id=nextBuiltPieceId++;
- piece.type=type;piece.x=candidate.transform.x;piece.z=candidate.transform.z;
+ piece.type=type;piece.materialTier=2;piece.maxHealth=kBuildingMaterialProfiles[piece.materialTier].maxHealth;piece.health=piece.maxHealth;piece.x=candidate.transform.x;piece.z=candidate.transform.z;
  piece.yaw=candidate.transform.yawRadians;piece.baseY=candidate.baseY;piece.collider=collider;
  builtPieces.push_back(piece);
  invalidateBuildingSpatialIndex();
@@ -1551,14 +1578,14 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingState(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> lock(buildingMutex);
- constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=8;
- std::vector<jint> state;state.reserve(3+builtPieces.size()*FIELDS);state.push_back(MAGIC);state.push_back(2);state.push_back(static_cast<jint>(builtPieces.size()));
- for(const auto& p:builtPieces){state.push_back(static_cast<jint>(p.id));state.push_back(p.type);state.push_back(persistentFloatBits(p.x));state.push_back(persistentFloatBits(p.z));state.push_back(persistentFloatBits(p.yaw));state.push_back(persistentFloatBits(p.baseY));state.push_back(persistentFloatBits(p.health));state.push_back(persistentFloatBits(p.maxHealth));}
+ constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=9;
+ std::vector<jint> state;state.reserve(3+builtPieces.size()*FIELDS);state.push_back(MAGIC);state.push_back(3);state.push_back(static_cast<jint>(builtPieces.size()));
+ for(const auto& p:builtPieces){state.push_back(static_cast<jint>(p.id));state.push_back(p.type);state.push_back(persistentFloatBits(p.x));state.push_back(persistentFloatBits(p.z));state.push_back(persistentFloatBits(p.yaw));state.push_back(persistentFloatBits(p.baseY));state.push_back(persistentFloatBits(p.health));state.push_back(persistentFloatBits(p.maxHealth));state.push_back(p.materialTier);}
  jintArray out=env->NewIntArray(static_cast<jsize>(state.size()));if(out)env->SetIntArrayRegion(out,0,static_cast<jsize>(state.size()),state.data());return out;
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestoreBuildingState(JNIEnv* env,jclass,jintArray input){
  if(!input||!physicsWorldReady())return JNI_FALSE;std::lock_guard<std::mutex> lock(buildingMutex);jsize n=env->GetArrayLength(input);if(n<3)return JNI_FALSE;
- std::vector<jint> state(static_cast<size_t>(n));env->GetIntArrayRegion(input,0,n,state.data());const jint version=state.size()>1?state[1]:0,fields=version==1?6:(version==2?8:0);
+ std::vector<jint> state(static_cast<size_t>(n));env->GetIntArrayRegion(input,0,n,state.data());const jint version=state.size()>1?state[1]:0,fields=version==1?6:(version==2?8:(version==3?9:0));
  if(env->ExceptionCheck()||state[0]!=0x52425531||fields==0||state[2]<0||state[2]>10000||n!=3+state[2]*fields)return JNI_FALSE;
  std::vector<BuiltPiece> restored;restored.reserve(state[2]);uint32_t maxId=0;size_t at=3;
   // Query only nearby 3 m spatial cells. Foundation/wall contacts and
@@ -1573,8 +1600,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
    return cx*kRestoreGridSide+cz;
   };
   std::vector<std::vector<std::size_t>> restoreCells(static_cast<std::size_t>(kRestoreGridSide*kRestoreGridSide));
- for(int i=0;i<state[2];++i){BuiltPiece p{};p.id=static_cast<uint32_t>(state[at++]);p.type=state[at++];p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.baseY=persistentBitsFloat(state[at++]);if(version==2){p.health=persistentBitsFloat(state[at++]);p.maxHealth=persistentBitsFloat(state[at++]);}else{p.health=p.maxHealth=500.f;}
-  if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth<=0||p.health<0||p.health>p.maxHealth||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
+ for(int i=0;i<state[2];++i){BuiltPiece p{};p.id=static_cast<uint32_t>(state[at++]);p.type=state[at++];p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.baseY=persistentBitsFloat(state[at++]);if(version>=2){p.health=persistentBitsFloat(state[at++]);p.maxHealth=persistentBitsFloat(state[at++]);}else{p.health=p.maxHealth=500.f;}if(version>=3)p.materialTier=state[at++];else p.materialTier=2;
+  if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth<=0||p.health<0||p.health>p.maxHealth||p.materialTier<0||p.materialTier>=static_cast<int>(sizeof(kBuildingMaterialProfiles)/sizeof(kBuildingMaterialProfiles[0]))||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
   std::vector<std::size_t> nearby;
   const int centerCell=restoreCell(p.x,p.z);
   if(centerCell>=0){
