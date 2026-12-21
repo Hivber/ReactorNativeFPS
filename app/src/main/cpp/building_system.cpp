@@ -7,7 +7,7 @@ namespace reactor::building {
 namespace {
 constexpr float kPi=3.14159265358979323846f;
 constexpr float kEpsilon=1.0e-4f;
-constexpr PieceSpec kFoundationSpec{3.0f,0.25f,3.0f,0.24f,8.0f};
+constexpr PieceSpec kFoundationSpec{3.0f,0.25f,3.0f,0.40f,12.0f};
 constexpr PieceSpec kWallSpec{3.0f,3.0f,0.30f,0.20f,12.0f};
 struct Vec2{float x,z;};
 std::array<Vec2,2> axes(float yaw){const float c=std::cos(yaw),s=std::sin(yaw);return {{{c,s},{-s,c}}};}
