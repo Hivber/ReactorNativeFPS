@@ -285,8 +285,6 @@ static float buildingYawOffset=0.0f;
 // Camera/player turning must not continuously rotate the ghost; only the rotate button changes the offset.
 static float buildingPreviewBaseYaw=0.0f;
 static int buildingPreviewType=-1;
-static uint32_t previewWallSupportId=0;
-static float previewWallYaw=0.0f;
 
 // A wall is attached to one of the four perimeter sockets of a foundation.
 // Side order is +Z, +X, -Z, -X in foundation-local space.
@@ -301,6 +299,12 @@ static bool resolveWallSocket(const BuiltPiece& foundation,float targetX,float t
  out->x=socket.x;out->z=socket.z;out->yaw=socket.yawRadians;
  out->distance=socket.distance;out->side=static_cast<int>(socket.edge);
  return true;
+}
+// The wall's front normal faces the builder, independently of camera yaw.
+static float wallYawFacingPlayer(const BuildingWallSocket& socket){
+ const float nx=-sinf(socket.yaw),nz=cosf(socket.yaw);
+ const float toPlayerX=px-socket.x,toPlayerZ=pz-socket.z;
+ return socket.yaw+((toPlayerX*nx+toPlayerZ*nz)<0.0f?3.14159265358979323846f:0.0f);
 }
 static bool wallSupportedByFoundation(const BuiltPiece& wall,const BuiltPiece& foundation){
  return reactor::building::wallSupportedByFoundation(
@@ -407,12 +411,12 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    const float biasedX=hit.x-direction.x*0.05f;
    const float biasedZ=hit.z-direction.z*0.05f;
    if(!resolveWallSocket(*support,biasedX,biasedZ,buildingYawOffset,&socket)){
-    candidate.transform={support->x,support->z,support->yaw+buildingYawOffset};
-    candidate.baseY=support->baseY+0.25f;
-    candidate.reason=5;
-   }else{
-    if(previewWallSupportId!=support->id){previewWallSupportId=support->id;previewWallYaw=socket.yaw;}
-    candidate.transform={socket.x,socket.z,previewWallYaw};
+     candidate.transform={support->x,support->z,support->yaw+buildingYawOffset};
+     candidate.baseY=support->baseY+0.25f;
+     candidate.reason=5;
+    }else{
+     // Recompute from player world position every frame; camera rotation is not used.
+     candidate.transform={socket.x,socket.z,wallYawFacingPlayer(socket)};
     candidate.baseY=support->baseY+0.25f;
     candidate.supportId=support->id;
     // A socket is single-occupancy: walls, doorways and future compatible
@@ -1438,7 +1442,6 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRotateBuilding(JNIEnv*,jclass){
  std::lock_guard<std::mutex> lock(buildingMutex);
  buildingYawOffset=std::remainder(buildingYawOffset+1.57079632679f,6.28318530718f);
- previewWallSupportId=0;
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingPreview(JNIEnv* env,jclass,jint type){
  if(type<0||type>1)return nullptr;
@@ -1447,7 +1450,6 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_0
   buildingPreviewType=type;
   buildingPreviewBaseYaw=yaw;
   buildingYawOffset=0.0f;
-  previewWallSupportId=0;
  }
  const BuildingPlacementCandidate c=calculateBuildingPlacement(type);
  const jint values[]={0x52425031,c.valid?1:0,type,c.reason,
