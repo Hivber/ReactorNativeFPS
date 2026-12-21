@@ -481,10 +481,40 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    V3 hit{};
    if(!raycastBuildingTerrain(origin,direction,8.0f,&hit))candidate.reason=1;
    else{
-    candidate.transform={hit.x,hit.z,buildingPreviewBaseYaw+buildingYawOffset};
-    const TerrainResult terrain=validateTerrain(PieceType::Foundation,candidate.transform,hit.y,buildingHeightQuery);
-    if(terrain.code!=PlacementCode::Valid)candidate.reason=2;
-    else candidate.baseY=terrain.maxHeight;
+    // Ground aiming near an existing foundation should snap to its nearest
+    // edge socket; direct ray intersection with the old foundation is not required.
+    const int quarterTurns=static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f));
+    const BuiltPiece* snapSupport=nullptr;
+    FoundationSocket snapSocket{};
+    float snapDistance=1.80f;
+    for(const std::size_t pieceIndex:nearbyPieces){
+     const auto& piece=builtPieces[pieceIndex];
+     if(piece.type!=0)continue;
+     FoundationSocket socket{};
+     if(!resolveFoundationSocket({piece.x,piece.z,piece.yaw},hit.x,hit.z,quarterTurns,&socket))continue;
+     const float dx=hit.x-socket.x,dz=hit.z-socket.z;
+     const float distance=std::sqrt(dx*dx+dz*dz);
+     if(distance<snapDistance){snapDistance=distance;snapSupport=&piece;snapSocket=socket;}
+    }
+    if(snapSupport){
+     const Transform snapped{snapSocket.x,snapSocket.z,snapSocket.yawRadians};
+     const TerrainResult terrain=validateTerrain(PieceType::Foundation,snapped,snapSupport->baseY,buildingHeightQuery);
+     if(terrain.code==PlacementCode::Valid){
+      candidate.transform=snapped;
+      candidate.baseY=snapSupport->baseY;
+      candidate.supportId=snapSupport->id;
+     }else{
+      candidate.transform={hit.x,hit.z,buildingPreviewBaseYaw+buildingYawOffset};
+      const TerrainResult ground=validateTerrain(PieceType::Foundation,candidate.transform,hit.y,buildingHeightQuery);
+      if(ground.code!=PlacementCode::Valid)candidate.reason=2;
+      else candidate.baseY=ground.maxHeight;
+     }
+    }else{
+     candidate.transform={hit.x,hit.z,buildingPreviewBaseYaw+buildingYawOffset};
+     const TerrainResult terrain=validateTerrain(PieceType::Foundation,candidate.transform,hit.y,buildingHeightQuery);
+     if(terrain.code!=PlacementCode::Valid)candidate.reason=2;
+     else candidate.baseY=terrain.maxHeight;
+    }
    }
   }
  }else{
