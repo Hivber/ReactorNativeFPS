@@ -127,6 +127,11 @@ int main(){
  assert(wallSupportedByWall({0,1.5f,0},3.25f,{0,1.5f,0},0.25f));
  assert(!wallSupportedByWall({0,1.5f,0},3.10f,{0,1.5f,0},0.25f));
  assert(!wallSupportedByWall({0.2f,1.5f,0},3.25f,{0,1.5f,0},0.25f));
+ assert(wallSegmentsConnectedAtSameLevel({0,0,0},3.25f,{3,0,0},3.25f));
+ assert(!wallSegmentsConnectedAtSameLevel({0,0,0},3.25f,{3,0,0},3.0f));
+ NetworkPiece sameTierWalls[]={{20,PieceType::Wall,{0,0,0},3.25f},{21,PieceType::Wall,{3,0,0},3.25f}};
+ const auto sameTierComponents=buildNetworkComponentIds(sameTierWalls,2);
+ assert(sameTierComponents[0]==20&&sameTierComponents[1]==20);
  assert(!piecesOverlap3D(PieceType::Wall,{0,1.5f,0},3.25f,PieceType::Wall,{0,1.5f,0},0.25f));
  assert(piecesOverlap3D(PieceType::Wall,{0,1.5f,0},3.20f,PieceType::Wall,{0,1.5f,0},0.25f));
  assert(!wallSupportedByFoundation({0,1.5f,0.4f},0.25f,{0,0,0},0));
