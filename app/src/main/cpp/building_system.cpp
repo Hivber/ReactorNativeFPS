@@ -147,9 +147,9 @@ bool footprintInsideWorld(const Footprint&f,float worldMin,float worldMax){
  const auto a=axes(f.yawRadians);const float ex=f.halfLength*std::fabs(a[0].x)+f.halfWidth*std::fabs(a[1].x);const float ez=f.halfLength*std::fabs(a[0].z)+f.halfWidth*std::fabs(a[1].z);
  return f.x-ex>=worldMin&&f.x+ex<=worldMax&&f.z-ez>=worldMin&&f.z+ez<=worldMax;
 }
-TerrainResult validateTerrain(PieceType type,const Transform&t,HeightQuery query){
+TerrainResult validateTerrain(PieceType type,const Transform&t,float placementBaseY,HeightQuery query){
  TerrainResult r{PlacementCode::InvalidTransform,std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),0,0};
- if(!std::isfinite(t.x)||!std::isfinite(t.z)||!std::isfinite(t.yawRadians))return r;
+ if(!std::isfinite(t.x)||!std::isfinite(t.z)||!std::isfinite(t.yawRadians)||!std::isfinite(placementBaseY))return r;
  const Footprint f=makeFootprint(type,t);
  if(!footprintInsideWorld(f)){r.code=PlacementCode::OutsideWorld;return r;}
  if(!query){r.code=PlacementCode::TerrainUnavailable;return r;}
@@ -158,7 +158,7 @@ TerrainResult validateTerrain(PieceType type,const Transform&t,HeightQuery query
  const PieceSpec& spec=pieceSpec(type);
  const auto basis=axes(t.yawRadians);
  constexpr int kLongitudinalSamples=4,kLateralSamples=2;
- bool hasGroundSupport=false;
+ float closestGroundDistance=std::numeric_limits<float>::infinity();
  for(int iz=0;iz<=kLateralSamples;++iz){
   const float across=-spec.depth*.5f+spec.depth*static_cast<float>(iz)/kLateralSamples;
   for(int ix=0;ix<=kLongitudinalSamples;++ix){
@@ -168,10 +168,12 @@ TerrainResult validateTerrain(PieceType type,const Transform&t,HeightQuery query
    float y=0.0f;
    if(!query(x,z,&y)||!std::isfinite(y)){r.code=PlacementCode::TerrainUnavailable;return r;}
    r.minHeight=std::min(r.minHeight,y);r.maxHeight=std::max(r.maxHeight,y);++r.sampleCount;
-   hasGroundSupport=true;
+   closestGroundDistance=std::min(closestGroundDistance,std::fabs(y-placementBaseY));
   }
  }
- r.code=hasGroundSupport?PlacementCode::Valid:PlacementCode::TerrainUnavailable;
+ // Slopes and steps are allowed. Reject only when the placement plane has no
+ // nearby terrain contact at any of the 15 footprint samples.
+ r.code=closestGroundDistance<=0.25f?PlacementCode::Valid:PlacementCode::MissingSupport;
  return r;
 }
 }
