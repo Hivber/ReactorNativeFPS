@@ -13,6 +13,7 @@ int main(){
  mode=Mode::Step;auto step=validateTerrain(PieceType::Wall,t,0.0f,height);assert(step.code==PlacementCode::Valid&&step.sampleCount==15);
  auto steppedFoundation=validateTerrain(PieceType::Foundation,t,0.0f,height);
  assert(steppedFoundation.code==PlacementCode::Valid&&std::fabs(steppedFoundation.maxHeight-0.5f)<1e-5f);
+ mode=Mode::Flat;
  auto floating=validateTerrain(PieceType::Foundation,t,1.0f,height);assert(floating.code==PlacementCode::MissingSupport);
  auto buried=validateTerrain(PieceType::Foundation,t,-1.0f,height);assert(buried.code==PlacementCode::MissingSupport);
  mode=Mode::SevereSlope;auto steep=validateTerrain(PieceType::Foundation,t,0.0f,height);assert(steep.code==PlacementCode::TerrainTooUneven);
