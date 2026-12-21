@@ -1867,6 +1867,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 : Math.max(0.0f, Math.min(0.10f, (frameTimeNanos - lastSimulationFrameNanos) / 1_000_000_000.0f));
         lastSimulationFrameNanos = frameTimeNanos;
         long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
+        activity.pollFilamentAudio(audioEventState);
         syncBulletDecals(MainActivity.filamentShotEventCount()
                 + MainActivity.filamentPickupEventCount()
                 + MainActivity.filamentToolSwingEventCount());
