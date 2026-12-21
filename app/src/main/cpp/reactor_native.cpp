@@ -431,11 +431,11 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   const BuiltPiece* support=nullptr;V3 hit{};float nearest=8.0f;
   for(const std::size_t pieceIndex:nearbyPieces){
    const auto& piece=builtPieces[pieceIndex];
-   if(piece.type!=0)continue;
-   V3 point{};float distance=0.0f;
-   if(raycastFoundation(piece,origin,direction,8.0f,&point,&distance)&&distance<nearest){
-    support=&piece;hit=point;nearest=distance;
-   }
+   V3 point{};float distance=0.0f;bool hitSupport=false;
+   if(piece.type==0)hitSupport=raycastFoundation(piece,origin,direction,8.0f,&point,&distance);
+   else if(raycastBuiltPiece(piece,origin,direction,8.0f,&distance,&point)
+           &&point.y>=piece.baseY+2.55f)hitSupport=true;
+   if(hitSupport&&distance<nearest){support=&piece;hit=point;nearest=distance;}
   }
   if(!support){
    V3 groundHit{};
@@ -444,10 +444,15 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     candidate.baseY=groundHit.y;
    }
    candidate.reason=4;
+  }else if(support->type==1){
+   // A wall can be stacked on the upper edge of an existing wall segment.
+   // The top-band ray test above prevents side hits from silently snapping upward.
+   BuildingWallSocket stackedEdge{support->x,support->z,support->yaw,0.0f,-1};
+   candidate.transform={support->x,support->z,wallYawFacingPlayer(stackedEdge)};
+   candidate.baseY=support->baseY+3.0f;
+   candidate.supportId=support->id;
   }else{
    BuildingWallSocket socket{};
-   // The pointer ray selects the nearest edge socket. Bias a perfectly
-   // centered hit slightly toward the camera so the facing side wins ties.
    const float biasedX=hit.x-direction.x*0.05f;
    const float biasedZ=hit.z-direction.z*0.05f;
    if(!resolveWallSocket(*support,biasedX,biasedZ,buildingYawOffset,&socket)){
@@ -455,20 +460,17 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
      candidate.baseY=support->baseY+0.25f;
      candidate.reason=5;
     }else{
-     // Recompute from player world position every frame; camera rotation is not used.
      candidate.transform={socket.x,socket.z,wallYawFacingPlayer(socket)};
-    candidate.baseY=support->baseY+0.25f;
-    candidate.supportId=support->id;
-    // A socket is single-occupancy: walls, doorways and future compatible
-    // edge pieces must not claim the same foundation edge twice.
-    for(const std::size_t oldIndex:nearbyPieces){
-     const auto& old=builtPieces[oldIndex];
-     if(old.type!=1||old.id==candidate.supportId||!wallSupportedByFoundation(old,*support))continue;
-     const float dx=old.x-candidate.transform.x,dz=old.z-candidate.transform.z;
-     if(dx*dx+dz*dz<0.04f&&std::fabs(std::remainder(old.yaw-candidate.transform.yawRadians,1.57079632679f))<0.08f){
-      candidate.reason=9;break;
+     candidate.baseY=support->baseY+0.25f;
+     candidate.supportId=support->id;
+     for(const std::size_t oldIndex:nearbyPieces){
+      const auto& old=builtPieces[oldIndex];
+      if(old.type!=1||old.id==candidate.supportId||!wallSupportedByFoundation(old,*support))continue;
+      const float dx=old.x-candidate.transform.x,dz=old.z-candidate.transform.z;
+      if(dx*dx+dz*dz<0.04f&&std::fabs(std::remainder(old.yaw-candidate.transform.yawRadians,1.57079632679f))<0.08f){
+       candidate.reason=9;break;
+      }
      }
-    }
    }
   }
  }
@@ -506,7 +508,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
         &&wallSegmentsShareEndpoint(candidate.transform,{old.x,old.z,old.yaw}))continue;
     }
     const PieceType oldType=old.type==0?PieceType::Foundation:PieceType::Wall;
-    if(footprintsOverlap(footprint,makeFootprint(oldType,{old.x,old.z,old.yaw}),0.015f)){
+    if(piecesOverlap3D(typeEnum,candidate.transform,candidate.baseY,oldType,{old.x,old.z,old.yaw},old.baseY,0.015f)){
      candidate.reason=6;break;
     }
    }
@@ -1557,6 +1559,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
    using namespace reactor::building;
    bool validSupport=(p.type==1&&wallSupportedByFoundation(p,old))
        ||(old.type==1&&wallSupportedByFoundation(old,p))
+       ||(p.type==1&&old.type==1&&wallSupportedByWall(p,old))
        ||(p.type==0&&old.type==0&&foundationsConnected({p.x,p.z,p.yaw},p.baseY,{old.x,old.z,old.yaw},old.baseY));
    if(!validSupport&&p.type==1&&old.type==0){
     for(const std::size_t supportIndex:nearby){
@@ -1584,7 +1587,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
     }
    }
    if(validSupport)continue;
-   if(footprintsOverlap(makeFootprint(p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw}),makeFootprint(old.type==0?PieceType::Foundation:PieceType::Wall,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;
+   if(piecesOverlap3D(p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw},p.baseY,
+                       old.type==0?PieceType::Foundation:PieceType::Wall,{old.x,old.z,old.yaw},old.baseY,0.015f))return JNI_FALSE;
   }
   restored.push_back(p);
   const int insertedCell=restoreCell(p.x,p.z);
