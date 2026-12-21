@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <utility>
 #include <chrono>
+#include <unordered_map>
 #include "glb_models.h"
 #include "landscape.h"
 #include "physics_world.h"
@@ -255,6 +256,41 @@ struct BuiltPiece {
  uint32_t id=0; int type=0; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; float health=500.f,maxHealth=500.f; uint32_t collider=0; uint32_t networkId=0;
 };
 static std::vector<BuiltPiece> builtPieces;
+// Revisioned 3 m spatial hash. Its cached vector indices are valid only until
+// the next add/remove/restore mutation; all callers hold buildingMutex.
+static constexpr float kBuildingSpatialCellSize=3.0f;
+static std::uint64_t buildingSpatialRevision=1,buildingSpatialIndexedRevision=0;
+static std::unordered_map<std::uint64_t,std::vector<std::size_t>> buildingSpatialCells;
+static std::uint64_t buildingSpatialCellKey(int x,int z){
+ return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x))<<32)|static_cast<std::uint32_t>(z);
+}
+static void invalidateBuildingSpatialIndex(){
+ ++buildingSpatialRevision;
+ if(buildingSpatialRevision==0){buildingSpatialRevision=1;buildingSpatialIndexedRevision=0;}
+}
+static void ensureBuildingSpatialIndex(){
+ if(buildingSpatialIndexedRevision==buildingSpatialRevision)return;
+ buildingSpatialCells.clear();buildingSpatialCells.reserve(builtPieces.size()*2+1);
+ for(std::size_t i=0;i<builtPieces.size();++i){
+  const auto&p=builtPieces[i];if(!std::isfinite(p.x)||!std::isfinite(p.z))continue;
+  const int cx=static_cast<int>(std::floor(p.x/kBuildingSpatialCellSize));
+  const int cz=static_cast<int>(std::floor(p.z/kBuildingSpatialCellSize));
+  buildingSpatialCells[buildingSpatialCellKey(cx,cz)].push_back(i);
+ }
+ buildingSpatialIndexedRevision=buildingSpatialRevision;
+}
+static void queryBuildingSpatialRange(float minX,float maxX,float minZ,float maxZ,std::vector<std::size_t>& out){
+ out.clear();if(!std::isfinite(minX)||!std::isfinite(maxX)||!std::isfinite(minZ)||!std::isfinite(maxZ))return;
+ if(minX>maxX)std::swap(minX,maxX);if(minZ>maxZ)std::swap(minZ,maxZ);
+ ensureBuildingSpatialIndex();
+ const int x0=static_cast<int>(std::floor(minX/kBuildingSpatialCellSize)),x1=static_cast<int>(std::floor(maxX/kBuildingSpatialCellSize));
+ const int z0=static_cast<int>(std::floor(minZ/kBuildingSpatialCellSize)),z1=static_cast<int>(std::floor(maxZ/kBuildingSpatialCellSize));
+ std::vector<std::uint8_t> seen(builtPieces.size(),0);
+ for(int z=z0;z<=z1;++z)for(int x=x0;x<=x1;++x){
+  const auto it=buildingSpatialCells.find(buildingSpatialCellKey(x,z));if(it==buildingSpatialCells.end())continue;
+  for(const std::size_t index:it->second)if(index<seen.size()&&!seen[index]){seen[index]=1;out.push_back(index);}
+ }
+}
 static void rebuildBuildingNetworkIds(){
  using namespace reactor::building;
  std::vector<NetworkPiece> nodes;nodes.reserve(builtPieces.size());
@@ -275,7 +311,7 @@ static bool tryDamageBuiltPiece(float maxD,float damage){
  if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
  if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
- if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));rebuildBuildingNetworkIds();}return true;
+ if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));invalidateBuildingSpatialIndex();rebuildBuildingNetworkIds();}return true;
 }
 
 static std::mutex buildingMutex;
@@ -356,6 +392,10 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
  BuildingPlacementCandidate candidate{};
  const float fallbackDistance=4.0f;
  V3 origin{},direction{};buildingAimRay(&origin,&direction);
+ std::vector<std::size_t> nearbyPieces;
+ const float endX=origin.x+direction.x*8.0f,endZ=origin.z+direction.z*8.0f;
+ queryBuildingSpatialRange(std::min(origin.x,endX)-4.5f,std::max(origin.x,endX)+4.5f,
+                           std::min(origin.z,endZ)-4.5f,std::max(origin.z,endZ)+4.5f,nearbyPieces);
  V3 fallback{origin.x+direction.x*fallbackDistance,0.0f,origin.z+direction.z*fallbackDistance};
  fallback.y=landscapeHeight(fallback.x,fallback.z);
  candidate.transform={fallback.x,fallback.z,buildingPreviewBaseYaw+buildingYawOffset};
@@ -364,7 +404,8 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
  if(playerHealth<=0||!physicsWorldReady()){candidate.reason=7;return candidate;}
  if(type==0){
   const BuiltPiece* support=nullptr;V3 foundationHit{};float nearest=8.0f;
-  for(const auto& piece:builtPieces){
+  for(const std::size_t pieceIndex:nearbyPieces){
+   const auto& piece=builtPieces[pieceIndex];
    if(piece.type!=0)continue;
    V3 point{};float distance=0.0f;
    if(raycastFoundation(piece,origin,direction,8.0f,&point,&distance)&&distance<nearest){
@@ -388,7 +429,8 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   }
  }else{
   const BuiltPiece* support=nullptr;V3 hit{};float nearest=8.0f;
-  for(const auto& piece:builtPieces){
+  for(const std::size_t pieceIndex:nearbyPieces){
+   const auto& piece=builtPieces[pieceIndex];
    if(piece.type!=0)continue;
    V3 point{};float distance=0.0f;
    if(raycastFoundation(piece,origin,direction,8.0f,&point,&distance)&&distance<nearest){
@@ -419,7 +461,8 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     candidate.supportId=support->id;
     // A socket is single-occupancy: walls, doorways and future compatible
     // edge pieces must not claim the same foundation edge twice.
-    for(const auto& old:builtPieces){
+    for(const std::size_t oldIndex:nearbyPieces){
+     const auto& old=builtPieces[oldIndex];
      if(old.type!=1||old.id==candidate.supportId||!wallSupportedByFoundation(old,*support))continue;
      const float dx=old.x-candidate.transform.x,dz=old.z-candidate.transform.z;
      if(dx*dx+dz*dz<0.04f&&std::fabs(std::remainder(old.yaw-candidate.transform.yawRadians,1.57079632679f))<0.08f){
@@ -435,9 +478,12 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   if(!footprintInsideWorld(footprint))candidate.reason=3;
   else{
    const BuiltPiece* candidateSupportFoundation=nullptr;
-   if(type==1)for(const auto& base:builtPieces)
+   if(type==1)for(const std::size_t baseIndex:nearbyPieces){
+    const auto& base=builtPieces[baseIndex];
     if(base.id==candidate.supportId&&base.type==0){candidateSupportFoundation=&base;break;}
-   for(const auto& old:builtPieces){
+   }
+   for(const std::size_t oldIndex:nearbyPieces){
+    const auto& old=builtPieces[oldIndex];
     if(old.id==candidate.supportId)continue;
     if(type==1&&old.type==0){
      if(wallSupportedByFoundation(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
@@ -450,7 +496,8 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     if(type==0&&old.type==0&&foundationsConnected(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
     if(type==1&&old.type==1&&candidateSupportFoundation){
      const BuiltPiece* oldSupportFoundation=nullptr;
-     for(const auto& base:builtPieces){
+     for(const std::size_t baseIndex:nearbyPieces){
+      const auto& base=builtPieces[baseIndex];
       if(base.type==0&&wallSupportedByFoundation(old,base)){oldSupportFoundation=&base;break;}
      }
      if(oldSupportFoundation&&foundationsConnected(
@@ -908,7 +955,7 @@ static void shoot(){
  }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){nativeStateInitialized=false;nativeWorldInitialized=false;playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);for(auto& slot:inventorySlots)slot=InventoryStack{};{std::lock_guard<std::mutex> lock(inventoryCommandMutex);inventoryMoveCommands.clear();}syncInventoryCounters();playerHunger=100;playerThirst=100;hudHunger.store(100);hudThirst.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);pendingAmmoCrafts.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();{std::lock_guard<std::mutex> lock(buildingMutex);builtPieces.clear();nextBuiltPieceId=1;}physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);nativeStateInitialized=true;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){nativeStateInitialized=false;nativeWorldInitialized=false;playerDeathElapsed=-1.0f;playerHealth=100;hudHealth.store(100);for(auto& slot:inventorySlots)slot=InventoryStack{};{std::lock_guard<std::mutex> lock(inventoryCommandMutex);inventoryMoveCommands.clear();}syncInventoryCounters();playerHunger=100;playerThirst=100;hudHunger.store(100);hudThirst.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);pendingAmmoCrafts.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();{std::lock_guard<std::mutex> lock(buildingMutex);builtPieces.clear();invalidateBuildingSpatialIndex();nextBuiltPieceId=1;}physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);nativeStateInitialized=true;}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPersistentState(JNIEnv* env,jclass){
  constexpr jint SAVE_MAGIC=0x52535431;
  if(!nativeStateInitialized)return nullptr;
@@ -1461,6 +1508,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  piece.type=type;piece.x=candidate.transform.x;piece.z=candidate.transform.z;
  piece.yaw=candidate.transform.yawRadians;piece.baseY=candidate.baseY;piece.collider=collider;
  builtPieces.push_back(piece);
+ invalidateBuildingSpatialIndex();
  rebuildBuildingNetworkIds();
  LOGI("Building placement confirmed id=%u type=%d support=%u x=%.2f y=%.2f z=%.2f yaw=%.3f",
       piece.id,piece.type,candidate.supportId,piece.x,piece.baseY,piece.z,piece.yaw);
@@ -1557,6 +1605,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  }
  for(auto& old:builtPieces)if(old.collider)physicsWorldRemoveBuilding(old.collider);
  builtPieces.swap(replacement);
+ invalidateBuildingSpatialIndex();
  nextBuiltPieceId=maxId+1;if(nextBuiltPieceId==0)nextBuiltPieceId=1;rebuildBuildingNetworkIds();return JNI_TRUE;
 }
 
