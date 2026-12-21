@@ -104,6 +104,8 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build ARM64 debug APK
+        env:
+          POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Verify APK and packaged approved models
