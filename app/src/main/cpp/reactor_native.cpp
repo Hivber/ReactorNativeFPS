@@ -359,7 +359,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     for(const auto& old:builtPieces){
      if(old.type!=1||old.id==candidate.supportId||!wallSupportedByFoundation(old,*support))continue;
      const float dx=old.x-candidate.transform.x,dz=old.z-candidate.transform.z;
-     if(dx*dx+dz*dz<0.04f&&std::fabs(std::remainder(old.yaw-candidate.transform.yaw,1.57079632679f))<0.08f){
+     if(dx*dx+dz*dz<0.04f&&std::fabs(std::remainder(old.yaw-candidate.transform.yawRadians,1.57079632679f))<0.08f){
       candidate.reason=9;break;
      }
     }
