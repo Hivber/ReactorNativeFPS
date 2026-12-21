@@ -1482,9 +1482,31 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth<=0||p.health<0||p.health>p.maxHealth||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
   for(const auto& old:restored){
    using namespace reactor::building;
-   const bool validSupport=(p.type==1&&wallSupportedByFoundation(p,old))
+   bool validSupport=(p.type==1&&wallSupportedByFoundation(p,old))
        ||(old.type==1&&wallSupportedByFoundation(old,p))
        ||(p.type==0&&old.type==0&&foundationsConnected({p.x,p.z,p.yaw},p.baseY,{old.x,old.z,old.yaw},old.baseY));
+   if(!validSupport&&p.type==1&&old.type==0){
+    for(const auto& support:restored){
+     if(support.type==0&&wallSupportedByFoundation(p,support)
+        &&foundationsConnected({support.x,support.z,support.yaw},support.baseY,
+                               {old.x,old.z,old.yaw},old.baseY)
+        &&wallMeetsFoundationCorner(p,old)){validSupport=true;break;}
+    }
+   }
+   if(!validSupport&&p.type==1&&old.type==1){
+    for(const auto& pSupport:restored){
+     if(pSupport.type!=0||!wallSupportedByFoundation(p,pSupport))continue;
+     for(const auto& oldSupport:restored){
+      if(oldSupport.type==0&&wallSupportedByFoundation(old,oldSupport)
+         &&foundationsConnected({pSupport.x,pSupport.z,pSupport.yaw},pSupport.baseY,
+                                {oldSupport.x,oldSupport.z,oldSupport.yaw},oldSupport.baseY)
+         &&wallSegmentsShareEndpoint({p.x,p.z,p.yaw},{old.x,old.z,old.yaw})){
+       validSupport=true;break;
+      }
+     }
+     if(validSupport)break;
+    }
+   }
    if(validSupport)continue;
    if(footprintsOverlap(makeFootprint(p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw}),makeFootprint(old.type==0?PieceType::Foundation:PieceType::Wall,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;
   }
