@@ -27,6 +27,7 @@ bool resolveWallSocket(const Transform& foundation,float targetX,float targetZ,i
 bool rayIntersectFoundation(const Transform&,float,float,float,float,float,float,float,float,float*,float*,float*,float*);
 bool wallSupportedByFoundation(const Transform& wall,float wallBaseY,const Transform& foundation,float foundationBaseY,float tolerance=0.055f);
 bool wallSupportedByWall(const Transform& upper,float upperBaseY,const Transform& lower,float lowerBaseY,float tolerance=0.055f);
+bool wallSegmentsConnectedAtSameLevel(const Transform& a,float baseYA,const Transform& b,float baseYB,float tolerance=0.08f);
 bool piecesOverlap3D(PieceType aType,const Transform& a,float aBaseY,PieceType bType,const Transform& b,float bBaseY,float clearance=0.015f);
 // Returns an edge-aligned yaw whose local +Z face points toward the builder.
 float wallYawFacingBuilder(float edgeYaw,float wallX,float wallZ,float builderX,float builderZ);
