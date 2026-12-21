@@ -521,6 +521,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
         {candidateSupportFoundation->x,candidateSupportFoundation->z,candidateSupportFoundation->yaw},candidateSupportFoundation->baseY,
         {old.x,old.z,old.yaw},old.baseY)&&wallMeetsFoundationCorner(candidateWall,old))continue;
     }
+    if(type==1&&old.type==1&&wallSegmentsConnectedAtSameLevel(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
     if(type==0&&old.type==0&&foundationsConnected(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
     if(type==1&&old.type==1&&candidateSupportFoundation){
      const BuiltPiece* oldSupportFoundation=nullptr;
@@ -1586,6 +1587,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
    bool validSupport=(p.type==1&&wallSupportedByFoundation(p,old))
        ||(old.type==1&&wallSupportedByFoundation(old,p))
        ||(p.type==1&&old.type==1&&wallSupportedByWall({p.x,p.z,p.yaw},p.baseY,{old.x,old.z,old.yaw},old.baseY))
+       ||(p.type==1&&old.type==1&&wallSegmentsConnectedAtSameLevel({p.x,p.z,p.yaw},p.baseY,{old.x,old.z,old.yaw},old.baseY))
        ||(p.type==0&&old.type==0&&foundationsConnected({p.x,p.z,p.yaw},p.baseY,{old.x,old.z,old.yaw},old.baseY));
    if(!validSupport&&p.type==1&&old.type==0){
     for(const std::size_t supportIndex:nearby){
@@ -1620,6 +1622,20 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   const int insertedCell=restoreCell(p.x,p.z);
   if(insertedCell>=0)restoreCells[static_cast<std::size_t>(insertedCell)].push_back(restored.size()-1);
   maxId=std::max(maxId,p.id);
+ }
+ // A saved wall must have a real foundation edge or a lower wall tier.
+ // Endpoint contact alone is a joint, not a load-bearing support.
+ for(const auto& wall:restored){
+  if(wall.type!=1)continue;
+  bool supported=false;
+  for(const auto& base:restored)if(base.type==0&&wallSupportedByFoundation(wall,base)){supported=true;break;}
+  if(!supported)for(const auto& lower:restored){
+   if(lower.type==1&&lower.id!=wall.id
+      &&wallSupportedByWall({wall.x,wall.z,wall.yaw},wall.baseY,{lower.x,lower.z,lower.yaw},lower.baseY)){
+    supported=true;break;
+   }
+  }
+  if(!supported)return JNI_FALSE;
  }
  // Stage replacement colliders before touching the live building set. If
  // any allocation fails, discard only staged colliders and keep the current
