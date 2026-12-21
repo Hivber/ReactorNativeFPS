@@ -1424,7 +1424,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   for(const auto& old:restored){
    using namespace reactor::building;
    const bool validSupport=(p.type==1&&wallSupportedByFoundation(p,old))
-       ||(old.type==1&&wallSupportedByFoundation(old,p));
+       ||(old.type==1&&wallSupportedByFoundation(old,p))
+       ||(p.type==0&&old.type==0&&foundationsConnected({p.x,p.z,p.yaw},p.baseY,{old.x,old.z,old.yaw},old.baseY));
    if(validSupport)continue;
    if(footprintsOverlap(makeFootprint(p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw}),makeFootprint(old.type==0?PieceType::Foundation:PieceType::Wall,{old.x,old.z,old.yaw}),0.015f))return JNI_FALSE;
   }
