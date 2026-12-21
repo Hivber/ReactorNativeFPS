@@ -860,7 +860,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         float[] marks = MainActivity.filamentBulletMarks();
         clearBulletDecals();
         if (marks == null) return;
-        int count = Math.min(5, marks.length / 7);
+        int count = Math.min(64, marks.length / 7);
         for (int i = 0; i < count; i++) {
             int at = i * 7;
             createBulletDecal(marks[at], marks[at + 1], marks[at + 2],
