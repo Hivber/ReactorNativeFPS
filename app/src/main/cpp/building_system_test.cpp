@@ -4,8 +4,8 @@
 #include <iostream>
 #include <string>
 using namespace reactor::building;
-namespace { enum class Mode{Flat,Slope,Step}; Mode mode=Mode::Flat;
-bool height(float x,float,float*out){if(!out)return false;if(mode==Mode::Flat)*out=0;else if(mode==Mode::Slope)*out=x*.30f;else *out=x>0?.5f:0;return true;} }
+namespace { enum class Mode{Flat,Slope,Step,SevereSlope}; Mode mode=Mode::Flat;
+bool height(float x,float,float*out){if(!out)return false;if(mode==Mode::Flat)*out=0;else if(mode==Mode::Slope)*out=x*.20f;else if(mode==Mode::SevereSlope)*out=x*.40f;else *out=x>0?.5f:0;return true;} }
 int main(){
  const PieceSpec&w=pieceSpec(PieceType::Wall);assert(std::fabs(w.length-3)<1e-5f&&std::fabs(w.height-3)<1e-5f&&std::fabs(w.depth-.30f)<1e-5f);
  Transform t{0,0,0};mode=Mode::Flat;auto flat=validateTerrain(PieceType::Wall,t,0.0f,height);assert(flat.code==PlacementCode::Valid&&flat.sampleCount==15);
@@ -13,6 +13,8 @@ int main(){
  mode=Mode::Step;auto step=validateTerrain(PieceType::Wall,t,0.0f,height);assert(step.code==PlacementCode::Valid&&step.sampleCount==15);
  auto floating=validateTerrain(PieceType::Foundation,t,1.0f,height);assert(floating.code==PlacementCode::MissingSupport);
  auto buried=validateTerrain(PieceType::Foundation,t,-1.0f,height);assert(buried.code==PlacementCode::MissingSupport);
+ mode=Mode::SevereSlope;auto steep=validateTerrain(PieceType::Foundation,t,0.0f,height);assert(steep.code==PlacementCode::TerrainTooUneven);
+ mode=Mode::Flat;auto highFloating=validateTerrain(PieceType::Foundation,t,0.8f,height);assert(highFloating.code==PlacementCode::MissingSupport);
  Footprint a{0,0,1.5f,.15f,0},touch{0,.30f,1.5f,.15f,0},gap{0,.36f,1.5f,.15f,0};
  // Regression: a 4x4 foundation grid must connect as one building network,
  // and every outside edge must accept a complete wall segment.
