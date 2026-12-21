@@ -342,7 +342,11 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    candidate.reason=4;
   }else{
    BuildingWallSocket socket{};
-   if(!resolveWallSocket(*support,hit.x,hit.z,buildingYawOffset,&socket)){
+   // The pointer ray selects the nearest edge socket. Bias a perfectly
+   // centered hit slightly toward the camera so the facing side wins ties.
+   const float biasedX=hit.x-direction.x*0.05f;
+   const float biasedZ=hit.z-direction.z*0.05f;
+   if(!resolveWallSocket(*support,biasedX,biasedZ,buildingYawOffset,&socket)){
     candidate.transform={support->x,support->z,support->yaw+buildingYawOffset};
     candidate.baseY=support->baseY+0.25f;
     candidate.reason=5;
@@ -350,6 +354,15 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     candidate.transform={socket.x,socket.z,socket.yaw};
     candidate.baseY=support->baseY+0.25f;
     candidate.supportId=support->id;
+    // A socket is single-occupancy: walls, doorways and future compatible
+    // edge pieces must not claim the same foundation edge twice.
+    for(const auto& old:builtPieces){
+     if(old.type!=1||old.id==candidate.supportId||!wallSupportedByFoundation(old,*support))continue;
+     const float dx=old.x-candidate.transform.x,dz=old.z-candidate.transform.z;
+     if(dx*dx+dz*dz<0.04f&&std::fabs(std::remainder(old.yaw-candidate.transform.yaw,1.57079632679f))<0.08f){
+      candidate.reason=9;break;
+     }
+    }
    }
   }
  }
@@ -360,6 +373,23 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   else{
    for(const auto& old:builtPieces){
     if(type==1&&old.id==candidate.supportId)continue;
+    // Perpendicular walls on adjacent edges of the same foundation meet at
+    // a legal shared corner. Their box colliders overlap only at that joint.
+    if(type==1&&old.type==1){
+     const BuiltPiece* sharedFoundation=nullptr;
+     for(const auto& base:builtPieces){
+      if(base.type!=0)continue;
+      if(base.id==candidate.supportId&&wallSupportedByFoundation(old,base)){
+       sharedFoundation=&base;break;
+      }
+     }
+     if(sharedFoundation){
+      const float c=std::cos(sharedFoundation->yaw),sn=std::sin(sharedFoundation->yaw);
+      const float dx=old.x-candidate.transform.x,dz=old.z-candidate.transform.z;
+      const float localX=dx*c+dz*sn,localZ=-dx*sn+dz*c;
+      if(std::fabs(std::fabs(localX)-1.5f)<0.08f&&std::fabs(std::fabs(localZ)-1.5f)<0.08f)continue;
+     }
+    }
     const PieceType oldType=old.type==0?PieceType::Foundation:PieceType::Wall;
     if(footprintsOverlap(footprint,makeFootprint(oldType,{old.x,old.z,old.yaw}),0.015f)){
      candidate.reason=6;break;
