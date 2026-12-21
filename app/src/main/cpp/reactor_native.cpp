@@ -1596,7 +1596,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  const auto colliderStart=PlacementClock::now();
  if(!physicsWorldAddBuildingBox(candidate.transform.x,candidate.baseY+halfY,
      candidate.transform.z,1.5f,halfY,halfZ,candidate.transform.yawRadians,0.92f,&collider)){
-  LOGE("Building placement collider creation failed type=%d candidate_ms=%.3f collider_ms=%.3f",
+  LOGI("Building placement collider creation failed type=%d candidate_ms=%.3f collider_ms=%.3f",
        type,candidateMs,elapsedMs(colliderStart));
   return JNI_FALSE;
  }
