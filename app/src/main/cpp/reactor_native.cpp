@@ -1650,7 +1650,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   for(const std::size_t index:supportCandidates){
    const auto& support=restored[index];if(support.id==wall.id)continue;
    if((support.type==0&&wallSupportedByFoundation(wall,support))
-      ||(support.type==1&&wallSupportedByWall({wall.x,wall.z,wall.yaw},wall.baseY,
+      ||(support.type==1&&reactor::building::wallSupportedByWall({wall.x,wall.z,wall.yaw},wall.baseY,
           {support.x,support.z,support.yaw},support.baseY))){supported=true;break;}
   }
   if(!supported)return JNI_FALSE;
