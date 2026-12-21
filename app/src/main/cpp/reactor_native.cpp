@@ -1635,7 +1635,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  }
  for(const auto& old:builtPieces){
   const float dx=old.x-x,dz=old.z-z;
-  if(old.type==type&&dx*dx+dz*dz<0.04f
+  if(old.type==type&&dx*dx+dz*dz<0.04f&&std::fabs(old.baseY-baseY)<0.10f
      &&std::fabs(std::remainder(old.yaw-yawRadians,1.57079632679f))<0.08f){
    physicsWorldRemoveBuilding(collider);
    return JNI_FALSE;
