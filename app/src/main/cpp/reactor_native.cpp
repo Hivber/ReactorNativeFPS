@@ -348,7 +348,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     candidate.baseY=support->baseY+0.25f;
     candidate.reason=5;
    }else{
-    candidate.transform={socket.x,socket.z,socket.yaw};
+    candidate.transform={socket.x,socket.z,socket.yawRadians};
     candidate.baseY=support->baseY+0.25f;
     candidate.supportId=support->id;
    }
