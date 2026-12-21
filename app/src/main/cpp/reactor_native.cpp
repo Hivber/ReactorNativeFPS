@@ -1519,7 +1519,9 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTargetProp(JNIEnv* env,jclass){
  jfloat values[13]={-1.f,0,0,0,0,0,0,0,0,0,0,0,0};size_t best;float distance;
  size_t dropIndex;float dropDistance;
- if(findTargetDrop(dropIndex,dropDistance)){
+ size_t bi=builtPieces.size();float bd=5.5f;V3 bp{};const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 ray{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};if(thirdPersonView){V3 cam{eye.x-ray.x*3.6f,eye.y+1.05f,eye.z-ray.z*3.6f};V3 tar{eye.x+ray.x*2.2f,eye.y+ray.y*1.45f,eye.z+ray.z*2.2f};ray=norm(sub(tar,cam));eye=cam;}for(size_t k=0;k<builtPieces.size();++k){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[k],eye,ray,bd,&d,&p)){bi=k;bd=d;bp=p;}}
+ if(bi<builtPieces.size()){const BuiltPiece& p=builtPieces[bi];values[0]=22.f;values[1]=p.x;values[2]=p.baseY+(p.type==0?.125f:1.5f);values[3]=p.z;values[4]=1.5f;values[5]=p.type==0?.125f:1.5f;values[6]=p.type==0?1.5f:.15f;values[7]=p.yaw;values[9]=p.health;values[10]=p.maxHealth;}
+ else if(findTargetDrop(dropIndex,dropDistance)){
   const AnimalDrop& drop=animalDrops[dropIndex];values[0]=20.f;values[1]=drop.x;values[2]=landscapeHeight(drop.x,drop.z)+.28f;values[3]=drop.z;
   values[4]=.48f;values[5]=.48f;values[6]=.48f;values[8]=0.f;
  }else if(findTargetProp(best,distance)){
