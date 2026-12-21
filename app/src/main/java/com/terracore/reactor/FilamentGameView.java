@@ -1179,6 +1179,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                         0.22f-center[0]*scale,-0.27f-center[1]*scale,-0.54f-center[2]*scale,1
                 };
             }
+            if (tool == 1) {
+                // After the 180-degree flip, rotate the axe 45 degrees to the right around its local up axis.
+                android.opengl.Matrix.rotateM(toolTransform, 0, 45.0f, 0.0f, 1.0f, 0.0f);
+            }
             engine.getTransformManager().setTransform(root, toolTransform);
             System.arraycopy(toolTransform, 0, stoneToolBaseTransforms[tool], 0, 16);
             disableShadowsForEntities(instance.getEntities());
