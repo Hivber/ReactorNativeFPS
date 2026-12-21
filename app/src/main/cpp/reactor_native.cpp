@@ -307,7 +307,7 @@ static std::mutex buildingMutex;
 static bool raycastBuiltPiece(const BuiltPiece& p,const V3& o,const V3& d,float maxD,float* distance,V3* point){
  if(!distance||!point||maxD<=0.f)return false;const float c=cosf(p.yaw),sn=sinf(p.yaw),dx=o.x-p.x,dz=o.z-p.z;
  const float ro[3]={dx*c+dz*sn,o.y,-dx*sn+dz*c},rd[3]={d.x*c+d.z*sn,d.y,-d.x*sn+d.z*c};
- const float hy=p.type==0?.125f:1.5f,hz=p.type==0?1.5f:.15f,mn[3]={-1.5f,p.baseY,-hz},mx[3]={1.5f,p.baseY+2.f*hy,hz};
+ const float hy=p.type==0?.25f:1.5f,hz=p.type==0?1.5f:.15f,mn[3]={-1.5f,p.baseY,-hz},mx[3]={1.5f,p.baseY+2.f*hy,hz};
  float lo=0.f,hi=maxD;for(int a=0;a<3;a++){if(fabsf(rd[a])<1e-7f){if(ro[a]<mn[a]||ro[a]>mx[a])return false;continue;}float x=(mn[a]-ro[a])/rd[a],y=(mx[a]-ro[a])/rd[a];if(x>y)std::swap(x,y);lo=std::max(lo,x);hi=std::min(hi,y);if(lo>hi)return false;}
  float t=lo>.02f?lo:hi;if(t<=.02f||t>maxD)return false;*distance=t;*point={o.x+d.x*t,o.y+d.y*t,o.z+d.z*t};return true;
 }
@@ -547,11 +547,11 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    const float biasedZ=hit.z-direction.z*0.05f;
    if(!resolveWallSocket(*support,biasedX,biasedZ,buildingYawOffset,&socket)){
      candidate.transform={support->x,support->z,support->yaw+buildingYawOffset};
-     candidate.baseY=support->baseY+0.25f;
+     candidate.baseY=support->baseY+0.5f;
      candidate.reason=5;
     }else{
      candidate.transform={socket.x,socket.z,wallYawFacingPlayer(socket)};
-     candidate.baseY=support->baseY+0.25f;
+     candidate.baseY=support->baseY+0.5f;
      candidate.supportId=support->id;
      for(const std::size_t oldIndex:nearbyPieces){
       const auto& old=builtPieces[oldIndex];
@@ -1330,7 +1330,7 @@ static void rebuildJoltWorld(){
  {
   std::lock_guard<std::mutex> lock(buildingMutex);
   for(auto& piece:builtPieces){
-   const float hy=piece.type==0?.125f:1.5f,hz=piece.type==0?1.5f:.15f;
+   const float hy=piece.type==0?.25f:1.5f,hz=piece.type==0?1.5f:.15f;
    if(!physicsWorldAddBuildingBox(piece.x,piece.baseY+hy,piece.z,1.5f,hy,hz,piece.yaw,.92f,&piece.collider))
     LOGI("ERROR failed to recreate player building collider: id=%u",piece.id);
   }
@@ -1621,7 +1621,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
        type,candidate.reason,candidateMs,elapsedMs(requestStart));
   return JNI_FALSE;
  }
- const float halfY=type==0?0.125f:1.5f,halfZ=type==0?1.5f:0.15f;
+ const float halfY=type==0?0.25f:1.5f,halfZ=type==0?1.5f:0.15f;
  std::uint32_t collider=0;
  const auto colliderStart=PlacementClock::now();
  if(!physicsWorldAddBuildingBox(candidate.transform.x,candidate.baseY+halfY,
@@ -1652,7 +1652,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  // The placement transform is captured on the render thread from the visible preview.
  // Create the Jolt body before taking buildingMutex so frame-state polling never waits
  // behind physics broad-phase work.
- const float halfY=type==0?0.125f:1.5f,halfZ=type==0?1.5f:0.15f;
+ const float halfY=type==0?0.25f:1.5f,halfZ=type==0?1.5f:0.15f;
  std::uint32_t collider=0;
  if(!physicsWorldAddBuildingBox(x,baseY+halfY,z,1.5f,halfY,halfZ,yawRadians,0.92f,&collider))return JNI_FALSE;
  std::lock_guard<std::mutex> lock(buildingMutex);
@@ -1792,7 +1792,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  // world intact.
  std::vector<BuiltPiece> replacement;replacement.reserve(restored.size());
  for(auto& p:restored){
-  const float hy=p.type==0?.125f:1.5f,hz=p.type==0?1.5f:.15f;uint32_t handle=0;
+  const float hy=p.type==0?.25f:1.5f,hz=p.type==0?1.5f:.15f;uint32_t handle=0;
   if(!physicsWorldAddBuildingBox(p.x,p.baseY+hy,p.z,1.5f,hy,hz,p.yaw,.92f,&handle)){
    for(auto& made:replacement)if(made.collider)physicsWorldRemoveBuilding(made.collider);
    return JNI_FALSE;
@@ -1887,8 +1887,8 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  }
  if(hasCandidateBuilding){
   const BuiltPiece& p=targetBuilding;
-  values[0]=22.f;values[1]=p.x;values[2]=p.baseY+(p.type==0?.125f:1.5f);
-  values[3]=p.z;values[4]=1.5f;values[5]=p.type==0?.125f:1.5f;
+  values[0]=22.f;values[1]=p.x;values[2]=p.baseY+(p.type==0?.25f:1.5f);
+  values[3]=p.z;values[4]=1.5f;values[5]=p.type==0?.25f:1.5f;
   values[6]=p.type==0?1.5f:.15f;values[7]=p.yaw;
   values[9]=p.health;values[10]=p.maxHealth;hasBuilding=true;
  }
@@ -1971,7 +1971,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
  if(!physicsWorldInit()){LOGI("Jolt physics initialization failed; using fallback movement");return;}
  std::lock_guard<std::mutex> lock(buildingMutex);
  for(auto& piece:builtPieces){
-  const float hy=piece.type==0?.125f:1.5f,hz=piece.type==0?1.5f:.15f;piece.collider=0;
+  const float hy=piece.type==0?.25f:1.5f,hz=piece.type==0?1.5f:.15f;piece.collider=0;
   if(!physicsWorldAddBuildingBox(piece.x,piece.baseY+hy,piece.z,1.5f,hy,hz,piece.yaw,.92f,&piece.collider))
    LOGI("ERROR failed to restore building collider after terrain physics rebuild: id=%u",piece.id);
  }
