@@ -126,6 +126,13 @@ bool wallSupportedByFoundation(const Transform& wall,float wallBaseY,const Trans
  const bool aligned=std::fabs(std::remainder(wall.yawRadians-expectedYaw,kPi))<=tolerance;
  return (onX||onZ)&&aligned&&std::fabs(wallBaseY-(foundationBaseY+0.25f))<=tolerance;
 }
+float wallYawFacingBuilder(float edgeYaw,float wallX,float wallZ,float builderX,float builderZ){
+ if(!std::isfinite(edgeYaw)||!std::isfinite(wallX)||!std::isfinite(wallZ)
+    ||!std::isfinite(builderX)||!std::isfinite(builderZ))return edgeYaw;
+ const float nx=-std::sin(edgeYaw),nz=std::cos(edgeYaw);
+ const float towardX=builderX-wallX,towardZ=builderZ-wallZ;
+ return edgeYaw+((towardX*nx+towardZ*nz)<0.0f?kPi:0.0f);
+}
 bool footprintsOverlap(const Footprint&a,const Footprint&b,float clearance){
  if(!finiteFootprint(a)||!finiteFootprint(b)||!std::isfinite(clearance)||clearance<0)return false;
  const auto aa=axes(a.yawRadians),ba=axes(b.yawRadians);
