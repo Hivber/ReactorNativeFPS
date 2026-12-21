@@ -724,8 +724,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         int[] state = MainActivity.filamentBuildingState();
         if (state == null || state.length < 3 || state[0] != 0x52425531
                 || state[1] != 3 || state[2] < 0 || state.length != 3 + state[2] * 9) return;
-        if (lastBuildingState != null && Arrays.equals(lastBuildingState, state)) return;
-        lastBuildingState = state.clone();
+        // A state snapshot is not considered rendered merely because it was read.
+        // If material setup or a transient Filament buffer upload failed, retry the
+        // missing entity on the next poll instead of caching an invisible building.
+        if (lastBuildingState != null && Arrays.equals(lastBuildingState, state)) {
+            boolean allEntitiesPresent = true;
+            for (int i = 0, at = 3; i < state[2]; i++, at += 9) {
+                if (state[at] > 0 && !buildingRenders.containsKey(state[at])) {
+                    allEntitiesPresent = false;
+                    break;
+                }
+            }
+            if (allEntitiesPresent) return;
+        }
 
         // Reconcile by stable piece ID. Placing one new foundation must not tear down
         // and re-upload every existing building mesh on the Filament render thread.
@@ -739,7 +750,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
 
         if (stoneBuildingMaterialInstance == null) {
-            Log.e(TAG, "Stone building geometry is retained but material is unavailable");
+            Log.e(TAG, "Stone building geometry is retained but material is unavailable; retrying on next poll");
             return;
         }
         for (int i = 0, at = 3; i < state[2]; i++, at += 9) {
@@ -754,6 +765,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 createStoneBuildingRender(id, type, x, z, yaw, baseY);
             }
         }
+        // Cache only after attempting all currently missing building entities.
+        // Failed mesh creation remains detectable because its ID is absent above.
+        lastBuildingState = state.clone();
     }
 
     private void createStoneBuildingRender(int id, int type, float x, float z, float yaw, float baseY) {
