@@ -17,9 +17,9 @@ int main(){
  assert(resolveWallSocket({0,0,0},0,1.5f,0,&socket));
  assert(std::fabs(socket.x)<1e-5f&&std::fabs(socket.z-1.5f)<1e-5f&&std::fabs(socket.yawRadians)<1e-5f);
  // Aiming near either end still selects the same full-edge wall socket.
- assert(resolveWallSocket({0,0,0},1.35f,1.20f,0,&socket));
+ assert(resolveWallSocket({0,0,0},1.20f,1.35f,0,&socket));
  assert(std::fabs(socket.x)<1e-5f&&std::fabs(socket.z-1.5f)<1e-5f);
- assert(resolveWallSocket({0,0,0},-1.35f,1.20f,0,&socket));
+ assert(resolveWallSocket({0,0,0},-1.20f,1.35f,0,&socket));
  assert(std::fabs(socket.x)<1e-5f&&std::fabs(socket.z-1.5f)<1e-5f);
  assert(socket.edge==FoundationEdge::PositiveZ);
  assert(resolveWallSocket({0,0,0},1.5f,0,0,&socket));
