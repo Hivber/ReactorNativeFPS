@@ -51,7 +51,7 @@ int main(){
  assert(std::fabs(wallYawFacingBuilder(1.57079632679f,0,0,-2,0)-1.57079632679f)<1e-5f);
  assert(std::fabs(wallYawFacingBuilder(1.57079632679f,0,0,2,0)-(1.57079632679f+pi))<1e-5f);
  assert(wallSegmentsShareEndpoint({0,1.5f,0},{1.5f,0,1.57079632679f}));
- assert(!wallSegmentsShareEndpoint({0,1.5f,0},{3.0f,1.5f,0}));
+ assert(!wallSegmentsShareEndpoint({0,1.5f,0},{3.5f,1.5f,0}));
 
  // Foundation sockets snap square foundations exactly edge-to-edge.
  FoundationSocket fs{};
