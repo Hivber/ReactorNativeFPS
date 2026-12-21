@@ -160,6 +160,20 @@ float wallYawFacingBuilder(float edgeYaw,float wallX,float wallZ,float builderX,
  const float towardX=builderX-wallX,towardZ=builderZ-wallZ;
  return edgeYaw+((towardX*nx+towardZ*nz)<0.0f?kPi:0.0f);
 }
+bool wallSegmentsShareEndpoint(const Transform&a,const Transform&b,float tolerance){
+ if(!std::isfinite(a.x)||!std::isfinite(a.z)||!std::isfinite(a.yawRadians)
+    ||!std::isfinite(b.x)||!std::isfinite(b.z)||!std::isfinite(b.yawRadians)
+    ||!std::isfinite(tolerance)||tolerance<=0.0f)return false;
+ for(int ea=-1;ea<=1;ea+=2)for(int eb=-1;eb<=1;eb+=2){
+  const float ax=a.x+static_cast<float>(ea)*1.5f*std::cos(a.yawRadians);
+  const float az=a.z+static_cast<float>(ea)*1.5f*std::sin(a.yawRadians);
+  const float bx=b.x+static_cast<float>(eb)*1.5f*std::cos(b.yawRadians);
+  const float bz=b.z+static_cast<float>(eb)*1.5f*std::sin(b.yawRadians);
+  const float dx=ax-bx,dz=az-bz;
+  if(dx*dx+dz*dz<=tolerance*tolerance)return true;
+ }
+ return false;
+}
 bool footprintsOverlap(const Footprint&a,const Footprint&b,float clearance){
  if(!finiteFootprint(a)||!finiteFootprint(b)||!std::isfinite(clearance)||clearance<0)return false;
  const auto aa=axes(a.yawRadians),ba=axes(b.yawRadians);
