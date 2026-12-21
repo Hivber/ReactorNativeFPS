@@ -1576,20 +1576,43 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_0
  return out;
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePlaceBuilding(JNIEnv*,jclass,jint type){
+ using PlacementClock=std::chrono::steady_clock;
+ const auto requestStart=PlacementClock::now();
+ auto elapsedMs=[](PlacementClock::time_point start)->double{
+  return std::chrono::duration<double,std::milli>(PlacementClock::now()-start).count();
+ };
  if(type<0||type>1)return JNI_FALSE;
  std::lock_guard<std::mutex> lock(buildingMutex);
+ const auto candidateStart=PlacementClock::now();
  const BuildingPlacementCandidate candidate=calculateBuildingPlacement(type);
- if(!candidate.valid)return JNI_FALSE;
+ const double candidateMs=elapsedMs(candidateStart);
+ if(!candidate.valid){
+  LOGI("Building placement rejected type=%d reason=%d candidate_ms=%.3f total_ms=%.3f",
+       type,candidate.reason,candidateMs,elapsedMs(requestStart));
+  return JNI_FALSE;
+ }
  const float halfY=type==0?0.125f:1.5f,halfZ=type==0?1.5f:0.15f;
  std::uint32_t collider=0;
+ const auto colliderStart=PlacementClock::now();
  if(!physicsWorldAddBuildingBox(candidate.transform.x,candidate.baseY+halfY,
-     candidate.transform.z,1.5f,halfY,halfZ,candidate.transform.yawRadians,0.92f,&collider))return JNI_FALSE;
+     candidate.transform.z,1.5f,halfY,halfZ,candidate.transform.yawRadians,0.92f,&collider)){
+  LOGE("Building placement collider creation failed type=%d candidate_ms=%.3f collider_ms=%.3f",
+       type,candidateMs,elapsedMs(colliderStart));
+  return JNI_FALSE;
+ }
+ const double colliderMs=elapsedMs(colliderStart);
+ const auto stateStart=PlacementClock::now();
  BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(piece.id==0)piece.id=nextBuiltPieceId++;
  piece.type=type;piece.materialTier=2;piece.maxHealth=kBuildingMaterialProfiles[piece.materialTier].maxHealth;piece.health=piece.maxHealth;piece.x=candidate.transform.x;piece.z=candidate.transform.z;
  piece.yaw=candidate.transform.yawRadians;piece.baseY=candidate.baseY;piece.collider=collider;
  builtPieces.push_back(piece);
  invalidateBuildingSpatialIndex();
+ const double stateMs=elapsedMs(stateStart);
+ const auto networkStart=PlacementClock::now();
  rebuildBuildingNetworkIds();
+ const double networkMs=elapsedMs(networkStart);
+ LOGI("Building placement timing id=%u type=%d pieces=%zu candidate_ms=%.3f collider_ms=%.3f state_ms=%.3f network_ms=%.3f total_ms=%.3f",
+      piece.id,piece.type,builtPieces.size(),candidateMs,colliderMs,stateMs,networkMs,elapsedMs(requestStart));
  LOGI("Building placement confirmed id=%u type=%d support=%u x=%.2f y=%.2f z=%.2f yaw=%.3f",
       piece.id,piece.type,candidate.supportId,piece.x,piece.baseY,piece.z,piece.yaw);
  return JNI_TRUE;
