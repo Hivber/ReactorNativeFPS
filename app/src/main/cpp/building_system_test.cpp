@@ -34,6 +34,16 @@ int main(){
   if(x==3){assert(wallSupportedByFoundation({foundation.x+1.5f,foundation.z,1.5707963f},.25f,foundation,baseY));++perimeterWalls;}
  }
  assert(perimeterWalls==16);
+ // A 32x32 base remains one connected component without a quadratic all-pairs scan.
+ std::vector<NetworkPiece> largeGrid;
+ largeGrid.reserve(1024);
+ for(int z=0;z<32;++z)for(int x=0;x<32;++x){
+  const auto id=static_cast<std::uint32_t>(1+z*32+x);
+  largeGrid.push_back({id,PieceType::Foundation,{x*3.0f,z*3.0f,0.0f},0.0f});
+ }
+ const auto largeComponents=buildNetworkComponentIds(largeGrid.data(),largeGrid.size());
+ assert(largeComponents.size()==1024);
+ for(const auto id:largeComponents)assert(id==1);
  // Wall preview face points toward the builder on all four edges; camera yaw is absent.
  const float pi=3.14159265358979323846f;
  assert(std::fabs(wallYawFacingBuilder(0,0,0,0,2)-0)<1e-5f);
