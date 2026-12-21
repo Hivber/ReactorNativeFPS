@@ -2,7 +2,8 @@
     <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="true"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
-    <application android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application android:name=".ReactorApplication" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
         android:label="反应堆：隔离区" android:hasCode="true"
         android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".FilamentPreviewActivity" android:screenOrientation="landscape" android:exported="false" />
