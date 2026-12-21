@@ -66,10 +66,12 @@ struct PhysicsState {
 };
 PhysicsState gPhysics;
 // Exclusive access protects PhysicsSystem lifetime and bulk world mutations.
-// CharacterVirtual movement and one building insertion may share the world:
-// Jolt 5.7.0 locking BodyInterface / BroadPhase synchronize body and query access.
-// Mutable character state and the building-handle registry remain separately serialized.
+// CharacterVirtual::ExtendedUpdate and building-body insertion must not overlap:
+// both operate on the same PhysicsSystem / broad phase, and Jolt's internal locks
+// do not make the complete CharacterVirtual update transaction externally atomic.
+// Keep their shared-world operations serialized while retaining the lifecycle lock.
 std::shared_mutex gPhysicsMutex;
+std::mutex gPhysicsStepMutex;
 std::mutex gCharacterMutex;
 std::mutex gBuildingBodiesMutex;
 bool gJumpImpulseActive = false;
@@ -162,6 +164,8 @@ bool physicsWorldAddBuildingBox(float cx, float cy, float cz,
                                 float yawRadians, float friction,
                                 std::uint32_t* outHandle) {
     std::shared_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
+    // Serialize broad-phase body insertion against CharacterVirtual::ExtendedUpdate.
+    std::lock_guard<std::mutex> physicsStepLock(gPhysicsStepMutex);
     std::lock_guard<std::mutex> buildingBodiesLock(gBuildingBodiesMutex);
     if (!gPhysics.initialized || !gPhysics.system || !outHandle) return false;
     if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz) ||
@@ -286,6 +290,9 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
                                float deltaTime, float* outX, float* outFeetY,
                                float* outZ, bool* outGrounded) {
     std::shared_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
+    // Keep the full virtual-character query/update transaction exclusive with
+    // asynchronous building-body insertion into the same Jolt world.
+    std::lock_guard<std::mutex> physicsStepLock(gPhysicsStepMutex);
     std::lock_guard<std::mutex> characterLock(gCharacterMutex);
     if (!gPhysics.character || !gPhysics.system || !gPhysics.tempAllocator ||
         !outX || !outFeetY || !outZ || !outGrounded) return false;
