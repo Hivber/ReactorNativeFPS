@@ -322,7 +322,8 @@ jobs:
             printf '%s\\n' "${unexpected_tree_assets[@]}"
             exit 1
           fi
-          echo "All packaged tree models match the three approved source assets."          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
+          echo "All packaged tree models match the three approved source assets."
+          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
           echo "HDRI source and Filament IBL/skybox packaging verification passed."
