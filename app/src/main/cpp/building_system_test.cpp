@@ -84,12 +84,13 @@ int main(){
   {2,PieceType::Foundation,{0,3,0},0},
   {3,PieceType::Wall,{0,1.5f,0},0.25f},
   {4,PieceType::Foundation,{3,3,1.5707963f},0},
-  {5,PieceType::Foundation,{0,6.2f,0},0}
+  {5,PieceType::Foundation,{0,6.2f,0},0},
+  {6,PieceType::Wall,{0,1.5f,0},3.25f}
  };
- auto components=buildNetworkComponentIds(network,5);
- assert(components.size()==5);
+ auto components=buildNetworkComponentIds(network,6);
+ assert(components.size()==6);
  assert(components[0]==1&&components[1]==1&&components[2]==1&&components[3]==1);
- assert(components[4]==5);
+ assert(components[4]==5&&components[5]==1);
  NetworkPiece invalid[]={{0,PieceType::Foundation,{0,0,0},0}};
  assert(buildNetworkComponentIds(invalid,1)[0]==0);
  // Four perimeter sockets must be exactly on the foundation boundary and oriented along the edge.
@@ -122,6 +123,12 @@ int main(){
  assert(std::fabs(hx-4)<1e-4f&&std::fabs(hz+2)<1e-4f&&std::fabs(hy-1.25f)<1e-4f);
  assert(wallSupportedByFoundation({0,1.5f,0},0.25f,{0,0,0},0));
  assert(!wallSupportedByFoundation({0.8f,1.5f,0},0.25f,{0,0,0},0));
+ // A second wall tier must sit directly on the lower wall, with a 3 m rise.
+ assert(wallSupportedByWall({0,1.5f,3.25f},{0,1.5f,0.25f},{0,1.5f,0}));
+ assert(!wallSupportedByWall({0,1.5f,3.10f},{0,1.5f,0.25f},{0,1.5f,0}));
+ assert(!wallSupportedByWall({0.2f,1.5f,3.25f},{0,1.5f,0.25f},{0,1.5f,0}));
+ assert(!piecesOverlap3D(PieceType::Wall,{0,1.5f,0},3.25f,PieceType::Wall,{0,1.5f,0},0.25f));
+ assert(piecesOverlap3D(PieceType::Wall,{0,1.5f,0},3.20f,PieceType::Wall,{0,1.5f,0},0.25f));
  assert(!wallSupportedByFoundation({0,1.5f,0.4f},0.25f,{0,0,0},0));
  assert(wallSupportedByFoundation({1.5f,0,1.5707963f},0.25f,{0,0,0},0));
  assert(!wallSupportedByFoundation({0,1.66f,0},0.25f,{0,0,0},0));
