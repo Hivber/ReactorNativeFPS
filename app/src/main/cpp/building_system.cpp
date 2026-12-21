@@ -27,6 +27,29 @@ const char* materialTierName(MaterialTier tier){
 }
 bool isValidMaterialTier(MaterialTier tier){return static_cast<std::uint8_t>(tier)<=static_cast<std::uint8_t>(MaterialTier::DiamondComposite);}
 Footprint makeFootprint(PieceType type,const Transform&t){const PieceSpec&s=pieceSpec(type);return {t.x,t.z,s.length*.5f,s.depth*.5f,t.yawRadians};}
+bool resolveFoundationSocket(const Transform& foundation,float targetX,float targetZ,int quarterTurns,FoundationSocket* out){
+ if(!out||!std::isfinite(foundation.x)||!std::isfinite(foundation.z)||!std::isfinite(foundation.yawRadians)||!std::isfinite(targetX)||!std::isfinite(targetZ))return false;
+ constexpr float three=3.0f,quarterPi=1.57079632679489661923f;
+ const float c=std::cos(foundation.yawRadians),s=std::sin(foundation.yawRadians);
+ const float dx=targetX-foundation.x,dz=targetZ-foundation.z;
+ const float lx=dx*c+dz*s,lz=-dx*s+dz*c;
+ int side=(std::fabs(lx)>std::fabs(lz))?(lx>=0?1:3):(lz>=0?0:2);
+ side=(side+(quarterTurns%4)+4)%4;
+ float ox=0,oz=0;
+ if(side==0)oz=three;else if(side==1)ox=three;else if(side==2)oz=-three;else ox=-three;
+ out->x=foundation.x+ox*c-oz*s;out->z=foundation.z+ox*s+oz*c;
+ out->yawRadians=foundation.yawRadians+static_cast<float>(quarterTurns)*quarterPi;
+ out->edge=static_cast<FoundationEdge>(side);return true;
+}
+bool foundationsConnected(const Transform&a,float baseYA,const Transform&b,float baseYB,float tolerance){
+ if(!std::isfinite(a.x)||!std::isfinite(a.z)||!std::isfinite(a.yawRadians)||!std::isfinite(baseYA)||!std::isfinite(b.x)||!std::isfinite(b.z)||!std::isfinite(b.yawRadians)||!std::isfinite(baseYB)||!std::isfinite(tolerance)||tolerance<=0)return false;
+ constexpr float halfPi=1.57079632679489661923f;
+ if(std::fabs(std::remainder(a.yawRadians-b.yawRadians,halfPi))>tolerance||std::fabs(baseYA-baseYB)>tolerance)return false;
+ const float c=std::cos(a.yawRadians),s=std::sin(a.yawRadians),dx=b.x-a.x,dz=b.z-a.z;
+ const float lx=dx*c+dz*s,lz=-dx*s+dz*c;
+ return (std::fabs(std::fabs(lx)-3.0f)<=tolerance&&std::fabs(lz)<=tolerance)
+     ||(std::fabs(std::fabs(lz)-3.0f)<=tolerance&&std::fabs(lx)<=tolerance);
+}
 bool resolveWallSocket(const Transform& foundation,float targetX,float targetZ,int quarterTurns,WallSocket* out,float maxSnapDistance){
  if(!out||!std::isfinite(foundation.x)||!std::isfinite(foundation.z)||!std::isfinite(foundation.yawRadians)
     ||!std::isfinite(targetX)||!std::isfinite(targetZ)||!std::isfinite(maxSnapDistance)||maxSnapDistance<=0)return false;

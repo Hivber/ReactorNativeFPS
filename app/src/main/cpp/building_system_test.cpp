@@ -12,6 +12,16 @@ int main(){
  mode=Mode::Slope;auto slope=validateTerrain(PieceType::Wall,t,height);assert(slope.code==PlacementCode::TerrainTooSteep||slope.code==PlacementCode::TerrainTooUneven);
  mode=Mode::Step;assert(validateTerrain(PieceType::Wall,t,height).code==PlacementCode::TerrainTooUneven);
  Footprint a{0,0,1.5f,.15f,0},touch{0,.30f,1.5f,.15f,0},gap{0,.36f,1.5f,.15f,0};
+ // Foundation sockets snap square foundations exactly edge-to-edge.
+ FoundationSocket fs{};
+ assert(resolveFoundationSocket({0,0,0},0,1.5f,0,&fs));
+ assert(std::fabs(fs.x)<1e-5f&&std::fabs(fs.z-3.0f)<1e-5f);
+ assert(resolveFoundationSocket({0,0,0},1.5f,0,0,&fs));
+ assert(std::fabs(fs.x-3.0f)<1e-5f&&std::fabs(fs.z)<1e-5f);
+ assert(foundationsConnected({0,0,0},0,{0,3,0},0));
+ assert(foundationsConnected({0,0,0},0,{3,0,1.5707963f},0));
+ assert(!foundationsConnected({0,0,0},0,{3,0.3f,0},0));
+ assert(!foundationsConnected({0,0,0},0,{3,0,0},0.2f));
  // Four perimeter sockets must be exactly on the foundation boundary and oriented along the edge.
  WallSocket socket{};
  assert(resolveWallSocket({0,0,0},0,1.5f,0,&socket));

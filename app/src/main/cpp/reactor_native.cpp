@@ -316,13 +316,28 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
  if(type<0||type>1){candidate.reason=8;return candidate;}
  if(playerHealth<=0||!physicsWorldReady()){candidate.reason=7;return candidate;}
  if(type==0){
-  V3 hit{};
-  if(!raycastBuildingTerrain(origin,direction,8.0f,&hit))candidate.reason=1;
-  else{
-   candidate.transform={hit.x,hit.z,yaw+buildingYawOffset};
-   const TerrainResult terrain=validateTerrain(PieceType::Foundation,candidate.transform,buildingHeightQuery);
-   if(terrain.code!=PlacementCode::Valid)candidate.reason=2;
-   else candidate.baseY=(terrain.minHeight+terrain.maxHeight)*0.5f;
+  const BuiltPiece* support=nullptr;V3 foundationHit{};float nearest=8.0f;
+  for(const auto& piece:builtPieces){
+   if(piece.type!=0)continue;
+   V3 point{};float distance=0.0f;
+   if(raycastFoundation(piece,origin,direction,8.0f,&point,&distance)&&distance<nearest){
+    support=&piece;foundationHit=point;nearest=distance;
+   }
+  }
+  if(support){
+   FoundationSocket socket{};
+   if(!resolveFoundationSocket({support->x,support->z,support->yaw},foundationHit.x,foundationHit.z,
+       static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f)),&socket))candidate.reason=5;
+   else{candidate.transform={socket.x,socket.z,socket.yawRadians};candidate.baseY=support->baseY;candidate.supportId=support->id;}
+  }else{
+   V3 hit{};
+   if(!raycastBuildingTerrain(origin,direction,8.0f,&hit))candidate.reason=1;
+   else{
+    candidate.transform={hit.x,hit.z,yaw+buildingYawOffset};
+    const TerrainResult terrain=validateTerrain(PieceType::Foundation,candidate.transform,buildingHeightQuery);
+    if(terrain.code!=PlacementCode::Valid)candidate.reason=2;
+    else candidate.baseY=(terrain.minHeight+terrain.maxHeight)*0.5f;
+   }
   }
  }else{
   const BuiltPiece* support=nullptr;V3 hit{};float nearest=8.0f;
@@ -372,7 +387,8 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   if(!footprintInsideWorld(footprint))candidate.reason=3;
   else{
    for(const auto& old:builtPieces){
-    if(type==1&&old.id==candidate.supportId)continue;
+    if(old.id==candidate.supportId)continue;
+    if(type==0&&old.type==0&&foundationsConnected(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
     // Perpendicular walls on adjacent edges of the same foundation meet at
     // a legal shared corner. Their box colliders overlap only at that joint.
     if(type==1&&old.type==1){
