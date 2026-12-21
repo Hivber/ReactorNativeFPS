@@ -26,6 +26,8 @@ Footprint makeFootprint(PieceType type,const Transform& transform);
 bool resolveWallSocket(const Transform& foundation,float targetX,float targetZ,int quarterTurns,WallSocket* out,float maxSnapDistance=2.45f);
 bool rayIntersectFoundation(const Transform&,float,float,float,float,float,float,float,float,float*,float*,float*,float*);
 bool wallSupportedByFoundation(const Transform& wall,float wallBaseY,const Transform& foundation,float foundationBaseY,float tolerance=0.055f);
+// Returns an edge-aligned yaw whose local +Z face points toward the builder.
+float wallYawFacingBuilder(float edgeYaw,float wallX,float wallZ,float builderX,float builderZ);
 bool footprintsOverlap(const Footprint& a,const Footprint& b,float clearance=0.0f);
 bool footprintIntersectsZone(const Footprint& footprint,const MonumentZone& zone);
 bool footprintInsideWorld(const Footprint& footprint,float worldMin=-98.0f,float worldMax=98.0f);
