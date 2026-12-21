@@ -254,6 +254,15 @@ static std::vector<WorldProp> worldProps;
 struct BuiltPiece {
  uint32_t id=0; int type=0; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; float health=500.f,maxHealth=500.f; uint32_t collider=0; uint32_t networkId=0;
 };
+static std::vector<BuiltPiece> builtPieces;
+static void rebuildBuildingNetworkIds(){
+ using namespace reactor::building;
+ std::vector<NetworkPiece> nodes;nodes.reserve(builtPieces.size());
+ for(const auto&p:builtPieces)nodes.push_back({p.id,p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw},p.baseY});
+ const auto ids=buildNetworkComponentIds(nodes.data(),nodes.size());
+ for(std::size_t i=0;i<builtPieces.size()&&i<ids.size();++i)builtPieces[i].networkId=ids[i];
+}
+static void pushCombatEvent(int kind,int damage,float x,float y,float z);
 static bool raycastBuiltPiece(const BuiltPiece& p,const V3& o,const V3& d,float maxD,float* distance,V3* point){
  if(!distance||!point||maxD<=0.f)return false;const float c=cosf(p.yaw),sn=sinf(p.yaw),dx=o.x-p.x,dz=o.z-p.z;
  const float ro[3]={dx*c+dz*sn,o.y,-dx*sn+dz*c},rd[3]={d.x*c+d.z*sn,d.y,-d.x*sn+d.z*c};
@@ -268,14 +277,7 @@ static bool tryDamageBuiltPiece(float maxD,float damage){
  if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
  if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));rebuildBuildingNetworkIds();}return true;
 }
-static std::vector<BuiltPiece> builtPieces;
-static void rebuildBuildingNetworkIds(){
- using namespace reactor::building;
- std::vector<NetworkPiece> nodes;nodes.reserve(builtPieces.size());
- for(const auto&p:builtPieces)nodes.push_back({p.id,p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw},p.baseY});
- const auto ids=buildNetworkComponentIds(nodes.data(),nodes.size());
- for(std::size_t i=0;i<builtPieces.size()&&i<ids.size();++i)builtPieces[i].networkId=ids[i];
-}
+
 static std::mutex buildingMutex;
 static uint32_t nextBuiltPieceId=1;
 static float buildingYawOffset=0.0f;
@@ -361,7 +363,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     candidate.transform={hit.x,hit.z,buildingPreviewBaseYaw+buildingYawOffset};
     const TerrainResult terrain=validateTerrain(PieceType::Foundation,candidate.transform,buildingHeightQuery);
     if(terrain.code!=PlacementCode::Valid)candidate.reason=2;
-    else candidate.baseY=(terrain.minHeight+terrain.maxHeight)*0.5f;
+    else candidate.baseY=hit.y;
    }
   }
  }else{
