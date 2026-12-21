@@ -307,6 +307,22 @@ static bool wallSupportedByFoundation(const BuiltPiece& wall,const BuiltPiece& f
      {wall.x,wall.z,wall.yaw},wall.baseY,
      {foundation.x,foundation.z,foundation.yaw},foundation.baseY);
 }
+// A wall on one foundation may terminate exactly at a corner of a
+// neighboring, edge-connected foundation. The small box overlap at that
+// shared corner is a legal joint, not a placement obstruction.
+static bool wallMeetsFoundationCorner(const BuiltPiece& wall,const BuiltPiece& foundation){
+ if(wall.type!=1||foundation.type!=0)return false;
+ const float wc=std::cos(wall.yaw),ws=std::sin(wall.yaw);
+ const float fc=std::cos(foundation.yaw),fs=std::sin(foundation.yaw);
+ for(int end=-1;end<=1;end+=2){
+  const float ex=wall.x+static_cast<float>(end)*1.5f*wc;
+  const float ez=wall.z+static_cast<float>(end)*1.5f*ws;
+  const float dx=ex-foundation.x,dz=ez-foundation.z;
+  const float lx=dx*fc+dz*fs,lz=-dx*fs+dz*fc;
+  if(std::fabs(std::fabs(lx)-1.5f)<=0.08f&&std::fabs(std::fabs(lz)-1.5f)<=0.08f)return true;
+ }
+ return false;
+}
 static bool buildingHeightQuery(float x,float z,float* out){
  if(!out||!std::isfinite(x)||!std::isfinite(z))return false;
  *out=landscapeHeight(x,z);return std::isfinite(*out);
@@ -421,8 +437,15 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     // A wall may sit on the shared edge of two adjacent foundations.
     // Treat every foundation that geometrically supports this wall as support,
     // not as an obstructing overlapping collider.
-    if(type==1&&old.type==0&&wallSupportedByFoundation(
-       candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
+    if(type==1&&old.type==0){
+     const BuiltPiece* supportFoundation=nullptr;
+     for(const auto& base:builtPieces)if(base.id==candidate.supportId&&base.type==0){supportFoundation=&base;break;}
+     if(wallSupportedByFoundation(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
+     if(supportFoundation&&foundationsConnected(
+        {supportFoundation->x,supportFoundation->z,supportFoundation->yaw},supportFoundation->baseY,
+        {old.x,old.z,old.yaw},old.baseY)&&wallMeetsFoundationCorner(
+        BuiltPiece{0,1,candidate.transform.x,candidate.transform.z,0,0,candidate.transform.yawRadians},old))continue;
+    }
     if(type==0&&old.type==0&&foundationsConnected(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
     // Perpendicular walls on adjacent edges of the same foundation meet at
     // a legal shared corner. Their box colliders overlap only at that joint.
