@@ -702,15 +702,20 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (instance != 0) engine.getTransformManager().setTransform(instance, m);
     }
 
+    private void destroyBuildingRender(int id) {
+        BuildingRender render = buildingRenders.remove(id);
+        if (render == null) return;
+        try { scene.removeEntity(render.entity); } catch (Throwable ignored) { }
+        try { engine.destroyEntity(render.entity); } catch (Throwable ignored) { }
+        try { EntityManager.get().destroy(render.entity); } catch (Throwable ignored) { }
+        try { engine.destroyVertexBuffer(render.vertices); } catch (Throwable ignored) { }
+        try { engine.destroyIndexBuffer(render.indices); } catch (Throwable ignored) { }
+    }
+
     private void destroyBuildingRenders() {
-        for (BuildingRender render : buildingRenders.values()) {
-            try { scene.removeEntity(render.entity); } catch (Throwable ignored) { }
-            try { engine.destroyEntity(render.entity); } catch (Throwable ignored) { }
-            try { EntityManager.get().destroy(render.entity); } catch (Throwable ignored) { }
-            try { engine.destroyVertexBuffer(render.vertices); } catch (Throwable ignored) { }
-            try { engine.destroyIndexBuffer(render.indices); } catch (Throwable ignored) { }
+        for (Integer id : new ArrayList<>(buildingRenders.keySet())) {
+            destroyBuildingRender(id);
         }
-        buildingRenders.clear();
     }
 
     private void syncBuildingEntities(long frameTimeNanos) {
@@ -720,8 +725,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (state == null || state.length < 3 || state[0] != 0x52425531
                 || state[1] != 3 || state[2] < 0 || state.length != 3 + state[2] * 9) return;
         if (lastBuildingState != null && Arrays.equals(lastBuildingState, state)) return;
-        destroyBuildingRenders();
         lastBuildingState = state.clone();
+
+        // Reconcile by stable piece ID. Placing one new foundation must not tear down
+        // and re-upload every existing building mesh on the Filament render thread.
+        HashSet<Integer> presentIds = new HashSet<>(Math.max(16, state[2] * 2));
+        for (int i = 0, at = 3; i < state[2]; i++, at += 9) {
+            int id = state[at];
+            if (id > 0) presentIds.add(id);
+        }
+        for (Integer existingId : new ArrayList<>(buildingRenders.keySet())) {
+            if (!presentIds.contains(existingId)) destroyBuildingRender(existingId);
+        }
+
         if (stoneBuildingMaterialInstance == null) {
             Log.e(TAG, "Stone building geometry is retained but material is unavailable");
             return;
@@ -732,10 +748,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             float z = Float.intBitsToFloat(state[at + 3]);
             float yaw = Float.intBitsToFloat(state[at + 4]);
             float baseY = Float.intBitsToFloat(state[at + 5]);
-            // Version 3 appends health, max health, and material tier; rendering only needs the transform.
             if (id <= 0 || type < 0 || type > 1 || !Float.isFinite(x)
                     || !Float.isFinite(z) || !Float.isFinite(yaw) || !Float.isFinite(baseY)) continue;
-            createStoneBuildingRender(id, type, x, z, yaw, baseY);
+            if (!buildingRenders.containsKey(id)) {
+                createStoneBuildingRender(id, type, x, z, yaw, baseY);
+            }
         }
     }
 
