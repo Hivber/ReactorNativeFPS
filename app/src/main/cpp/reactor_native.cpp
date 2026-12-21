@@ -189,6 +189,7 @@ static void updateTouch(int id,int action,float x,float y,int w,int h){
 }
 static void tryInteractTarget();
 static void tryHarvestTarget();
+static void addWorldImpactMark(V3 position,V3 normal,float spin);
 static void spawnAnimals(uint64_t seed);
 static void updateAnimals();
 static void drawAnimals(M4 vp,V3 eye);
@@ -234,9 +235,9 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
  {"ammo_box",.62f,0,0,0,1,0,0,0,false},
  {"treasure_chest",.82f,0,0,0,1,0,0,0,false},
- {"stone",.62f,0,0,0,1,0,0,0,false},
- {"iron_ore",.78f,0,0,0,1,0,0,0,false},
- {"coal_burlap",.55f,0,0,0,1,0,0,0,false},
+ {"stone",1.25f,0,0,0,1,0,0,0,false},
+ {"iron_ore",1.35f,0,0,0,1,0,0,0,false},
+ {"coal_burlap",1.00f,0,0,0,1,0,0,0,false},
  {"wooden_box",.82f,0,0,0,1,0,0,0,false},
  {"wooden_storage_box",.72f,0,0,0,1,0,0,0,false},
  {"bonfire",.58f,0,0,0,1,0,0,0,false},
@@ -342,6 +343,7 @@ static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack){
  if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
  if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack);if(damage<=0.f)return false;float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
+ addWorldImpactMark(hit,{-dir.x,-dir.y,-dir.z},std::fmod((float)(piece.id*13u+static_cast<uint32_t>(piece.health*10.f))*2.3999632f,6.2831853f));
  if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildBuildingNetworkIds();}return true;
 }
 
@@ -657,6 +659,13 @@ static void tryHarvestTarget(){
  const int amount=addInventoryItem(item,resourceRandom(1,2));
  if(amount<=0){LOGI("harvest rejected: inventory full model=%d",model);return;}
  ++prop.harvestHits;
+ // Persistent world-space strike scar on the resource's player-facing surface.
+ float markNX=px-prop.x,markNZ=pz-prop.z;float markLength=sqrtf(markNX*markNX+markNZ*markNZ);
+ if(markLength<1.0e-4f){markNX=1.0f;markNZ=0.0f;}else{markNX/=markLength;markNZ/=markLength;}
+ const auto& markInfo=propModelInfo[model];
+ const float markRadius=std::max(0.08f,markInfo.radiusXZ*markInfo.baseScale*prop.scale*0.82f);
+ const bool treeTarget=model>=11&&model<=13;
+ addWorldImpactMark({prop.x+markNX*markRadius,landscapeHeight(prop.x,prop.z)+(treeTarget?markInfo.targetHeight*0.55f:markInfo.targetHeight*0.48f),prop.z+markNZ*markRadius},{markNX,treeTarget?0.0f:0.25f,markNZ},std::fmod((float)(prop.id*17u+prop.harvestHits)*2.3999632f,6.2831853f));
  const int hits=prop.harvestHits,required=prop.harvestHitsRequired;
  const bool depleted=hits>=required;
  int bonus=0;
@@ -874,6 +883,16 @@ static void movePlayer(float dx,float dz){
 struct BulletMark { V3 position; V3 normal; float spin; };
 static std::vector<BulletMark> bulletMarks;
 static std::mutex bulletMarksMutex;
+static void addWorldImpactMark(V3 position,V3 normal,float spin){
+ if(!std::isfinite(position.x)||!std::isfinite(position.y)||!std::isfinite(position.z)||
+    !std::isfinite(normal.x)||!std::isfinite(normal.y)||!std::isfinite(normal.z))return;
+ const float length=sqrtf(normal.x*normal.x+normal.y*normal.y+normal.z*normal.z);
+ if(length<1.0e-5f)return;
+ normal={normal.x/length,normal.y/length,normal.z/length};
+ std::lock_guard<std::mutex> lock(bulletMarksMutex);
+ if(bulletMarks.size()>=64)bulletMarks.erase(bulletMarks.begin());
+ bulletMarks.push_back({position,normal,spin});
+}
 static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNormal){
  float bestDistance=100.0f;bool found=false;
  for(const auto& prop:worldProps){
