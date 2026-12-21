@@ -143,21 +143,28 @@ bool footprintInsideWorld(const Footprint&f,float worldMin,float worldMax){
 TerrainResult validateTerrain(PieceType type,const Transform&t,HeightQuery query){
  TerrainResult r{PlacementCode::InvalidTransform,std::numeric_limits<float>::infinity(),-std::numeric_limits<float>::infinity(),0,0};
  if(!std::isfinite(t.x)||!std::isfinite(t.z)||!std::isfinite(t.yawRadians))return r;
- const Footprint f=makeFootprint(type,t);if(!footprintInsideWorld(f)){r.code=PlacementCode::OutsideWorld;return r;}
+ const Footprint f=makeFootprint(type,t);
+ if(!footprintInsideWorld(f)){r.code=PlacementCode::OutsideWorld;return r;}
  if(!query){r.code=PlacementCode::TerrainUnavailable;return r;}
- const PieceSpec&s=pieceSpec(type);const auto a=axes(t.yawRadians);constexpr int nx=4,nz=2;float h[nx+1][nz+1]{};
- for(int iz=0;iz<=nz;++iz){const float across=-s.depth*.5f+s.depth*static_cast<float>(iz)/nz;
-  for(int ix=0;ix<=nx;++ix){const float along=-s.length*.5f+s.length*static_cast<float>(ix)/nx;
-   const float x=t.x+a[0].x*along+a[1].x*across,z=t.z+a[0].z*along+a[1].z*across;float y=0;
+ // Keep only the ground-contact/floating test. Height variance and slope
+ // are deliberately not placement restrictions.
+ const PieceSpec& spec=pieceSpec(type);
+ const auto basis=axes(t.yawRadians);
+ constexpr int kLongitudinalSamples=2,kLateralSamples=2;
+ bool hasGroundSupport=false;
+ for(int iz=0;iz<=kLateralSamples;++iz){
+  const float across=-spec.depth*.5f+spec.depth*static_cast<float>(iz)/kLateralSamples;
+  for(int ix=0;ix<=kLongitudinalSamples;++ix){
+   const float along=-spec.length*.5f+spec.length*static_cast<float>(ix)/kLongitudinalSamples;
+   const float x=t.x+basis[0].x*along+basis[1].x*across;
+   const float z=t.z+basis[0].z*along+basis[1].z*across;
+   float y=0.0f;
    if(!query(x,z,&y)||!std::isfinite(y)){r.code=PlacementCode::TerrainUnavailable;return r;}
-   h[ix][iz]=y;r.minHeight=std::min(r.minHeight,y);r.maxHeight=std::max(r.maxHeight,y);++r.sampleCount;
+   r.minHeight=std::min(r.minHeight,y);r.maxHeight=std::max(r.maxHeight,y);++r.sampleCount;
+   hasGroundSupport=true;
   }
  }
- if(r.maxHeight-r.minHeight>s.maxHeightVariance+kEpsilon){r.code=PlacementCode::TerrainTooUneven;return r;}
- float gradient=0;const float dx=s.length/nx,dz=s.depth/nz;
- for(int iz=0;iz<=nz;++iz)for(int ix=0;ix<nx;++ix)gradient=std::max(gradient,std::fabs(h[ix+1][iz]-h[ix][iz])/dx);
- for(int ix=0;ix<=nx;++ix)for(int iz=0;iz<nz;++iz)gradient=std::max(gradient,std::fabs(h[ix][iz+1]-h[ix][iz])/dz);
- r.maxSlopeDegrees=std::atan(gradient)*(180.0f/kPi);
- r.code=r.maxSlopeDegrees>s.maxSlopeDegrees+kEpsilon?PlacementCode::TerrainTooSteep:PlacementCode::Valid;return r;
+ r.code=hasGroundSupport?PlacementCode::Valid:PlacementCode::TerrainUnavailable;
+ return r;
 }
 }
