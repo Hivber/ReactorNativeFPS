@@ -31,5 +31,5 @@ float wallYawFacingBuilder(float edgeYaw,float wallX,float wallZ,float builderX,
 bool footprintsOverlap(const Footprint& a,const Footprint& b,float clearance=0.0f);
 bool footprintIntersectsZone(const Footprint& footprint,const MonumentZone& zone);
 bool footprintInsideWorld(const Footprint& footprint,float worldMin=-98.0f,float worldMax=98.0f);
-TerrainResult validateTerrain(PieceType type,const Transform& transform,HeightQuery heightQuery);
+TerrainResult validateTerrain(PieceType type,const Transform& transform,float placementBaseY,HeightQuery heightQuery);
 }
