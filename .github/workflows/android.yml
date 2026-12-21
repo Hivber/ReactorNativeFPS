@@ -296,33 +296,12 @@ jobs:
           unzip -l "$APK" | grep -F "assets/licenses/Jolt-MIT.txt"
           for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box stone_pickaxe stone_axe lowpoly_bonfire cliff_shrub_for_terrain dry_grass box leaf_tree_-_ps1_low_poly pine_tree_-_ps1_low_poly sakura_tree_01_-_low_poly_model low__house__building__apocalypse__dirty bazooka_rocket_launcher_low_poly cc0_free_low_poly_military_crate openable_crate__loot_box___chest ; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
-            unzip -p "$APK" "assets/models/${model}.glb" | head -c 4 | grep -q 'glTF'
+            verify_model="$RUNNER_TEMP/verify_${model}.glb"
+            unzip -p "$APK" "assets/models/${model}.glb" > "$verify_model"
+            head -c 4 "$verify_model" | grep -q 'glTF'
+            rm -f "$verify_model"
           done
-          unexpected_tree_assets="$(unzip -Z1 "$APK" | grep -Ei 'assets/models/.*(tree|forest).*\.glb
-          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
-          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
-          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
-          echo "HDRI source and Filament IBL/skybox packaging verification passed."
-          for map in coast_sand_rocks_02_diff_1k.png coast_sand_rocks_02_nor_gl_1k.png coast_sand_rocks_02_rough_1k.png coast_sand_rocks_02_ao_1k.png; do
-            path="assets/environment/grass/$map"
-            unzip -l "$APK" | grep -F "$path"
-            signature="$(unzip -p "$APK" "$path" | head -c 8 | od -An -tx1 | tr -d ' \n')"
-            test "$signature" = "89504e470d0a1a0a"
-          done
-          echo "All four uploaded 1K grass PBR textures are packaged and valid PNG files."
-          unzip -l "$APK" | grep -F "assets/licenses/Kenney-Particle-Pack-CC0.txt"
-          for vfx in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
-            unzip -l "$APK" | grep -F "assets/vfx/kenney/$vfx.png"
-          done
-          echo "Imported Kenney VFX textures and CC0 license packaging verified."
-          echo "APK packaging verification passed for all approved models."
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ReactorNativeFPS-Android-ARM64-Debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30 | while IFS= read -r asset; do
+          unexpected_tree_assets="$(unzip -Z1 "$APK" | grep -Ei 'assets/models/.*(tree|forest).*\.glb$' | while IFS= read -r asset; do
             case "$asset" in
               assets/models/leaf_tree_-_ps1_low_poly.glb|assets/models/pine_tree_-_ps1_low_poly.glb|assets/models/sakura_tree_01_-_low_poly_model.glb) ;;
               *) printf '%s\n' "$asset" ;;
