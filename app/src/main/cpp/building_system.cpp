@@ -8,7 +8,7 @@ namespace reactor::building {
 namespace {
 constexpr float kPi=3.14159265358979323846f;
 constexpr float kEpsilon=1.0e-4f;
-constexpr PieceSpec kFoundationSpec{3.0f,0.25f,3.0f,0.40f,12.0f};
+constexpr PieceSpec kFoundationSpec{3.0f,0.50f,3.0f,0.40f,12.0f};
 constexpr PieceSpec kWallSpec{3.0f,3.0f,0.30f,0.20f,12.0f};
 struct Vec2{float x,z;};
 std::array<Vec2,2> axes(float yaw){const float c=std::cos(yaw),s=std::sin(yaw);return {{{c,s},{-s,c}}};}
@@ -133,7 +133,7 @@ bool rayIntersectFoundation(const Transform& f,float baseY,float ox,float oy,flo
  const float len=std::sqrt(dx*dx+dy*dy+dz*dz);if(len<1e-6f)return false;dx/=len;dy/=len;dz/=len;
  const float co=std::cos(f.yawRadians),si=std::sin(f.yawRadians),px=ox-f.x,pz=oz-f.z;
  const float o[3]={px*co+pz*si,oy,-px*si+pz*co},d[3]={dx*co+dz*si,dy,-dx*si+dz*co};
- const float mn[3]={-1.5f,baseY,-1.5f},mx[3]={1.5f,baseY+.25f,1.5f};float enter=0,leave=maxD;
+ const float mn[3]={-1.5f,baseY,-1.5f},mx[3]={1.5f,baseY+.50f,1.5f};float enter=0,leave=maxD;
  for(int i=0;i<3;i++){if(std::fabs(d[i])<1e-7f){if(o[i]<mn[i]||o[i]>mx[i])return false;continue;}float a=(mn[i]-o[i])/d[i],b=(mx[i]-o[i])/d[i];if(a>b)std::swap(a,b);enter=std::max(enter,a);leave=std::min(leave,b);if(enter>leave+1.0e-5f)return false;}
  if(leave<0||enter>maxD)return false;
  const float distance=enter>=0?enter:leave;
@@ -155,7 +155,7 @@ bool wallSupportedByFoundation(const Transform& wall,float wallBaseY,const Trans
  const bool onZ=std::fabs(std::fabs(lz)-half)<=tolerance&&std::fabs(lx)<=tolerance;
  const float expectedYaw=foundation.yawRadians+(onX?halfPi:0.0f);
  const bool aligned=std::fabs(std::remainder(wall.yawRadians-expectedYaw,kPi))<=tolerance;
- return (onX||onZ)&&aligned&&std::fabs(wallBaseY-(foundationBaseY+0.25f))<=tolerance;
+ return (onX||onZ)&&aligned&&std::fabs(wallBaseY-(foundationBaseY+0.50f))<=tolerance;
 }
 float wallYawFacingBuilder(float edgeYaw,float wallX,float wallZ,float builderX,float builderZ){
  if(!std::isfinite(edgeYaw)||!std::isfinite(wallX)||!std::isfinite(wallZ)
