@@ -399,6 +399,11 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   else{
    for(const auto& old:builtPieces){
     if(old.id==candidate.supportId)continue;
+    // A wall may sit on the shared edge of two adjacent foundations.
+    // Treat every foundation that geometrically supports this wall as support,
+    // not as an obstructing overlapping collider.
+    if(type==1&&old.type==0&&wallSupportedByFoundation(
+       candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
     if(type==0&&old.type==0&&foundationsConnected(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
     // Perpendicular walls on adjacent edges of the same foundation meet at
     // a legal shared corner. Their box colliders overlap only at that joint.
