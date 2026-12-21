@@ -441,10 +441,12 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
      const BuiltPiece* supportFoundation=nullptr;
      for(const auto& base:builtPieces)if(base.id==candidate.supportId&&base.type==0){supportFoundation=&base;break;}
      if(wallSupportedByFoundation(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
+     BuiltPiece candidateWall{};
+     candidateWall.type=1;candidateWall.x=candidate.transform.x;
+     candidateWall.z=candidate.transform.z;candidateWall.yaw=candidate.transform.yawRadians;
      if(supportFoundation&&foundationsConnected(
         {supportFoundation->x,supportFoundation->z,supportFoundation->yaw},supportFoundation->baseY,
-        {old.x,old.z,old.yaw},old.baseY)&&wallMeetsFoundationCorner(
-        BuiltPiece{0,1,candidate.transform.x,candidate.transform.z,0,0,candidate.transform.yawRadians},old))continue;
+        {old.x,old.z,old.yaw},old.baseY)&&wallMeetsFoundationCorner(candidateWall,old))continue;
     }
     if(type==0&&old.type==0&&foundationsConnected(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
     // Perpendicular walls on adjacent edges of the same foundation meet at
