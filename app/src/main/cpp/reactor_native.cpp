@@ -301,6 +301,7 @@ static void rebuildBuildingNetworkIds(){
 }
 static void pushCombatEvent(int kind,int damage,float x,float y,float z);
 static void pruneUnsupportedWalls();
+static std::mutex buildingMutex;
 static bool raycastBuiltPiece(const BuiltPiece& p,const V3& o,const V3& d,float maxD,float* distance,V3* point){
  if(!distance||!point||maxD<=0.f)return false;const float c=cosf(p.yaw),sn=sinf(p.yaw),dx=o.x-p.x,dz=o.z-p.z;
  const float ro[3]={dx*c+dz*sn,o.y,-dx*sn+dz*c},rd[3]={d.x*c+d.z*sn,d.y,-d.x*sn+d.z*c};
@@ -309,6 +310,7 @@ static bool raycastBuiltPiece(const BuiltPiece& p,const V3& o,const V3& d,float 
  float t=lo>.02f?lo:hi;if(t<=.02f||t>maxD)return false;*distance=t;*point={o.x+d.x*t,o.y+d.y*t,o.z+d.z*t};return true;
 }
 static bool tryDamageBuiltPiece(float maxD,float damage){
+ std::lock_guard<std::mutex> buildingLock(buildingMutex);
  const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 dir=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
  if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
@@ -316,7 +318,6 @@ static bool tryDamageBuiltPiece(float maxD,float damage){
  if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildBuildingNetworkIds();}return true;
 }
 
-static std::mutex buildingMutex;
 static uint32_t nextBuiltPieceId=1;
 static float buildingYawOffset=0.0f;
 // Capture the player's facing once when a build-piece preview is selected.
