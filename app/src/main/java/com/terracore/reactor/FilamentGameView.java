@@ -782,7 +782,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void createStoneBuildingRender(int id, int type, float x, float z, float yaw, float baseY,
             MaterialInstance materialInstance, boolean persistent, boolean localSpace) {
-        final float hx = 1.5f, hy = type == 0 ? 0.125f : 1.5f, hz = type == 0 ? 1.5f : 0.15f;
+        final float hx = 1.5f, hy = type == 0 ? 0.25f : 1.5f, hz = type == 0 ? 1.5f : 0.15f;
         final float c = (float)Math.cos(yaw), sn = (float)Math.sin(yaw);
         final float[][] normals = {{0,0,1},{0,0,-1},{1,0,0},{-1,0,0},{0,1,0},{0,-1,0}};
         final float[][][] corners = {
