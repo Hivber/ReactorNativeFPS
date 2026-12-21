@@ -88,7 +88,8 @@ std::vector<std::uint32_t> buildNetworkComponentIds(const NetworkPiece* pieces,s
      connected=wallSupportedByFoundation(b.transform,b.baseY,a.transform,a.baseY,tolerance);
     else if(a.type==PieceType::Wall&&b.type==PieceType::Wall)
      connected=wallSupportedByWall(a.transform,a.baseY,b.transform,b.baseY,tolerance)
-         ||wallSupportedByWall(b.transform,b.baseY,a.transform,a.baseY,tolerance);
+         ||wallSupportedByWall(b.transform,b.baseY,a.transform,a.baseY,tolerance)
+         ||wallSegmentsConnectedAtSameLevel(a.transform,a.baseY,b.transform,b.baseY,tolerance);
     if(connected)join(i,j);
    }
   }
@@ -176,6 +177,10 @@ bool wallSegmentsShareEndpoint(const Transform&a,const Transform&b,float toleran
   if(dx*dx+dz*dz<=tolerance*tolerance)return true;
  }
  return false;
+}
+bool wallSegmentsConnectedAtSameLevel(const Transform&a,float baseYA,const Transform&b,float baseYB,float tolerance){
+ if(!std::isfinite(baseYA)||!std::isfinite(baseYB)||!std::isfinite(tolerance)||tolerance<=0.0f)return false;
+ return std::fabs(baseYA-baseYB)<=tolerance&&wallSegmentsShareEndpoint(a,b,tolerance);
 }
 bool footprintsOverlap(const Footprint&a,const Footprint&b,float clearance){
  if(!finiteFootprint(a)||!finiteFootprint(b)||!std::isfinite(clearance)||clearance<0)return false;
