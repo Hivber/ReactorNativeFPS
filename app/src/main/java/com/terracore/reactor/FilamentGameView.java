@@ -212,7 +212,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private boolean weaponVisible = true;
     private int muzzleLightEntity;
     private int lastShotEvent;
-    private int lastBulletDecalShotEvent = -1;
+    private long lastBulletDecalShotEvent = -1L;
     private Material bulletDecalMaterial;
     private MaterialInstance bulletDecalMaterialInstance;
     private Texture bulletDecalTexture;
@@ -853,7 +853,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         bulletDecals.clear();
     }
 
-    private void syncBulletDecals(int shotEvents) {
+    private void syncBulletDecals(long shotEvents) {
         if (shotEvents == lastBulletDecalShotEvent) return;
         lastBulletDecalShotEvent = shotEvents;
         if (bulletDecalMaterialInstance == null || bulletDecalTexture == null) return;
@@ -1870,7 +1870,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         activity.pollFilamentAudio(audioEventState);
         syncBulletDecals(MainActivity.filamentShotEventCount()
                 + MainActivity.filamentPickupEventCount()
-                + MainActivity.filamentToolSwingEventCount());
+                + MainActivity.filamentToolSwingEventCount()
+                + MainActivity.filamentImpactAudioState());
         syncCollectedWorldProps();
         syncBuildingEntities(frameTimeNanos);
         updateBuildingPreview();
