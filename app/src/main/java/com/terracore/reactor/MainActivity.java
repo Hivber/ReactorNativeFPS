@@ -82,6 +82,7 @@ public final class MainActivity extends Activity {
   void enableFilamentMode(){queueEvent(()->FilamentGameView.nativeSetFilamentSceneMode(true));}
   void control(int id,boolean down){queueEvent(()->renderer.control(id,down));}
   int[] hudStats(){return renderer.hudStats();}
+  int[] eventCounters(){return renderer.eventCounters();}
   float[] mapData(){return renderer.mapData();}
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
@@ -242,6 +243,7 @@ public final class MainActivity extends Activity {
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
   int[] hudStats(){return nativeGetHudStats();}
+  int[] eventCounters(){return new int[]{nativeGetShotEventCount(),nativeGetReloadEventCount()};}
   float[] mapData(){return nativeGetMapData();}
   void releaseAllTouches(){nativeReleaseTouches();}
   private static native float[] nativeGetMapData();private static native int nativeGetShotEventCount();private static native int nativeGetReloadEventCount();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native void nativeReleaseTouches();
