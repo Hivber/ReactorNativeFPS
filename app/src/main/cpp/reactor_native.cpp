@@ -342,13 +342,12 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    candidate.reason=4;
   }else{
    BuildingWallSocket socket{};
-   const int quarterTurns=static_cast<int>(std::lround(buildingYawOffset/1.57079632679f));
-   if(!resolveWallSocket(*support,hit.x,hit.z,quarterTurns,&socket)){
+   if(!resolveWallSocket(*support,hit.x,hit.z,buildingYawOffset,&socket)){
     candidate.transform={support->x,support->z,support->yaw+buildingYawOffset};
     candidate.baseY=support->baseY+0.25f;
     candidate.reason=5;
    }else{
-    candidate.transform={socket.x,socket.z,socket.yawRadians};
+    candidate.transform={socket.x,socket.z,socket.yaw};
     candidate.baseY=support->baseY+0.25f;
     candidate.supportId=support->id;
    }
