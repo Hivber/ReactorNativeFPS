@@ -254,6 +254,7 @@ static std::vector<WorldProp> worldProps;
 struct BuiltPiece {
  uint32_t id=0; int type=0; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; uint32_t collider=0; uint32_t networkId=0;
 };
+static std::vector<BuiltPiece> builtPieces;
 static void rebuildBuildingNetworkIds(){
  using namespace reactor::building;
  std::vector<NetworkPiece> nodes;nodes.reserve(builtPieces.size());
@@ -261,7 +262,6 @@ static void rebuildBuildingNetworkIds(){
  const auto ids=buildNetworkComponentIds(nodes.data(),nodes.size());
  for(std::size_t i=0;i<builtPieces.size()&&i<ids.size();++i)builtPieces[i].networkId=ids[i];
 }
-static std::vector<BuiltPiece> builtPieces;
 static std::mutex buildingMutex;
 static uint32_t nextBuiltPieceId=1;
 static float buildingYawOffset=0.0f;
