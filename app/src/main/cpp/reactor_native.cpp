@@ -301,6 +301,76 @@ static bool raycastFoundation(const BuiltPiece& f,const V3& o,const V3& d,float 
  if(!hit||!distance||f.type!=0)return false;
  return reactor::building::rayIntersectFoundation({f.x,f.z,f.yaw},f.baseY,o.x,o.y,o.z,d.x,d.y,d.z,maxD,&hit->x,&hit->y,&hit->z,distance);
 }
+struct BuildingPlacementCandidate {
+ bool valid=false; int reason=0; reactor::building::Transform transform{}; float baseY=0.0f; uint32_t supportId=0;
+};
+static BuildingPlacementCandidate calculateBuildingPlacement(int type){
+ using namespace reactor::building;
+ BuildingPlacementCandidate candidate{};
+ const float fallbackDistance=4.0f;
+ V3 origin{},direction{};buildingAimRay(&origin,&direction);
+ V3 fallback{origin.x+direction.x*fallbackDistance,0.0f,origin.z+direction.z*fallbackDistance};
+ fallback.y=landscapeHeight(fallback.x,fallback.z);
+ candidate.transform={fallback.x,fallback.z,yaw+buildingYawOffset};
+ candidate.baseY=fallback.y;
+ if(type<0||type>1){candidate.reason=8;return candidate;}
+ if(playerHealth<=0||!physicsWorldReady()){candidate.reason=7;return candidate;}
+ if(type==0){
+  V3 hit{};
+  if(!raycastBuildingTerrain(origin,direction,8.0f,&hit))candidate.reason=1;
+  else{
+   candidate.transform={hit.x,hit.z,yaw+buildingYawOffset};
+   const TerrainResult terrain=validateTerrain(PieceType::Foundation,candidate.transform,buildingHeightQuery);
+   if(terrain.code!=PlacementCode::Valid)candidate.reason=2;
+   else candidate.baseY=(terrain.minHeight+terrain.maxHeight)*0.5f;
+  }
+ }else{
+  const BuiltPiece* support=nullptr;V3 hit{};float nearest=8.0f;
+  for(const auto& piece:builtPieces){
+   if(piece.type!=0)continue;
+   V3 point{};float distance=0.0f;
+   if(raycastFoundation(piece,origin,direction,8.0f,&point,&distance)&&distance<nearest){
+    support=&piece;hit=point;nearest=distance;
+   }
+  }
+  if(!support){
+   V3 groundHit{};
+   if(raycastBuildingTerrain(origin,direction,8.0f,&groundHit)){
+    candidate.transform={groundHit.x,groundHit.z,yaw+buildingYawOffset};
+    candidate.baseY=groundHit.y;
+   }
+   candidate.reason=4;
+  }else{
+   BuildingWallSocket socket{};
+   const int quarterTurns=static_cast<int>(std::lround(buildingYawOffset/1.57079632679f));
+   if(!resolveWallSocket(*support,hit.x,hit.z,quarterTurns,&socket)){
+    candidate.transform={support->x,support->z,support->yaw+buildingYawOffset};
+    candidate.baseY=support->baseY+0.25f;
+    candidate.reason=5;
+   }else{
+    candidate.transform={socket.x,socket.z,socket.yaw};
+    candidate.baseY=support->baseY+0.25f;
+    candidate.supportId=support->id;
+   }
+  }
+ }
+ if(candidate.reason==0){
+  const PieceType typeEnum=type==0?PieceType::Foundation:PieceType::Wall;
+  const Footprint footprint=makeFootprint(typeEnum,candidate.transform);
+  if(!footprintInsideWorld(footprint))candidate.reason=3;
+  else{
+   for(const auto& old:builtPieces){
+    if(type==1&&old.id==candidate.supportId)continue;
+    const PieceType oldType=old.type==0?PieceType::Foundation:PieceType::Wall;
+    if(footprintsOverlap(footprint,makeFootprint(oldType,{old.x,old.z,old.yaw}),0.015f)){
+     candidate.reason=6;break;
+    }
+   }
+  }
+ }
+ candidate.valid=candidate.reason==0;
+ return candidate;
+}
 struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,homeX=0.f,homeZ=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f,wanderTargetX=0.f,wanderTargetZ=0.f;int wanderPauseTicks=0;bool hasWanderTarget=false;float animationSpeed=1.0f;};
 struct AnimalDrop{uint32_t id=0;float x=0.f,z=0.f;int amount=1;};
 static uint32_t nextAnimalId=1,nextAnimalDropId=1;
@@ -1261,25 +1331,34 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
  std::lock_guard<std::mutex> lock(buildingMutex);
  buildingYawOffset=std::remainder(buildingYawOffset+1.57079632679f,6.28318530718f);
 }
+extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingPreview(JNIEnv* env,jclass,jint type){
+ if(type<0||type>1)return nullptr;
+ std::lock_guard<std::mutex> lock(buildingMutex);
+ const BuildingPlacementCandidate c=calculateBuildingPlacement(type);
+ const jint values[]={0x52425031,c.valid?1:0,type,c.reason,
+  persistentFloatBits(c.transform.x),persistentFloatBits(c.transform.z),
+  persistentFloatBits(c.transform.yawRadians),persistentFloatBits(c.baseY),
+  static_cast<jint>(c.supportId)};
+ jintArray out=env->NewIntArray(9);
+ if(out)env->SetIntArrayRegion(out,0,9,values);
+ return out;
+}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativePlaceBuilding(JNIEnv*,jclass,jint type){
- if(playerHealth<=0||type<0||type>1||!physicsWorldReady())return JNI_FALSE;
- std::lock_guard<std::mutex> lock(buildingMutex);using namespace reactor::building;
- V3 rayOrigin{},rayDirection{};buildingAimRay(&rayOrigin,&rayDirection);Transform transform{};float baseY=0;uint32_t supportId=0;float placementDistance=0;
- if(type==0){V3 hit{};if(!raycastBuildingTerrain(rayOrigin,rayDirection,8.0f,&hit))return JNI_FALSE;
-  transform={hit.x,hit.z,yaw+buildingYawOffset};const TerrainResult terrain=validateTerrain(PieceType::Foundation,transform,buildingHeightQuery);
-  if(terrain.code!=PlacementCode::Valid||!footprintInsideWorld(makeFootprint(PieceType::Foundation,transform)))return JNI_FALSE;baseY=(terrain.minHeight+terrain.maxHeight)*.5f;
- }else{const BuiltPiece* support=nullptr;V3 hit{};float nearest=8.0f;
-  for(const auto& p:builtPieces){if(p.type!=0)continue;V3 candidate{};float distance=0;if(raycastFoundation(p,rayOrigin,rayDirection,8.0f,&candidate,&distance)&&distance<nearest){support=&p;hit=candidate;nearest=distance;}}
-  if(!support)return JNI_FALSE;BuildingWallSocket socket{};if(!resolveWallSocket(*support,hit.x,hit.z,buildingYawOffset,&socket))return JNI_FALSE;
-  supportId=support->id;placementDistance=nearest;transform={socket.x,socket.z,socket.yaw};baseY=support->baseY+.25f;
-  if(!footprintInsideWorld(makeFootprint(PieceType::Wall,transform)))return JNI_FALSE;
- }
- const Footprint footprint=makeFootprint(type==0?PieceType::Foundation:PieceType::Wall,transform);
- for(const auto& old:builtPieces){if(type==1&&old.id==supportId)continue;PieceType oldType=old.type==0?PieceType::Foundation:PieceType::Wall;if(footprintsOverlap(footprint,makeFootprint(oldType,{old.x,old.z,old.yaw}),.015f))return JNI_FALSE;}
- const float hy=type==0?.125f:1.5f,hz=type==0?1.5f:.15f;uint32_t collider=0;
- if(!physicsWorldAddBuildingBox(transform.x,baseY+hy,transform.z,1.5f,hy,hz,transform.yawRadians,.92f,&collider))return JNI_FALSE;
- BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(!piece.id)piece.id=nextBuiltPieceId++;piece.type=type;piece.x=transform.x;piece.z=transform.z;piece.yaw=transform.yawRadians;piece.baseY=baseY;piece.collider=collider;builtPieces.push_back(piece);
- LOGI("Building ray placement confirmed: id=%u type=%d support=%u rayDistance=%.2f x=%.2f y=%.2f z=%.2f yaw=%.3f",piece.id,piece.type,supportId,placementDistance,piece.x,piece.baseY,piece.z,piece.yaw);return JNI_TRUE;
+ if(type<0||type>1)return JNI_FALSE;
+ std::lock_guard<std::mutex> lock(buildingMutex);
+ const BuildingPlacementCandidate candidate=calculateBuildingPlacement(type);
+ if(!candidate.valid)return JNI_FALSE;
+ const float halfY=type==0?0.125f:1.5f,halfZ=type==0?1.5f:0.15f;
+ std::uint32_t collider=0;
+ if(!physicsWorldAddBuildingBox(candidate.transform.x,candidate.baseY+halfY,
+     candidate.transform.z,1.5f,halfY,halfZ,candidate.transform.yawRadians,0.92f,&collider))return JNI_FALSE;
+ BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(piece.id==0)piece.id=nextBuiltPieceId++;
+ piece.type=type;piece.x=candidate.transform.x;piece.z=candidate.transform.z;
+ piece.yaw=candidate.transform.yawRadians;piece.baseY=candidate.baseY;piece.collider=collider;
+ builtPieces.push_back(piece);
+ LOGI("Building placement confirmed id=%u type=%d support=%u x=%.2f y=%.2f z=%.2f yaw=%.3f",
+      piece.id,piece.type,candidate.supportId,piece.x,piece.baseY,piece.z,piece.yaw);
+ return JNI_TRUE;
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingState(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> lock(buildingMutex);

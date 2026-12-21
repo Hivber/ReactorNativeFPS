@@ -229,6 +229,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private Material stoneBuildingMaterial;
     private MaterialInstance stoneBuildingMaterialInstance;
     private Texture stoneBaseColorTexture, stoneNormalTexture, stoneRoughnessTexture, stoneArmTexture, stoneAoTexture;
+    private Material buildingPreviewMaterial;
+    private MaterialInstance buildingPreviewMaterialInstance;
+    private BuildingRender previewBuildingRender;
+    private int previewGeometryType = -1;
+    private volatile int buildingPreviewType = -1;
+    private final float[] buildingPreviewTransform = new float[16];
 
     private static final class BulletDecal {
         final int entity;
@@ -407,6 +413,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         resourceLoader = new ResourceLoader(engine, true);
         initializeBulletDecalResources();
         initializeStoneBuildingMaterial();
+        initializeBuildingPreviewMaterial();
 
         sunLightEntity = EntityManager.get().create();
         LightManager.ShadowOptions sunShadows = new LightManager.ShadowOptions();
@@ -609,6 +616,73 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
+    private void initializeBuildingPreviewMaterial() {
+        try {
+            byte[] bytes = readAsset("filament/materials/building_preview.filamat");
+            buildingPreviewMaterial = new Material.Builder()
+                    .payload(ByteBuffer.wrap(bytes), bytes.length).build(engine);
+            buildingPreviewMaterialInstance = buildingPreviewMaterial.createInstance();
+            buildingPreviewMaterialInstance.setParameter("previewColor", 0.08f, 0.42f, 1.0f, 0.56f);
+            Log.i(TAG, "Blue/red world-space building preview material ready");
+        } catch (Throwable error) {
+            Log.e(TAG, "Building preview material unavailable", error);
+            if (buildingPreviewMaterialInstance != null) {
+                engine.destroyMaterialInstance(buildingPreviewMaterialInstance);
+                buildingPreviewMaterialInstance = null;
+            }
+            if (buildingPreviewMaterial != null) {
+                engine.destroyMaterial(buildingPreviewMaterial);
+                buildingPreviewMaterial = null;
+            }
+        }
+    }
+
+    private void destroyBuildingPreview() {
+        if (previewBuildingRender != null && engine != null) {
+            BuildingRender render = previewBuildingRender;
+            try { scene.removeEntity(render.entity); } catch (Throwable ignored) { }
+            try { engine.destroyEntity(render.entity); } catch (Throwable ignored) { }
+            try { EntityManager.get().destroy(render.entity); } catch (Throwable ignored) { }
+            try { engine.destroyVertexBuffer(render.vertices); } catch (Throwable ignored) { }
+            try { engine.destroyIndexBuffer(render.indices); } catch (Throwable ignored) { }
+        }
+        previewBuildingRender = null;
+        previewGeometryType = -1;
+    }
+
+    private void updateBuildingPreview() {
+        final int type = buildingPreviewType;
+        if (type < 0 || type > 1 || buildingPreviewMaterialInstance == null) {
+            if (previewBuildingRender != null) destroyBuildingPreview();
+            return;
+        }
+        int[] state = MainActivity.filamentBuildingPreview(type);
+        if (state == null || state.length != 9 || state[0] != 0x52425031 || state[2] != type) return;
+        float x = Float.intBitsToFloat(state[4]), z = Float.intBitsToFloat(state[5]);
+        float yaw = Float.intBitsToFloat(state[6]), baseY = Float.intBitsToFloat(state[7]);
+        if (!Float.isFinite(x) || !Float.isFinite(z) || !Float.isFinite(yaw) || !Float.isFinite(baseY)) return;
+        if (previewBuildingRender == null || previewGeometryType != type) {
+            destroyBuildingPreview();
+            createStoneBuildingRender(-1, type, 0.0f, 0.0f, 0.0f, 0.0f,
+                    buildingPreviewMaterialInstance, false, true);
+            previewGeometryType = previewBuildingRender == null ? -1 : type;
+        }
+        if (previewBuildingRender == null) return;
+        if (state[1] != 0) {
+            buildingPreviewMaterialInstance.setParameter("previewColor", 0.08f, 0.42f, 1.0f, 0.56f);
+        } else {
+            buildingPreviewMaterialInstance.setParameter("previewColor", 1.0f, 0.075f, 0.055f, 0.58f);
+        }
+        float c = (float) Math.cos(yaw), sn = (float) Math.sin(yaw);
+        float[] m = buildingPreviewTransform;
+        m[0]=c; m[1]=0; m[2]=sn; m[3]=0;
+        m[4]=0; m[5]=1; m[6]=0; m[7]=0;
+        m[8]=-sn; m[9]=0; m[10]=c; m[11]=0;
+        m[12]=x; m[13]=baseY; m[14]=z; m[15]=1;
+        int instance = engine.getTransformManager().getInstance(previewBuildingRender.entity);
+        if (instance != 0) engine.getTransformManager().setTransform(instance, m);
+    }
+
     private void destroyBuildingRenders() {
         for (BuildingRender render : buildingRenders.values()) {
             try { scene.removeEntity(render.entity); } catch (Throwable ignored) { }
@@ -646,6 +720,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     private void createStoneBuildingRender(int id, int type, float x, float z, float yaw, float baseY) {
+        createStoneBuildingRender(id, type, x, z, yaw, baseY, stoneBuildingMaterialInstance, true, false);
+    }
+
+    private void createStoneBuildingRender(int id, int type, float x, float z, float yaw, float baseY,
+            MaterialInstance materialInstance, boolean persistent, boolean localSpace) {
         final float hx = 1.5f, hy = type == 0 ? 0.125f : 1.5f, hz = type == 0 ? 1.5f : 0.15f;
         final float c = (float)Math.cos(yaw), sn = (float)Math.sin(yaw);
         final float[][] normals = {{0,0,1},{0,0,-1},{1,0,0},{-1,0,0},{0,1,0},{0,-1,0}};
@@ -664,19 +743,22 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             float nx = normals[face][0], ny = normals[face][1], nz = normals[face][2];
             for (int v = 0; v < 4; v++) {
                 float lx = corners[face][v][0], ly = corners[face][v][1], lz = corners[face][v][2];
-                float wx = x + lx * c - lz * sn;
-                float wz = z + lx * sn + lz * c;
-                float wnX = nx * c - nz * sn, wnZ = nx * sn + nz * c;
+                float wx = localSpace ? lx : x + lx * c - lz * sn;
+                float wz = localSpace ? lz : z + lx * sn + lz * c;
+                float wnX = localSpace ? nx : nx * c - nz * sn;
+                float wnZ = localSpace ? nz : nx * sn + nz * c;
                 float tx = corners[face][1][0] - corners[face][0][0];
                 float tz = corners[face][1][2] - corners[face][0][2];
                 float tl = (float)Math.sqrt(tx * tx + tz * tz);
                 tx /= Math.max(1.0e-6f, tl); tz /= Math.max(1.0e-6f, tl);
-                float wtX = tx * c - tz * sn, wtZ = tx * sn + tz * c;
+                float wtX = localSpace ? tx : tx * c - tz * sn;
+                float wtZ = localSpace ? tz : tx * sn + tz * c;
                 float bx = corners[face][3][0] - corners[face][0][0];
                 float bz = corners[face][3][2] - corners[face][0][2];
                 float bl = (float)Math.sqrt(bx * bx + bz * bz);
                 bx /= Math.max(1.0e-6f, bl); bz /= Math.max(1.0e-6f, bl);
-                float wbX = bx * c - bz * sn, wbZ = bx * sn + bz * c;
+                float wbX = localSpace ? bx : bx * c - bz * sn;
+                float wbZ = localSpace ? bz : bx * sn + bz * c;
                 float crossX = ny * wtZ - wnZ * 0.0f;
                 float crossY = wnZ * wtX - wnX * wtZ;
                 float crossZ = wnX * 0.0f - ny * wtX;
@@ -689,7 +771,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 else if(m00>m11&&m00>m22){float q=(float)Math.sqrt(1.0f+m00-m11-m22)*2.0f;qw=(m21-m12)/q;qx=.25f*q;qy=(m01+m10)/q;qz=(m02+m20)/q;}
                 else if(m11>m22){float q=(float)Math.sqrt(1.0f+m11-m00-m22)*2.0f;qw=(m02-m20)/q;qx=(m01+m10)/q;qy=.25f*q;qz=(m12+m21)/q;}
                 else{float q=(float)Math.sqrt(1.0f+m22-m00-m11)*2.0f;qw=(m10-m01)/q;qx=(m02+m20)/q;qy=(m12+m21)/q;qz=.25f*q;}
-                vertices.putFloat(wx).putFloat(baseY + hy + ly).putFloat(wz);
+                vertices.putFloat(wx).putFloat((localSpace ? 0.0f : baseY) + hy + ly).putFloat(wz);
                 vertices.putFloat(qx).putFloat(qy).putFloat(qz).putFloat(qw);
                 vertices.putFloat(uv[v * 2]).putFloat(uv[v * 2 + 1]);
             }
@@ -710,14 +792,18 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     .bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine);
             ib.setBuffer(engine, indices);
             entity = EntityManager.get().create();
+            if (localSpace) engine.getTransformManager().create(entity);
             new RenderableManager.Builder(1)
-                    .boundingBox(new Box(x, baseY + hy, z, hx + hz, hy, hx + hz))
-                    .material(0, stoneBuildingMaterialInstance)
+                    .boundingBox(localSpace ? new Box(0.0f, hy, 0.0f, hx, hy, hz)
+                            : new Box(x, baseY + hy, z, hx + hz, hy, hx + hz))
+                    .material(0, materialInstance)
                     .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, 36)
-                    .castShadows(true).receiveShadows(true)
+                    .castShadows(!localSpace).receiveShadows(!localSpace)
                     .build(engine, entity);
             scene.addEntity(entity);
-            buildingRenders.put(id, new BuildingRender(entity, vb, ib));
+            BuildingRender created = new BuildingRender(entity, vb, ib);
+            if (persistent) buildingRenders.put(id, created);
+            else previewBuildingRender = created;
         } catch (Throwable error) {
             Log.e(TAG, "Stone building mesh creation failed id=" + id, error);
             if (entity != 0) { try { engine.destroyEntity(entity); } catch (Throwable ignored) { } try { EntityManager.get().destroy(entity); } catch (Throwable ignored) { } }
@@ -1758,6 +1844,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         syncBulletDecals(MainActivity.filamentShotEventCount());
         syncCollectedWorldProps();
         syncBuildingEntities(frameTimeNanos);
+        updateBuildingPreview();
         syncAnimalEntities(deltaSeconds);
         syncSelectedStoneTool();
         if (selectedStoneTool == 2) setWeaponTransform(0.0f);
@@ -1839,6 +1926,16 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     void touchExternal(int id, int action, float x, float y) {
         touch(id, action, x, y, getWidth(), getHeight());
     }
+    void setBuildingPreviewType(int type) {
+        if (shuttingDown) return;
+        final int safeType = type >= 0 && type <= 1 ? type : -1;
+        renderHandler.post(() -> {
+            if (shuttingDown) return;
+            buildingPreviewType = safeType;
+            if (safeType < 0) destroyBuildingPreview();
+        });
+    }
+
     void rotateBuilding() {
         if (shuttingDown) return;
         renderHandler.post(() -> { if (!shuttingDown) MainActivity.filamentRotateBuilding(); });
@@ -1933,6 +2030,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 }
                 clearBulletDecals();
                 destroyBuildingRenders();
+                destroyBuildingPreview();
                 for (int[] entities : ownedEntitySets) {
                     try { scene.removeEntities(entities); } catch (Throwable ignored) { }
                 }
@@ -1949,6 +2047,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (bulletDecalMaterialInstance != null) engine.destroyMaterialInstance(bulletDecalMaterialInstance);
                 if (bulletDecalMaterial != null) engine.destroyMaterial(bulletDecalMaterial);
                 if (bulletDecalTexture != null) engine.destroyTexture(bulletDecalTexture);
+                if (buildingPreviewMaterialInstance != null) engine.destroyMaterialInstance(buildingPreviewMaterialInstance);
+                if (buildingPreviewMaterial != null) engine.destroyMaterial(buildingPreviewMaterial);
                 if (stoneBuildingMaterialInstance != null) engine.destroyMaterialInstance(stoneBuildingMaterialInstance);
                 if (stoneBuildingMaterial != null) engine.destroyMaterial(stoneBuildingMaterial);
                 if (stoneBaseColorTexture != null) engine.destroyTexture(stoneBaseColorTexture);

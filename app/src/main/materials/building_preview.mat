@@ -1,0 +1,17 @@
+material {
+    name : BuildingPlacementPreview,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : false,
+    culling : none,
+    parameters : [
+        { type : float4, name : previewColor }
+    ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = materialParams_previewColor;
+    }
+}
