@@ -1721,7 +1721,16 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  size_t bi=0;bool hasBuilding=false;float bd=5.5f;V3 bp{};const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 ray{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};if(thirdPersonView){V3 cam{eye.x-ray.x*3.6f,eye.y+1.05f,eye.z-ray.z*3.6f};V3 tar{eye.x+ray.x*2.2f,eye.y+ray.y*1.45f,eye.z+ray.z*2.2f};ray=norm(sub(tar,cam));eye=cam;}
  {
   std::lock_guard<std::mutex> buildingLock(buildingMutex);
+  bi=builtPieces.size();
   for(size_t k=0;k<builtPieces.size();++k){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[k],eye,ray,bd,&d,&p)){bi=k;bd=d;bp=p;}}
+  if(bi<builtPieces.size()){
+   V3 obstruction{},obstructionNormal{};
+   if(raycastBulletImpact(eye,ray,obstruction,obstructionNormal)){
+    const float ox=obstruction.x-eye.x,oy=obstruction.y-eye.y,oz=obstruction.z-eye.z;
+    const float obstructionDistance=sqrtf(ox*ox+oy*oy+oz*oz);
+    if(obstructionDistance+0.10f<bd)bi=builtPieces.size();
+   }
+  }
   if(bi<builtPieces.size()){const BuiltPiece& p=builtPieces[bi];values[0]=22.f;values[1]=p.x;values[2]=p.baseY+(p.type==0?.125f:1.5f);values[3]=p.z;values[4]=1.5f;values[5]=p.type==0?.125f:1.5f;values[6]=p.type==0?1.5f:.15f;values[7]=p.yaw;values[9]=p.health;values[10]=p.maxHealth;hasBuilding=true;}
  }
  if(hasBuilding){}
