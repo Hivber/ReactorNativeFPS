@@ -231,6 +231,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private Texture stoneBaseColorTexture, stoneNormalTexture, stoneRoughnessTexture, stoneArmTexture, stoneAoTexture;
     private Material buildingPreviewMaterial;
     private MaterialInstance buildingPreviewMaterialInstance;
+    private Texture buildingPreviewBlueTexture, buildingPreviewRedTexture;
+    private int previewMaterialValidity = -1;
     private BuildingRender previewBuildingRender;
     private int previewGeometryType = -1;
     private volatile int buildingPreviewType = -1;
@@ -622,7 +624,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             buildingPreviewMaterial = new Material.Builder()
                     .payload(ByteBuffer.wrap(bytes), bytes.length).build(engine);
             buildingPreviewMaterialInstance = buildingPreviewMaterial.createInstance();
-            buildingPreviewMaterialInstance.setParameter("previewColor", 0.08f, 0.42f, 1.0f, 0.56f);
+            buildingPreviewBlueTexture = createBuildingPreviewColorTexture(34, 132, 255, 166);
+            buildingPreviewRedTexture = createBuildingPreviewColorTexture(255, 30, 24, 174);
+            if (buildingPreviewBlueTexture == null || buildingPreviewRedTexture == null) {
+                throw new IllegalStateException("Building preview color textures could not be created");
+            }
+            buildingPreviewMaterialInstance.setParameter("previewColorMap", buildingPreviewBlueTexture, new TextureSampler());
             Log.i(TAG, "Blue/red world-space building preview material ready");
         } catch (Throwable error) {
             Log.e(TAG, "Building preview material unavailable", error);
@@ -635,6 +642,17 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 buildingPreviewMaterial = null;
             }
         }
+    }
+
+    private Texture createBuildingPreviewColorTexture(int red, int green, int blue, int alpha) {
+        ByteBuffer rgba = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder());
+        rgba.put((byte) red).put((byte) green).put((byte) blue).put((byte) alpha).flip();
+        Texture texture = new Texture.Builder().width(1).height(1).levels(1)
+                .sampler(Texture.Sampler.SAMPLER_2D)
+                .format(Texture.InternalFormat.RGBA8).build(engine);
+        texture.setImage(engine, 0, new Texture.PixelBufferDescriptor(
+                rgba, Texture.Format.RGBA, Texture.Type.UBYTE));
+        return texture;
     }
 
     private void destroyBuildingPreview() {
@@ -668,10 +686,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             previewGeometryType = previewBuildingRender == null ? -1 : type;
         }
         if (previewBuildingRender == null) return;
-        if (state[1] != 0) {
-            buildingPreviewMaterialInstance.setParameter("previewColor", 0.08f, 0.42f, 1.0f, 0.56f);
-        } else {
-            buildingPreviewMaterialInstance.setParameter("previewColor", 1.0f, 0.075f, 0.055f, 0.58f);
+        int validity = state[1] != 0 ? 1 : 0;
+        if (validity != previewMaterialValidity) {
+            Texture colorTexture = validity != 0 ? buildingPreviewBlueTexture : buildingPreviewRedTexture;
+            buildingPreviewMaterialInstance.setParameter("previewColorMap", colorTexture, new TextureSampler());
+            previewMaterialValidity = validity;
         }
         float c = (float) Math.cos(yaw), sn = (float) Math.sin(yaw);
         float[] m = buildingPreviewTransform;
@@ -2049,6 +2068,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (bulletDecalTexture != null) engine.destroyTexture(bulletDecalTexture);
                 if (buildingPreviewMaterialInstance != null) engine.destroyMaterialInstance(buildingPreviewMaterialInstance);
                 if (buildingPreviewMaterial != null) engine.destroyMaterial(buildingPreviewMaterial);
+                if (buildingPreviewBlueTexture != null) engine.destroyTexture(buildingPreviewBlueTexture);
+                if (buildingPreviewRedTexture != null) engine.destroyTexture(buildingPreviewRedTexture);
+                buildingPreviewMaterialInstance = null; buildingPreviewMaterial = null;
+                buildingPreviewBlueTexture = null; buildingPreviewRedTexture = null;
                 if (stoneBuildingMaterialInstance != null) engine.destroyMaterialInstance(stoneBuildingMaterialInstance);
                 if (stoneBuildingMaterial != null) engine.destroyMaterial(stoneBuildingMaterial);
                 if (stoneBaseColorTexture != null) engine.destroyTexture(stoneBaseColorTexture);

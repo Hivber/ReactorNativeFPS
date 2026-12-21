@@ -5,13 +5,13 @@ material {
     depthWrite : false,
     culling : none,
     parameters : [
-        { type : float4, name : previewColor }
+        { type : sampler2d, name : previewColorMap }
     ]
 }
 
 fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
-        material.baseColor = materialParams_previewColor;
+        material.baseColor = texture(materialParams_previewColorMap, vec2(0.5));
     }
 }
