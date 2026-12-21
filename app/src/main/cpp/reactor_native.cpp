@@ -434,39 +434,29 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   const Footprint footprint=makeFootprint(typeEnum,candidate.transform);
   if(!footprintInsideWorld(footprint))candidate.reason=3;
   else{
+   const BuiltPiece* candidateSupportFoundation=nullptr;
+   if(type==1)for(const auto& base:builtPieces)
+    if(base.id==candidate.supportId&&base.type==0){candidateSupportFoundation=&base;break;}
    for(const auto& old:builtPieces){
     if(old.id==candidate.supportId)continue;
-    // A wall may sit on the shared edge of two adjacent foundations.
-    // Treat every foundation that geometrically supports this wall as support,
-    // not as an obstructing overlapping collider.
     if(type==1&&old.type==0){
-     const BuiltPiece* supportFoundation=nullptr;
-     for(const auto& base:builtPieces)if(base.id==candidate.supportId&&base.type==0){supportFoundation=&base;break;}
      if(wallSupportedByFoundation(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
-     BuiltPiece candidateWall{};
-     candidateWall.type=1;candidateWall.x=candidate.transform.x;
+     BuiltPiece candidateWall{};candidateWall.type=1;candidateWall.x=candidate.transform.x;
      candidateWall.z=candidate.transform.z;candidateWall.yaw=candidate.transform.yawRadians;
-     if(supportFoundation&&foundationsConnected(
-        {supportFoundation->x,supportFoundation->z,supportFoundation->yaw},supportFoundation->baseY,
+     if(candidateSupportFoundation&&foundationsConnected(
+        {candidateSupportFoundation->x,candidateSupportFoundation->z,candidateSupportFoundation->yaw},candidateSupportFoundation->baseY,
         {old.x,old.z,old.yaw},old.baseY)&&wallMeetsFoundationCorner(candidateWall,old))continue;
     }
     if(type==0&&old.type==0&&foundationsConnected(candidate.transform,candidate.baseY,{old.x,old.z,old.yaw},old.baseY))continue;
-    // Perpendicular walls on adjacent edges of the same foundation meet at
-    // a legal shared corner. Their box colliders overlap only at that joint.
-    if(type==1&&old.type==1){
-     const BuiltPiece* sharedFoundation=nullptr;
+    if(type==1&&old.type==1&&candidateSupportFoundation){
+     const BuiltPiece* oldSupportFoundation=nullptr;
      for(const auto& base:builtPieces){
-      if(base.type!=0)continue;
-      if(base.id==candidate.supportId&&wallSupportedByFoundation(old,base)){
-       sharedFoundation=&base;break;
-      }
+      if(base.type==0&&wallSupportedByFoundation(old,base)){oldSupportFoundation=&base;break;}
      }
-     if(sharedFoundation){
-      const float c=std::cos(sharedFoundation->yaw),sn=std::sin(sharedFoundation->yaw);
-      const float dx=old.x-candidate.transform.x,dz=old.z-candidate.transform.z;
-      const float localX=dx*c+dz*sn,localZ=-dx*sn+dz*c;
-      if(std::fabs(std::fabs(localX)-1.5f)<0.08f&&std::fabs(std::fabs(localZ)-1.5f)<0.08f)continue;
-     }
+     if(oldSupportFoundation&&foundationsConnected(
+        {candidateSupportFoundation->x,candidateSupportFoundation->z,candidateSupportFoundation->yaw},candidateSupportFoundation->baseY,
+        {oldSupportFoundation->x,oldSupportFoundation->z,oldSupportFoundation->yaw},oldSupportFoundation->baseY)
+        &&wallSegmentsShareEndpoint(candidate.transform,{old.x,old.z,old.yaw}))continue;
     }
     const PieceType oldType=old.type==0?PieceType::Foundation:PieceType::Wall;
     if(footprintsOverlap(footprint,makeFootprint(oldType,{old.x,old.z,old.yaw}),0.015f)){
