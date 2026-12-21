@@ -381,7 +381,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    if(!raycastBuildingTerrain(origin,direction,8.0f,&hit))candidate.reason=1;
    else{
     candidate.transform={hit.x,hit.z,buildingPreviewBaseYaw+buildingYawOffset};
-    const TerrainResult terrain=validateTerrain(PieceType::Foundation,candidate.transform,buildingHeightQuery);
+    const TerrainResult terrain=validateTerrain(PieceType::Foundation,candidate.transform,hit.y,buildingHeightQuery);
     if(terrain.code!=PlacementCode::Valid)candidate.reason=2;
     else candidate.baseY=hit.y;
    }
