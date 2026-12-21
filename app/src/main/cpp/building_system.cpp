@@ -37,10 +37,12 @@ bool resolveWallSocket(const Transform& foundation,float targetX,float targetZ,i
  int side=(std::fabs(localX)>std::fabs(localZ))?(localX>=0?1:3):(localZ>=0?0:2);
  side=(side+(quarterTurns%4)+4)%4;
  float sx=0,sz=0,wallYaw=foundation.yawRadians;
- if(side==0){sx=std::clamp(localX,-half,half);sz=half;}
- else if(side==1){sx=half;sz=std::clamp(localZ,-half,half);wallYaw+=quarterPi;}
- else if(side==2){sx=std::clamp(localX,-half,half);sz=-half;}
- else{sx=-half;sz=std::clamp(localZ,-half,half);wallYaw+=quarterPi;}
+ // A wall occupies the complete foundation edge: its two endpoints must
+ // coincide with that edge's two corners. Never slide it along the edge.
+ if(side==0){sx=0.0f;sz=half;}
+ else if(side==1){sx=half;sz=0.0f;wallYaw+=quarterPi;}
+ else if(side==2){sx=0.0f;sz=-half;}
+ else{sx=-half;sz=0.0f;wallYaw+=quarterPi;}
  const float wx=foundation.x+sx*c-sz*s,wz=foundation.z+sx*s+sz*c;
  const float ex=targetX-wx,ez=targetZ-wz,distance=std::sqrt(ex*ex+ez*ez);
  if(distance>maxSnapDistance)return false;
@@ -68,8 +70,10 @@ bool wallSupportedByFoundation(const Transform& wall,float wallBaseY,const Trans
  const float c=std::cos(foundation.yawRadians),s=std::sin(foundation.yawRadians);
  const float dx=wall.x-foundation.x,dz=wall.z-foundation.z;
  const float lx=dx*c+dz*s,lz=-dx*s+dz*c;
- const bool onX=std::fabs(std::fabs(lx)-half)<=tolerance&&std::fabs(lz)<=half+tolerance;
- const bool onZ=std::fabs(std::fabs(lz)-half)<=tolerance&&std::fabs(lx)<=half+tolerance;
+ // A supported wall must be centered on an entire edge, not merely
+ // somewhere along its perimeter. This enforces both corner endpoints.
+ const bool onX=std::fabs(std::fabs(lx)-half)<=tolerance&&std::fabs(lz)<=tolerance;
+ const bool onZ=std::fabs(std::fabs(lz)-half)<=tolerance&&std::fabs(lx)<=tolerance;
  const float expectedYaw=foundation.yawRadians+(onX?halfPi:0.0f);
  const bool aligned=std::fabs(std::remainder(wall.yawRadians-expectedYaw,kPi))<=tolerance;
  return (onX||onZ)&&aligned&&std::fabs(wallBaseY-(foundationBaseY+0.25f))<=tolerance;

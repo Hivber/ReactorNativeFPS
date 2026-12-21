@@ -16,6 +16,11 @@ int main(){
  WallSocket socket{};
  assert(resolveWallSocket({0,0,0},0,1.5f,0,&socket));
  assert(std::fabs(socket.x)<1e-5f&&std::fabs(socket.z-1.5f)<1e-5f&&std::fabs(socket.yawRadians)<1e-5f);
+ // Aiming near either end still selects the same full-edge wall socket.
+ assert(resolveWallSocket({0,0,0},1.35f,1.20f,0,&socket));
+ assert(std::fabs(socket.x)<1e-5f&&std::fabs(socket.z-1.5f)<1e-5f);
+ assert(resolveWallSocket({0,0,0},-1.35f,1.20f,0,&socket));
+ assert(std::fabs(socket.x)<1e-5f&&std::fabs(socket.z-1.5f)<1e-5f);
  assert(socket.edge==FoundationEdge::PositiveZ);
  assert(resolveWallSocket({0,0,0},1.5f,0,0,&socket));
  assert(std::fabs(socket.x-1.5f)<1e-5f&&std::fabs(socket.z)<1e-5f&&std::fabs(socket.yawRadians-1.5707963f)<1e-5f);
@@ -36,6 +41,8 @@ int main(){
  assert(rayIntersectFoundation({4,-2,halfPi},1,4,3,-2,0,-1,0,8,&hx,&hy,&hz,&hd));
  assert(std::fabs(hx-4)<1e-4f&&std::fabs(hz+2)<1e-4f&&std::fabs(hy-1.25f)<1e-4f);
  assert(wallSupportedByFoundation({0,1.5f,0},0.25f,{0,0,0},0));
+ assert(!wallSupportedByFoundation({0.8f,1.5f,0},0.25f,{0,0,0},0));
+ assert(!wallSupportedByFoundation({0,1.5f,0.4f},0.25f,{0,0,0},0));
  assert(wallSupportedByFoundation({1.5f,0,1.5707963f},0.25f,{0,0,0},0));
  assert(!wallSupportedByFoundation({0,1.66f,0},0.25f,{0,0,0},0));
  assert(!wallSupportedByFoundation({0,1.5f,0},0.50f,{0,0,0},0));
