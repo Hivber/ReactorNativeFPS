@@ -76,7 +76,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
             "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass",
-            "leaf_tree", "pine_tree", "sakura_tree", "low_house", "box",
+            "leaf_tree", "pine_tree", "sakura_tree", "removed_monument_building", "box",
             "bazooka_rocket_launcher_low_poly", "cc0_free_low_poly_military_crate",
             "openable_crate__loot_box___chest"
     };
@@ -87,7 +87,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb",
             "models/leaf_tree_-_ps1_low_poly.glb", "models/pine_tree_-_ps1_low_poly.glb",
             "models/sakura_tree_01_-_low_poly_model.glb",
-            "models/low__house__building__apocalypse__dirty.glb", "models/box.glb",
+            null, "models/box.glb",
             "models/bazooka_rocket_launcher_low_poly.glb",
             "models/cc0_free_low_poly_military_crate.glb",
             "models/openable_crate__loot_box___chest.glb"
@@ -958,6 +958,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         activity.publishFilamentLoading(3, "正在读取世界模型");
         FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
         for (int i = 0; i < PROP_FILES.length; i++) {
+            if (PROP_FILES[i] == null) continue; // Reserved legacy model index; monument building removed.
             byte[] bytes = readAsset(PROP_FILES[i]);
             // Tree geometry is scanned from CPU-side GLB buffers only. This path
             // must not initialize the legacy GLES renderer or silently substitute
@@ -1083,6 +1084,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         int total = PROP_FILES.length + 1;
         for (int model = 0; model < PROP_FILES.length; model++) {
             FilamentAsset asset = modelAssets[model];
+            if (asset == null) continue; // Reserved legacy model index; no asset is loaded.
             if (counts[model] == 0) {
                 // Keep the generic dropped-item fallback model resident even before the drop system creates instances.
                 if (model == 15) {
