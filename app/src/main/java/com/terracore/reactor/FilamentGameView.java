@@ -718,7 +718,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         lastBuildingPollNanos = frameTimeNanos;
         int[] state = MainActivity.filamentBuildingState();
         if (state == null || state.length < 3 || state[0] != 0x52425531
-                || state[1] != 1 || state[2] < 0 || state.length != 3 + state[2] * 6) return;
+                || state[1] != 2 || state[2] < 0 || state.length != 3 + state[2] * 8) return;
         if (lastBuildingState != null && Arrays.equals(lastBuildingState, state)) return;
         destroyBuildingRenders();
         lastBuildingState = state.clone();
@@ -726,12 +726,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             Log.e(TAG, "Stone building geometry is retained but material is unavailable");
             return;
         }
-        for (int i = 0, at = 3; i < state[2]; i++, at += 6) {
+        for (int i = 0, at = 3; i < state[2]; i++, at += 8) {
             int id = state[at], type = state[at + 1];
             float x = Float.intBitsToFloat(state[at + 2]);
             float z = Float.intBitsToFloat(state[at + 3]);
             float yaw = Float.intBitsToFloat(state[at + 4]);
             float baseY = Float.intBitsToFloat(state[at + 5]);
+            // Version 2 appends current/max health at fields +6/+7; rendering only needs the transform.
             if (id <= 0 || type < 0 || type > 1 || !Float.isFinite(x)
                     || !Float.isFinite(z) || !Float.isFinite(yaw) || !Float.isFinite(baseY)) continue;
             createStoneBuildingRender(id, type, x, z, yaw, baseY);
