@@ -17,6 +17,7 @@
 #include <cmath>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <thread>
 #include <vector>
 
@@ -64,11 +65,13 @@ struct PhysicsState {
     bool initialized = false;
 };
 PhysicsState gPhysics;
-// CharacterVirtual queries and BodyInterface broad-phase mutations must never
-// overlap. Placement runs on a worker while movement runs on the render thread.
-// Serialize every access to the shared Jolt world; recursive because shutdown
-// and clear-static call into other public physics operations.
-std::recursive_mutex gPhysicsMutex;
+// Exclusive access protects PhysicsSystem lifetime and bulk world mutations.
+// CharacterVirtual movement and one building insertion may share the world:
+// Jolt 5.7.0 locking BodyInterface / BroadPhase synchronize body and query access.
+// Mutable character state and the building-handle registry remain separately serialized.
+std::shared_mutex gPhysicsMutex;
+std::mutex gCharacterMutex;
+std::mutex gBuildingBodiesMutex;
 bool gJumpImpulseActive = false;
 bool gJoltRegistered = false;
 float gTerrainMinX = -98.0f, gTerrainMaxX = 98.0f;
@@ -76,7 +79,7 @@ float gTerrainMinZ = -98.0f, gTerrainMaxZ = 98.0f;
 }
 
 bool physicsWorldInit() {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex);
+    std::unique_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
     if (gPhysics.initialized) return true;
     if (!gJoltRegistered) {
         RegisterDefaultAllocator();
@@ -98,8 +101,8 @@ bool physicsWorldInit() {
     return true;
 }
 
-void physicsWorldClearStatic() {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex);
+namespace {
+void clearStaticLocked() {
     if (!gPhysics.initialized || !gPhysics.system) return;
     gPhysics.character = nullptr;
     BodyInterface& bodies = gPhysics.system->GetBodyInterface();
@@ -114,11 +117,17 @@ void physicsWorldClearStatic() {
     }
     gPhysics.buildingBodies.clear();
 }
+} // namespace
+
+void physicsWorldClearStatic() {
+    std::unique_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
+    clearStaticLocked();
+}
 
 void physicsWorldShutdown() {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex);
+    std::unique_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
     if (!gPhysics.initialized) return;
-    physicsWorldClearStatic();
+    clearStaticLocked();
     gPhysics.character = nullptr;
     gPhysics.tempAllocator.reset();
     gPhysics.system.reset();
@@ -129,7 +138,7 @@ void physicsWorldShutdown() {
 bool physicsWorldAddStaticBox(float cx, float cy, float cz,
                               float hx, float hy, float hz,
                               float yawRadians, float friction) {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex);
+    std::unique_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
     if (!gPhysics.initialized || !gPhysics.system) return false;
     if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz) ||
         !std::isfinite(hx) || !std::isfinite(hy) || !std::isfinite(hz) ||
@@ -152,7 +161,8 @@ bool physicsWorldAddBuildingBox(float cx, float cy, float cz,
                                 float hx, float hy, float hz,
                                 float yawRadians, float friction,
                                 std::uint32_t* outHandle) {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex);
+    std::shared_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
+    std::lock_guard<std::mutex> buildingBodiesLock(gBuildingBodiesMutex);
     if (!gPhysics.initialized || !gPhysics.system || !outHandle) return false;
     if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz) ||
         !std::isfinite(hx) || !std::isfinite(hy) || !std::isfinite(hz) ||
@@ -177,7 +187,7 @@ bool physicsWorldAddBuildingBox(float cx, float cy, float cz,
 }
 
 bool physicsWorldRemoveBuilding(std::uint32_t handle) {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex);
+    std::unique_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
     if (!gPhysics.initialized || !gPhysics.system || handle == 0) return false;
     BodyInterface& bodies = gPhysics.system->GetBodyInterface();
     for (auto it = gPhysics.buildingBodies.begin(); it != gPhysics.buildingBodies.end(); ++it) {
@@ -192,7 +202,7 @@ bool physicsWorldRemoveBuilding(std::uint32_t handle) {
 
 bool physicsWorldAddStaticCylinder(float cx, float cy, float cz,
                                    float radius, float halfHeight, float friction) {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex);
+    std::unique_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
     if (!gPhysics.initialized || !gPhysics.system) return false;
     if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz) ||
         !std::isfinite(radius) || !std::isfinite(halfHeight) ||
@@ -216,7 +226,7 @@ bool physicsWorldAddStaticCylinder(float cx, float cy, float cz,
 
 bool physicsWorldSetTerrain(const float* samples, unsigned int sampleCount,
                             float originX, float originZ, float spacing) {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex);
+    std::unique_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
     if (!gPhysics.initialized || !gPhysics.system || !samples ||
         sampleCount < 5 || sampleCount > 513 ||
         !std::isfinite(originX) || !std::isfinite(originZ) ||
@@ -249,7 +259,7 @@ bool physicsWorldSetTerrain(const float* samples, unsigned int sampleCount,
 }
 
 bool physicsWorldCreateCharacter(float x, float feetY, float z) {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex);
+    std::unique_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
     if (!gPhysics.initialized || !gPhysics.system) return false;
     CharacterVirtualSettings settings;
     settings.mShape = new CapsuleShape(0.55f, 0.35f);
@@ -275,7 +285,8 @@ bool physicsWorldCreateCharacter(float x, float feetY, float z) {
 bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
                                float deltaTime, float* outX, float* outFeetY,
                                float* outZ, bool* outGrounded) {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex);
+    std::shared_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
+    std::lock_guard<std::mutex> characterLock(gCharacterMutex);
     if (!gPhysics.character || !gPhysics.system || !gPhysics.tempAllocator ||
         !outX || !outFeetY || !outZ || !outGrounded) return false;
 
@@ -371,4 +382,4 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
 }
 
 bool physicsWorldReady() {
-    std::lock_guard<std::recursive_mutex> physicsLock(gPhysicsMutex); return gPhysics.initialized && gPhysics.system != nullptr; }
+    std::shared_lock<std::shared_mutex> physicsLock(gPhysicsMutex); return gPhysics.initialized && gPhysics.system != nullptr; }
