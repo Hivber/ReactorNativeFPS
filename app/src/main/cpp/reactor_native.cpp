@@ -285,10 +285,11 @@ static void queryBuildingSpatialRange(float minX,float maxX,float minZ,float max
  ensureBuildingSpatialIndex();
  const int x0=static_cast<int>(std::floor(minX/kBuildingSpatialCellSize)),x1=static_cast<int>(std::floor(maxX/kBuildingSpatialCellSize));
  const int z0=static_cast<int>(std::floor(minZ/kBuildingSpatialCellSize)),z1=static_cast<int>(std::floor(maxZ/kBuildingSpatialCellSize));
- std::vector<std::uint8_t> seen(builtPieces.size(),0);
+ // Each piece is stored in exactly one center cell, and every cell is
+ // visited once, so no O(total-buildings) deduplication buffer is needed.
  for(int z=z0;z<=z1;++z)for(int x=x0;x<=x1;++x){
-  const auto it=buildingSpatialCells.find(buildingSpatialCellKey(x,z));if(it==buildingSpatialCells.end())continue;
-  for(const std::size_t index:it->second)if(index<seen.size()&&!seen[index]){seen[index]=1;out.push_back(index);}
+  const auto it=buildingSpatialCells.find(buildingSpatialCellKey(x,z));
+  if(it!=buildingSpatialCells.end())out.insert(out.end(),it->second.begin(),it->second.end());
  }
 }
 static void rebuildBuildingNetworkIds(){
@@ -418,7 +419,8 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
  BuildingPlacementCandidate candidate{};
  const float fallbackDistance=4.0f;
  V3 origin{},direction{};buildingAimRay(&origin,&direction);
- std::vector<std::size_t> nearbyPieces;
+ static thread_local std::vector<std::size_t> nearbyPieces;
+ nearbyPieces.clear();nearbyPieces.reserve(128);
  const float endX=origin.x+direction.x*8.0f,endZ=origin.z+direction.z*8.0f;
  queryBuildingSpatialRange(std::min(origin.x,endX)-4.5f,std::max(origin.x,endX)+4.5f,
                            std::min(origin.z,endZ)-4.5f,std::max(origin.z,endZ)+4.5f,nearbyPieces);
@@ -1624,16 +1626,28 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   maxId=std::max(maxId,p.id);
  }
  // A saved wall must have a real foundation edge or a lower wall tier.
- // Endpoint contact alone is a joint, not a load-bearing support.
+ // Reuse the restore grid so validation remains local even for large bases.
+ std::vector<std::size_t> supportCandidates;supportCandidates.reserve(64);
  for(const auto& wall:restored){
   if(wall.type!=1)continue;
+  supportCandidates.clear();
+  const int cell=restoreCell(wall.x,wall.z);
+  if(cell>=0){
+   const int cx=cell/kRestoreGridSide,cz=cell%kRestoreGridSide;
+   for(int dz=-kRestoreNeighborRadius;dz<=kRestoreNeighborRadius;++dz)
+    for(int dx=-kRestoreNeighborRadius;dx<=kRestoreNeighborRadius;++dx){
+     const int nx=cx+dx,nz=cz+dz;
+     if(nx<0||nz<0||nx>=kRestoreGridSide||nz>=kRestoreGridSide)continue;
+     const auto& bucket=restoreCells[static_cast<std::size_t>(nx*kRestoreGridSide+nz)];
+     supportCandidates.insert(supportCandidates.end(),bucket.begin(),bucket.end());
+    }
+  }
   bool supported=false;
-  for(const auto& base:restored)if(base.type==0&&wallSupportedByFoundation(wall,base)){supported=true;break;}
-  if(!supported)for(const auto& lower:restored){
-   if(lower.type==1&&lower.id!=wall.id
-      &&wallSupportedByWall({wall.x,wall.z,wall.yaw},wall.baseY,{lower.x,lower.z,lower.yaw},lower.baseY)){
-    supported=true;break;
-   }
+  for(const std::size_t index:supportCandidates){
+   const auto& support=restored[index];if(support.id==wall.id)continue;
+   if((support.type==0&&wallSupportedByFoundation(wall,support))
+      ||(support.type==1&&wallSupportedByWall({wall.x,wall.z,wall.yaw},wall.baseY,
+          {support.x,support.z,support.yaw},support.baseY))){supported=true;break;}
   }
   if(!supported)return JNI_FALSE;
  }
