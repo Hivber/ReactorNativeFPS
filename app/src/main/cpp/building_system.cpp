@@ -150,7 +150,7 @@ TerrainResult validateTerrain(PieceType type,const Transform&t,HeightQuery query
  // are deliberately not placement restrictions.
  const PieceSpec& spec=pieceSpec(type);
  const auto basis=axes(t.yawRadians);
- constexpr int kLongitudinalSamples=2,kLateralSamples=2;
+ constexpr int kLongitudinalSamples=4,kLateralSamples=2;
  bool hasGroundSupport=false;
  for(int iz=0;iz<=kLateralSamples;++iz){
   const float across=-spec.depth*.5f+spec.depth*static_cast<float>(iz)/kLateralSamples;
