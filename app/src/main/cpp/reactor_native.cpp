@@ -281,10 +281,13 @@ static bool tryDamageBuiltPiece(float maxD,float damage){
 static std::mutex buildingMutex;
 static uint32_t nextBuiltPieceId=1;
 static float buildingYawOffset=0.0f;
+  previewWallSupportId=0;
 // Capture the player's facing once when a build-piece preview is selected.
 // Camera/player turning must not continuously rotate the ghost; only the rotate button changes the offset.
 static float buildingPreviewBaseYaw=0.0f;
 static int buildingPreviewType=-1;
+static uint32_t previewWallSupportId=0;
+static float previewWallYaw=0.0f;
 
 // A wall is attached to one of the four perimeter sockets of a foundation.
 // Side order is +Z, +X, -Z, -X in foundation-local space.
@@ -393,7 +396,8 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     candidate.baseY=support->baseY+0.25f;
     candidate.reason=5;
    }else{
-    candidate.transform={socket.x,socket.z,socket.yaw};
+    if(previewWallSupportId!=support->id){previewWallSupportId=support->id;previewWallYaw=socket.yaw;}
+    candidate.transform={socket.x,socket.z,previewWallYaw};
     candidate.baseY=support->baseY+0.25f;
     candidate.supportId=support->id;
     // A socket is single-occupancy: walls, doorways and future compatible
@@ -1410,6 +1414,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRotateBuilding(JNIEnv*,jclass){
  std::lock_guard<std::mutex> lock(buildingMutex);
  buildingYawOffset=std::remainder(buildingYawOffset+1.57079632679f,6.28318530718f);
+ previewWallSupportId=0;
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingPreview(JNIEnv* env,jclass,jint type){
  if(type<0||type>1)return nullptr;
