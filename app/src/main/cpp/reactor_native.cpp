@@ -245,7 +245,7 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"leaf_tree",32.0f,0,0,0,1,0,0,0,false},
  {"pine_tree",32.0f,0,0,0,1,0,0,0,false},
  {"sakura_tree",32.0f,0,0,0,1,0,0,0,false},
- {"low_house",5.6f,0,0,0,1,0,0,0,false},
+ {"removed_monument_building",5.6f,0,0,0,1,0,0,0,false},
  {"box",.55f,0,0,0,1,0,0,0,false},
  {"bazooka_rocket_launcher_low_poly",.22f,0,0,0,1,0,0,0,false},
  {"cc0_free_low_poly_military_crate",.78f,0,0,0,1,0,0,0,false},
@@ -720,6 +720,7 @@ static float propRandom01(uint64_t& state){return (float)((nextPropRandom(state)
 static float propRange(uint64_t& state,float lo,float hi){return lo+(hi-lo)*propRandom01(state);}
 static void preparePropModels(){
  for(auto& info:propModelInfo){
+  if(std::strcmp(info.name,"removed_monument_building")==0)continue; // Legacy slot retained only for save compatibility.
   if(info.ready)continue; // Filament has already supplied the exact render bounds.
   GLBColliderBox boxes[64];
   const int count=glbGetModelColliderBoxes(info.name,boxes,64);
@@ -761,7 +762,6 @@ static bool isTerrainOnlyTreePlacement(float x,float z){
  if(std::max(std::max(h0,h1),std::max(h2,h3))-std::min(std::min(h0,h1),std::min(h2,h3))>1.65f)return false;
  for(const auto& old:worldProps){
   const float dx=x-old.x,dz=z-old.z,dist2=dx*dx+dz*dz;
-  if(old.modelIndex==14 && dist2<8.0f*8.0f)return false; // authored house footprint + clearance
   if((old.modelIndex==6||old.modelIndex==7) && dist2<4.8f*4.8f)return false; // storage/supply structures
  }
  return true;
@@ -802,12 +802,7 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,9,8,-44.f,-36.f,-10.f,45.f);
  addPropRegion(rng,9,8,36.f,44.f,-10.f,45.f);
  addPropRegion(rng,10,10,-42.f,42.f,-45.f,48.f);
- // Authored post-apocalyptic houses are placed as solid world structures.
- addPropRegion(rng,14,3,-48.f,-36.f,16.f,42.f);
- addPropRegion(rng,14,3,36.f,48.f,16.f,42.f);
- // Small remote settlement buildings extend the playable area without adding generated geometry.
- addPropRegion(rng,14,1,-86.f,-72.f,-70.f,-48.f);
- addPropRegion(rng,14,1,72.f,86.f,48.f,70.f);
+ // Fixed monument/building placements are disabled; natural resources and player-built structures remain.
  // Two authored salvage sites provide distinct loot destinations away from the spawn clearing.
  addPropRegion(rng,0,2,-86.f,-70.f,10.f,35.f);
  addPropRegion(rng,1,1,-86.f,-70.f,10.f,35.f);
@@ -1119,6 +1114,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   WorldProp p{};p.id=static_cast<uint32_t>(state[at++]);p.modelIndex=state[at++];
   p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.scale=persistentBitsFloat(state[at++]);
   const int opened=state[at++];p.harvestHits=state[at++];p.harvestHitsRequired=state[at++];
+  if(p.modelIndex==14){maxPropId=std::max(maxPropId,p.id);continue;} // Drop legacy monument buildings from existing world saves.
   if(p.id==0||p.modelIndex<0||p.modelIndex>=PROP_MODEL_COUNT||!propModelInfo[p.modelIndex].ready||
      !std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.scale)||
      std::fabs(p.x)>100.f||std::fabs(p.z)>100.f||p.scale<=0.f||p.scale>10.f||opened<0||opened>1||
