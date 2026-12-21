@@ -86,6 +86,9 @@ std::vector<std::uint32_t> buildNetworkComponentIds(const NetworkPiece* pieces,s
      connected=wallSupportedByFoundation(a.transform,a.baseY,b.transform,b.baseY,tolerance);
     else if(a.type==PieceType::Foundation&&b.type==PieceType::Wall)
      connected=wallSupportedByFoundation(b.transform,b.baseY,a.transform,a.baseY,tolerance);
+    else if(a.type==PieceType::Wall&&b.type==PieceType::Wall)
+     connected=wallSupportedByWall(a.transform,a.baseY,b.transform,b.baseY,tolerance)
+         ||wallSupportedByWall(b.transform,b.baseY,a.transform,a.baseY,tolerance);
     if(connected)join(i,j);
    }
   }
@@ -178,6 +181,22 @@ bool footprintsOverlap(const Footprint&a,const Footprint&b,float clearance){
  if(!finiteFootprint(a)||!finiteFootprint(b)||!std::isfinite(clearance)||clearance<0)return false;
  const auto aa=axes(a.yawRadians),ba=axes(b.yawRadians);
  return overlapOnAxis(a,b,aa[0],clearance)&&overlapOnAxis(a,b,aa[1],clearance)&&overlapOnAxis(a,b,ba[0],clearance)&&overlapOnAxis(a,b,ba[1],clearance);
+}
+bool wallSupportedByWall(const Transform& upper,float upperBaseY,const Transform& lower,float lowerBaseY,float tolerance){
+ if(!std::isfinite(upper.x)||!std::isfinite(upper.z)||!std::isfinite(upper.yawRadians)||!std::isfinite(upperBaseY)
+    ||!std::isfinite(lower.x)||!std::isfinite(lower.z)||!std::isfinite(lower.yawRadians)||!std::isfinite(lowerBaseY)
+    ||!std::isfinite(tolerance)||tolerance<=0.0f)return false;
+ constexpr float kPi=3.14159265358979323846f,kWallHeight=3.0f;
+ const float dx=upper.x-lower.x,dz=upper.z-lower.z;
+ const bool sameCenter=dx*dx+dz*dz<=tolerance*tolerance;
+ const bool aligned=std::fabs(std::remainder(upper.yawRadians-lower.yawRadians,kPi))<=tolerance;
+ return sameCenter&&aligned&&std::fabs(upperBaseY-(lowerBaseY+kWallHeight))<=tolerance;
+}
+bool piecesOverlap3D(PieceType aType,const Transform&a,float aBaseY,PieceType bType,const Transform&b,float bBaseY,float clearance){
+ if(!std::isfinite(aBaseY)||!std::isfinite(bBaseY)||!std::isfinite(clearance)||clearance<0.0f)return false;
+ const float aHeight=pieceSpec(aType).height,bHeight=pieceSpec(bType).height;
+ if(aBaseY+aHeight<=bBaseY+clearance||bBaseY+bHeight<=aBaseY+clearance)return false;
+ return footprintsOverlap(makeFootprint(aType,a),makeFootprint(bType,b),clearance);
 }
 bool footprintIntersectsZone(const Footprint&f,const MonumentZone&z){
  if(!finiteFootprint(f)||!std::isfinite(z.x)||!std::isfinite(z.z)||!std::isfinite(z.halfLength)||!std::isfinite(z.halfWidth)||!std::isfinite(z.yawRadians)||z.halfLength<=0||z.halfWidth<=0)return false;
