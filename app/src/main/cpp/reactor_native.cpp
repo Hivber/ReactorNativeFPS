@@ -1617,6 +1617,40 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
       piece.id,piece.type,candidate.supportId,piece.x,piece.baseY,piece.z,piece.yaw);
  return JNI_TRUE;
 }
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeCommitBuildingPlacement(JNIEnv*,jclass,jint type,jfloat x,jfloat z,jfloat yawRadians,jfloat baseY,jint supportId){
+ if(type<0||type>1||!std::isfinite(x)||!std::isfinite(z)||!std::isfinite(yawRadians)||!std::isfinite(baseY)||!physicsWorldReady())return JNI_FALSE;
+ // The placement transform is captured on the render thread from the visible preview.
+ // Create the Jolt body before taking buildingMutex so frame-state polling never waits
+ // behind physics broad-phase work.
+ const float halfY=type==0?0.125f:1.5f,halfZ=type==0?1.5f:0.15f;
+ std::uint32_t collider=0;
+ if(!physicsWorldAddBuildingBox(x,baseY+halfY,z,1.5f,halfY,halfZ,yawRadians,0.92f,&collider))return JNI_FALSE;
+ std::lock_guard<std::mutex> lock(buildingMutex);
+ if(supportId!=0){
+  const auto support=std::find_if(builtPieces.begin(),builtPieces.end(),[&](const BuiltPiece& p){return p.id==static_cast<std::uint32_t>(supportId);});
+  if(support==builtPieces.end()){
+   physicsWorldRemoveBuilding(collider);
+   return JNI_FALSE;
+  }
+ }
+ for(const auto& old:builtPieces){
+  const float dx=old.x-x,dz=old.z-z;
+  if(old.type==type&&dx*dx+dz*dz<0.04f
+     &&std::fabs(std::remainder(old.yaw-yawRadians,1.57079632679f))<0.08f){
+   physicsWorldRemoveBuilding(collider);
+   return JNI_FALSE;
+  }
+ }
+ BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(piece.id==0)piece.id=nextBuiltPieceId++;
+ piece.type=type;piece.materialTier=2;piece.maxHealth=kBuildingMaterialProfiles[piece.materialTier].maxHealth;piece.health=piece.maxHealth;
+ piece.x=x;piece.z=z;piece.yaw=yawRadians;piece.baseY=baseY;piece.collider=collider;
+ builtPieces.push_back(piece);
+ invalidateBuildingSpatialIndex();
+ rebuildBuildingNetworkIds();
+ LOGI("Building placement committed asynchronously id=%u type=%d support=%d pieces=%zu",
+      piece.id,piece.type,supportId,builtPieces.size());
+ return JNI_TRUE;
+}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingState(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> lock(buildingMutex);
  constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=9;
