@@ -882,7 +882,10 @@ static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNorma
    hitNormal=norm({c*localNormal.x+s*localNormal.z,localNormal.y,-s*localNormal.x+c*localNormal.z});found=true;
   }
  }
+ {
+  std::lock_guard<std::mutex> buildingLock(buildingMutex);
   for(const auto& piece:builtPieces){float d=0.f;V3 p{};if(raycastBuiltPiece(piece,origin,direction,bestDistance,&d,&p)&&d<bestDistance){bestDistance=d;hitPoint=p;hitNormal=norm({-direction.x,0.25f,-direction.z});found=true;}}
+ }
  // Height-field ray test: sample only when the shot is descending toward terrain.
  float previousT=0.05f;
  float previousGap=(origin.y+direction.y*previousT)-landscapeHeight(origin.x+direction.x*previousT,origin.z+direction.z*previousT);
@@ -1715,8 +1718,13 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTargetProp(JNIEnv* env,jclass){
  jfloat values[13]={-1.f,0,0,0,0,0,0,0,0,0,0,0,0};size_t best;float distance;
  size_t dropIndex;float dropDistance;
- size_t bi=builtPieces.size();float bd=5.5f;V3 bp{};const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 ray{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};if(thirdPersonView){V3 cam{eye.x-ray.x*3.6f,eye.y+1.05f,eye.z-ray.z*3.6f};V3 tar{eye.x+ray.x*2.2f,eye.y+ray.y*1.45f,eye.z+ray.z*2.2f};ray=norm(sub(tar,cam));eye=cam;}for(size_t k=0;k<builtPieces.size();++k){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[k],eye,ray,bd,&d,&p)){bi=k;bd=d;bp=p;}}
- if(bi<builtPieces.size()){const BuiltPiece& p=builtPieces[bi];values[0]=22.f;values[1]=p.x;values[2]=p.baseY+(p.type==0?.125f:1.5f);values[3]=p.z;values[4]=1.5f;values[5]=p.type==0?.125f:1.5f;values[6]=p.type==0?1.5f:.15f;values[7]=p.yaw;values[9]=p.health;values[10]=p.maxHealth;}
+ size_t bi=0;bool hasBuilding=false;float bd=5.5f;V3 bp{};const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 ray{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};if(thirdPersonView){V3 cam{eye.x-ray.x*3.6f,eye.y+1.05f,eye.z-ray.z*3.6f};V3 tar{eye.x+ray.x*2.2f,eye.y+ray.y*1.45f,eye.z+ray.z*2.2f};ray=norm(sub(tar,cam));eye=cam;}
+ {
+  std::lock_guard<std::mutex> buildingLock(buildingMutex);
+  for(size_t k=0;k<builtPieces.size();++k){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[k],eye,ray,bd,&d,&p)){bi=k;bd=d;bp=p;}}
+  if(bi<builtPieces.size()){const BuiltPiece& p=builtPieces[bi];values[0]=22.f;values[1]=p.x;values[2]=p.baseY+(p.type==0?.125f:1.5f);values[3]=p.z;values[4]=1.5f;values[5]=p.type==0?.125f:1.5f;values[6]=p.type==0?1.5f:.15f;values[7]=p.yaw;values[9]=p.health;values[10]=p.maxHealth;hasBuilding=true;}
+ }
+ if(hasBuilding){}
  else if(findTargetDrop(dropIndex,dropDistance)){
   const AnimalDrop& drop=animalDrops[dropIndex];values[0]=20.f;values[1]=drop.x;values[2]=landscapeHeight(drop.x,drop.z)+.28f;values[3]=drop.z;
   values[4]=.48f;values[5]=.48f;values[6]=.48f;values[8]=0.f;
