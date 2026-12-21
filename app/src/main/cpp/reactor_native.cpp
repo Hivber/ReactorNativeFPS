@@ -302,9 +302,7 @@ static bool resolveWallSocket(const BuiltPiece& foundation,float targetX,float t
 }
 // The wall's front normal faces the builder, independently of camera yaw.
 static float wallYawFacingPlayer(const BuildingWallSocket& socket){
- const float nx=-sinf(socket.yaw),nz=cosf(socket.yaw);
- const float toPlayerX=px-socket.x,toPlayerZ=pz-socket.z;
- return socket.yaw+((toPlayerX*nx+toPlayerZ*nz)<0.0f?3.14159265358979323846f:0.0f);
+ return reactor::building::wallYawFacingBuilder(socket.yaw,socket.x,socket.z,px,pz);
 }
 static bool wallSupportedByFoundation(const BuiltPiece& wall,const BuiltPiece& foundation){
  return reactor::building::wallSupportedByFoundation(
