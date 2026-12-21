@@ -383,7 +383,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     candidate.transform={hit.x,hit.z,buildingPreviewBaseYaw+buildingYawOffset};
     const TerrainResult terrain=validateTerrain(PieceType::Foundation,candidate.transform,hit.y,buildingHeightQuery);
     if(terrain.code!=PlacementCode::Valid)candidate.reason=2;
-    else candidate.baseY=hit.y;
+    else candidate.baseY=terrain.maxHeight;
    }
   }
  }else{
@@ -1476,7 +1476,7 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_0
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestoreBuildingState(JNIEnv* env,jclass,jintArray input){
  if(!input||!physicsWorldReady())return JNI_FALSE;std::lock_guard<std::mutex> lock(buildingMutex);jsize n=env->GetArrayLength(input);if(n<3)return JNI_FALSE;
  std::vector<jint> state(static_cast<size_t>(n));env->GetIntArrayRegion(input,0,n,state.data());const jint version=state.size()>1?state[1]:0,fields=version==1?6:(version==2?8:0);
- if(env->ExceptionCheck()||state[0]!=0x52425531||fields==0||state[2]<0||state[2]>10000||n!=3+state[2]*fields)return JNI_FALSE;
+ if(env->ExceptionCheck()||state[0]!=0x52425531||fields==0||state[2]<0||state[2]>100000||n!=3+state[2]*fields)return JNI_FALSE;
  std::vector<BuiltPiece> restored;restored.reserve(state[2]);uint32_t maxId=0;size_t at=3;
  for(int i=0;i<state[2];++i){BuiltPiece p{};p.id=static_cast<uint32_t>(state[at++]);p.type=state[at++];p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.baseY=persistentBitsFloat(state[at++]);if(version==2){p.health=persistentBitsFloat(state[at++]);p.maxHealth=persistentBitsFloat(state[at++]);}else{p.health=p.maxHealth=500.f;}
   if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth<=0||p.health<0||p.health>p.maxHealth||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
@@ -1512,9 +1512,20 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   }
   restored.push_back(p);maxId=std::max(maxId,p.id);
  }
+ // Stage replacement colliders before touching the live building set. If
+ // any allocation fails, discard only staged colliders and keep the current
+ // world intact.
+ std::vector<BuiltPiece> replacement;replacement.reserve(restored.size());
+ for(auto& p:restored){
+  const float hy=p.type==0?.125f:1.5f,hz=p.type==0?1.5f:.15f;uint32_t handle=0;
+  if(!physicsWorldAddBuildingBox(p.x,p.baseY+hy,p.z,1.5f,hy,hz,p.yaw,.92f,&handle)){
+   for(auto& made:replacement)if(made.collider)physicsWorldRemoveBuilding(made.collider);
+   return JNI_FALSE;
+  }
+  p.collider=handle;replacement.push_back(p);
+ }
  for(auto& old:builtPieces)if(old.collider)physicsWorldRemoveBuilding(old.collider);
- builtPieces.clear();
- for(auto& p:restored){const float hy=p.type==0?.125f:1.5f,hz=p.type==0?1.5f:.15f;uint32_t handle=0;if(!physicsWorldAddBuildingBox(p.x,p.baseY+hy,p.z,1.5f,hy,hz,p.yaw,.92f,&handle)){for(auto& made:builtPieces)physicsWorldRemoveBuilding(made.collider);builtPieces.clear();return JNI_FALSE;}p.collider=handle;builtPieces.push_back(p);}
+ builtPieces.swap(replacement);
  nextBuiltPieceId=maxId+1;if(nextBuiltPieceId==0)nextBuiltPieceId=1;rebuildBuildingNetworkIds();return JNI_TRUE;
 }
 
