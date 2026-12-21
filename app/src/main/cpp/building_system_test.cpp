@@ -46,6 +46,16 @@ int main(){
  const auto largeComponents=buildNetworkComponentIds(largeGrid.data(),largeGrid.size());
  assert(largeComponents.size()==1024);
  for(const auto id:largeComponents)assert(id==1);
+ // Exercise the raised practical capacity with a 100x100 foundation grid.
+ std::vector<NetworkPiece> cityGrid;
+ cityGrid.reserve(10000);
+ for(int z=0;z<100;++z)for(int x=0;x<100;++x){
+  const auto id=static_cast<std::uint32_t>(1+z*100+x);
+  cityGrid.push_back({id,PieceType::Foundation,{x*3.0f,z*3.0f,0.0f},0.0f});
+ }
+ const auto cityComponents=buildNetworkComponentIds(cityGrid.data(),cityGrid.size());
+ assert(cityComponents.size()==10000);
+ for(const auto id:cityComponents)assert(id==1);
  // Wall preview face points toward the builder on all four edges; camera yaw is absent.
  const float pi=3.14159265358979323846f;
  assert(std::fabs(wallYawFacingBuilder(0,0,0,0,2)-0)<1e-5f);
