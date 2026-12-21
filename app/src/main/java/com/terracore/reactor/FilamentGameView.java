@@ -75,6 +75,10 @@ public final class FilamentGameView extends SurfaceView
 
     private final Context appContext;
     private final MainActivity.GameView legacySimulationView;
+    private int lastShotEventCount;
+    private int lastReloadEventCount;
+    private long performanceWindowStartNanos;
+    private long performanceWindowFrames;
     private final UiHelper uiHelper = new UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK);
     private Engine engine;
     private Renderer renderer;
@@ -357,6 +361,8 @@ public final class FilamentGameView extends SurfaceView
 
     @Override public void doFrame(long frameTimeNanos) {
         if(!resumed || destroyed) return;
+        captureNativeEvents();
+        if(performanceWindowStartNanos==0L) performanceWindowStartNanos=frameTimeNanos;
         try {
             if(!sceneReady) tryLoadScene();
             if(sceneReady && uiHelper.isReadyToRender() && swapChain!=null) {
@@ -369,12 +375,45 @@ public final class FilamentGameView extends SurfaceView
                 if(renderer.beginFrame(swapChain,frameTimeNanos)) {
                     renderer.render(filamentView);
                     renderer.endFrame();
+                    performanceWindowFrames++;
                 }
             }
         } catch(Throwable error) {
             Log.e(TAG,"Filament frame failed",error);
+            AnalyticsBridge.captureRenderError("filament_frame",error.getClass().getSimpleName());
         }
+        capturePerformanceSample(frameTimeNanos);
         Choreographer.getInstance().postFrameCallback(this);
+    }
+
+    private void captureNativeEvents() {
+        int[] counters=legacySimulationView.eventCounters();
+        if(counters==null || counters.length<2) return;
+        int shots=counters[0],reloads=counters[1];
+        if(shots>lastShotEventCount) {
+            AnalyticsBridge.captureCountEvent("game_weapon_fired",shots-lastShotEventCount);
+            lastShotEventCount=shots;
+        } else if(shots<lastShotEventCount) lastShotEventCount=shots;
+        if(reloads>lastReloadEventCount) {
+            AnalyticsBridge.captureCountEvent("game_weapon_reloaded",reloads-lastReloadEventCount);
+            lastReloadEventCount=reloads;
+        } else if(reloads<lastReloadEventCount) lastReloadEventCount=reloads;
+    }
+
+    private void capturePerformanceSample(long frameTimeNanos) {
+        if(performanceWindowStartNanos==0L) performanceWindowStartNanos=frameTimeNanos;
+        long elapsed=frameTimeNanos-performanceWindowStartNanos;
+        if(elapsed<15_000_000_000L) return;
+        if(performanceWindowFrames>0L) {
+            double seconds=elapsed/1_000_000_000.0;
+            double fps=performanceWindowFrames/seconds;
+            double frameTimeMs=1000.0/fps;
+            Runtime runtime=Runtime.getRuntime();
+            long usedMb=(runtime.totalMemory()-runtime.freeMemory())/(1024L*1024L);
+            AnalyticsBridge.capturePerformance(fps,frameTimeMs,usedMb);
+        }
+        performanceWindowStartNanos=frameTimeNanos;
+        performanceWindowFrames=0L;
     }
 
     @Override public void onNativeWindowChanged(Surface surface) {
