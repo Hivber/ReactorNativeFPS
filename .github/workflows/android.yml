@@ -63,7 +63,6 @@ jobs:
             leaf_tree_-_ps1_low_poly.glb
             pine_tree_-_ps1_low_poly.glb
             sakura_tree_01_-_low_poly_model.glb
-            low__house__building__apocalypse__dirty.glb
           )
           for name in "${candidate_models[@]}"; do
             file="assets/model-candidates/$name"
