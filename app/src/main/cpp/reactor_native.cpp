@@ -1559,7 +1559,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
    using namespace reactor::building;
    bool validSupport=(p.type==1&&wallSupportedByFoundation(p,old))
        ||(old.type==1&&wallSupportedByFoundation(old,p))
-       ||(p.type==1&&old.type==1&&wallSupportedByWall(p,old))
+       ||(p.type==1&&old.type==1&&wallSupportedByWall({p.x,p.z,p.yaw},p.baseY,{old.x,old.z,old.yaw},old.baseY))
        ||(p.type==0&&old.type==0&&foundationsConnected({p.x,p.z,p.yaw},p.baseY,{old.x,old.z,old.yaw},old.baseY));
    if(!validSupport&&p.type==1&&old.type==0){
     for(const std::size_t supportIndex:nearby){
