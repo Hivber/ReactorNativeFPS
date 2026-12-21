@@ -301,7 +301,13 @@ jobs:
             head -c 4 "$verify_model" | grep -q 'glTF'
             rm -f "$verify_model"
           done
-          unexpected_tree_assets="$(unzip -Z1 "$APK" | grep -Ei 'assets/models/.*(tree|forest).*\.glb
+          unexpected_tree_assets="$(unzip -Z1 "$APK" | grep -Ei 'assets/models/.*(tree|forest).*\.glb$' | while IFS= read -r asset; do
+            asset_name="${asset##*/}"
+            case "$asset_name" in
+              leaf_tree_-_ps1_low_poly.glb|pine_tree_-_ps1_low_poly.glb|sakura_tree_01_-_low_poly_model.glb) ;;
+              *) printf '%s\n' "$asset" ;;
+            esac
+          done || true)"
           if [[ -n "$unexpected_tree_assets" ]]; then
             echo "::error::Unapproved tree model was packaged:"
             printf '%s\n' "$unexpected_tree_assets"
