@@ -281,7 +281,6 @@ static bool tryDamageBuiltPiece(float maxD,float damage){
 static std::mutex buildingMutex;
 static uint32_t nextBuiltPieceId=1;
 static float buildingYawOffset=0.0f;
-  previewWallSupportId=0;
 // Capture the player's facing once when a build-piece preview is selected.
 // Camera/player turning must not continuously rotate the ghost; only the rotate button changes the offset.
 static float buildingPreviewBaseYaw=0.0f;
@@ -1423,6 +1422,7 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_0
   buildingPreviewType=type;
   buildingPreviewBaseYaw=yaw;
   buildingYawOffset=0.0f;
+  previewWallSupportId=0;
  }
  const BuildingPlacementCandidate c=calculateBuildingPlacement(type);
  const jint values[]={0x52425031,c.valid?1:0,type,c.reason,
