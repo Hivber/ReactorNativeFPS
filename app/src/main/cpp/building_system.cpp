@@ -53,7 +53,7 @@ bool foundationsConnected(const Transform&a,float baseYA,const Transform&b,float
 }
 std::vector<std::uint32_t> buildNetworkComponentIds(const NetworkPiece* pieces,std::size_t count,float tolerance){
  std::vector<std::uint32_t> result(count,0);
- if(!pieces||count==0||count>10000||!std::isfinite(tolerance)||tolerance<=0)return result;
+ if(!pieces||count==0||count>100000||!std::isfinite(tolerance)||tolerance<=0)return result;
  std::vector<std::size_t> parent(count);
  for(std::size_t i=0;i<count;i++)parent[i]=i;
  auto root=[&](std::size_t i){while(parent[i]!=i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
@@ -194,8 +194,7 @@ TerrainResult validateTerrain(PieceType type,const Transform&t,float placementBa
  const Footprint f=makeFootprint(type,t);
  if(!footprintInsideWorld(f)){r.code=PlacementCode::OutsideWorld;return r;}
  if(!query){r.code=PlacementCode::TerrainUnavailable;return r;}
- // Keep only the ground-contact/floating test. Height variance and slope
- // are deliberately not placement restrictions.
+ // Validate the full footprint against a bounded terrain envelope.
  const PieceSpec& spec=pieceSpec(type);
  const auto basis=axes(t.yawRadians);
  constexpr int kLongitudinalSamples=4,kLateralSamples=2;
@@ -209,12 +208,18 @@ TerrainResult validateTerrain(PieceType type,const Transform&t,float placementBa
    float y=0.0f;
    if(!query(x,z,&y)||!std::isfinite(y)){r.code=PlacementCode::TerrainUnavailable;return r;}
    r.minHeight=std::min(r.minHeight,y);r.maxHeight=std::max(r.maxHeight,y);++r.sampleCount;
-   closestGroundDistance=std::min(closestGroundDistance,std::fabs(y-placementBaseY));
   }
  }
- // Slopes and steps are allowed. Reject only when the placement plane has no
- // nearby terrain contact at any of the 15 footprint samples.
- r.code=closestGroundDistance<=0.25f?PlacementCode::Valid:PlacementCode::MissingSupport;
+ // Anchor the foundation datum at the highest sampled point. This avoids
+ // burying the uphill edge while allowing a bounded clearance over downhill
+ // terrain. Reject severe relief and rays that are far above/below the site.
+ constexpr float kMaxFoundationRelief=0.75f;
+ const float relief=r.maxHeight-r.minHeight;
+ if(relief>kMaxFoundationRelief){r.code=PlacementCode::TerrainTooUneven;return r;}
+ if(std::fabs(placementBaseY-r.maxHeight)>kMaxFoundationRelief){
+  r.code=PlacementCode::MissingSupport;return r;
+ }
+ r.code=PlacementCode::Valid;
  return r;
 }
 }
