@@ -124,9 +124,9 @@ int main(){
  assert(wallSupportedByFoundation({0,1.5f,0},0.25f,{0,0,0},0));
  assert(!wallSupportedByFoundation({0.8f,1.5f,0},0.25f,{0,0,0},0));
  // A second wall tier must sit directly on the lower wall, with a 3 m rise.
- assert(wallSupportedByWall({0,1.5f,3.25f},{0,1.5f,0.25f},{0,1.5f,0}));
- assert(!wallSupportedByWall({0,1.5f,3.10f},{0,1.5f,0.25f},{0,1.5f,0}));
- assert(!wallSupportedByWall({0.2f,1.5f,3.25f},{0,1.5f,0.25f},{0,1.5f,0}));
+ assert(wallSupportedByWall({0,1.5f,0},3.25f,{0,1.5f,0},0.25f));
+ assert(!wallSupportedByWall({0,1.5f,0},3.10f,{0,1.5f,0},0.25f));
+ assert(!wallSupportedByWall({0.2f,1.5f,0},3.25f,{0,1.5f,0},0.25f));
  assert(!piecesOverlap3D(PieceType::Wall,{0,1.5f,0},3.25f,PieceType::Wall,{0,1.5f,0},0.25f));
  assert(piecesOverlap3D(PieceType::Wall,{0,1.5f,0},3.20f,PieceType::Wall,{0,1.5f,0},0.25f));
  assert(!wallSupportedByFoundation({0,1.5f,0.4f},0.25f,{0,0,0},0));
