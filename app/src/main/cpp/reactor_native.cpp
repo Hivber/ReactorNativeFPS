@@ -265,6 +265,10 @@ static std::vector<BuiltPiece> builtPieces;
 static std::mutex buildingMutex;
 static uint32_t nextBuiltPieceId=1;
 static float buildingYawOffset=0.0f;
+// Capture the player's facing once when a build-piece preview is selected.
+// Camera/player turning must not continuously rotate the ghost; only the rotate button changes the offset.
+static float buildingPreviewBaseYaw=0.0f;
+static int buildingPreviewType=-1;
 
 // A wall is attached to one of the four perimeter sockets of a foundation.
 // Side order is +Z, +X, -Z, -X in foundation-local space.
@@ -318,7 +322,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
  V3 origin{},direction{};buildingAimRay(&origin,&direction);
  V3 fallback{origin.x+direction.x*fallbackDistance,0.0f,origin.z+direction.z*fallbackDistance};
  fallback.y=landscapeHeight(fallback.x,fallback.z);
- candidate.transform={fallback.x,fallback.z,yaw+buildingYawOffset};
+ candidate.transform={fallback.x,fallback.z,buildingPreviewBaseYaw+buildingYawOffset};
  candidate.baseY=fallback.y;
  if(type<0||type>1){candidate.reason=8;return candidate;}
  if(playerHealth<=0||!physicsWorldReady()){candidate.reason=7;return candidate;}
@@ -340,7 +344,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    V3 hit{};
    if(!raycastBuildingTerrain(origin,direction,8.0f,&hit))candidate.reason=1;
    else{
-    candidate.transform={hit.x,hit.z,yaw+buildingYawOffset};
+    candidate.transform={hit.x,hit.z,buildingPreviewBaseYaw+buildingYawOffset};
     const TerrainResult terrain=validateTerrain(PieceType::Foundation,candidate.transform,buildingHeightQuery);
     if(terrain.code!=PlacementCode::Valid)candidate.reason=2;
     else candidate.baseY=(terrain.minHeight+terrain.maxHeight)*0.5f;
@@ -358,7 +362,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   if(!support){
    V3 groundHit{};
    if(raycastBuildingTerrain(origin,direction,8.0f,&groundHit)){
-    candidate.transform={groundHit.x,groundHit.z,yaw+buildingYawOffset};
+    candidate.transform={groundHit.x,groundHit.z,buildingPreviewBaseYaw+buildingYawOffset};
     candidate.baseY=groundHit.y;
    }
    candidate.reason=4;
@@ -1386,6 +1390,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingPreview(JNIEnv* env,jclass,jint type){
  if(type<0||type>1)return nullptr;
  std::lock_guard<std::mutex> lock(buildingMutex);
+ if(buildingPreviewType!=type){
+  buildingPreviewType=type;
+  buildingPreviewBaseYaw=yaw;
+  buildingYawOffset=0.0f;
+ }
  const BuildingPlacementCandidate c=calculateBuildingPlacement(type);
  const jint values[]={0x52425031,c.valid?1:0,type,c.reason,
   persistentFloatBits(c.transform.x),persistentFloatBits(c.transform.z),
