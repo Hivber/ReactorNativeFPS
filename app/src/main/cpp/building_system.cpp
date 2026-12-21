@@ -50,6 +50,31 @@ bool foundationsConnected(const Transform&a,float baseYA,const Transform&b,float
  return (std::fabs(std::fabs(lx)-3.0f)<=tolerance&&std::fabs(lz)<=tolerance)
      ||(std::fabs(std::fabs(lz)-3.0f)<=tolerance&&std::fabs(lx)<=tolerance);
 }
+std::vector<std::uint32_t> buildNetworkComponentIds(const NetworkPiece* pieces,std::size_t count,float tolerance){
+ std::vector<std::uint32_t> result(count,0);
+ if(!pieces||count==0||count>10000||!std::isfinite(tolerance)||tolerance<=0)return result;
+ std::vector<std::size_t> parent(count);
+ for(std::size_t i=0;i<count;i++)parent[i]=i;
+ auto root=[&](std::size_t i){while(parent[i]!=i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+ auto join=[&](std::size_t a,std::size_t b){a=root(a);b=root(b);if(a!=b)parent[std::max(a,b)]=std::min(a,b);};
+ for(std::size_t i=0;i<count;i++){
+  const auto&a=pieces[i];
+  if(!a.id||!std::isfinite(a.transform.x)||!std::isfinite(a.transform.z)||!std::isfinite(a.transform.yawRadians)||!std::isfinite(a.baseY))continue;
+  for(std::size_t j=i+1;j<count;j++){
+   const auto&b=pieces[j];
+   if(!b.id||!std::isfinite(b.transform.x)||!std::isfinite(b.transform.z)||!std::isfinite(b.transform.yawRadians)||!std::isfinite(b.baseY))continue;
+   bool connected=false;
+   if(a.type==PieceType::Foundation&&b.type==PieceType::Foundation)connected=foundationsConnected(a.transform,a.baseY,b.transform,b.baseY,tolerance);
+   else if(a.type==PieceType::Wall&&b.type==PieceType::Foundation)connected=wallSupportedByFoundation(a.transform,a.baseY,b.transform,b.baseY,tolerance);
+   else if(a.type==PieceType::Foundation&&b.type==PieceType::Wall)connected=wallSupportedByFoundation(b.transform,b.baseY,a.transform,a.baseY,tolerance);
+   if(connected)join(i,j);
+  }
+ }
+ std::vector<std::uint32_t> representative(count,UINT32_MAX);
+ for(std::size_t i=0;i<count;i++){if(!pieces[i].id)continue;const std::size_t r=root(i);representative[r]=std::min(representative[r],pieces[i].id);}
+ for(std::size_t i=0;i<count;i++){if(pieces[i].id){const auto id=representative[root(i)];if(id!=UINT32_MAX)result[i]=id;}}
+ return result;
+}
 bool resolveWallSocket(const Transform& foundation,float targetX,float targetZ,int quarterTurns,WallSocket* out,float maxSnapDistance){
  if(!out||!std::isfinite(foundation.x)||!std::isfinite(foundation.z)||!std::isfinite(foundation.yawRadians)
     ||!std::isfinite(targetX)||!std::isfinite(targetZ)||!std::isfinite(maxSnapDistance)||maxSnapDistance<=0)return false;

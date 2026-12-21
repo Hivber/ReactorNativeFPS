@@ -252,8 +252,15 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
 };
 static std::vector<WorldProp> worldProps;
 struct BuiltPiece {
- uint32_t id=0; int type=0; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; uint32_t collider=0;
+ uint32_t id=0; int type=0; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; uint32_t collider=0; uint32_t networkId=0;
 };
+static void rebuildBuildingNetworkIds(){
+ using namespace reactor::building;
+ std::vector<NetworkPiece> nodes;nodes.reserve(builtPieces.size());
+ for(const auto&p:builtPieces)nodes.push_back({p.id,p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw},p.baseY});
+ const auto ids=buildNetworkComponentIds(nodes.data(),nodes.size());
+ for(std::size_t i=0;i<builtPieces.size()&&i<ids.size();++i)builtPieces[i].networkId=ids[i];
+}
 static std::vector<BuiltPiece> builtPieces;
 static std::mutex buildingMutex;
 static uint32_t nextBuiltPieceId=1;
@@ -1401,6 +1408,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  piece.type=type;piece.x=candidate.transform.x;piece.z=candidate.transform.z;
  piece.yaw=candidate.transform.yawRadians;piece.baseY=candidate.baseY;piece.collider=collider;
  builtPieces.push_back(piece);
+ rebuildBuildingNetworkIds();
  LOGI("Building placement confirmed id=%u type=%d support=%u x=%.2f y=%.2f z=%.2f yaw=%.3f",
       piece.id,piece.type,candidate.supportId,piece.x,piece.baseY,piece.z,piece.yaw);
  return JNI_TRUE;
@@ -1434,7 +1442,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  for(auto& old:builtPieces)if(old.collider)physicsWorldRemoveBuilding(old.collider);
  builtPieces.clear();
  for(auto& p:restored){const float hy=p.type==0?.125f:1.5f,hz=p.type==0?1.5f:.15f;uint32_t handle=0;if(!physicsWorldAddBuildingBox(p.x,p.baseY+hy,p.z,1.5f,hy,hz,p.yaw,.92f,&handle)){for(auto& made:builtPieces)physicsWorldRemoveBuilding(made.collider);builtPieces.clear();return JNI_FALSE;}p.collider=handle;builtPieces.push_back(p);}
- nextBuiltPieceId=maxId+1;if(nextBuiltPieceId==0)nextBuiltPieceId=1;return JNI_TRUE;
+ nextBuiltPieceId=maxId+1;if(nextBuiltPieceId==0)nextBuiltPieceId=1;rebuildBuildingNetworkIds();return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetShotEventCount(JNIEnv*,jclass){return shotEvents.load();}

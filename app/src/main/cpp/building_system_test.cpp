@@ -22,6 +22,20 @@ int main(){
  assert(foundationsConnected({0,0,0},0,{3,0,1.5707963f},0));
  assert(!foundationsConnected({0,0,0},0,{3,0.3f,0},0));
  assert(!foundationsConnected({0,0,0},0,{3,0,0},0.2f));
+ // Network components follow actual foundation edges and wall support.
+ NetworkPiece network[]={
+  {1,PieceType::Foundation,{0,0,0},0},
+  {2,PieceType::Foundation,{0,3,0},0},
+  {3,PieceType::Wall,{0,1.5f,0},0.25f},
+  {4,PieceType::Foundation,{3,3,1.5707963f},0},
+  {5,PieceType::Foundation,{0,6.2f,0},0}
+ };
+ auto components=buildNetworkComponentIds(network,5);
+ assert(components.size()==5);
+ assert(components[0]==1&&components[1]==1&&components[2]==1&&components[3]==1);
+ assert(components[4]==5);
+ NetworkPiece invalid[]={{0,PieceType::Foundation,{0,0,0},0}};
+ assert(buildNetworkComponentIds(invalid,1)[0]==0);
  // Four perimeter sockets must be exactly on the foundation boundary and oriented along the edge.
  WallSocket socket{};
  assert(resolveWallSocket({0,0,0},0,1.5f,0,&socket));

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 namespace reactor::building {
 enum class PieceType : std::uint8_t { Foundation=0, Wall=1 };
 enum class MaterialTier : std::uint8_t { Thatch=0, Wood=1, Stone=2, Brick=3, Iron=4, Steel=5, TitaniumAlloy=6, DiamondComposite=7 };
@@ -10,6 +11,8 @@ struct Transform { float x,z,yawRadians; };
 enum class FoundationEdge : std::uint8_t { PositiveZ=0, PositiveX=1, NegativeZ=2, NegativeX=3 };
 struct WallSocket { float x,z,yawRadians,distance; FoundationEdge edge; };
 struct FoundationSocket { float x,z,yawRadians; FoundationEdge edge; };
+struct NetworkPiece { std::uint32_t id; PieceType type; Transform transform; float baseY; };
+std::vector<std::uint32_t> buildNetworkComponentIds(const NetworkPiece* pieces,std::size_t count,float tolerance=0.055f);
 bool resolveFoundationSocket(const Transform& foundation,float targetX,float targetZ,int quarterTurns,FoundationSocket* out);
 bool foundationsConnected(const Transform& a,float baseYA,const Transform& b,float baseYB,float tolerance=0.055f);
 struct Footprint { float x,z,halfLength,halfWidth,yawRadians; };
