@@ -1444,20 +1444,18 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingState(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> lock(buildingMutex);
- constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=6;
- std::vector<jint> state;state.reserve(3+builtPieces.size()*FIELDS);
- state.push_back(MAGIC);state.push_back(1);state.push_back(static_cast<jint>(builtPieces.size()));
- for(const auto& p:builtPieces){state.push_back(static_cast<jint>(p.id));state.push_back(p.type);state.push_back(persistentFloatBits(p.x));state.push_back(persistentFloatBits(p.z));state.push_back(persistentFloatBits(p.yaw));state.push_back(persistentFloatBits(p.baseY));}
+ constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=8;
+ std::vector<jint> state;state.reserve(3+builtPieces.size()*FIELDS);state.push_back(MAGIC);state.push_back(2);state.push_back(static_cast<jint>(builtPieces.size()));
+ for(const auto& p:builtPieces){state.push_back(static_cast<jint>(p.id));state.push_back(p.type);state.push_back(persistentFloatBits(p.x));state.push_back(persistentFloatBits(p.z));state.push_back(persistentFloatBits(p.yaw));state.push_back(persistentFloatBits(p.baseY));state.push_back(persistentFloatBits(p.health));state.push_back(persistentFloatBits(p.maxHealth));}
  jintArray out=env->NewIntArray(static_cast<jsize>(state.size()));if(out)env->SetIntArrayRegion(out,0,static_cast<jsize>(state.size()),state.data());return out;
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestoreBuildingState(JNIEnv* env,jclass,jintArray input){
- constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=6;
  if(!input||!physicsWorldReady())return JNI_FALSE;std::lock_guard<std::mutex> lock(buildingMutex);jsize n=env->GetArrayLength(input);if(n<3)return JNI_FALSE;
- std::vector<jint> state(static_cast<size_t>(n));env->GetIntArrayRegion(input,0,n,state.data());
- if(env->ExceptionCheck()||state[0]!=MAGIC||state[1]!=1||state[2]<0||state[2]>10000||n!=3+state[2]*FIELDS)return JNI_FALSE;
+ std::vector<jint> state(static_cast<size_t>(n));env->GetIntArrayRegion(input,0,n,state.data());const jint version=state.size()>1?state[1]:0,fields=version==1?6:(version==2?8:0);
+ if(env->ExceptionCheck()||state[0]!=0x52425531||fields==0||state[2]<0||state[2]>10000||n!=3+state[2]*fields)return JNI_FALSE;
  std::vector<BuiltPiece> restored;restored.reserve(state[2]);uint32_t maxId=0;size_t at=3;
- for(int i=0;i<state[2];++i){BuiltPiece p{};p.id=static_cast<uint32_t>(state[at++]);p.type=state[at++];p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.baseY=persistentBitsFloat(state[at++]);
-  if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
+ for(int i=0;i<state[2];++i){BuiltPiece p{};p.id=static_cast<uint32_t>(state[at++]);p.type=state[at++];p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.baseY=persistentBitsFloat(state[at++]);if(version==2){p.health=persistentBitsFloat(state[at++]);p.maxHealth=persistentBitsFloat(state[at++]);}else{p.health=p.maxHealth=500.f;}
+  if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth<=0||p.health<0||p.health>p.maxHealth||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
   for(const auto& old:restored){
    using namespace reactor::building;
    const bool validSupport=(p.type==1&&wallSupportedByFoundation(p,old))
