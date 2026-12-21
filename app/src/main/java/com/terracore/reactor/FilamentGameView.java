@@ -157,6 +157,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final UiHelper uiHelper;
     private final HandlerThread renderThread;
     private final Handler renderHandler;
+    private final HandlerThread buildingPlacementThread;
+    private final Handler buildingPlacementHandler;
+    private volatile boolean buildingPlacementPending;
     private volatile boolean shuttingDown;
     private Choreographer renderChoreographer;
     private Engine engine;
@@ -346,6 +349,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         renderThread = new HandlerThread("ReactorFilamentRender");
         renderThread.start();
         renderHandler = new Handler(renderThread.getLooper());
+        buildingPlacementThread = new HandlerThread("ReactorBuildingPlacement");
+        buildingPlacementThread.start();
+        buildingPlacementHandler = new Handler(buildingPlacementThread.getLooper());
         renderHandler.post(() -> {
             renderChoreographer = Choreographer.getInstance();
             try {
@@ -2003,15 +2009,47 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     void placeBuilding(int type) {
-        if (shuttingDown || type < 0 || type > 1) return;
-        renderHandler.post(() -> {
-            if (!shuttingDown) {
-                boolean placed = MainActivity.filamentPlaceBuilding(type);
+        if (shuttingDown || type < 0 || type > 1 || buildingPlacementPending) return;
+        buildingPlacementPending = true;
+        // Capture the exact visible preview on the render thread. The worker never
+        // reads camera/player state while simulation is advancing.
+        if (!renderHandler.post(() -> {
+            if (shuttingDown) { buildingPlacementPending = false; return; }
+            int[] preview = MainActivity.filamentBuildingPreview(type);
+            if (preview == null || preview.length != 9 || preview[0] != 0x52425031
+                    || preview[1] == 0 || preview[2] != type) {
+                buildingPlacementPending = false;
                 activity.runOnUiThread(() -> android.widget.Toast.makeText(activity,
-                        placed ? (type == 0 ? "石地基已放置" : "石墙已放置") : "无法放置：地形、支撑或占地条件不满足",
+                        "无法放置：地形、支撑或占地条件不满足",
                         android.widget.Toast.LENGTH_SHORT).show());
+                return;
             }
-        });
+            final float x = Float.intBitsToFloat(preview[4]);
+            final float z = Float.intBitsToFloat(preview[5]);
+            final float yaw = Float.intBitsToFloat(preview[6]);
+            final float baseY = Float.intBitsToFloat(preview[7]);
+            final int supportId = preview[8];
+            buildingPlacementHandler.post(() -> {
+                boolean placed = false;
+                try {
+                    placed = MainActivity.filamentCommitBuildingPlacement(
+                            type, x, z, yaw, baseY, supportId);
+                } catch (Throwable error) {
+                    Log.e(TAG, "Asynchronous building placement failed", error);
+                }
+                final boolean result = placed;
+                renderHandler.post(() -> {
+                    buildingPlacementPending = false;
+                    if (shuttingDown) return;
+                    activity.runOnUiThread(() -> android.widget.Toast.makeText(activity,
+                            result ? (type == 0 ? "石地基已放置" : "石墙已放置")
+                                    : "放置失败：支撑状态已变化或碰撞体创建失败",
+                            android.widget.Toast.LENGTH_SHORT).show());
+                });
+            });
+        })) {
+            buildingPlacementPending = false;
+        }
     }
 
     void control(int id, boolean down) {
@@ -2050,6 +2088,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     void shutdown() {
         if (shuttingDown) return;
         shuttingDown = true;
+        buildingPlacementThread.quitSafely();
         if (uiHelper != null) uiHelper.detach();
         CountDownLatch destroyed = new CountDownLatch(1);
         if (!renderHandler.post(() -> {
