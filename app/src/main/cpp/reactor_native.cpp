@@ -983,7 +983,7 @@ static void shoot(){
    animals.erase(animals.begin()+static_cast<std::ptrdiff_t>(animalIndex));
   }
  }else if(worldHit){
-   tryDamageBuiltPiece(worldDistance,34.f);
+   tryDamageBuiltPiece(worldDistance,1.0f); // Ordinary pistol rounds barely damage stone building blocks.
   std::lock_guard<std::mutex> lock(bulletMarksMutex);
   if(bulletMarks.size()>=5)bulletMarks.erase(bulletMarks.begin());
   bulletMarks.push_back({point,normal,std::fmod((float)event*2.3999632f,6.2831853f)});
