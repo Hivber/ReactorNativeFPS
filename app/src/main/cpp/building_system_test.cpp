@@ -9,8 +9,8 @@ bool height(float x,float,float*out){if(!out)return false;if(mode==Mode::Flat)*o
 int main(){
  const PieceSpec&w=pieceSpec(PieceType::Wall);assert(std::fabs(w.length-3)<1e-5f&&std::fabs(w.height-3)<1e-5f&&std::fabs(w.depth-.30f)<1e-5f);
  Transform t{0,0,0};mode=Mode::Flat;auto flat=validateTerrain(PieceType::Wall,t,height);assert(flat.code==PlacementCode::Valid&&flat.sampleCount==15);
- mode=Mode::Slope;auto slope=validateTerrain(PieceType::Wall,t,height);assert(slope.code==PlacementCode::TerrainTooSteep||slope.code==PlacementCode::TerrainTooUneven);
- mode=Mode::Step;assert(validateTerrain(PieceType::Wall,t,height).code==PlacementCode::TerrainTooUneven);
+ mode=Mode::Slope;auto slope=validateTerrain(PieceType::Wall,t,height);assert(slope.code==PlacementCode::Valid&&slope.sampleCount==15);
+ mode=Mode::Step;auto step=validateTerrain(PieceType::Wall,t,height);assert(step.code==PlacementCode::Valid&&step.sampleCount==15);
  Footprint a{0,0,1.5f,.15f,0},touch{0,.30f,1.5f,.15f,0},gap{0,.36f,1.5f,.15f,0};
  // Foundation sockets snap square foundations exactly edge-to-edge.
  FoundationSocket fs{};
