@@ -1476,17 +1476,47 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_0
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestoreBuildingState(JNIEnv* env,jclass,jintArray input){
  if(!input||!physicsWorldReady())return JNI_FALSE;std::lock_guard<std::mutex> lock(buildingMutex);jsize n=env->GetArrayLength(input);if(n<3)return JNI_FALSE;
  std::vector<jint> state(static_cast<size_t>(n));env->GetIntArrayRegion(input,0,n,state.data());const jint version=state.size()>1?state[1]:0,fields=version==1?6:(version==2?8:0);
- if(env->ExceptionCheck()||state[0]!=0x52425531||fields==0||state[2]<0||state[2]>100000||n!=3+state[2]*fields)return JNI_FALSE;
+ if(env->ExceptionCheck()||state[0]!=0x52425531||fields==0||state[2]<0||state[2]>10000||n!=3+state[2]*fields)return JNI_FALSE;
  std::vector<BuiltPiece> restored;restored.reserve(state[2]);uint32_t maxId=0;size_t at=3;
  for(int i=0;i<state[2];++i){BuiltPiece p{};p.id=static_cast<uint32_t>(state[at++]);p.type=state[at++];p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.baseY=persistentBitsFloat(state[at++]);if(version==2){p.health=persistentBitsFloat(state[at++]);p.maxHealth=persistentBitsFloat(state[at++]);}else{p.health=p.maxHealth=500.f;}
   if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth<=0||p.health<0||p.health>p.maxHealth||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
-  for(const auto& old:restored){
+  // Query only nearby 3 m spatial cells. Foundation/wall contacts and
+  // footprint intersections are local, so restore validation must not compare
+  // every piece with every previously restored piece.
+  constexpr int kRestoreGridSide=128,kRestoreGridOffset=64,kRestoreNeighborRadius=3;
+  static_assert(kRestoreGridSide>0,"valid restore grid");
+  auto restoreCell=[](float x,float z)->int{
+   const int cx=static_cast<int>(std::floor(x/3.0f))+kRestoreGridOffset;
+   const int cz=static_cast<int>(std::floor(z/3.0f))+kRestoreGridOffset;
+   if(cx<0||cz<0||cx>=kRestoreGridSide||cz>=kRestoreGridSide)return -1;
+   return cx*kRestoreGridSide+cz;
+  };
+  std::vector<std::vector<std::size_t>> restoreCells(static_cast<std::size_t>(kRestoreGridSide*kRestoreGridSide));
+  for(int i=0;i<static_cast<int>(restored.size());++i){
+   const int cell=restoreCell(restored[static_cast<std::size_t>(i)].x,restored[static_cast<std::size_t>(i)].z);
+   if(cell>=0)restoreCells[static_cast<std::size_t>(cell)].push_back(static_cast<std::size_t>(i));
+  }
+  std::vector<std::size_t> nearby;
+  const int centerCell=restoreCell(p.x,p.z);
+  if(centerCell>=0){
+   const int cx=centerCell/kRestoreGridSide,cz=centerCell%kRestoreGridSide;
+   for(int dz=-kRestoreNeighborRadius;dz<=kRestoreNeighborRadius;++dz)
+    for(int dx=-kRestoreNeighborRadius;dx<=kRestoreNeighborRadius;++dx){
+     const int nx=cx+dx,nz=cz+dz;
+     if(nx<0||nz<0||nx>=kRestoreGridSide||nz>=kRestoreGridSide)continue;
+     const auto& bucket=restoreCells[static_cast<std::size_t>(nx*kRestoreGridSide+nz)];
+     nearby.insert(nearby.end(),bucket.begin(),bucket.end());
+    }
+  }
+  for(const std::size_t oldIndex:nearby){
+   const BuiltPiece& old=restored[oldIndex];
    using namespace reactor::building;
    bool validSupport=(p.type==1&&wallSupportedByFoundation(p,old))
        ||(old.type==1&&wallSupportedByFoundation(old,p))
        ||(p.type==0&&old.type==0&&foundationsConnected({p.x,p.z,p.yaw},p.baseY,{old.x,old.z,old.yaw},old.baseY));
    if(!validSupport&&p.type==1&&old.type==0){
-    for(const auto& support:restored){
+    for(const std::size_t supportIndex:nearby){
+     const BuiltPiece& support=restored[supportIndex];
      if(support.type==0&&wallSupportedByFoundation(p,support)
         &&foundationsConnected({support.x,support.z,support.yaw},support.baseY,
                                {old.x,old.z,old.yaw},old.baseY)
@@ -1494,9 +1524,11 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
     }
    }
    if(!validSupport&&p.type==1&&old.type==1){
-    for(const auto& pSupport:restored){
+    for(const std::size_t pSupportIndex:nearby){
+     const BuiltPiece& pSupport=restored[pSupportIndex];
      if(pSupport.type!=0||!wallSupportedByFoundation(p,pSupport))continue;
-     for(const auto& oldSupport:restored){
+     for(const std::size_t oldSupportIndex:nearby){
+      const BuiltPiece& oldSupport=restored[oldSupportIndex];
       if(oldSupport.type==0&&wallSupportedByFoundation(old,oldSupport)
          &&foundationsConnected({pSupport.x,pSupport.z,pSupport.yaw},pSupport.baseY,
                                 {oldSupport.x,oldSupport.z,oldSupport.yaw},oldSupport.baseY)
