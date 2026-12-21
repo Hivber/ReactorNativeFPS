@@ -198,7 +198,6 @@ TerrainResult validateTerrain(PieceType type,const Transform&t,float placementBa
  const PieceSpec& spec=pieceSpec(type);
  const auto basis=axes(t.yawRadians);
  constexpr int kLongitudinalSamples=4,kLateralSamples=2;
- float closestGroundDistance=std::numeric_limits<float>::infinity();
  for(int iz=0;iz<=kLateralSamples;++iz){
   const float across=-spec.depth*.5f+spec.depth*static_cast<float>(iz)/kLateralSamples;
   for(int ix=0;ix<=kLongitudinalSamples;++ix){
