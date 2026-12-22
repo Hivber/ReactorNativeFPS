@@ -334,13 +334,38 @@ jobs:
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
           echo "HDRI source and Filament IBL/skybox packaging verification passed."
-          for map in coast_sand_rocks_02_diff_1k.png coast_sand_rocks_02_nor_gl_1k.png coast_sand_rocks_02_rough_1k.png coast_sand_rocks_02_ao_1k.png; do
-            path="assets/environment/grass/$map"
+          for map in \
+            rocky_terrain_02_arm_2k.png \
+            rocky_terrain_02_diff_2k.png \
+            rocky_terrain_02_disp_2k.png \
+            rocky_terrain_02_mask_2k.png \
+            rocky_terrain_02_nor_gl_2k.png \
+            rocky_terrain_02_rough_2k.png \
+            rocky_terrain_02_spec_2k.png; do
+            path="assets/environment/terrain/rocky_terrain_02/$map"
             unzip -l "$APK" | grep -F "$path"
-            signature="$(unzip -p "$APK" "$path" | head -c 8 | od -An -tx1 | tr -d ' \n')"
+            signature="$(unzip -p "$APK" "$path" | head -c 8 | od -An -tx1 | tr -d ' \\n')"
             test "$signature" = "89504e470d0a1a0a"
           done
-          echo "All four uploaded 1K grass PBR textures are packaged and valid PNG files."
+          for map in \
+            snow_02_arm_2k.png \
+            snow_02_bump_2k.png \
+            snow_02_diff_2k.png \
+            snow_02_disp_2k.png \
+            snow_02_nor_gl_2k.png \
+            snow_02_rough_2k.png \
+            snow_02_spec_2k.png \
+            snow_02_translucent_2k.png; do
+            path="assets/environment/terrain/snow_02/$map"
+            unzip -l "$APK" | grep -F "$path"
+            signature="$(unzip -p "$APK" "$path" | head -c 8 | od -An -tx1 | tr -d ' \\n')"
+            test "$signature" = "89504e470d0a1a0a"
+          done
+          if unzip -Z1 "$APK" | grep -Eq '^assets/environment/grass/coast_sand_rocks_02_'; then
+            echo "::error::Removed legacy grass textures must not be packaged."
+            exit 1
+          fi
+          echo "Replacement rocky terrain textures and retained snow textures are packaged as valid PNG files; legacy grass textures are absent."
           unzip -l "$APK" | grep -F "assets/licenses/Kenney-Particle-Pack-CC0.txt"
           for vfx in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
             unzip -l "$APK" | grep -F "assets/vfx/kenney/$vfx.png"
