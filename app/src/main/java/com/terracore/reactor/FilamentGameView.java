@@ -2010,7 +2010,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         boolean frameStarted = renderer.beginFrame(swapChain, frameTimeNanos);
         if (frameStarted) {
             renderer.render(filamentView);
-            MainActivity.filamentDrawCheatConsole(getWidth(), getHeight(), activity.isManagementOpen(), activity.isCheatSpawnMenuOpen());
+            // The C++ cheat UI is rendered by CheatOverlayView on its own transparent GLES surface.
             renderer.endFrame();
             if (!firstFramePublished) {
                 firstFramePublished = true;
