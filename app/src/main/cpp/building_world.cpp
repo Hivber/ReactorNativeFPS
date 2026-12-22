@@ -9,14 +9,10 @@ namespace {
 constexpr float kPi=3.14159265358979323846f;
 constexpr float kTolerance=0.055f;
 constexpr PieceDefinition kDefinitions[] = {
-    {3.0f,3.0f,0.5f,12.0f,0}, // foundation
-    {3.0f,3.0f,0.25f,12.0f,1}, // floor
-    {3.0f,0.30f,3.0f,12.0f,2}, // wall
-    {3.0f,0.30f,3.0f,12.0f,2}, // door frame
-    {3.0f,0.30f,3.0f,12.0f,2}, // window frame
-    {0.30f,0.30f,3.0f,12.0f,3}, // pillar
-    {3.0f,3.0f,1.5f,12.0f,2}, // stair
-    {3.0f,3.0f,0.25f,12.0f,2} // roof
+    {3.0f,3.0f,0.5f,12.0f,0}, {3.0f,3.0f,0.25f,12.0f,1},
+    {3.0f,0.30f,3.0f,12.0f,2}, {3.0f,0.30f,3.0f,12.0f,2},
+    {3.0f,0.30f,3.0f,12.0f,2}, {0.30f,0.30f,3.0f,12.0f,3},
+    {3.0f,3.0f,1.5f,12.0f,2}, {3.0f,3.0f,0.25f,12.0f,2}
 };
 bool near(float a,float b,float e=kTolerance){return std::fabs(a-b)<=e;}
 float normalizeAngle(float a){return std::remainder(a,2.0f*kPi);}
@@ -25,10 +21,8 @@ std::array<V2,2> axes(float yaw){return {{{std::cos(yaw),std::sin(yaw)},{-std::s
 bool overlapAxis(const Piece&a,const Piece&b,V2 axis){
     const auto& da=definition(a.kind);const auto& db=definition(b.kind);
     const auto aa=axes(a.transform.yaw),bb=axes(b.transform.yaw);
-    const float ra=da.length*.5f*std::fabs(aa[0].x*axis.x+aa[0].z*axis.z)
-                  +da.width*.5f*std::fabs(aa[1].x*axis.x+aa[1].z*axis.z);
-    const float rb=db.length*.5f*std::fabs(bb[0].x*axis.x+bb[0].z*axis.z)
-                  +db.width*.5f*std::fabs(bb[1].x*axis.x+bb[1].z*axis.z);
+    const float ra=da.length*.5f*std::fabs(aa[0].x*axis.x+aa[0].z*axis.z)+da.width*.5f*std::fabs(aa[1].x*axis.x+aa[1].z*axis.z);
+    const float rb=db.length*.5f*std::fabs(bb[0].x*axis.x+bb[0].z*axis.z)+db.width*.5f*std::fabs(bb[1].x*axis.x+bb[1].z*axis.z);
     const float d=(b.transform.x-a.transform.x)*axis.x+(b.transform.z-a.transform.z)*axis.z;
     return std::fabs(d)<ra+rb-0.015f;
 }
@@ -42,13 +36,25 @@ bool footprintOverlap(const Piece&a,const Piece&b){
     return true;
 }
 bool edgeAdjacent(const Piece&a,const Piece&b){
-    const float angle=normalizeAngle(a.transform.yaw-b.transform.yaw);
-    if(std::fabs(std::remainder(angle,kPi*.5f))>kTolerance)return false;
+    if(std::fabs(std::remainder(a.transform.yaw-b.transform.yaw,kPi*.5f))>kTolerance)return false;
     const float c=std::cos(a.transform.yaw),s=std::sin(a.transform.yaw);
     const float dx=b.transform.x-a.transform.x,dz=b.transform.z-a.transform.z;
     const float lx=dx*c+dz*s,lz=-dx*s+dz*c;
-    return ((near(std::fabs(lx),3.0f)&&near(lz,0.0f))||
-            (near(std::fabs(lz),3.0f)&&near(lx,0.0f)))&&near(a.transform.y,b.transform.y);
+    return ((near(std::fabs(lx),3.0f)&&near(lz,0.0f))||(near(std::fabs(lz),3.0f)&&near(lx,0.0f)))&&near(a.transform.y,b.transform.y);
+}
+bool supports(const Piece&p,const Piece&s){
+    if(p.id==s.id)return false;
+    const float top=s.transform.y+definition(s.kind).height;
+    if(!near(p.transform.y,top))return false;
+    if(p.kind==PieceKind::Wall||p.kind==PieceKind::DoorFrame||p.kind==PieceKind::WindowFrame||p.kind==PieceKind::Pillar){
+        const float dx=std::fabs(p.transform.x-s.transform.x),dz=std::fabs(p.transform.z-s.transform.z);
+        return s.kind==PieceKind::Foundation?((near(dx,1.5f)&&near(dz,0))||(near(dz,1.5f)&&near(dx,0))):
+            ((s.kind==PieceKind::Wall||s.kind==PieceKind::Pillar)&&near(dx,0)&&near(dz,0));
+    }
+    if(p.kind==PieceKind::Floor||p.kind==PieceKind::Stair||p.kind==PieceKind::Roof)
+        return s.kind==PieceKind::Foundation||s.kind==PieceKind::Floor||s.kind==PieceKind::Wall||s.kind==PieceKind::Pillar
+            ?((near(p.transform.x,s.transform.x)&&near(p.transform.z,s.transform.z))||edgeAdjacent(p,s)):false;
+    return false;
 }
 void put16(std::vector<std::uint8_t>&o,std::uint16_t v){o.push_back(v&255);o.push_back((v>>8)&255);}
 void put32(std::vector<std::uint8_t>&o,std::uint32_t v){for(int i=0;i<4;i++)o.push_back((v>>(i*8))&255);}
@@ -63,50 +69,30 @@ float maximumHealth(Material m){static constexpr float hp[]={100,250,500,1000,20
 bool validMaterial(Material m){return static_cast<std::uint8_t>(m)<=static_cast<std::uint8_t>(Material::Armored);}
 bool validTransform(const Transform&t){return std::isfinite(t.x)&&std::isfinite(t.y)&&std::isfinite(t.z)&&std::isfinite(t.yaw)&&std::fabs(t.x)<100000&&std::fabs(t.y)<10000&&std::fabs(t.z)<100000;}
 const Piece* BuildingWorld::find(std::uint32_t id)const{for(const auto&p:pieces_)if(p.id==id)return &p;return nullptr;}
-bool BuildingWorld::hasSupport(const Piece&p)const{
-    if(p.kind==PieceKind::Foundation)return true;
-    for(const auto&s:pieces_){
-        if(s.id==p.id)continue;
-        if(p.kind==PieceKind::Wall||p.kind==PieceKind::DoorFrame||p.kind==PieceKind::WindowFrame||p.kind==PieceKind::Pillar){
-            if(s.kind==PieceKind::Foundation&&near(p.transform.y,s.transform.y+definition(s.kind).height)&&
-               near(std::fabs(p.transform.x-s.transform.x)+std::fabs(p.transform.z-s.transform.z),1.5f))return true;
-            if((s.kind==PieceKind::Wall||s.kind==PieceKind::Pillar)&&near(p.transform.y,s.transform.y+definition(s.kind).height)&&
-               near(p.transform.x,s.transform.x)&&near(p.transform.z,s.transform.z))return true;
-        }else if(p.kind==PieceKind::Floor||p.kind==PieceKind::Stair||p.kind==PieceKind::Roof){
-            if((s.kind==PieceKind::Foundation||s.kind==PieceKind::Floor||s.kind==PieceKind::Wall||s.kind==PieceKind::Pillar)&&
-               near(p.transform.y,s.transform.y+definition(s.kind).height)&&
-               (near(p.transform.x,s.transform.x)&&near(p.transform.z,s.transform.z)||edgeAdjacent(p,s)))return true;
-        }
-    }
-    return false;
-}
+bool BuildingWorld::hasSupport(const Piece&p)const{for(const auto&s:pieces_)if(supports(p,s))return true;return false;}
 bool BuildingWorld::overlaps(const Piece&p)const{for(const auto&q:pieces_)if(footprintOverlap(p,q))return true;return false;}
 OperationResult BuildingWorld::place(const Piece&input){
     Piece p=input;
     if(!p.id||!validPieceKind(p.kind)||!validMaterial(p.material)||!validTransform(p.transform))return {RejectReason::InvalidInput,p.id};
     if(find(p.id))return {RejectReason::DuplicateId,p.id};
     if(p.supportCount>p.supports.size())return {RejectReason::InvalidInput,p.id};
-    p.transform.yaw=normalizeAngle(p.transform.yaw);
-    p.maxHealth=maximumHealth(p.material);
+    p.transform.yaw=normalizeAngle(p.transform.yaw);p.maxHealth=maximumHealth(p.material);
     if(p.maxHealth<=0)return {RejectReason::InvalidMaterial,p.id};
     if(p.health<=0||p.health>p.maxHealth)p.health=p.maxHealth;
     if(p.kind!=PieceKind::Foundation&&!hasSupport(p))return {RejectReason::MissingSupport,p.id};
     if(overlaps(p))return {RejectReason::Collision,p.id};
-    pieces_.push_back(p);
-    return {RejectReason::None,p.id};
+    if(p.kind!=PieceKind::Foundation){
+        for(const auto&s:pieces_)if(supports(p,s)&&p.supportCount<p.supports.size())p.supports[p.supportCount++]=s.id;
+    }
+    pieces_.push_back(p);return {RejectReason::None,p.id};
 }
 std::vector<std::uint32_t> BuildingWorld::unsupportedAfterRemoving(std::uint32_t id)const{
-    std::vector<std::uint32_t> removed{id};
-    bool changed=true;
-    while(changed){changed=false;
-        for(const auto&p:pieces_){
-            if(std::find(removed.begin(),removed.end(),p.id)!=removed.end())continue;
-            bool lost=false;
-            for(std::uint8_t i=0;i<p.supportCount;i++)if(std::find(removed.begin(),removed.end(),p.supports[i])!=removed.end())lost=true;
-            if(lost){removed.push_back(p.id);changed=true;}
-        }
-    }
-    return removed;
+    std::vector<std::uint32_t> removed{id};bool changed=true;
+    while(changed){changed=false;for(const auto&p:pieces_){
+        if(std::find(removed.begin(),removed.end(),p.id)!=removed.end())continue;
+        bool lost=false;for(std::uint8_t i=0;i<p.supportCount;i++)if(std::find(removed.begin(),removed.end(),p.supports[i])!=removed.end())lost=true;
+        if(lost){removed.push_back(p.id);changed=true;}
+    }}return removed;
 }
 OperationResult BuildingWorld::remove(std::uint32_t id,bool cascade){
     if(!find(id))return {RejectReason::MissingSupport,id};
@@ -121,8 +107,7 @@ OperationResult BuildingWorld::upgrade(std::uint32_t id,Material m,std::uint32_t
     if(!validMaterial(m))return {RejectReason::InvalidMaterial,id};
     if(it->ownerId&&it->ownerId!=actor)return {RejectReason::Unsupported,id};
     if(static_cast<unsigned>(m)<=static_cast<unsigned>(it->material))return {RejectReason::InvalidMaterial,id};
-    it->material=m;it->maxHealth=maximumHealth(m);it->health=it->maxHealth;
-    return {RejectReason::None,id};
+    it->material=m;it->maxHealth=maximumHealth(m);it->health=it->maxHealth;return {RejectReason::None,id};
 }
 OperationResult BuildingWorld::repair(std::uint32_t id,float amount,std::uint32_t actor){
     auto it=std::find_if(pieces_.begin(),pieces_.end(),[&](const Piece&p){return p.id==id;});
@@ -130,14 +115,13 @@ OperationResult BuildingWorld::repair(std::uint32_t id,float amount,std::uint32_
     if(!std::isfinite(amount)||amount<=0)return {RejectReason::InvalidInput,id};
     if(it->ownerId&&it->ownerId!=actor)return {RejectReason::Unsupported,id};
     if(it->health>=it->maxHealth)return {RejectReason::AtMaxHealth,id};
-    it->health=std::min(it->maxHealth,it->health+amount);
-    return {RejectReason::None,id};
+    it->health=std::min(it->maxHealth,it->health+amount);return {RejectReason::None,id};
 }
 DamageResult BuildingWorld::damage(std::uint32_t id,DamageKind kind,float amount){
     auto it=std::find_if(pieces_.begin(),pieces_.end(),[&](const Piece&p){return p.id==id;});
     if(it==pieces_.end()||!std::isfinite(amount)||amount<=0)return {{RejectReason::InvalidInput,id},0,false};
     if(kind==DamageKind::Firearm)amount*=it->material==Material::Thatch?1.0f:0.15f;
-    if(kind==DamageKind::Explosive)amount*=it->material==Material::Armored?0.35f:1.0f;
+    if(kind==DamageKind::Explosive&&it->material==Material::Armored)amount*=0.35f;
     const float applied=std::min(it->health,amount);it->health-=applied;
     if(it->health<=0){pieces_.erase(it);return {{RejectReason::None,id},applied,true};}
     return {{RejectReason::None,id},applied,false};
@@ -149,11 +133,12 @@ bool BuildingWorld::validate(std::string*error)const{
         const auto&p=pieces_[i];
         if(!p.id||!validPieceKind(p.kind)||!validMaterial(p.material)||!validTransform(p.transform)||p.supportCount>8)return fail("invalid piece record");
         if(!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth!=maximumHealth(p.material)||p.health<0||p.health>p.maxHealth)return fail("invalid health");
-        for(std::size_t j=i+1;j<pieces_.size();j++)if(p.id==pieces_[j].id)return fail("duplicate piece id");
+        for(std::size_t j=i+1;j<pieces_.size();j++){
+            if(p.id==pieces_[j].id)return fail("duplicate piece id");
+            if(footprintOverlap(p,pieces_[j]))return fail("overlapping pieces");
+        }
         if(p.kind!=PieceKind::Foundation&&!hasSupport(p))return fail("unsupported piece");
-        if(overlaps(p))return fail("overlapping pieces");
-    }
-    return true;
+    }return true;
 }
 std::vector<std::uint8_t> BuildingWorld::serialize()const{
     std::vector<std::uint8_t> out;out.reserve(12+pieces_.size()*64);
@@ -164,8 +149,7 @@ std::vector<std::uint8_t> BuildingWorld::serialize()const{
         putFloat(out,p.transform.x);putFloat(out,p.transform.y);putFloat(out,p.transform.z);putFloat(out,p.transform.yaw);
         putFloat(out,p.health);putFloat(out,p.maxHealth);put32(out,p.ownerId);
         for(auto s:p.supports)put32(out,s);
-    }
-    return out;
+    }return out;
 }
 bool BuildingWorld::deserialize(const std::uint8_t*data,std::size_t size,std::string*error){
     auto fail=[&](const char*m){if(error)*error=m;return false;};
@@ -175,14 +159,19 @@ bool BuildingWorld::deserialize(const std::uint8_t*data,std::size_t size,std::st
     if(magic!=kSaveMagic||version!=kSaveVersion||count>100000)return fail("unsupported save format");
     BuildingWorld candidate;
     for(std::uint32_t i=0;i<count;i++){
-        if(end-p<4)return fail("truncated piece");
-        Piece v;std::uint8_t kind=*p++,material=*p++,supports=*p++,auth=*p++;
-        v.id=0;if(!get32(p,end,v.id))return fail("truncated id");
-        // Version 1 writes id before enums; decode the fixed record below instead.
-        (void)kind;(void)material;(void)supports;(void)auth;
-        return fail("invalid version 1 record layout");
+        Piece v; if(!get32(p,end,v.id)||end-p<4)return fail("truncated piece");
+        const auto kind=*p++,material=*p++,supportsCount=*p++,auth=*p++;
+        v.kind=static_cast<PieceKind>(kind);v.material=static_cast<Material>(material);v.supportCount=supportsCount;v.authorized=auth!=0;
+        if(!getFloat(p,end,v.transform.x)||!getFloat(p,end,v.transform.y)||!getFloat(p,end,v.transform.z)||!getFloat(p,end,v.transform.yaw)||
+           !getFloat(p,end,v.health)||!getFloat(p,end,v.maxHealth)||!get32(p,end,v.ownerId))return fail("truncated piece data");
+        for(auto&s:v.supports)if(!get32(p,end,s))return fail("truncated support list");
+        if(!candidate.place(v))return fail("invalid piece in save");
+        auto*stored=const_cast<Piece*>(candidate.find(v.id));
+        stored->health=v.health;stored->maxHealth=v.maxHealth;stored->ownerId=v.ownerId;stored->authorized=v.authorized;
+        stored->supportCount=v.supportCount;stored->supports=v.supports;
     }
     if(p!=end)return fail("trailing save bytes");
+    if(!candidate.validate(error))return false;
     pieces_.swap(candidate.pieces_);return true;
 }
 } // namespace reactor::building_v2
