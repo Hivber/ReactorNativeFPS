@@ -154,21 +154,54 @@ public final class MainActivity extends Activity {
   }
  }
  private final class LoadingView extends View {
-  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int progress=0;private String message="正在准备战场";private long finishAt=0;private boolean firstFrameReady=false,failed=false;
+  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+  private int progress=0;
+  private String message="正在准备战场";
+  private long finishAt=0;
+  private boolean firstFrameReady=false,failed=false;
   LoadingView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
-  void setProgress(int value,String text){progress=Math.max(0,Math.min(100,value));message=text;failed=text!=null&&(text.startsWith("渲染初始化失败")||text.startsWith("渲染帧异常"));if(progress>=100&&firstFrameReady&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();invalidate();}
-  void markFirstFrameReady(){firstFrameReady=true;if(progress>=100&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();invalidate();}
-  @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight();
-   c.drawColor(Color.rgb(8,15,17));p.setStyle(Paint.Style.FILL);p.setColor(0xff142326);c.drawRect(0,h*.12f,w,h*.88f,p);
-   p.setColor(0xff243b3b);c.drawRect(0,h*.12f,w,h*.125f,p);c.drawRect(0,h*.875f,w,h*.88f,p);
-   p.setColor(0xffd5b36b);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.035f);c.drawText("WASTELAND",w*.075f,h*.22f,p);
-   p.setColor(0xffe8eee8);p.setTextSize(h*.065f);c.drawText("正在部署",w*.075f,h*.43f,p);
-   p.setColor(0xff9eafa9);p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(h*.025f);c.drawText(message,w*.075f,h*.51f,p);
-   float x=w*.075f,y=h*.61f,bw=w*.85f,bh=Math.max(8,h*.014f);p.setColor(0xff304343);c.drawRect(x,y,x+bw,y+bh,p);
-   p.setColor(0xffc49a55);c.drawRect(x,y,x+bw*progress/100f,y+bh,p);
-   p.setColor(0xffe8eee8);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.03f);p.setTextAlign(Paint.Align.RIGHT);c.drawText(progress+"%",x+bw,y+h*.68f,p);
-   p.setTextAlign(Paint.Align.LEFT);p.setColor(0xff788d86);p.setTextSize(h*.018f);p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));c.drawText("TACTICAL RESPONSE  /  SYSTEM INITIALIZATION",w*.075f,h*.80f,p);
-   if(progress>=100&&firstFrameReady&&!failed){if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);return;}postInvalidateDelayed(80);}else if(progress>=100){p.setTextAlign(Paint.Align.LEFT);p.setColor(failed?0xffff8c78:0xffffd27a);p.setTextSize(h*.022f);c.drawText(failed?"请检查渲染日志后重试":"正在等待首帧渲染",w*.075f,h*.70f,p);postInvalidateDelayed(250);}
+  void setProgress(int value,String text){
+   progress=Math.max(0,Math.min(100,value));message=text;
+   failed=text!=null&&(text.startsWith("渲染初始化失败")||text.startsWith("渲染帧异常"));
+   if(progress>=100&&firstFrameReady&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();
+   invalidate();
+  }
+  void markFirstFrameReady(){
+   firstFrameReady=true;
+   if(progress>=100&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();
+   invalidate();
+  }
+  private void label(Canvas c,String value,float x,float y,float size,int color,boolean bold){
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(color);
+   p.setTypeface(Typeface.create("sans-serif-condensed",bold?Typeface.BOLD:Typeface.NORMAL));
+   p.setTextSize(size);p.setTextAlign(Paint.Align.LEFT);c.drawText(value,x,y,p);
+  }
+  @Override protected void onDraw(Canvas c){
+   super.onDraw(c);float w=getWidth(),h=getHeight(),u=Math.min(w/16f,h/9f);
+   p.setShader(new LinearGradient(0,0,w,h,new int[]{0xff101b1d,0xff203431,0xff0b1214},null,Shader.TileMode.CLAMP));
+   c.drawRect(0,0,w,h,p);p.setShader(null);
+   p.setColor(0xff172624);c.drawRect(0,h*.13f,w,h*.87f,p);
+   p.setColor(0xff2c4039);c.drawRect(0,h*.13f,w,h*.135f,p);c.drawRect(0,h*.865f,w,h*.87f,p);
+   label(c,"REACTOR",w*.075f,h*.22f,u*.28f,0xfff0eee4,true);
+   label(c,"NATIVE SURVIVAL  /  WORLD INITIALIZATION",w*.075f,h*.265f,u*.13f,0xff91a39a,false);
+   label(c,"正在部署",w*.075f,h*.43f,u*.48f,0xfff0eee4,true);
+   label(c,message,w*.075f,h*.51f,u*.18f,failed?0xffffa18e:0xffb5c2b8,false);
+   float x=w*.075f,y=h*.62f,bw=w*.85f,bh=Math.max(7f,h*.012f);
+   p.setColor(0xff344943);c.drawRoundRect(x,y,x+bw,y+bh,bh*.5f,bh*.5f,p);
+   p.setColor(0xffc49a55);c.drawRoundRect(x,y,x+bw*progress/100f,y+bh,bh*.5f,bh*.5f,p);
+   label(c,"资源与场景加载",x,h*.69f,u*.14f,0xff8fa198,false);
+   p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(u*.25f);
+   p.setTextAlign(Paint.Align.RIGHT);p.setColor(0xfff0eee4);c.drawText(progress+"%",x+bw,h*.69f,p);
+   p.setTextAlign(Paint.Align.LEFT);
+   label(c,"隔离区  /  单人行动",w*.075f,h*.82f,u*.14f,0xff87968e,false);
+   label(c,"请保持游戏运行，首次进入可能需要更长时间",w*.075f,h*.86f,u*.12f,0xff6f8178,false);
+   if(progress>=100&&firstFrameReady&&!failed){
+    if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);return;}
+    postInvalidateDelayed(80);
+   }else if(progress>=100){
+    label(c,failed?"渲染初始化异常，请检查日志":"正在等待首帧渲染",w*.075f,h*.76f,u*.14f,failed?0xffff9c88:0xffffd18a,false);
+    postInvalidateDelayed(250);
+   }
   }
  }
  private final class LegacyGameView extends GLSurfaceView {
