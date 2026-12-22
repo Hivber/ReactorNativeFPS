@@ -259,6 +259,7 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
 static std::vector<WorldProp> worldProps;
 struct BuiltPiece {
  uint32_t id=0; int type=0; int materialTier=2; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; float health=500.f,maxHealth=500.f; uint32_t collider=0; uint32_t networkId=0;
+ uint32_t socketOccupants[4]{}; // +Z, +X, -Z, -X; occupant piece IDs, zero means free
 };
 static std::vector<BuiltPiece> builtPieces;
 // Revisioned 3 m spatial hash. Its cached vector indices are valid only until
@@ -297,6 +298,18 @@ static void queryBuildingSpatialRange(float minX,float maxX,float minZ,float max
   if(it!=buildingSpatialCells.end())out.insert(out.end(),it->second.begin(),it->second.end());
  }
 }
+static bool rebuildBuildingSocketOccupancy(std::vector<BuiltPiece>& pieces){
+ using namespace reactor::building;
+ std::vector<NetworkPiece> nodes;nodes.reserve(pieces.size());
+ for(const auto&p:pieces)nodes.push_back({p.id,p.type==0?PieceType::Foundation:PieceType::Wall,{p.x,p.z,p.yaw},p.baseY});
+ std::vector<FoundationSocketState> states;
+ if(!rebuildFoundationSocketStates(nodes.data(),nodes.size(),&states))return false;
+ for(std::size_t i=0;i<pieces.size();++i){
+  for(int edge=0;edge<4;++edge)pieces[i].socketOccupants[edge]=pieces[i].type==0?states[i].occupantIds[edge]:0;
+ }
+ return true;
+}
+static bool rebuildLiveBuildingSocketOccupancy(){return rebuildBuildingSocketOccupancy(builtPieces);}
 static void rebuildBuildingNetworkIds(){
  using namespace reactor::building;
  std::vector<NetworkPiece> nodes;nodes.reserve(builtPieces.size());
