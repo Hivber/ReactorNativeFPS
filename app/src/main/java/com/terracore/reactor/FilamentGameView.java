@@ -69,7 +69,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private static final String TAG = "ReactorFilament";
     private static final boolean ENABLE_SHADOWS = true;
     private static final boolean ENABLE_POST_PROCESSING = true;
-    private static final boolean ENABLE_DYNAMIC_RESOLUTION = true;
+    private static final boolean ENABLE_DYNAMIC_RESOLUTION = false;
     private static final int SHADOW_MAP_SIZE = 2048;
     private static final int SHADOW_CASCADES = 2;
     private static final float SHADOW_DISTANCE = 75.0f;
@@ -418,7 +418,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         filamentView.setAntiAliasing(View.AntiAliasing.FXAA);
         View.DynamicResolutionOptions dynamicResolution = new View.DynamicResolutionOptions();
         dynamicResolution.enabled = ENABLE_DYNAMIC_RESOLUTION;
-        dynamicResolution.minScale = 0.82f;
+        dynamicResolution.minScale = 1.0f;
         dynamicResolution.maxScale = 1.0f;
         dynamicResolution.quality = View.QualityLevel.LOW;
         dynamicResolution.sharpness = 0.75f;
