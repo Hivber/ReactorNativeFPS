@@ -18,6 +18,7 @@ import android.graphics.Typeface;
 import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
+import android.graphics.LinearGradient;
 import android.graphics.Shader;
 import android.util.SparseIntArray;
 import android.util.Base64;
