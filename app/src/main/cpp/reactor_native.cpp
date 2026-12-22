@@ -479,26 +479,30 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
  if(type<0||type>1){candidate.reason=8;return candidate;}
  if(playerHealth<=0||!physicsWorldReady()){candidate.reason=7;return candidate;}
  if(type==0){
-  const BuiltPiece* support=nullptr;float nearest=8.0f;
+  const BuiltPiece* support=nullptr;float nearest=8.0f;V3 supportHit{};
   for(const std::size_t pieceIndex:nearbyPieces){
    const auto& piece=builtPieces[pieceIndex];
    if(piece.type!=0)continue;
    V3 point{};float distance=0.0f;
    if(raycastFoundation(piece,origin,direction,8.0f,&point,&distance)&&distance<nearest){
-    support=&piece;nearest=distance;
+    support=&piece;nearest=distance;supportHit=point;
    }
   }
   if(support){
    FoundationSocket socket{};
-   // Select the socket in the direction the player is aiming, not the
-   // side where the player happens to stand. Using the player position here
-   // traps repeated placement on the near edge and prevents 4-way expansion.
-   const float horizontalAim=std::sqrt(direction.x*direction.x+direction.z*direction.z);
-   const float aimX=horizontalAim>1.0e-4f?direction.x/horizontalAim:-sinf(yaw);
-   const float aimZ=horizontalAim>1.0e-4f?direction.z/horizontalAim:-cosf(yaw);
-   const float aimTargetX=support->x+aimX*8.0f;
-   const float aimTargetZ=support->z+aimZ*8.0f;
-   if(!resolveFoundationSocket({support->x,support->z,support->yaw},aimTargetX,aimTargetZ,
+   // Select the socket from the actual reticle impact point. The camera
+   // direction itself points toward the foundation center from every side,
+   // so it cannot reliably distinguish the four perimeter sockets.
+   float socketTargetX=supportHit.x,socketTargetZ=supportHit.z;
+   const float c=std::cos(support->yaw),s=std::sin(support->yaw);
+   const float hitDx=supportHit.x-support->x,hitDz=supportHit.z-support->z;
+   const float localHitX=hitDx*c+hitDz*s,localHitZ=-hitDx*s+hitDz*c;
+   // If the reticle is almost exactly at the center, use the builder's
+   // position to choose the near edge rather than an arbitrary fixed edge.
+   if(std::fabs(localHitX)<0.35f&&std::fabs(localHitZ)<0.35f){
+    socketTargetX=origin.x;socketTargetZ=origin.z;
+   }
+   if(!resolveFoundationSocket({support->x,support->z,support->yaw},socketTargetX,socketTargetZ,
        static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f)),&socket))candidate.reason=5;
    else if(support->socketOccupants[static_cast<int>(socket.edge)]!=0)candidate.reason=9;
    else{candidate.transform={socket.x,socket.z,socket.yawRadians};candidate.baseY=support->baseY;candidate.supportId=support->id;}
