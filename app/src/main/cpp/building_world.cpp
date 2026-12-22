@@ -249,11 +249,12 @@ bool BuildingWorld::deserialize(const std::uint8_t*data,std::size_t size,std::st
     if(!data||size<12)return fail("truncated save header");
     const std::uint8_t*p=data,*end=data+size;std::uint32_t magic,count;std::uint16_t version,reserved;
     if(!get32(p,end,magic)||!get16(p,end,version)||!get16(p,end,reserved)||!get32(p,end,count))return fail("truncated save header");
-    if(magic!=kSaveMagic||version!=kSaveVersion||count>100000)return fail("unsupported save format");
+    if(magic!=kSaveMagic||version!=kSaveVersion||reserved!=0||count>100000)return fail("unsupported save format");
     BuildingWorld candidate;
     for(std::uint32_t i=0;i<count;i++){
         Piece v; if(!get32(p,end,v.id)||end-p<4)return fail("truncated piece");
         const auto kind=*p++,material=*p++,supportsCount=*p++,auth=*p++;
+        if(supportsCount>v.supports.size()||auth>1)return fail("invalid piece flags");
         v.kind=static_cast<PieceKind>(kind);v.material=static_cast<Material>(material);v.supportCount=supportsCount;v.authorized=auth!=0;
         if(!getFloat(p,end,v.transform.x)||!getFloat(p,end,v.transform.y)||!getFloat(p,end,v.transform.z)||!getFloat(p,end,v.transform.yaw)||
            !getFloat(p,end,v.health)||!getFloat(p,end,v.maxHealth)||!get32(p,end,v.ownerId))return fail("truncated piece data");
