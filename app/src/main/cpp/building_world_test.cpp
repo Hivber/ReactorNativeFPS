@@ -25,6 +25,7 @@ int main(){
     // Material upgrade, damage resistance and repair are stateful operations.
     assert(world.upgrade(100,Material::Stone,0));
     assert(std::fabs(world.find(100)->maxHealth-500.0f)<0.001f);
+    assert(std::fabs(maximumHealth(Material::Titanium)-3000.0f)<0.001f);
     auto bullet=world.damage(100,DamageKind::Firearm,100.0f);
     assert(bullet.operation&&!bullet.destroyed&&bullet.applied<100.0f);
     assert(world.repair(100,25.0f,0));
