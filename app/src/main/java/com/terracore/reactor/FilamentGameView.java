@@ -72,7 +72,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private static final boolean ENABLE_DYNAMIC_RESOLUTION = true;
     private static final int SHADOW_MAP_SIZE = 2048;
     private static final int SHADOW_CASCADES = 2;
-    private static final float SHADOW_DISTANCE = 100.0f;
+    private static final float SHADOW_DISTANCE = 75.0f;
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
             "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass",
@@ -389,7 +389,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // Vivid-realistic grading: neutral white balance, stronger natural colors,
         // and restrained contrast without darkening exposure or changing scene lighting.
         colorGrading = new ColorGrading.Builder()
-                .quality(ColorGrading.QualityLevel.MEDIUM)
+                .quality(ColorGrading.QualityLevel.HIGH)
                 .toneMapper(new ToneMapper.Agx())
                 .exposure(0.0f)
                 .whiteBalance(0.0f, 0.0f)
@@ -401,27 +401,39 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         Log.i(TAG, "Vivid realistic AgX color grading enabled");
         View.BloomOptions bloom = new View.BloomOptions();
         bloom.enabled = true;
-        bloom.strength = 0.16f;
+        bloom.strength = 0.10f;
         bloom.resolution = 256;
         bloom.levels = 5;
         bloom.threshold = true;
         bloom.highlight = 1000.0f;
-        bloom.lensFlare = true;
-        bloom.starburst = true;
-        bloom.ghostCount = 4;
+        bloom.lensFlare = false;
+        bloom.starburst = false;
+        bloom.ghostCount = 0;
         bloom.ghostSpacing = 0.6f;
         bloom.ghostThreshold = 10.0f;
         bloom.haloThickness = 0.08f;
         bloom.haloRadius = 0.30f;
         bloom.haloThreshold = 10.0f;
         filamentView.setBloomOptions(bloom);
-        filamentView.setAntiAliasing(View.AntiAliasing.NONE);
+        filamentView.setAntiAliasing(View.AntiAliasing.FXAA);
         View.DynamicResolutionOptions dynamicResolution = new View.DynamicResolutionOptions();
         dynamicResolution.enabled = ENABLE_DYNAMIC_RESOLUTION;
-        dynamicResolution.minScale = 0.6f;
+        dynamicResolution.minScale = 0.82f;
         dynamicResolution.maxScale = 1.0f;
         dynamicResolution.quality = View.QualityLevel.LOW;
+        dynamicResolution.sharpness = 0.75f;
+        dynamicResolution.homogeneousScaling = true;
         filamentView.setDynamicResolutionOptions(dynamicResolution);
+        View.AmbientOcclusionOptions ambientOcclusion = new View.AmbientOcclusionOptions();
+        ambientOcclusion.enabled = true;
+        ambientOcclusion.radius = 0.35f;
+        ambientOcclusion.power = 1.15f;
+        ambientOcclusion.resolution = 0.5f;
+        ambientOcclusion.intensity = 1.0f;
+        ambientOcclusion.quality = View.QualityLevel.MEDIUM;
+        ambientOcclusion.lowPassFilter = View.QualityLevel.MEDIUM;
+        ambientOcclusion.upsampling = View.QualityLevel.MEDIUM;
+        filamentView.setAmbientOcclusionOptions(ambientOcclusion);
         filamentView.setShadowingEnabled(ENABLE_SHADOWS);
         materialProvider = new UbershaderProvider(engine);
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
@@ -434,7 +446,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         LightManager.ShadowOptions sunShadows = new LightManager.ShadowOptions();
         sunShadows.mapSize = SHADOW_MAP_SIZE;
         sunShadows.shadowCascades = SHADOW_CASCADES;
-        sunShadows.cascadeSplitPositions = new float[]{0.25f};
+        sunShadows.cascadeSplitPositions = new float[]{0.18f};
         sunShadows.shadowFar = SHADOW_DISTANCE;
         sunShadows.shadowFarHint = SHADOW_DISTANCE;
         new LightManager.Builder(LightManager.Type.SUN)
