@@ -77,6 +77,32 @@ int main(){
     assert(multiSupport.find(902)==nullptr);
     assert(multiSupport.validate(&error));
 
+    // Stacked wall segments must be supported by the lower wall and
+    // collapse from the top when that lower segment is removed.
+    BuildingWorld stacked;
+    Piece stackBase;stackBase.id=950;stackBase.kind=PieceKind::Foundation;
+    stackBase.transform={0,0,0,0};assert(stacked.place(stackBase));
+    Piece lower;lower.id=951;lower.kind=PieceKind::Wall;lower.transform={0,0.5f,1.5f,0};
+    assert(stacked.place(lower));
+    Piece upper;upper.id=952;upper.kind=PieceKind::Wall;upper.transform={0,3.5f,1.5f,0};
+    assert(stacked.place(upper));
+    assert(stacked.find(952)->supportCount==1&&stacked.find(952)->supports[0]==951);
+    assert(stacked.remove(951,false).reason==RejectReason::Unsupported);
+    assert(stacked.remove(951,true));
+    assert(stacked.find(951)==nullptr&&stacked.find(952)==nullptr);
+    assert(stacked.validate(&error));
+
+    // Ownership gates upgrade and repair; an unrelated actor cannot mutate
+    // a claimed structure, while its owner can.
+    BuildingWorld ownership;
+    Piece owned;owned.id=960;owned.kind=PieceKind::Foundation;
+    owned.ownerId=77;owned.transform={0,0,0,0};assert(ownership.place(owned));
+    assert(ownership.upgrade(960,Material::Stone,78).reason==RejectReason::Unsupported);
+    assert(ownership.upgrade(960,Material::Stone,77));
+    assert(ownership.damage(960,DamageKind::Melee,100).operation);
+    assert(ownership.repair(960,25,78).reason==RejectReason::Unsupported);
+    assert(ownership.repair(960,25,77));
+
     // Save a minimal world and verify stable transform/material data.
     BuildingWorld small;
     Piece foundation;foundation.id=700;foundation.kind=PieceKind::Foundation;
