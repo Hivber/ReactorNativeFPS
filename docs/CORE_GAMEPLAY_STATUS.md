@@ -22,9 +22,18 @@ This document tracks implemented behavior, not planned features.
 | Vegetation collision | Tree trunk colliders use CPU-scanned base anchors; shrubs/grass remain non-solid | Tree collision exists; harvesting now removes the tree collider on depletion. |
 | Weapon firing | Fire control is routed to repeated tool swings while the new-game loadout has only stone tools | Firearms are not currently equipped at spawn; world weapon pickup/equipment is still pending. |
 | Enemies / AI | No gameplay enemy entity or AI update path found in the inspected runtime | Not implemented. |
-| Inventory / pickup | Resource counters, target-based harvesting, container interaction and starting tool selection are implemented in source | Partial; no persistent item grid, stack management or save/load. Phone validation pending. |
-| Survival / crafting / building | No runtime systems found in the inspected path | Not implemented. |
-| Save / load | A persistent world seed is stored in Android preferences | Only seed persistence; player/world gameplay state persistence is not implemented. |
+| Inventory / pickup | 24-slot item inventory, stable item IDs, per-item stack limits, slot move/split, harvesting, container loot, animal drops and consumable use | Implemented in source; equipment slots, manual world drop, broad item catalog registration and phone validation remain incomplete. |
+| Survival | Health, hunger, thirst, food/water consumption, bandages/medkits, starvation/dehydration damage and conditional health regeneration | Basic loop implemented. Current tuning: hunger -1 per 5 minutes, thirst -1 per 3 minutes, survival damage -1 health per 30 seconds at zero hunger or thirst. Stamina, radiation, temperature and environmental effects are not implemented. |
+| Crafting | One native ammo recipe: 2 iron ore + 1 coal produces 10 reserve rounds | Only this recipe is implemented; there is no general recipe registry, queue or workbench progression. |
+| Building | Native foundation/wall placement, terrain and support validation, foundation sockets, Jolt colliders, damage/health and save serialization | Basic two-piece construction loop implemented; broader piece catalog, material-cost economy, doors/roofs and interaction progression remain incomplete. |
+| Save / load | Player health/needs/ammo/24 inventory slots; world props, opened containers, harvest progress, animals and meat drops; player transform; separate building state | Persistent state paths and restore validation exist in source. Device restart/upgrade migration still needs phone validation. |
+
+## Survival pacing and save migration
+
+- Hunger now decreases by 1 point every 5 minutes of fixed-step simulation; thirst decreases by 1 point every 3 minutes.
+- At zero hunger or thirst, health decreases by 1 point every 30 seconds. Health regeneration remains conditional on both needs being at least 60.
+- Player-save format v2 stores the expanded tick ranges. Version-1 saves are accepted and their partially elapsed hunger, thirst and survival-damage timers are migrated proportionally, avoiding an abrupt timer reset.
+- These are source changes; no new CI run or physical-device validation has been recorded for this commit.
 
 ## Basic loot interaction added
 
