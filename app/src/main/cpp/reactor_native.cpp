@@ -1904,7 +1904,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  piece.type=type;piece.materialTier=2;piece.maxHealth=kBuildingMaterialProfiles[piece.materialTier].maxHealth;piece.health=piece.maxHealth;piece.x=candidate.transform.x;piece.z=candidate.transform.z;
  piece.yaw=candidate.transform.yawRadians;piece.baseY=candidate.baseY;piece.collider=collider;
  if(!liveBuildingWorldV2.place(toBuildingWorldV2Piece(piece))){
-  physicsWorldRemoveBuilding(collider);LOGE("BuildingWorld rejected placement id=%u",piece.id);return JNI_FALSE;
+  physicsWorldRemoveBuilding(collider);LOGI("BuildingWorld rejected placement id=%u",piece.id);return JNI_FALSE;
  }
  builtPieces.push_back(piece);
  if(!rebuildLiveBuildingSocketOccupancy()){
@@ -1963,7 +1963,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  piece.type=type;piece.materialTier=2;piece.maxHealth=kBuildingMaterialProfiles[piece.materialTier].maxHealth;piece.health=piece.maxHealth;
  piece.x=x;piece.z=z;piece.yaw=yawRadians;piece.baseY=baseY;piece.collider=collider;
  if(!liveBuildingWorldV2.place(toBuildingWorldV2Piece(piece))){
-  physicsWorldRemoveBuilding(collider);LOGE("BuildingWorld rejected commit id=%u",piece.id);return JNI_FALSE;
+  physicsWorldRemoveBuilding(collider);LOGI("BuildingWorld rejected commit id=%u",piece.id);return JNI_FALSE;
  }
  builtPieces.push_back(piece);
  if(!rebuildLiveBuildingSocketOccupancy()){
