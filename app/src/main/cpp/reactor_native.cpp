@@ -110,7 +110,8 @@ static V3 cross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b
 static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(s,f);M4 m=ident();m.v[0]=s.x;m.v[1]=u.x;m.v[2]=-f.x;m.v[4]=s.y;m.v[5]=u.y;m.v[6]=-f.y;m.v[8]=s.z;m.v[9]=u.z;m.v[10]=-f.z;m.v[12]=-(s.x*e.x+s.y*e.y+s.z*e.z);m.v[13]=-(u.x*e.x+u.y*e.y+u.z*e.z);m.v[14]=f.x*e.x+f.y*e.y+f.z*e.z;return m;}
 static float px=0,pz=13,yaw=0,pitch=0,aspect=1;
 // Keep the camera just short of the singular straight-up/down orientation.
-static constexpr float kCameraPitchLimit=1.55334306f; // 89 degreesstatic bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
+static constexpr float kCameraPitchLimit=1.55334306f; // 89 degrees
+static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
 static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudSelectedTool{0};
 enum InventoryItemId{ITEM_STONE=1,ITEM_IRON_ORE=2,ITEM_COAL=3,ITEM_FOOD=4,ITEM_WATER=5,ITEM_WOOD=6};
