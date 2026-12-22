@@ -207,6 +207,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int nextResourceAssetIndex;
     private FilamentInstance weaponInstance;
     private FilamentInstance pistolInstance;
+    private FilamentAsset pistolAsset;
+    private static final int CHEAT_DROP_MODEL_COUNT = 9;
+    private final FilamentAsset[] cheatDropAssets = new FilamentAsset[CHEAT_DROP_MODEL_COUNT];
+    @SuppressWarnings("unchecked")
+    private final ArrayDeque<FilamentInstance>[] cheatDropPools = new ArrayDeque[CHEAT_DROP_MODEL_COUNT];
+    private final Map<Integer, FilamentInstance> cheatDropInstances = new HashMap<>();
+    private final Map<Integer, Integer> cheatDropModelById = new HashMap<>();
     private final FilamentInstance[] stoneToolInstances = new FilamentInstance[2];
     private int selectedStoneTool = -1;
     private boolean sceneLoaded;
@@ -1234,7 +1241,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
 
         byte[] pistolBytes = readAsset("models/m1911.glb");
-        FilamentAsset pistolAsset = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
+        pistolAsset = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
         if (pistolAsset == null) throw new IllegalStateException("Filament 无法解析 M1911：models/m1911.glb");
         ownedAssets.add(pistolAsset);
         pistolInstance = pistolAsset.getInstance();
@@ -1244,6 +1251,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         disableShadowsForEntities(pistolInstance.getEntities());
         pendingResourceAssets.add(pistolAsset);
         pendingEntitySets.add(java.util.Collections.singletonList(pistolInstance.getEntities()));
+        cheatDropAssets[0]=modelAssets[0];cheatDropAssets[1]=modelAssets[1];cheatDropAssets[2]=modelAssets[2];cheatDropAssets[3]=animalDropAsset;cheatDropAssets[4]=animalAssets[0];cheatDropAssets[5]=animalAssets[2];cheatDropAssets[6]=animalAssets[1];cheatDropAssets[7]=animalAssets[3];cheatDropAssets[8]=pistolAsset;
+        for(int model=0;model<CHEAT_DROP_MODEL_COUNT;model++){cheatDropPools[model]=new ArrayDeque<>();FilamentAsset dropAsset=cheatDropAssets[model];if(dropAsset==null)continue;for(int n=0;n<4;n++){FilamentInstance extra=assetLoader.createInstance(dropAsset);if(extra==null)throw new IllegalStateException("单机刷物品实例预分配失败：model="+model+" count="+n);cheatDropPools[model].addLast(extra);disableShadowsForEntities(extra.getEntities());}}
         Log.i(TAG, "M1911 Filament view model loaded: models/m1911.glb");
 
         loadFilamentEnvironment();
@@ -1777,10 +1786,39 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             Map.Entry<Integer, FilamentInstance> entry = dropIterator.next();
             if (!activeDrops.contains(entry.getKey())) {
                 scene.removeEntities(entry.getValue().getEntities());
-                // Keep the Filament instance alive for reuse; repeated animal kills
-                // must not allocate an unbounded chain of native renderable entities.
                 animalDropInstancePool.addLast(entry.getValue());
                 dropIterator.remove();
+            }
+        }
+        float[] cheatDropStates = MainActivity.filamentCheatDropStates();
+        HashSet<Integer> activeCheatDrops = new HashSet<>();
+        if (cheatDropStates != null) {
+            for (int i = 0; i + 6 < cheatDropStates.length; i += 7) {
+                int id = Math.round(cheatDropStates[i]), model = Math.round(cheatDropStates[i + 1]);
+                if (model < 0 || model >= CHEAT_DROP_MODEL_COUNT || cheatDropAssets[model] == null) continue;
+                activeCheatDrops.add(id);
+                FilamentInstance instance = cheatDropInstances.get(id);
+                if (instance == null) {
+                    instance = cheatDropPools[model].pollFirst();
+                    if (instance == null) { Log.e(TAG, "刷出物品实例池已满：model=" + model); continue; }
+                    cheatDropInstances.put(id, instance);cheatDropModelById.put(id, model);
+                    scene.addEntities(instance.getEntities());ownedEntitySets.add(instance.getEntities());
+                }
+                float[] center = cheatDropAssets[model].getBoundingBox().getCenter();
+                float[] half = cheatDropAssets[model].getBoundingBox().getHalfExtent();
+                float targetHeight = model==0?0.92f:model==1?0.52f:model==2?0.68f:model==3?0.24f:model==4?0.72f:model==5?1.05f:model==6?0.42f:model==7?1.65f:0.28f;
+                float scale = targetHeight / Math.max(0.001f, half[1] * 2.0f);
+                setWorldTransform(instance.getRoot(), cheatDropStates[i + 2], cheatDropStates[i + 3], cheatDropStates[i + 4],
+                        cheatDropStates[i + 5], scale, center[0], center[1] - half[1], center[2]);
+            }
+        }
+        Iterator<Map.Entry<Integer, FilamentInstance>> cheatDropIterator = cheatDropInstances.entrySet().iterator();
+        while (cheatDropIterator.hasNext()) {
+            Map.Entry<Integer, FilamentInstance> entry = cheatDropIterator.next();
+            if (!activeCheatDrops.contains(entry.getKey())) {
+                scene.removeEntities(entry.getValue().getEntities());forgetOwnedEntitySet(entry.getValue().getEntities());
+                Integer model=cheatDropModelById.remove(entry.getKey());if(model!=null)cheatDropPools[model].addLast(entry.getValue());
+                cheatDropIterator.remove();
             }
         }
     }
@@ -1972,7 +2010,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         boolean frameStarted = renderer.beginFrame(swapChain, frameTimeNanos);
         if (frameStarted) {
             renderer.render(filamentView);
-            MainActivity.filamentDrawCheatConsole(getWidth(), getHeight(), activity.isManagementOpen());
+            MainActivity.filamentDrawCheatConsole(getWidth(), getHeight(), activity.isManagementOpen(), activity.isCheatSpawnMenuOpen());
             renderer.endFrame();
             if (!firstFramePublished) {
                 firstFramePublished = true;
