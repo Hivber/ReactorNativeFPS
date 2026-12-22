@@ -1066,7 +1066,8 @@ static bool tryHitAnimal(){
   direction=norm(sub(target,cameraOrigin));origin=cameraOrigin;
  }
  V3 hitPoint{};size_t index=animals.size();float distance=80.0f;
- if(tryDamageBuiltPiece(2.85f,selectedTool==1?BUILDING_ATTACK_HATCHET:BUILDING_ATTACK_PICKAXE))return true;
+ const float damageMultiplier=(cheatFlags.load(std::memory_order_relaxed)&CHEAT_DAMAGE_BOOST)?5.0f:1.0f;
+ if(tryDamageBuiltPiece(2.85f,selectedTool==1?BUILDING_ATTACK_HATCHET:BUILDING_ATTACK_PICKAXE,damageMultiplier))return true;
  if(!raycastAnimal(origin,direction,index,distance,hitPoint)||distance>2.85f)return false;
  V3 obstruction{},normal{};const bool blocked=raycastBulletImpact(origin,direction,obstruction,normal);
  if(blocked){
@@ -1074,7 +1075,7 @@ static bool tryHitAnimal(){
   if(obstructionDistance+0.06f<distance)return false;
  }
  AnimalEntity& animal=animals[index];animal.provoked=true;
- const float rawDamage=selectedTool==1?36.0f:24.0f;
+ const float rawDamage=(selectedTool==1?36.0f:24.0f)*damageMultiplier;
  const int damage=std::max(1,static_cast<int>(ceilf(std::min(rawDamage,animal.health))));
  animal.health=std::max(0.0f,animal.health-rawDamage);
  pushCombatEvent(animal.health<=0.0f?1:0,damage,hitPoint.x,hitPoint.y,hitPoint.z);
