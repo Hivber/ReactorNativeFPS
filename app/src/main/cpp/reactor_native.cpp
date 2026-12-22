@@ -1765,17 +1765,28 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  std::uint32_t collider=0;
  if(!physicsWorldAddBuildingBox(x,baseY+halfY,z,1.5f,halfY,halfZ,yawRadians,0.92f,&collider))return JNI_FALSE;
  std::lock_guard<std::mutex> lock(buildingMutex);
+ // Revalidate the submitted preview against the authoritative native placement
+ // calculation. A stale or forged UI transform must never bypass terrain,
+ // support, socket occupancy, protected-zone, or 3D overlap checks.
+ const BuildingPlacementCandidate candidate=calculateBuildingPlacement(type);
+ const float yawDelta=std::remainder(yawRadians-candidate.transform.yawRadians,6.28318530718f);
+ const bool matchesPreview=candidate.valid
+     &&candidate.supportId==static_cast<std::uint32_t>(std::max(0,supportId))
+     &&std::fabs(candidate.transform.x-x)<=0.025f
+     &&std::fabs(candidate.transform.z-z)<=0.025f
+     &&std::fabs(candidate.baseY-baseY)<=0.035f
+     &&std::fabs(yawDelta)<=0.015f;
+ if(!matchesPreview){
+  physicsWorldRemoveBuilding(collider);
+  LOGI("Building placement commit rejected: preview became invalid or stale type=%d reason=%d support=%u",
+       type,candidate.reason,candidate.supportId);
+  return JNI_FALSE;
+ }
+ x=candidate.transform.x;z=candidate.transform.z;
+ yawRadians=candidate.transform.yawRadians;baseY=candidate.baseY;
  if(supportId!=0){
   const auto support=std::find_if(builtPieces.begin(),builtPieces.end(),[&](const BuiltPiece& p){return p.id==static_cast<std::uint32_t>(supportId);});
   if(support==builtPieces.end()){
-   physicsWorldRemoveBuilding(collider);
-   return JNI_FALSE;
-  }
- }
- for(const auto& old:builtPieces){
-  const float dx=old.x-x,dz=old.z-z;
-  if(old.type==type&&dx*dx+dz*dz<0.04f&&std::fabs(old.baseY-baseY)<0.10f
-     &&std::fabs(std::remainder(old.yaw-yawRadians,1.57079632679f))<0.08f){
    physicsWorldRemoveBuilding(collider);
    return JNI_FALSE;
   }
