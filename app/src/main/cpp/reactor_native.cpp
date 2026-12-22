@@ -496,6 +496,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    // every approach direction.
    if(!resolveFoundationSocket({support->x,support->z,support->yaw},origin.x,origin.z,
        static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f)),&socket))candidate.reason=5;
+   else if(support->socketOccupants[static_cast<int>(socket.edge)]!=0)candidate.reason=9;
    else{candidate.transform={socket.x,socket.z,socket.yawRadians};candidate.baseY=support->baseY;candidate.supportId=support->id;}
   }else{
    V3 hit{};
@@ -512,6 +513,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
      if(piece.type!=0)continue;
      FoundationSocket socket{};
      if(!resolveFoundationSocket({piece.x,piece.z,piece.yaw},hit.x,hit.z,quarterTurns,&socket))continue;
+     if(piece.socketOccupants[static_cast<int>(socket.edge)]!=0)continue;
      const float dx=hit.x-socket.x,dz=hit.z-socket.z;
      const float distance=std::sqrt(dx*dx+dz*dz);
      if(distance<snapDistance){snapDistance=distance;snapSupport=&piece;snapSocket=socket;}
@@ -569,6 +571,11 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
      candidate.transform={support->x,support->z,support->yaw+buildingYawOffset};
      candidate.baseY=support->baseY+0.5f;
      candidate.reason=5;
+    }else if(support->socketOccupants[socket.side]!=0){
+     candidate.transform={socket.x,socket.z,wallYawFacingPlayer(socket)};
+     candidate.baseY=support->baseY+0.5f;
+     candidate.supportId=support->id;
+     candidate.reason=9;
     }else{
      candidate.transform={socket.x,socket.z,wallYawFacingPlayer(socket)};
      candidate.baseY=support->baseY+0.5f;
