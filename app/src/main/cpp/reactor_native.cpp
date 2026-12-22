@@ -1908,6 +1908,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
        type,candidate.reason,candidateMs,elapsedMs(requestStart));
   return JNI_FALSE;
  }
+ if(!liveBuildingWorldV2Ready&&!rebuildLiveBuildingWorldV2())return JNI_FALSE;
  const float halfY=type==0?0.25f:1.5f,halfZ=type==0?1.5f:0.15f;
  std::uint32_t collider=0;
  const auto colliderStart=PlacementClock::now();
@@ -1922,9 +1923,12 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(piece.id==0)piece.id=nextBuiltPieceId++;
  piece.type=type;piece.materialTier=2;piece.maxHealth=kBuildingMaterialProfiles[piece.materialTier].maxHealth;piece.health=piece.maxHealth;piece.x=candidate.transform.x;piece.z=candidate.transform.z;
  piece.yaw=candidate.transform.yawRadians;piece.baseY=candidate.baseY;piece.collider=collider;
+ if(!liveBuildingWorldV2.place(toBuildingWorldV2Piece(piece))){
+  physicsWorldRemoveBuilding(collider);LOGE("BuildingWorld rejected placement id=%u",piece.id);return JNI_FALSE;
+ }
  builtPieces.push_back(piece);
  if(!rebuildLiveBuildingSocketOccupancy()){
-  builtPieces.pop_back();physicsWorldRemoveBuilding(collider);invalidateBuildingSpatialIndex();
+  liveBuildingWorldV2.remove(piece.id,true);builtPieces.pop_back();physicsWorldRemoveBuilding(collider);invalidateBuildingSpatialIndex();
   LOGI("Building placement rejected: foundation socket already occupied");
   return JNI_FALSE;
  }
@@ -1948,6 +1952,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  std::uint32_t collider=0;
  if(!physicsWorldAddBuildingBox(x,baseY+halfY,z,1.5f,halfY,halfZ,yawRadians,0.92f,&collider))return JNI_FALSE;
  std::lock_guard<std::mutex> lock(buildingMutex);
+ if(!liveBuildingWorldV2Ready&&!rebuildLiveBuildingWorldV2()){physicsWorldRemoveBuilding(collider);return JNI_FALSE;}
  // Revalidate the submitted preview against the authoritative native placement
  // calculation. A stale or forged UI transform must never bypass terrain,
  // support, socket occupancy, protected-zone, or 3D overlap checks.
@@ -1977,9 +1982,12 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  BuiltPiece piece{};piece.id=nextBuiltPieceId++;if(piece.id==0)piece.id=nextBuiltPieceId++;
  piece.type=type;piece.materialTier=2;piece.maxHealth=kBuildingMaterialProfiles[piece.materialTier].maxHealth;piece.health=piece.maxHealth;
  piece.x=x;piece.z=z;piece.yaw=yawRadians;piece.baseY=baseY;piece.collider=collider;
+ if(!liveBuildingWorldV2.place(toBuildingWorldV2Piece(piece))){
+  physicsWorldRemoveBuilding(collider);LOGE("BuildingWorld rejected commit id=%u",piece.id);return JNI_FALSE;
+ }
  builtPieces.push_back(piece);
  if(!rebuildLiveBuildingSocketOccupancy()){
-  builtPieces.pop_back();physicsWorldRemoveBuilding(collider);invalidateBuildingSpatialIndex();
+  liveBuildingWorldV2.remove(piece.id,true);builtPieces.pop_back();physicsWorldRemoveBuilding(collider);invalidateBuildingSpatialIndex();
   LOGI("Building placement commit rejected: occupied foundation socket");
   return JNI_FALSE;
  }
