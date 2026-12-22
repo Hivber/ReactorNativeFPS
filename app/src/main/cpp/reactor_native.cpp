@@ -204,6 +204,7 @@ static void addWorldImpactMark(V3 position,V3 normal,float spin);
 static void spawnAnimals(uint64_t seed);
 static void updateAnimals();
 static void updateCheatDrops();
+static void updateRocketProjectiles();
 static void drawAnimals(M4 vp,V3 eye);
 static bool findTargetDrop(size_t& best,float& bestDistance);
 static void beginToolSwing(){
@@ -335,22 +336,23 @@ static bool raycastBuiltPiece(const BuiltPiece& p,const V3& o,const V3& d,float 
  float lo=0.f,hi=maxD;for(int a=0;a<3;a++){if(fabsf(rd[a])<1e-7f){if(ro[a]<mn[a]||ro[a]>mx[a])return false;continue;}float x=(mn[a]-ro[a])/rd[a],y=(mx[a]-ro[a])/rd[a];if(x>y)std::swap(x,y);lo=std::max(lo,x);hi=std::min(hi,y);if(lo>hi)return false;}
  float t=lo>.02f?lo:hi;if(t<=.02f||t>maxD)return false;*distance=t;*point={o.x+d.x*t,o.y+d.y*t,o.z+d.z*t};return true;
 }
-enum BuildingAttackType : int { BUILDING_ATTACK_PICKAXE=0, BUILDING_ATTACK_HATCHET=1, BUILDING_ATTACK_PISTOL=2 };
+enum BuildingAttackType : int { BUILDING_ATTACK_PICKAXE=0, BUILDING_ATTACK_HATCHET=1, BUILDING_ATTACK_PISTOL=2, BUILDING_ATTACK_ROCKET=3 };
 struct BuildingMaterialProfile {
  float maxHealth;
  float pickaxeDamage;
  float hatchetDamage;
  float pistolDamage;
+ float rocketDamage;
 };
 // One exterior damage profile is used for every hit point and orientation.
 // No front/back, inner/outer, soft-side, or hard-side calculation is performed.
 static constexpr BuildingMaterialProfile kBuildingMaterialProfiles[] = {
- {10.f,25.f,18.f,5.f},       // Twig
- {250.f,5.f,3.f,2.5f},       // Wood
- {500.f,2.f,1.f,0.35f},      // Stone (current placed-building material)
- {1000.f,0.8f,0.4f,0.18f},   // Iron / sheet metal
- {2000.f,0.35f,0.18f,0.08f}, // Steel / armored
- {3000.f,0.15f,0.08f,0.04f}  // Titanium (custom tier)
+ {10.f,25.f,18.f,5.f,18.f},       // Twig
+ {250.f,5.f,3.f,2.5f,180.f},       // Wood
+ {500.f,2.f,1.f,0.35f,95.f},       // Stone
+ {1000.f,0.8f,0.4f,0.18f,70.f},    // Iron / sheet metal
+ {2000.f,0.35f,0.18f,0.08f,48.f}, // Steel / armored
+ {3000.f,0.15f,0.08f,0.04f,35.f}  // Titanium
 };
 static float buildingDamageFor(const BuiltPiece& piece,BuildingAttackType attack){
  if(piece.materialTier<0||piece.materialTier>=static_cast<int>(sizeof(kBuildingMaterialProfiles)/sizeof(kBuildingMaterialProfiles[0])))return 0.f;
@@ -359,6 +361,7 @@ static float buildingDamageFor(const BuiltPiece& piece,BuildingAttackType attack
   case BUILDING_ATTACK_PICKAXE:return profile.pickaxeDamage;
   case BUILDING_ATTACK_HATCHET:return profile.hatchetDamage;
   case BUILDING_ATTACK_PISTOL:return profile.pistolDamage;
+  case BUILDING_ATTACK_ROCKET:return profile.rocketDamage;
   default:return 0.f;
  }
 }
@@ -661,6 +664,11 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
 struct AnimalEntity{uint32_t id=0;int species=0;float x=0.f,z=0.f,homeX=0.f,homeZ=0.f,yaw=0.f,health=50.f,maxHealth=50.f;int state=0,attackCooldown=0;bool provoked=false;float wanderPhase=0.f,wanderTargetX=0.f,wanderTargetZ=0.f;int wanderPauseTicks=0;bool hasWanderTarget=false;float animationSpeed=1.0f;};
 struct AnimalDrop{uint32_t id=0;float x=0.f,z=0.f;int amount=1;};
 struct CheatDrop{uint32_t id=0;int model=0;float x=0.f,z=0.f,yaw=0.f,scale=1.f,verticalOffset=1.8f,verticalVelocity=1.6f;bool bounced=false;};
+struct RocketProjectile{uint32_t id=0;V3 position{},velocity{};float age=0.f;};
+struct RocketExplosion{V3 position{};float age=0.f;};
+static std::vector<RocketProjectile> rocketProjectiles;
+static std::vector<RocketExplosion> rocketExplosions;
+static uint32_t nextRocketProjectileId=1;
 static std::vector<CheatDrop> cheatDrops;
 static std::mutex cheatDropsMutex;
 static uint32_t nextCheatDropId=1;
@@ -1080,6 +1088,10 @@ static bool tryHitAnimal(){
  }
  return true;
 }
+
+static void damageBuiltPiecesInRadius(V3 center,float radius){std::lock_guard<std::mutex> lock(buildingMutex);bool topologyChanged=false;const float boost=(cheatFlags.load(std::memory_order_relaxed)&CHEAT_DAMAGE_BOOST)?5.0f:1.0f;for(std::size_t i=0;i<builtPieces.size();){BuiltPiece& p=builtPieces[i];const float c=cosf(p.yaw),sn=sinf(p.yaw),dx=center.x-p.x,dz=center.z-p.z;const float lx=dx*c+dz*sn,lz=-dx*sn+dz*c;const float hz=p.type==0?1.5f:.15f,hy=p.type==0?.25f:1.5f;const float nx=std::max(-1.5f,std::min(1.5f,lx)),nz=std::max(-hz,std::min(hz,lz)),ny=std::max(0.f,std::min(2.f*hy,center.y-p.baseY));const float wx=p.x+nx*c-nz*sn,wz=p.z+nx*sn+nz*c;const float ex=center.x-wx,ey=center.y-(p.baseY+ny),ez=center.z-wz;const float distance=sqrtf(ex*ex+ey*ey+ez*ez);if(distance>radius){++i;continue;}const float damage=buildingDamageFor(p,BUILDING_ATTACK_ROCKET)*boost*(1.0f-distance/radius);if(damage<=0.f){++i;continue;}const float applied=std::min(p.health,damage);p.health=std::max(0.f,p.health-applied);pushCombatEvent(p.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),wx,p.baseY+ny,wz);buildingImpactEvents.fetch_add(1,std::memory_order_relaxed);lastBuildingImpactTier.store(p.materialTier,std::memory_order_relaxed);if(p.health<=0.f){if(p.collider)physicsWorldRemoveBuilding(p.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(i));topologyChanged=true;}else ++i;}if(topologyChanged){pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();}}
+static void explodeRocket(V3 center){constexpr float radius=6.0f;const float boost=(cheatFlags.load(std::memory_order_relaxed)&CHEAT_DAMAGE_BOOST)?5.0f:1.0f;for(std::size_t i=0;i<animals.size();){AnimalEntity& a=animals[i];const float cy=landscapeHeight(a.x,a.z)+(a.species==3?.85f:(a.species==2?.55f:.32f));const float dx=a.x-center.x,dy=cy-center.y,dz=a.z-center.z;const float d=sqrtf(dx*dx+dy*dy+dz*dz);if(d>radius){++i;continue;}const float damage=150.0f*boost*(1.0f-d/radius);a.provoked=true;a.health=std::max(0.0f,a.health-damage);pushCombatEvent(a.health<=0.f?1:0,std::max(1,(int)ceilf(damage)),a.x,cy,a.z);if(a.health<=0.f){const int meat=a.species==3?3:(a.species==2?2:1);animalDrops.push_back({nextAnimalDropId++,a.x,a.z,meat});++kills;hudKills.store(kills,std::memory_order_relaxed);animals.erase(animals.begin()+static_cast<std::ptrdiff_t>(i));}else ++i;}damageBuiltPiecesInRadius(center,radius);const float playerY=landscapeHeight(px,pz)+1.0f+jumpOffset;const float pdx=px-center.x,pdy=playerY-center.y,pdz=pz-center.z;const float playerDistance=sqrtf(pdx*pdx+pdy*pdy+pdz*pdz);if(playerDistance<radius&&(cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)==0){const int damage=std::max(1,(int)ceilf(95.0f*(1.0f-playerDistance/radius)));playerHealth=std::max(0,playerHealth-damage);hudHealth.store(playerHealth,std::memory_order_relaxed);pushCombatEvent(0,damage,px,playerY,pz);}addWorldImpactMark(center,{0.f,1.f,0.f},0.f);rocketExplosions.push_back({center,0.f});}
+static void updateRocketProjectiles(){constexpr float dt=1.0f/60.0f;for(auto& e:rocketExplosions)e.age+=dt;rocketExplosions.erase(std::remove_if(rocketExplosions.begin(),rocketExplosions.end(),[](const RocketExplosion& e){return e.age>=.55f;}),rocketExplosions.end());for(std::size_t i=0;i<rocketProjectiles.size();){RocketProjectile& r=rocketProjectiles[i];r.age+=dt;r.velocity.y-=1.8f*dt;const V3 next{r.position.x+r.velocity.x*dt,r.position.y+r.velocity.y*dt,r.position.z+r.velocity.z*dt};const V3 segment{next.x-r.position.x,next.y-r.position.y,next.z-r.position.z};const float length=sqrtf(segment.x*segment.x+segment.y*segment.y+segment.z*segment.z);const V3 direction=norm(segment);V3 worldPoint{},worldNormal{},animalPoint{};const bool worldHit=raycastBulletImpact(r.position,direction,worldPoint,worldNormal);const float worldDistance=worldHit?sqrtf((worldPoint.x-r.position.x)*(worldPoint.x-r.position.x)+(worldPoint.y-r.position.y)*(worldPoint.y-r.position.y)+(worldPoint.z-r.position.z)*(worldPoint.z-r.position.z)):100000.f;size_t animalIndex=animals.size();float animalDistance=100000.f;const bool animalHit=raycastAnimal(r.position,direction,animalIndex,animalDistance,animalPoint);bool impact=false;V3 impactPoint=next;if(animalHit&&animalDistance<=length&&animalDistance<worldDistance){impact=true;impactPoint=animalPoint;}else if(worldHit&&worldDistance<=length){impact=true;impactPoint=worldPoint;}else if(r.age>=7.0f){impact=true;impactPoint=next;}if(impact){explodeRocket(impactPoint);rocketProjectiles.erase(rocketProjectiles.begin()+static_cast<std::ptrdiff_t>(i));}else{r.position=next;++i;}}}
 static void shoot(){
  if(!pistolSelected){if(cooldown>0)return;cooldown=18;tryInteractTarget();return;}
  const int activeCheats=cheatFlags.load(std::memory_order_relaxed);
@@ -1100,6 +1112,7 @@ static void shoot(){
   const V3 target{playerEye.x+direction.x*2.2f,playerEye.y+direction.y*1.45f,playerEye.z+direction.z*2.2f};
   shotDirection=norm(sub(target,origin));
  }
+ if((activeCheats&CHEAT_ROCKET_AMMO)!=0){if(rocketProjectiles.size()<24){RocketProjectile rocket{};rocket.id=nextRocketProjectileId++;rocket.position={origin.x+shotDirection.x*.42f,origin.y+shotDirection.y*.42f,origin.z+shotDirection.z*.42f};rocket.velocity={shotDirection.x*28.0f,shotDirection.y*28.0f,shotDirection.z*28.0f};rocketProjectiles.push_back(rocket);}cooldown=(activeCheats&CHEAT_RAPID_FIRE)?6:24;return;}
  V3 animalPoint{};size_t animalIndex;float animalDistance;
  const bool animalHit=raycastAnimal(origin,shotDirection,animalIndex,animalDistance,animalPoint);
  V3 point{},normal{};const bool worldHit=raycastBulletImpact(origin,shotDirection,point,normal);
@@ -1125,7 +1138,7 @@ static void shoot(){
  }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){nativeStateInitialized=false;nativeWorldInitialized=false;stoneImpactEvents.store(0);woodImpactEvents.store(0);buildingImpactEvents.store(0);lastBuildingImpactTier.store(2);playerDeathElapsed=-1.0f;cheatFlags.store(0,std::memory_order_relaxed);{std::lock_guard<std::mutex> lock(cheatDropsMutex);cheatDrops.clear();nextCheatDropId=1;}playerHealth=100;hudHealth.store(100);for(auto& slot:inventorySlots)slot=InventoryStack{};{std::lock_guard<std::mutex> lock(inventoryCommandMutex);inventoryMoveCommands.clear();}syncInventoryCounters();playerHunger=100;playerThirst=100;hudHunger.store(100);hudThirst.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);pendingAmmoCrafts.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();{std::lock_guard<std::mutex> lock(buildingMutex);builtPieces.clear();invalidateBuildingSpatialIndex();nextBuiltPieceId=1;}physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);nativeStateInitialized=true;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){nativeStateInitialized=false;nativeWorldInitialized=false;stoneImpactEvents.store(0);woodImpactEvents.store(0);buildingImpactEvents.store(0);lastBuildingImpactTier.store(2);playerDeathElapsed=-1.0f;cheatFlags.store(0,std::memory_order_relaxed);{std::lock_guard<std::mutex> lock(cheatDropsMutex);cheatDrops.clear();nextCheatDropId=1;}rocketProjectiles.clear();rocketExplosions.clear();nextRocketProjectileId=1;playerHealth=100;hudHealth.store(100);for(auto& slot:inventorySlots)slot=InventoryStack{};{std::lock_guard<std::mutex> lock(inventoryCommandMutex);inventoryMoveCommands.clear();}syncInventoryCounters();playerHunger=100;playerThirst=100;hudHunger.store(100);hudThirst.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);pendingAmmoCrafts.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();{std::lock_guard<std::mutex> lock(buildingMutex);builtPieces.clear();invalidateBuildingSpatialIndex();nextBuiltPieceId=1;}physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);nativeStateInitialized=true;}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPersistentState(JNIEnv* env,jclass){
  constexpr jint SAVE_MAGIC=0x52535431;
  if(!nativeStateInitialized)return nullptr;
@@ -1582,7 +1595,7 @@ static void updateGameSimulation(){
  if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;
  if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0){if(++hungerDrainTicks>=2700){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=1800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}}
  if(playerHealth>0){if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)!=0){playerHealth=100;hudHealth.store(100);playerDeathElapsed=-1.0f;}else if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0&&(playerHunger==0||playerThirst==0)){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}}
- updateAnimals();updateCheatDrops();
+ updateAnimals();updateCheatDrops();updateRocketProjectiles();
  if(fireHeld&&pistolSelected&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;
  {std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}
 }
@@ -1648,7 +1661,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetCheatFlags(JNIEnv*,jclass,jint flags){cheatFlags.store(flags&2047,std::memory_order_relaxed);}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCheatFlags(JNIEnv*,jclass){return cheatFlags.load(std::memory_order_relaxed);}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeDrawCheatConsole(JNIEnv*,jclass,jint width,jint height,jboolean open,jboolean spawnPage){cheatConsoleDraw(width,height,open==JNI_TRUE,cheatFlags.load(std::memory_order_relaxed),spawnPage==JNI_TRUE);}
+static std::vector<float> rocketScreenVisuals(int width,int height){std::vector<float> out;if(width<=0||height<=0)return out;V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));V3 dir{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};V3 eye=playerEye,target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};target={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}const V3 forward=norm(sub(target,eye)),right=norm(cross(forward,{0.f,1.f,0.f})),up=norm(cross(right,forward));const float tanHalf=std::max(.05f,tanf(cameraFovCurrent*.5f)),screenAspect=(float)width/(float)height;auto project=[&](V3 p,float size,float alpha,float kind){V3 rel=sub(p,eye);const float depth=rel.x*forward.x+rel.y*forward.y+rel.z*forward.z;if(depth<=.15f)return;const float nx=(rel.x*right.x+rel.y*right.y+rel.z*right.z)/(depth*tanHalf*screenAspect),ny=(rel.x*up.x+rel.y*up.y+rel.z*up.z)/(depth*tanHalf);if(fabsf(nx)>1.2f||fabsf(ny)>1.2f)return;out.push_back((nx*.5f+.5f)*width);out.push_back((.5f-ny*.5f)*height);out.push_back(size>0.f?size:std::max(4.f,std::min(16.f,36.f/depth)));out.push_back(alpha);out.push_back(kind);};for(const auto& r:rocketProjectiles)project(r.position,0.f,1.f,0.f);for(const auto& e:rocketExplosions)project(e.position,std::max(8.f,std::min(90.f,18.f+e.age*145.f)),std::max(0.f,1.f-e.age/.55f),1.f);return out;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeDrawCheatConsole(JNIEnv*,jclass,jint width,jint height,jboolean open,jboolean spawnPage){const auto visuals=rocketScreenVisuals(width,height);cheatConsoleDraw(width,height,open==JNI_TRUE,cheatFlags.load(std::memory_order_relaxed),spawnPage==JNI_TRUE,visuals.data(),static_cast<int>(visuals.size()/5));}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetCheatConsoleFontAtlas(JNIEnv* env,jclass,jobject bitmap){return cheatConsoleSetFontAtlas(env,bitmap)?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeHitCheatConsole(JNIEnv*,jclass,jfloat x,jfloat y,jint width,jint height,jboolean spawnPage){return cheatConsoleHit(x,y,width,height,spawnPage==JNI_TRUE);}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSpawnCheatItem(JNIEnv*,jclass,jint model){if(model<0||model>=CHEAT_DROP_MODEL_COUNT||playerHealth<=0)return 0;std::lock_guard<std::mutex> lock(cheatDropsMutex);if(cheatDrops.size()>=32)return 0;int modelCount=0;for(const auto& d:cheatDrops)if(d.model==model)++modelCount;if(modelCount>=4)return 0;CheatDrop d{};d.id=nextCheatDropId++;d.model=model;d.x=px-sinf(yaw)*2.0f;d.z=pz-cosf(yaw)*2.0f;d.yaw=yaw;d.verticalOffset=1.8f;d.verticalVelocity=1.6f;cheatDrops.push_back(d);LOGI("cheat model spawned model=%d id=%u x=%.2f z=%.2f",model,d.id,d.x,d.z);return static_cast<jint>(d.id);}
