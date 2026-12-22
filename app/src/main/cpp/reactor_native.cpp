@@ -412,6 +412,7 @@ static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack,float damag
  if(!liveBuildingWorldV2Ready)rebuildLiveBuildingWorldV2();
  reactor::building_v2::DamageResult structuralDamage{};
  if(liveBuildingWorldV2Ready)structuralDamage=liveBuildingWorldV2.damage(hitPieceId,reactor::building_v2::DamageKind::Melee,damage);
+ if(liveBuildingWorldV2Ready&&!structuralDamage.operation)liveBuildingWorldV2Ready=false;
  if(!liveBuildingWorldV2Ready||!structuralDamage.operation){
   const float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);hitHealth=piece.health;
   pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
