@@ -401,7 +401,6 @@ public final class MainActivity extends Activity {
     int item=inventorySlotData[i*2],count=inventorySlotData[i*2+1];
     if(item>0&&count>0){
      String itemName=InventoryItemCatalog.name(item);
-     int glyph=InventoryItemCatalog.iconIndex(item);
      drawItemGlyph(c,x+cellW*.5f,y+cellH*.43f,Math.min(cellW,cellH)*.48f,item);
      inventoryText(c,itemName,x+cellW*.5f,y+cellH*.79f,h*.0155f,0xffd5dfd8,false,Paint.Align.CENTER);
      inventoryText(c,String.valueOf(count),x+cellW*.91f,y+cellH*.94f,h*.016f,0xfff0d49b,true,Paint.Align.RIGHT);
