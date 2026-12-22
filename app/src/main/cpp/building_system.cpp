@@ -198,6 +198,40 @@ bool wallSupportedByWall(const Transform& upper,float upperBaseY,const Transform
  const bool aligned=std::fabs(std::remainder(upper.yawRadians-lower.yawRadians,kPi))<=tolerance;
  return sameCenter&&aligned&&std::fabs(upperBaseY-(lowerBaseY+kWallHeight))<=tolerance;
 }
+bool rebuildFoundationSocketStates(const NetworkPiece* pieces,std::size_t count,std::vector<FoundationSocketState>* out){
+ if(!out||(!pieces&&count)||count>100000)return false;
+ out->assign(count,FoundationSocketState{});
+ auto occupy=[&](std::size_t index,int edge,std::uint32_t id){
+  if(edge<0||edge>=4||!id)return false;
+  auto& slot=(*out)[index].occupantIds[edge];
+  if(slot&&slot!=id)return false;
+  slot=id;return true;
+ };
+ for(std::size_t i=0;i<count;i++){
+  const auto& f=pieces[i];if(f.type!=PieceType::Foundation)continue;
+  if(!f.id||!std::isfinite(f.transform.x)||!std::isfinite(f.transform.z)||!std::isfinite(f.transform.yawRadians)||!std::isfinite(f.baseY))return false;
+  const float c=std::cos(f.transform.yawRadians),s=std::sin(f.transform.yawRadians);
+  for(std::size_t j=0;j<count;j++){
+   if(i==j||!pieces[j].id)continue;
+   const auto& o=pieces[j];const float dx=o.transform.x-f.transform.x,dz=o.transform.z-f.transform.z;
+   const float lx=dx*c+dz*s,lz=-dx*s+dz*c;int edge=-1;
+   if(o.type==PieceType::Foundation&&foundationsConnected(f.transform,f.baseY,o.transform,o.baseY)){
+    if(std::fabs(lx-3.0f)<=0.055f&&std::fabs(lz)<=0.055f)edge=1;
+    else if(std::fabs(lx+3.0f)<=0.055f&&std::fabs(lz)<=0.055f)edge=3;
+    else if(std::fabs(lz-3.0f)<=0.055f&&std::fabs(lx)<=0.055f)edge=0;
+    else if(std::fabs(lz+3.0f)<=0.055f&&std::fabs(lx)<=0.055f)edge=2;
+   }else if(o.type==PieceType::Wall&&wallSupportedByFoundation(o.transform,o.baseY,f.transform,f.baseY)){
+    if(std::fabs(lz-1.5f)<=0.08f&&std::fabs(lx)<=0.08f)edge=0;
+    else if(std::fabs(lx-1.5f)<=0.08f&&std::fabs(lz)<=0.08f)edge=1;
+    else if(std::fabs(lz+1.5f)<=0.08f&&std::fabs(lx)<=0.08f)edge=2;
+    else if(std::fabs(lx+1.5f)<=0.08f&&std::fabs(lz)<=0.08f)edge=3;
+   }
+   if(edge>=0&&!occupy(i,edge,o.id))return false;
+  }
+ }
+ return true;
+}
+
 bool piecesOverlap3D(PieceType aType,const Transform&a,float aBaseY,PieceType bType,const Transform&b,float bBaseY,float clearance){
  if(!std::isfinite(aBaseY)||!std::isfinite(bBaseY)||!std::isfinite(clearance)||clearance<0.0f)return false;
  const float aHeight=pieceSpec(aType).height,bHeight=pieceSpec(bType).height;
