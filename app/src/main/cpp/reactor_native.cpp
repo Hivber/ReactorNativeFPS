@@ -1100,14 +1100,25 @@ static void shoot(){
  const int activeCheats=cheatFlags.load(std::memory_order_relaxed);
  if((activeCheats&CHEAT_INFINITE_AMMO)==0&&ammo<=0)return;
  if((activeCheats&CHEAT_INFINITE_AMMO)==0){ammo--;hudAmmo.store(ammo);}else{ammo=30;hudAmmo.store(ammo);}
- cooldown=(activeCheats&CHEAT_RAPID_FIRE)?1:8;shotFlashTicks=4;
- if((activeCheats&CHEAT_NO_RECOIL)==0){recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));weaponKick=std::min(.22f,weaponKick+.075f);}else{recoilKick=0.0f;weaponKick=0.0f;}
+ // M1911 is semi-automatic: use a deliberate practical trigger cadence,
+ // not the weapon's theoretical mechanical cycle rate.
+ cooldown=(activeCheats&CHEAT_RAPID_FIRE)?1:15;shotFlashTicks=4;
  const int event=shotEvents.fetch_add(1)+1;
+ // The projectile leaves along the current sight line; this shot's recoil
+ // is applied only after its trajectory has been sampled.
  const float shotPitch=pitch+recoilKick;
- const float spread=(activeCheats&CHEAT_NO_SPREAD)?0.0f:0.0018f;
+ const float stanceFactor=crouched?0.72f:1.0f;
+ const float movementSpread=moving?0.0070f:0.0f;
+ const float baseSpread=aimHeld?0.0035f:0.0100f;
+ const float spread=(activeCheats&CHEAT_NO_SPREAD)?0.0f:(baseSpread+movementSpread)*stanceFactor;
  const float spreadYaw=sinf(static_cast<float>(event)*12.9898f)*spread;
  const float spreadPitch=cosf(static_cast<float>(event)*78.233f)*spread;
  const V3 direction=norm({-sinf(yaw+spreadYaw)*cosf(shotPitch+spreadPitch),sinf(shotPitch+spreadPitch),-cosf(yaw+spreadYaw)*cosf(shotPitch+spreadPitch)});
+ if((activeCheats&CHEAT_NO_RECOIL)==0){
+  const float cameraImpulse=aimHeld?0.014f:0.026f;
+  recoilKick=std::min(0.20f,recoilKick+cameraImpulse);
+  weaponKick=std::min(0.30f,weaponKick+0.12f);
+ }else{recoilKick=0.0f;weaponKick=0.0f;}
  const V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
  V3 origin=playerEye;V3 shotDirection=direction;
  if(thirdPersonView){
@@ -1599,7 +1610,11 @@ static void updateGameSimulation(){
  if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0){if(++hungerDrainTicks>=2700){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=1800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}}
  if(playerHealth>0){if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)!=0){playerHealth=100;hudHealth.store(100);playerDeathElapsed=-1.0f;}else if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0&&(playerHunger==0||playerThirst==0)){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}}
  updateAnimals();updateCheatDrops();updateRocketProjectiles();
- if(fireHeld&&pistolSelected&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;
+ if(fireHeld&&pistolSelected&&cooldown==0&&reloadTicks==0)shoot();
+ animClock+=1.0f/60.0f;
+ // Smooth, frame-rate-independent recovery of camera and weapon recoil.
+ weaponKick*=expf(-11.0f/60.0f);
+ recoilKick*=expf(-7.5f/60.0f);
  {std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}
 }
 
@@ -1608,9 +1623,12 @@ static M4 currentWeaponTransform(){
  float sway=moving?sinf(animClock*6.f)*.014f:sinf(animClock*1.4f)*.003f;
  float reloadPhase=reloadTicks>0?1.f-(float)reloadTicks/72.f:0.f;
  float reloadDip=reloadTicks>0?sinf(reloadPhase*3.1415926f):0.f;
- float gs=.22f;M4 weaponPose=mul(rotZ(sway*1.8f),rotX(-weaponKick*1.8f+reloadDip*.42f));
+ float gs=.22f;
+ // Whole-weapon recoil: muzzle rise, a short rearward/upward impulse and
+ // slight roll. The GLB is a single rigid model, so no fake slide-only motion.
+ M4 weaponPose=mul(rotZ(sway*1.8f+weaponKick*.10f),rotX(-weaponKick*1.8f+reloadDip*.42f));
  M4 pistolBasis=ident();pistolBasis.v[0]=0.f;pistolBasis.v[1]=0.f;pistolBasis.v[2]=-gs;pistolBasis.v[4]=0.f;pistolBasis.v[5]=gs;pistolBasis.v[6]=0.f;pistolBasis.v[8]=gs;pistolBasis.v[9]=0.f;pistolBasis.v[10]=0.f;
- return mul(trans(.20f+sway,-.14f-walkBob-.07f*reloadDip,-.36f-weaponKick*.20f),mul(pistolBasis,weaponPose));
+ return mul(trans(.20f+sway,-.14f-walkBob-.07f*reloadDip+weaponKick*.055f,-.36f-weaponKick*.16f),mul(pistolBasis,weaponPose));
 }
 static void renderLegacyGameFrame(){M4 proj=perspective(cameraFovCurrent,aspect,.08f,700);V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f),pz};playerEye.y+=jumpOffset;float renderPitch=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 cameraTarget{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};cameraTarget={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}V3 legacyViewDir=norm(sub(cameraTarget,eye));V3 legacyRight{cosf(yaw),0.0f,-sinf(yaw)};V3 legacyUp=norm(cross(legacyRight,legacyViewDir));M4 vp=mul(proj,look(eye,cameraTarget,legacyUp));landscapeDraw(vp.v);drawWorldProps(vp,eye);drawAnimals(vp,eye);float viewPos[3]={eye.x,eye.y,eye.z};
 M4 pistolGun=currentWeaponTransform();if(!thirdPersonView){glClear(GL_DEPTH_BUFFER_BIT);const float cameraOrigin[3]={0.f,0.f,0.f};glbDrawModel("m1911",proj.v,pistolGun.v,cameraOrigin,0.f,-1,true);}
