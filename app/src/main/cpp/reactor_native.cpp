@@ -605,6 +605,9 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   candidate.reason=0;
   candidate.baseY=landscapeHeight(candidate.transform.x,candidate.transform.z);
  }
+ if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREE_BUILD)!=0&&candidate.reason==0){
+  for(const auto& old:builtPieces){const float dx=old.x-candidate.transform.x,dz=old.z-candidate.transform.z;if(old.type==type&&dx*dx+dz*dz<0.04f&&std::fabs(old.baseY-candidate.baseY)<0.10f&&std::fabs(std::remainder(old.yaw-candidate.transform.yawRadians,1.57079632679f))<0.08f){candidate.reason=6;break;}}
+ }
  if(candidate.reason==0&&(cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREE_BUILD)==0){
   const PieceType typeEnum=type==0?PieceType::Foundation:PieceType::Wall;
   const Footprint footprint=makeFootprint(typeEnum,candidate.transform);
@@ -1561,7 +1564,7 @@ static void updateGameSimulation(){
  if(toolSwingTicks>0){if(toolSwingTicks==12){if(!tryHitAnimal())tryHarvestTarget();}--toolSwingTicks;}
  if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;
  if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0){if(++hungerDrainTicks>=2700){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=1800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}}
- if(playerHealth>0){if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)!=0){playerHealth=100;hudHealth.store(100);playerDeathElapsed=-1.0f;}else if(playerHunger==0||playerThirst==0){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}}
+ if(playerHealth>0){if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)!=0){playerHealth=100;hudHealth.store(100);playerDeathElapsed=-1.0f;}else if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0&&(playerHunger==0||playerThirst==0)){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}}
  updateAnimals();
  if(fireHeld&&pistolSelected&&cooldown==0&&reloadTicks==0)shoot();animClock+=.016f;weaponKick*=.72f;recoilKick*=.82f;
  {std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}
@@ -1712,7 +1715,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
    return JNI_FALSE;
   }
  }
- if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREE_BUILD)==0)for(const auto& old:builtPieces){
+ for(const auto& old:builtPieces){
   const float dx=old.x-x,dz=old.z-z;
   if(old.type==type&&dx*dx+dz*dz<0.04f&&std::fabs(old.baseY-baseY)<0.10f
      &&std::fabs(std::remainder(old.yaw-yawRadians,1.57079632679f))<0.08f){
