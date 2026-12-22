@@ -513,10 +513,41 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    if(std::fabs(localHitX)<0.35f&&std::fabs(localHitZ)<0.35f){
     socketTargetX=origin.x;socketTargetZ=origin.z;
    }
-   if(!resolveFoundationSocket({support->x,support->z,support->yaw},socketTargetX,socketTargetZ,
-       static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f)),&socket))candidate.reason=5;
-   else if(support->socketOccupants[static_cast<int>(socket.edge)]!=0)candidate.reason=9;
-   else{candidate.transform={socket.x,socket.z,socket.yawRadians};candidate.baseY=support->baseY;candidate.supportId=support->id;}
+   const int quarterTurns=static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f));
+   bool socketResolved=resolveFoundationSocket({support->x,support->z,support->yaw},
+       socketTargetX,socketTargetZ,quarterTurns,&socket);
+   // If the reticle-selected edge is already connected, keep the foundation
+   // expandable from its remaining perimeter edges. Prefer the nearest free
+   // edge to the builder instead of treating the occupied edge as a global lock.
+   if(socketResolved&&support->socketOccupants[static_cast<int>(socket.edge)]!=0){
+    float nearestFree=std::numeric_limits<float>::max();
+    FoundationSocket freeSocket{};
+    bool foundFree=false;
+    for(int edge=0;edge<4;++edge){
+     const float angle=support->yaw+static_cast<float>(edge)*1.5707963267948966f;
+     const float targetX=support->x+std::sin(angle)*2.0f;
+     const float targetZ=support->z+std::cos(angle)*2.0f;
+     FoundationSocket option{};
+     if(!resolveFoundationSocket({support->x,support->z,support->yaw},targetX,targetZ,quarterTurns,&option))continue;
+     if(support->socketOccupants[static_cast<int>(option.edge)]!=0)continue;
+     const float dx=option.x-origin.x,dz=option.z-origin.z;
+     const float distance=dx*dx+dz*dz;
+     if(distance<nearestFree){nearestFree=distance;freeSocket=option;foundFree=true;}
+    }
+    if(foundFree)socket=freeSocket;
+    else socketResolved=false;
+   }
+   if(!socketResolved)candidate.reason=9;
+   else{
+    const Transform snapped{socket.x,socket.z,socket.yawRadians};
+    const TerrainResult terrain=validateTerrain(PieceType::Foundation,snapped,support->baseY,buildingHeightQuery);
+    if(terrain.code!=PlacementCode::Valid)candidate.reason=2;
+    else{
+     candidate.transform=snapped;
+     candidate.baseY=support->baseY;
+     candidate.supportId=support->id;
+    }
+   }
   }else{
    V3 hit{};
    if(!raycastBuildingTerrain(origin,direction,8.0f,&hit))candidate.reason=1;
