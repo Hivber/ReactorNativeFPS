@@ -58,6 +58,25 @@ int main(){
     assert(destroyed.operation&&destroyed.destroyed);
     assert(collapse.find(800)==nullptr&&collapse.find(801)==nullptr);
 
+    // A wall supported by two independent foundations must survive the
+    // removal of either one; it collapses only after its final support is gone.
+    BuildingWorld multiSupport;
+    Piece left;left.id=900;left.kind=PieceKind::Foundation;left.transform={0,0,0,0};
+    Piece right;right.id=901;right.kind=PieceKind::Foundation;right.transform={3,0,0,0};
+    assert(multiSupport.place(left));
+    assert(multiSupport.place(right));
+    Piece sharedWall;sharedWall.id=902;sharedWall.kind=PieceKind::Wall;
+    sharedWall.transform={1.5f,0.5f,0,0};
+    assert(multiSupport.place(sharedWall));
+    assert(multiSupport.find(902)->supportCount==2);
+    assert(multiSupport.remove(900,false));
+    assert(multiSupport.find(902)!=nullptr);
+    assert(multiSupport.find(902)->supportCount==2); // persisted graph is unchanged until rebuild
+    assert(multiSupport.remove(901,false).reason==RejectReason::Unsupported);
+    assert(multiSupport.remove(901,true));
+    assert(multiSupport.find(902)==nullptr);
+    assert(multiSupport.validate(&error));
+
     // Save a minimal world and verify stable transform/material data.
     BuildingWorld small;
     Piece foundation;foundation.id=700;foundation.kind=PieceKind::Foundation;
