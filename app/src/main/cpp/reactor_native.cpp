@@ -18,6 +18,7 @@
 #include "landscape.h"
 #include "physics_world.h"
 #include "building_system.h"
+#include "building_world.h"
 #include "cheat_console.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
@@ -473,6 +474,39 @@ static bool raycastFoundation(const BuiltPiece& f,const V3& o,const V3& d,float 
 struct BuildingPlacementCandidate {
  bool valid=false; int reason=0; reactor::building::Transform transform{}; float baseY=0.0f; uint32_t supportId=0;
 };
+static bool validatePlacementWithBuildingWorldV2(
+    int type,const BuildingPlacementCandidate& candidate,
+    const std::vector<std::size_t>& nearbyPieces){
+ using namespace reactor::building_v2;
+ BuildingWorld world;
+ std::vector<const BuiltPiece*> ordered;
+ ordered.reserve(nearbyPieces.size()+1);
+ for(const std::size_t index:nearbyPieces)if(index<builtPieces.size())ordered.push_back(&builtPieces[index]);
+ std::stable_sort(ordered.begin(),ordered.end(),[](const BuiltPiece* a,const BuiltPiece* b){
+  if((a->type==0)!=(b->type==0))return a->type==0;
+  return a->baseY<b->baseY;
+ });
+ auto convert=[](const BuiltPiece& old){
+  Piece p{};p.id=old.id;p.kind=old.type==0?PieceKind::Foundation:PieceKind::Wall;
+  const int tier=std::max(0,std::min(4,old.materialTier));
+  p.material=static_cast<Material>(tier);
+  p.transform={old.x,old.baseY,old.z,old.yaw};
+  p.maxHealth=maximumHealth(p.material);
+  p.health=std::min(p.maxHealth,std::max(0.0f,old.health));
+  return p;
+ };
+ for(const BuiltPiece* old:ordered){
+  const OperationResult result=world.place(convert(*old));
+  if(!result)return false;
+ }
+ Piece proposed{};proposed.id=nextBuiltPieceId?nextBuiltPieceId:1;
+ while(world.find(proposed.id)){++proposed.id;if(proposed.id==0)proposed.id=1;}
+ proposed.kind=type==0?PieceKind::Foundation:PieceKind::Wall;
+ proposed.material=Material::Stone;
+ proposed.transform={candidate.transform.x,candidate.baseY,candidate.transform.z,candidate.transform.yawRadians};
+ proposed.health=proposed.maxHealth=maximumHealth(proposed.material);
+ return static_cast<bool>(world.place(proposed))&&world.validate();
+}
 static BuildingPlacementCandidate calculateBuildingPlacement(int type){
  using namespace reactor::building;
  BuildingPlacementCandidate candidate{};
@@ -689,6 +723,9 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    }
   }
  }
+ if(candidate.reason==0&&(cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREE_BUILD)==0
+    &&!validatePlacementWithBuildingWorldV2(type,candidate,nearbyPieces))
+  candidate.reason=10; // rejected by the replacement BuildingWorld structural/collision model
  candidate.valid=candidate.reason==0;
  return candidate;
 }
