@@ -36,7 +36,11 @@ bool resolveFoundationSocket(const Transform& foundation,float targetX,float tar
  const float lx=dx*c+dz*s,lz=-dx*s+dz*c;
  // Select the edge facing the target position. Rotation changes the
  // square foundation's orientation, not which edge the player aimed at.
- const int side=(std::fabs(lx)>std::fabs(lz))?(lx>=0?1:3):(lz>=0?0:2);
+ const int aimedSide=(std::fabs(lx)>std::fabs(lz))?(lx>=0?1:3):(lz>=0?0:2);
+ // The build rotate control must cycle the selected connection edge as well
+ // as the square foundation's yaw. Otherwise the preview keeps selecting the
+ // same occupied edge and a base can only grow along one axis.
+ const int side=(aimedSide+quarterTurns%4+4)%4;
  float ox=0,oz=0;
  if(side==0)oz=three;else if(side==1)ox=three;else if(side==2)oz=-three;else ox=-three;
  out->x=foundation.x+ox*c-oz*s;out->z=foundation.z+ox*s+oz*c;
