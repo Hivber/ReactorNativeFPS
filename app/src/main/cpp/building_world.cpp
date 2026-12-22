@@ -75,10 +75,10 @@ OperationResult BuildingWorld::place(const Piece&input){
     Piece p=input;
     if(!p.id||!validPieceKind(p.kind)||!validMaterial(p.material)||!validTransform(p.transform))return {RejectReason::InvalidInput,p.id};
     if(find(p.id))return {RejectReason::DuplicateId,p.id};
-    if(p.supportCount>p.supports.size())return {RejectReason::InvalidInput,p.id};
     p.transform.yaw=normalizeAngle(p.transform.yaw);p.maxHealth=maximumHealth(p.material);
     if(p.maxHealth<=0)return {RejectReason::InvalidMaterial,p.id};
     if(p.health<=0||p.health>p.maxHealth)p.health=p.maxHealth;
+    p.supports.fill(0);p.supportCount=0;
     if(p.kind!=PieceKind::Foundation&&!hasSupport(p))return {RejectReason::MissingSupport,p.id};
     if(overlaps(p))return {RejectReason::Collision,p.id};
     if(p.kind!=PieceKind::Foundation){
@@ -87,12 +87,39 @@ OperationResult BuildingWorld::place(const Piece&input){
     pieces_.push_back(p);return {RejectReason::None,p.id};
 }
 std::vector<std::uint32_t> BuildingWorld::unsupportedAfterRemoving(std::uint32_t id)const{
-    std::vector<std::uint32_t> removed{id};bool changed=true;
-    while(changed){changed=false;for(const auto&p:pieces_){
-        if(std::find(removed.begin(),removed.end(),p.id)!=removed.end())continue;
-        bool lost=false;for(std::uint8_t i=0;i<p.supportCount;i++)if(std::find(removed.begin(),removed.end(),p.supports[i])!=removed.end())lost=true;
-        if(lost){removed.push_back(p.id);changed=true;}
-    }}return removed;
+    // Re-solve the support graph after the requested removal. A piece remains
+    // stable while at least one geometrically valid support is itself stable.
+    // Starting from foundations prevents unsupported cycles from keeping
+    // themselves alive, and correctly preserves multi-supported pieces.
+    std::vector<std::uint32_t> stable;
+    stable.reserve(pieces_.size());
+    for(const auto& p:pieces_) {
+        if(p.id!=id && p.kind==PieceKind::Foundation) stable.push_back(p.id);
+    }
+    bool changed=true;
+    while(changed) {
+        changed=false;
+        for(const auto& p:pieces_) {
+            if(p.id==id || p.kind==PieceKind::Foundation ||
+               std::find(stable.begin(),stable.end(),p.id)!=stable.end()) continue;
+            for(const auto& support:pieces_) {
+                if(support.id==id ||
+                   std::find(stable.begin(),stable.end(),support.id)==stable.end()) continue;
+                if(supports(p,support)) {
+                    stable.push_back(p.id);
+                    changed=true;
+                    break;
+                }
+            }
+        }
+    }
+    std::vector<std::uint32_t> removed;
+    removed.reserve(pieces_.size()-stable.size()+1);
+    for(const auto& p:pieces_) {
+        if(p.id==id || std::find(stable.begin(),stable.end(),p.id)==stable.end())
+            removed.push_back(p.id);
+    }
+    return removed;
 }
 OperationResult BuildingWorld::remove(std::uint32_t id,bool cascade){
     if(!find(id))return {RejectReason::MissingSupport,id};
@@ -144,6 +171,19 @@ bool BuildingWorld::validate(std::string*error)const{
             if(footprintOverlap(p,pieces_[j]))return fail("overlapping pieces");
         }
         if(p.kind!=PieceKind::Foundation&&!hasSupport(p))return fail("unsupported piece");
+        std::array<std::uint32_t,8> expected{};std::uint8_t expectedCount=0;
+        if(p.kind!=PieceKind::Foundation) {
+            for(const auto& candidate:pieces_) if(supports(p,candidate)) {
+                if(expectedCount>=expected.size())return fail("too many structural supports");
+                expected[expectedCount++]=candidate.id;
+            }
+        }
+        if(p.supportCount!=expectedCount)return fail("support count mismatch");
+        for(std::uint8_t n=0;n<expectedCount;n++) {
+            if(p.supports[n]!=expected[n])return fail("invalid support reference");
+            for(std::uint8_t j=0;j<n;j++)if(p.supports[j]==p.supports[n])return fail("duplicate support reference");
+        }
+        for(std::size_t n=expectedCount;n<p.supports.size();n++)if(p.supports[n]!=0)return fail("nonzero unused support reference");
     }return true;
 }
 std::vector<std::uint8_t> BuildingWorld::serialize()const{
