@@ -5,6 +5,7 @@
 using namespace reactor::building_v2;
 
 int main(){
+    std::string error;
     BuildingWorld world;
     // 4x4 foundations: adjacency is valid, but overlap is not.
     for(int z=0;z<4;z++)for(int x=0;x<4;x++){
@@ -47,7 +48,6 @@ int main(){
     // Save/load is versioned, validated and transactional.
     const auto bytes=world.serialize();
     BuildingWorld restored;
-    std::string error;
     assert(restored.deserialize(bytes.data(),bytes.size(),&error));
     assert(restored.pieces().size()==world.pieces().size());
     assert(restored.validate(&error));
