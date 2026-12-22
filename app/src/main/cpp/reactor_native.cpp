@@ -308,6 +308,25 @@ static void queryBuildingSpatialRange(float minX,float maxX,float minZ,float max
   if(it!=buildingSpatialCells.end())out.insert(out.end(),it->second.begin(),it->second.end());
  }
 }
+static bool buildBuildingWorldV2Snapshot(reactor::building_v2::BuildingWorld& world){
+ using namespace reactor::building_v2;
+ std::vector<const BuiltPiece*> ordered;ordered.reserve(builtPieces.size());
+ for(const auto& piece:builtPieces)ordered.push_back(&piece);
+ std::stable_sort(ordered.begin(),ordered.end(),[](const BuiltPiece* a,const BuiltPiece* b){
+  if((a->type==0)!=(b->type==0))return a->type==0;
+  return a->baseY<b->baseY;
+ });
+ for(const BuiltPiece* old:ordered){
+  if(old->type<0||old->type>1||old->materialTier<0||old->materialTier>5)return false;
+  Piece piece{};piece.id=old->id;piece.kind=old->type==0?PieceKind::Foundation:PieceKind::Wall;
+  piece.material=static_cast<Material>(old->materialTier);
+  piece.transform={old->x,old->baseY,old->z,old->yaw};
+  piece.maxHealth=maximumHealth(piece.material);
+  piece.health=std::min(piece.maxHealth,std::max(0.0f,old->health));
+  if(!world.place(piece))return false;
+ }
+ return world.validate();
+}
 static bool rebuildBuildingSocketOccupancy(std::vector<BuiltPiece>& pieces){
  using namespace reactor::building;
  std::vector<NetworkPiece> nodes;nodes.reserve(pieces.size());
@@ -371,10 +390,32 @@ static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack,float damag
  const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 dir=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
  if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
- if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack)*std::max(1.0f,std::min(20.0f,damageMultiplier));if(damage<=0.f)return false;float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
+ if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack)*std::max(1.0f,std::min(20.0f,damageMultiplier));if(damage<=0.f)return false;
+ reactor::building_v2::BuildingWorld structuralWorld;
+ const bool structuralSnapshotReady=buildBuildingWorldV2Snapshot(structuralWorld);
+ reactor::building_v2::DamageResult structuralDamage{};
+ if(structuralSnapshotReady)structuralDamage=structuralWorld.damage(piece.id,reactor::building_v2::DamageKind::Melee,damage);
+ if(!structuralSnapshotReady||!structuralDamage.operation){
+  const float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);
+  pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
+  if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();}
+ }else{
+  const float applied=structuralDamage.applied;
+  if(!structuralDamage.destroyed){
+   if(const auto* updated=structuralWorld.find(piece.id))piece.health=updated->health;
+  }else{
+   for(auto it=builtPieces.begin();it!=builtPieces.end();){
+    if(structuralWorld.find(it->id)){++it;continue;}
+    if(it->collider)physicsWorldRemoveBuilding(it->collider);
+    it=builtPieces.erase(it);
+   }
+   invalidateBuildingSpatialIndex();rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();
+  }
+  pushCombatEvent(structuralDamage.destroyed?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
+ }
  buildingImpactEvents.fetch_add(1,std::memory_order_relaxed);lastBuildingImpactTier.store(piece.materialTier,std::memory_order_relaxed);
  addWorldImpactMark(hit,{-dir.x,-dir.y,-dir.z},std::fmod((float)(piece.id*13u+static_cast<uint32_t>(piece.health*10.f))*2.3999632f,6.2831853f));
- if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();}return true;
+ return true;
 }
 
 static uint32_t nextBuiltPieceId=1;
