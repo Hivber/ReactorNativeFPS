@@ -48,6 +48,16 @@ int main(){
     assert(!restored.deserialize(corrupt,sizeof(corrupt),&error));
     assert(restored.pieces().size()==before);
 
+    // Destroying a support also removes dependent pieces deterministically.
+    BuildingWorld collapse;
+    Piece base;base.id=800;base.kind=PieceKind::Foundation;base.transform={0,0,0,0};
+    assert(collapse.place(base));
+    Piece dependent;dependent.id=801;dependent.kind=PieceKind::Wall;dependent.transform={0,0.5f,1.5f,0};
+    assert(collapse.place(dependent));
+    const auto destroyed=collapse.damage(800,DamageKind::Explosive,1000.0f);
+    assert(destroyed.operation&&destroyed.destroyed);
+    assert(collapse.find(800)==nullptr&&collapse.find(801)==nullptr);
+
     // Save a minimal world and verify stable transform/material data.
     BuildingWorld small;
     Piece foundation;foundation.id=700;foundation.kind=PieceKind::Foundation;
