@@ -74,7 +74,24 @@ int main(){
  assert(std::fabs(fs.x)<1e-5f&&std::fabs(fs.z-3.0f)<1e-5f);
  assert(resolveFoundationSocket({0,0,0},1.5f,0,0,&fs));
  assert(std::fabs(fs.x-3.0f)<1e-5f&&std::fabs(fs.z)<1e-5f);
+ // Every approach side must select its own edge, not always the same edge.
+ assert(resolveFoundationSocket({0,0,0},0,2.0f,0,&fs));
+ assert(fs.edge==FoundationEdge::PositiveZ&&std::fabs(fs.x)<1e-5f&&std::fabs(fs.z-3.0f)<1e-5f);
+ assert(resolveFoundationSocket({0,0,0},2.0f,0,0,&fs));
+ assert(fs.edge==FoundationEdge::PositiveX&&std::fabs(fs.x-3.0f)<1e-5f&&std::fabs(fs.z)<1e-5f);
+ assert(resolveFoundationSocket({0,0,0},0,-2.0f,0,&fs));
+ assert(fs.edge==FoundationEdge::NegativeZ&&std::fabs(fs.x)<1e-5f&&std::fabs(fs.z+3.0f)<1e-5f);
+ assert(resolveFoundationSocket({0,0,0},-2.0f,0,0,&fs));
+ assert(fs.edge==FoundationEdge::NegativeX&&std::fabs(fs.x+3.0f)<1e-5f&&std::fabs(fs.z)<1e-5f);
+ // Rotating a square foundation must not move the selected socket to another edge.
+ assert(resolveFoundationSocket({0,0,0},0,2.0f,1,&fs));
+ assert(fs.edge==FoundationEdge::PositiveZ&&std::fabs(fs.x)<1e-5f&&std::fabs(fs.z-3.0f)<1e-5f);
+ assert(std::fabs(fs.yawRadians-1.5707963f)<1e-5f);
+ // All four adjacent directions are valid foundation connections.
  assert(foundationsConnected({0,0,0},0,{0,3,0},0));
+ assert(foundationsConnected({0,0,0},0,{0,-3,0},0));
+ assert(foundationsConnected({0,0,0},0,{3,0,1.5707963f},0));
+ assert(foundationsConnected({0,0,0},0,{-3,0,1.5707963f},0));
  assert(foundationsConnected({0,0,0},0,{3,0,1.5707963f},0));
  assert(!foundationsConnected({0,0,0},0,{3,0.3f,0},0));
  assert(!foundationsConnected({0,0,0},0,{3,0,0},0.2f));
