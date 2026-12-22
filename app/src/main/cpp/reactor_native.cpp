@@ -1720,14 +1720,21 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingState(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> lock(buildingMutex);
- constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=9;
- std::vector<jint> state;state.reserve(3+builtPieces.size()*FIELDS);state.push_back(MAGIC);state.push_back(3);state.push_back(static_cast<jint>(builtPieces.size()));
- for(const auto& p:builtPieces){state.push_back(static_cast<jint>(p.id));state.push_back(p.type);state.push_back(persistentFloatBits(p.x));state.push_back(persistentFloatBits(p.z));state.push_back(persistentFloatBits(p.yaw));state.push_back(persistentFloatBits(p.baseY));state.push_back(persistentFloatBits(p.health));state.push_back(persistentFloatBits(p.maxHealth));state.push_back(p.materialTier);}
+ constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=13;
+ std::vector<jint> state;state.reserve(3+builtPieces.size()*FIELDS);state.push_back(MAGIC);state.push_back(4);state.push_back(static_cast<jint>(builtPieces.size()));
+ for(const auto& p:builtPieces){
+  state.push_back(static_cast<jint>(p.id));state.push_back(p.type);
+  state.push_back(persistentFloatBits(p.x));state.push_back(persistentFloatBits(p.z));
+  state.push_back(persistentFloatBits(p.yaw));state.push_back(persistentFloatBits(p.baseY));
+  state.push_back(persistentFloatBits(p.health));state.push_back(persistentFloatBits(p.maxHealth));
+  state.push_back(p.materialTier);
+  for(int edge=0;edge<4;++edge)state.push_back(static_cast<jint>(p.socketOccupants[edge]));
+ }
  jintArray out=env->NewIntArray(static_cast<jsize>(state.size()));if(out)env->SetIntArrayRegion(out,0,static_cast<jsize>(state.size()),state.data());return out;
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestoreBuildingState(JNIEnv* env,jclass,jintArray input){
  if(!input||!physicsWorldReady())return JNI_FALSE;std::lock_guard<std::mutex> lock(buildingMutex);jsize n=env->GetArrayLength(input);if(n<3)return JNI_FALSE;
- std::vector<jint> state(static_cast<size_t>(n));env->GetIntArrayRegion(input,0,n,state.data());const jint version=state.size()>1?state[1]:0,fields=version==1?6:(version==2?8:(version==3?9:0));
+ std::vector<jint> state(static_cast<size_t>(n));env->GetIntArrayRegion(input,0,n,state.data());const jint version=state.size()>1?state[1]:0,fields=version==1?6:(version==2?8:(version==3?9:(version==4?13:0)));
  if(env->ExceptionCheck()||state[0]!=0x52425531||fields==0||state[2]<0||state[2]>10000||n!=3+state[2]*fields)return JNI_FALSE;
  std::vector<BuiltPiece> restored;restored.reserve(state[2]);uint32_t maxId=0;size_t at=3;
   // Query only nearby 3 m spatial cells. Foundation/wall contacts and
@@ -1743,6 +1750,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   };
   std::vector<std::vector<std::size_t>> restoreCells(static_cast<std::size_t>(kRestoreGridSide*kRestoreGridSide));
  for(int i=0;i<state[2];++i){BuiltPiece p{};p.id=static_cast<uint32_t>(state[at++]);p.type=state[at++];p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.baseY=persistentBitsFloat(state[at++]);if(version>=2){p.health=persistentBitsFloat(state[at++]);p.maxHealth=persistentBitsFloat(state[at++]);}else{p.health=p.maxHealth=500.f;}if(version>=3)p.materialTier=state[at++];else p.materialTier=2;
+  if(version>=4)for(int edge=0;edge<4;++edge)p.socketOccupants[edge]=static_cast<uint32_t>(state[at++]);
   if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth<=0||p.health<0||p.health>p.maxHealth||p.materialTier<0||p.materialTier>=static_cast<int>(sizeof(kBuildingMaterialProfiles)/sizeof(kBuildingMaterialProfiles[0]))||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
   std::vector<std::size_t> nearby;
   const int centerCell=restoreCell(p.x,p.z);
@@ -1823,6 +1831,15 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
           {support.x,support.z,support.yaw},support.baseY))){supported=true;break;}
   }
   if(!supported)return JNI_FALSE;
+ }
+ // Rebuild the deterministic socket graph before collider replacement.
+ // Version 4 saves occupant IDs explicitly; reject stale or conflicting records.
+ const std::vector<BuiltPiece> savedSocketState=restored;
+ if(!rebuildBuildingSocketOccupancy(restored))return JNI_FALSE;
+ if(version>=4){
+  for(std::size_t i=0;i<restored.size();++i)
+   for(int edge=0;edge<4;++edge)
+    if(savedSocketState[i].socketOccupants[edge]!=restored[i].socketOccupants[edge])return JNI_FALSE;
  }
  // Stage replacement colliders before touching the live building set. If
  // any allocation fails, discard only staged colliders and keep the current
