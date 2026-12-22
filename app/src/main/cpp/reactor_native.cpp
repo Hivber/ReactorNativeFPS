@@ -1615,13 +1615,14 @@ static void updateAnimals(){
    }
    const float separationLength=sqrtf(separationX*separationX+separationZ*separationZ);
    if(separationLength>0.001f){
+    const float separationStrength=separationLength;
     separationX/=separationLength;separationZ/=separationLength;
     const float intendedLength=sqrtf(moveX*moveX+moveZ*moveZ);
     if(intendedLength>0.0005f){
      // Blend avoidance with the current goal so animals still pursue/flee coherently.
      moveX=moveX*0.72f+separationX*intendedLength*0.28f;
      moveZ=moveZ*0.72f+separationZ*intendedLength*0.28f;
-    }else if(separationLength>0.35f){
+    }else if(separationStrength>0.35f){
      moveX=separationX*0.022f;moveZ=separationZ*0.022f;
     }
    }
