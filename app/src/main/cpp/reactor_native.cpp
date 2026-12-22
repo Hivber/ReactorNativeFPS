@@ -493,8 +493,11 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    // Select the socket in the direction the player is aiming, not the
    // side where the player happens to stand. Using the player position here
    // traps repeated placement on the near edge and prevents 4-way expansion.
-   const float aimTargetX=origin.x+direction.x*8.0f;
-   const float aimTargetZ=origin.z+direction.z*8.0f;
+   const float horizontalAim=std::sqrt(direction.x*direction.x+direction.z*direction.z);
+   const float aimX=horizontalAim>1.0e-4f?direction.x/horizontalAim:-sinf(yaw);
+   const float aimZ=horizontalAim>1.0e-4f?direction.z/horizontalAim:-cosf(yaw);
+   const float aimTargetX=support->x+aimX*8.0f;
+   const float aimTargetZ=support->z+aimZ*8.0f;
    if(!resolveFoundationSocket({support->x,support->z,support->yaw},aimTargetX,aimTargetZ,
        static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f)),&socket))candidate.reason=5;
    else if(support->socketOccupants[static_cast<int>(socket.edge)]!=0)candidate.reason=9;
