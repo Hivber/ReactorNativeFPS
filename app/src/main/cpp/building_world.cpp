@@ -90,7 +90,10 @@ OperationResult BuildingWorld::place(const Piece&input){
     if(p.kind!=PieceKind::Foundation&&!hasSupport(p))return {RejectReason::MissingSupport,p.id};
     if(overlaps(p))return {RejectReason::Collision,p.id};
     if(p.kind!=PieceKind::Foundation){
-        for(const auto&s:pieces_)if(supports(p,s)&&p.supportCount<p.supports.size())p.supports[p.supportCount++]=s.id;
+        for(const auto&s:pieces_)if(supports(p,s)){
+            if(p.supportCount>=p.supports.size())return {RejectReason::InvalidInput,p.id};
+            p.supports[p.supportCount++]=s.id;
+        }
     }
     pieces_.push_back(p);return {RejectReason::None,p.id};
 }
@@ -194,7 +197,26 @@ bool BuildingWorld::validate(std::string*error)const{
             for(std::uint8_t j=0;j<n;j++)if(p.supports[j]==p.supports[n])return fail("duplicate support reference");
         }
         for(std::size_t n=expectedCount;n<p.supports.size();n++)if(p.supports[n]!=0)return fail("nonzero unused support reference");
-    }return true;
+    }
+    // A support chain is valid only if it ultimately reaches a foundation.
+    // This rejects orphaned cycles even when each node has a local neighbour.
+    std::vector<std::uint32_t> stable;
+    stable.reserve(pieces_.size());
+    for(const auto& p:pieces_)if(p.kind==PieceKind::Foundation)stable.push_back(p.id);
+    bool changed=true;
+    while(changed){
+        changed=false;
+        for(const auto& p:pieces_){
+            if(p.kind==PieceKind::Foundation||std::find(stable.begin(),stable.end(),p.id)!=stable.end())continue;
+            for(std::uint8_t n=0;n<p.supportCount;n++){
+                if(std::find(stable.begin(),stable.end(),p.supports[n])!=stable.end()){
+                    stable.push_back(p.id);changed=true;break;
+                }
+            }
+        }
+    }
+    if(stable.size()!=pieces_.size())return fail("support graph does not reach a foundation");
+    return true;
 }
 std::vector<std::uint8_t> BuildingWorld::serialize()const{
     std::vector<std::uint8_t> out;out.reserve(12+pieces_.size()*64);
