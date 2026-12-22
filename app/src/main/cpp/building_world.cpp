@@ -65,8 +65,8 @@ bool getFloat(const std::uint8_t*&p,const std::uint8_t*e,float&v){std::uint32_t 
 }
 const PieceDefinition& definition(PieceKind k){const auto i=static_cast<std::size_t>(k);return kDefinitions[i<8?i:0];}
 bool validPieceKind(PieceKind k){return static_cast<std::uint8_t>(k)<=static_cast<std::uint8_t>(PieceKind::Roof);}
-float maximumHealth(Material m){static constexpr float hp[]={100,250,500,1000,2000};const auto i=static_cast<std::size_t>(m);return i<5?hp[i]:0;}
-bool validMaterial(Material m){return static_cast<std::uint8_t>(m)<=static_cast<std::uint8_t>(Material::Armored);}
+float maximumHealth(Material m){static constexpr float hp[]={10,250,500,1000,2000,3000};const auto i=static_cast<std::size_t>(m);return i<5?hp[i]:0;}
+bool validMaterial(Material m){return static_cast<std::uint8_t>(m)<=static_cast<std::uint8_t>(Material::Titanium);}
 bool validTransform(const Transform&t){return std::isfinite(t.x)&&std::isfinite(t.y)&&std::isfinite(t.z)&&std::isfinite(t.yaw)&&std::fabs(t.x)<100000&&std::fabs(t.y)<10000&&std::fabs(t.z)<100000;}
 const Piece* BuildingWorld::find(std::uint32_t id)const{for(const auto&p:pieces_)if(p.id==id)return &p;return nullptr;}
 bool BuildingWorld::hasSupport(const Piece&p)const{for(const auto&s:pieces_)if(supports(p,s))return true;return false;}
