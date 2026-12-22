@@ -26,6 +26,26 @@ int main(){
   const std::uint32_t id=static_cast<std::uint32_t>(1+z*4+x);
   grid.push_back({id,PieceType::Foundation,{x*3.0f,z*3.0f,0.0f},0.0f});
  }
+
+ // Persistable four-edge socket occupancy: internal foundation edges point
+ // to the neighboring foundation ID; perimeter edges point to wall IDs.
+ std::vector<NetworkPiece> socketGrid=grid;
+ std::uint32_t wallId=100;
+ for(int z=0;z<4;++z)for(int x=0;x<4;++x){
+  const float fx=x*3.0f,fz=z*3.0f;
+  if(z==0)socketGrid.push_back({wallId++,PieceType::Wall,{fx,fz-1.5f,0.0f},0.50f});
+  if(z==3)socketGrid.push_back({wallId++,PieceType::Wall,{fx,fz+1.5f,0.0f},0.50f});
+  if(x==0)socketGrid.push_back({wallId++,PieceType::Wall,{fx-1.5f,fz,1.57079632679f},0.50f});
+  if(x==3)socketGrid.push_back({wallId++,PieceType::Wall,{fx+1.5f,fz,1.57079632679f},0.50f});
+ }
+ std::vector<FoundationSocketState> socketStates;
+ assert(rebuildFoundationSocketStates(socketGrid.data(),socketGrid.size(),&socketStates));
+ assert(socketStates.size()==socketGrid.size());
+ for(std::size_t i=0;i<16;i++)for(int edge=0;edge<4;edge++)assert(socketStates[i].occupantIds[edge]!=0);
+ // A second wall cannot claim an already occupied edge.
+ auto conflictingSockets=socketGrid;
+ conflictingSockets.push_back({999,PieceType::Wall,{0.0f,-1.5f,0.0f},0.50f});
+ assert(!rebuildFoundationSocketStates(conflictingSockets.data(),conflictingSockets.size(),&socketStates));
  auto gridComponents=buildNetworkComponentIds(grid.data(),grid.size());
  assert(gridComponents.size()==16);
  for(const auto id:gridComponents)assert(id==1);
