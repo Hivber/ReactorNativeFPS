@@ -308,10 +308,10 @@ static void queryBuildingSpatialRange(float minX,float maxX,float minZ,float max
   if(it!=buildingSpatialCells.end())out.insert(out.end(),it->second.begin(),it->second.end());
  }
 }
-static bool buildBuildingWorldV2Snapshot(reactor::building_v2::BuildingWorld& world){
+static bool buildBuildingWorldV2Snapshot(reactor::building_v2::BuildingWorld& world,uint32_t networkId=0){
  using namespace reactor::building_v2;
  std::vector<const BuiltPiece*> ordered;ordered.reserve(builtPieces.size());
- for(const auto& piece:builtPieces)ordered.push_back(&piece);
+ for(const auto& piece:builtPieces)if(networkId==0||piece.networkId==networkId)ordered.push_back(&piece);
  std::stable_sort(ordered.begin(),ordered.end(),[](const BuiltPiece* a,const BuiltPiece* b){
   if((a->type==0)!=(b->type==0))return a->type==0;
   return a->baseY<b->baseY;
@@ -392,7 +392,7 @@ static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack,float damag
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
  if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const uint32_t hitPieceId=piece.id;const int hitMaterialTier=piece.materialTier;float hitHealth=piece.health;const float damage=buildingDamageFor(piece,attack)*std::max(1.0f,std::min(20.0f,damageMultiplier));if(damage<=0.f)return false;
  reactor::building_v2::BuildingWorld structuralWorld;
- const bool structuralSnapshotReady=buildBuildingWorldV2Snapshot(structuralWorld);
+ const bool structuralSnapshotReady=buildBuildingWorldV2Snapshot(structuralWorld,piece.networkId);
  reactor::building_v2::DamageResult structuralDamage{};
  if(structuralSnapshotReady)structuralDamage=structuralWorld.damage(piece.id,reactor::building_v2::DamageKind::Melee,damage);
  if(!structuralSnapshotReady||!structuralDamage.operation){
