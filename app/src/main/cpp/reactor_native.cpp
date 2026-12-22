@@ -108,7 +108,9 @@ static V3 norm(V3 a){float l=sqrtf(a.x*a.x+a.y*a.y+a.z*a.z);return {a.x/l,a.y/l,
 static V3 sub(V3 a,V3 b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 static V3 cross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 static M4 look(V3 e,V3 c,V3 up){V3 f=norm(sub(c,e)),s=norm(cross(f,up)),u=cross(s,f);M4 m=ident();m.v[0]=s.x;m.v[1]=u.x;m.v[2]=-f.x;m.v[4]=s.y;m.v[5]=u.y;m.v[6]=-f.y;m.v[8]=s.z;m.v[9]=u.z;m.v[10]=-f.z;m.v[12]=-(s.x*e.x+s.y*e.y+s.z*e.z);m.v[13]=-(u.x*e.x+u.y*e.y+u.z*e.z);m.v[14]=f.x*e.x+f.y*e.y+f.z*e.z;return m;}
-static float px=0,pz=13,yaw=0,pitch=0,aspect=1;static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
+static float px=0,pz=13,yaw=0,pitch=0,aspect=1;
+// Keep the camera just short of the singular straight-up/down orientation.
+static constexpr float kCameraPitchLimit=1.55334306f; // 89 degreesstatic bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
 static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudSelectedTool{0};
 enum InventoryItemId{ITEM_STONE=1,ITEM_IRON_ORE=2,ITEM_COAL=3,ITEM_FOOD=4,ITEM_WATER=5,ITEM_WOOD=6};
@@ -185,7 +187,7 @@ static void clearTouches(){for(auto &t:touches)t=TouchState{};moving=lookActive=
 static void updateTouch(int id,int action,float x,float y,int w,int h){
  if(id<0||id>=32)return;float nx=x/(float)std::max(1,w),ny=y/(float)std::max(1,h);TouchState &t=touches[id];
  if(action==0){t=TouchState{};t.active=true;t.originX=t.lastX=x;t.originY=t.lastY=y;if(nx<.38f&&ny>.48f){t.mode=1;t.originX=w*.16f;t.originY=h*.77f;moving=true;joyX=std::max(-1.f,std::min(1.f,(x-t.originX)/std::max(1.f,w*.13f)));joyY=std::max(-1.f,std::min(1.f,(t.originY-y)/std::max(1.f,h*.22f)));}else{t.mode=2;lookActive=true;}}
- else if(action==1&&t.active){if(t.mode==1){joyX=std::max(-1.f,std::min(1.f,(x-t.originX)/std::max(1.f,w*.13f)));joyY=std::max(-1.f,std::min(1.f,(t.originY-y)/std::max(1.f,h*.22f)));}else if(t.mode==2){float dx=x-t.lastX,dy=y-t.lastY;yaw-=dx*.006f;pitch=std::max(-1.25f,std::min(1.25f,pitch-dy*.005f));}t.lastX=x;t.lastY=y;}
+ else if(action==1&&t.active){if(t.mode==1){joyX=std::max(-1.f,std::min(1.f,(x-t.originX)/std::max(1.f,w*.13f)));joyY=std::max(-1.f,std::min(1.f,(t.originY-y)/std::max(1.f,h*.22f)));}else if(t.mode==2){float dx=x-t.lastX,dy=y-t.lastY;yaw-=dx*.006f;pitch=std::max(-kCameraPitchLimit,std::min(kCameraPitchLimit,pitch-dy*.005f));}t.lastX=x;t.lastY=y;}
  else if(action==2){t=TouchState{};moving=lookActive=false;fireHeld=hudFireHeld;joyX=joyY=0;for(const auto &p:touches)if(p.active){if(p.mode==1)moving=true;if(p.mode==2)lookActive=true;if(p.mode==3)fireHeld=true;}for(const auto &p:touches)if(p.active&&p.mode==1){joyX=std::max(-1.f,std::min(1.f,(p.lastX-p.originX)/std::max(1.f,w*.13f)));joyY=std::max(-1.f,std::min(1.f,(p.originY-p.lastY)/std::max(1.f,h*.22f)));break;}}
 }
 static void tryInteractTarget();
@@ -224,7 +226,7 @@ static void hudControl(int control,bool down){
 
 static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSource(x,1,&s,nullptr);glCompileShader(x);GLint ok=0;glGetShaderiv(x,GL_COMPILE_STATUS,&ok);if(!ok){char b[1024];glGetShaderInfoLog(x,1024,nullptr,b);LOGI("shader %s",b);}return x;}
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
-static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(1.25f,std::max(-1.25f,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,cameraFovCurrent);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
+static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,cameraFovCurrent);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 
 struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;int harvestHits=0;int harvestHitsRequired=0;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float baseCenterX=0.f,baseCenterZ=0.f;bool baseCenterReady=false;};
@@ -340,7 +342,7 @@ static float buildingDamageFor(const BuiltPiece& piece,BuildingAttackType attack
 }
 static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack){
  std::lock_guard<std::mutex> buildingLock(buildingMutex);
- const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 dir=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
+ const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 dir=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
  if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
  if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack);if(damage<=0.f)return false;float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
@@ -425,7 +427,7 @@ static bool buildingHeightQuery(float x,float z,float* out){
  *out=landscapeHeight(x,z);return std::isfinite(*out);
 }
 static void buildingAimRay(V3* origin,V3* direction){
- if(!origin||!direction)return;const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ if(!origin||!direction)return;const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
  V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset+cameraVerticalFeedback(),pz};
  V3 dir{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};*origin=playerEye;*direction=dir;
  if(thirdPersonView){*origin={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};V3 target{playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};*direction=norm(sub(target,*origin));}
@@ -638,7 +640,7 @@ static bool isInteractableModel(int model){return isContainerModel(model)||isHar
 static int resourceRandom(int minimum,int maximum){if(maximum<=minimum)return minimum;return minimum+static_cast<int>(propRandom01(activeWorldSeed)*(maximum-minimum+1));}
 static bool findTargetProp(size_t& best,float& bestDistance){
  best=worldProps.size();bestDistance=5.5f;
- const float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ const float renderPitch=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
  V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
  V3 rayOrigin=playerEye;
  V3 rayDir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};
@@ -718,7 +720,7 @@ static void tryHarvestTarget(){
 }
 static bool findTargetDrop(size_t& best,float& bestDistance){
  best=animalDrops.size();bestDistance=5.5f;
- const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
  V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
  V3 origin=eye,dir{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};
  if(thirdPersonView){origin={eye.x-dir.x*3.6f,eye.y+1.05f,eye.z-dir.z*3.6f};V3 target{eye.x+dir.x*2.2f,eye.y+dir.y*1.45f,eye.z+dir.z*2.2f};dir=norm(sub(target,origin));}
@@ -996,7 +998,7 @@ static bool raycastAnimal(V3 origin,V3 direction,size_t& best,float& bestDistanc
 }
 static bool tryHitAnimal(){
  if(pistolSelected||playerHealth<=0)return false;
- const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
  V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
  V3 direction=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
  if(thirdPersonView){
@@ -1159,7 +1161,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  const int restoredCrouched=state[17],restoredThirdPerson=state[18];
  if(!std::isfinite(restoredPlayerX)||!std::isfinite(restoredPlayerZ)||!std::isfinite(restoredYaw)||!std::isfinite(restoredPitch)||!std::isfinite(restoredJumpOffset)||
     std::fabs(restoredPlayerX)>96.f||std::fabs(restoredPlayerZ)>96.f||std::fabs(restoredYaw)>100000.f||
-    restoredPitch< -1.25f||restoredPitch>1.25f||restoredJumpOffset<0.f||restoredJumpOffset>5.f||
+    restoredPitch< -kCameraPitchLimit||restoredPitch>kCameraPitchLimit||restoredJumpOffset<0.f||restoredJumpOffset>5.f||
     restoredCrouched<0||restoredCrouched>1||restoredThirdPerson<0||restoredThirdPerson>1)return JNI_FALSE;
  const uint64_t expected=HEADER+static_cast<uint64_t>(propCount)*PROP_FIELDS+static_cast<uint64_t>(animalCount)*ANIMAL_FIELDS+static_cast<uint64_t>(dropCount)*DROP_FIELDS;
  if(expected!=static_cast<uint64_t>(length))return JNI_FALSE;
@@ -1538,7 +1540,7 @@ static M4 currentWeaponTransform(){
  M4 pistolBasis=ident();pistolBasis.v[0]=0.f;pistolBasis.v[1]=0.f;pistolBasis.v[2]=-gs;pistolBasis.v[4]=0.f;pistolBasis.v[5]=gs;pistolBasis.v[6]=0.f;pistolBasis.v[8]=gs;pistolBasis.v[9]=0.f;pistolBasis.v[10]=0.f;
  return mul(trans(.20f+sway,-.14f-walkBob-.07f*reloadDip,-.36f-weaponKick*.20f),mul(pistolBasis,weaponPose));
 }
-static void renderLegacyGameFrame(){M4 proj=perspective(cameraFovCurrent,aspect,.08f,700);V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f),pz};playerEye.y+=jumpOffset;float renderPitch=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 cameraTarget{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};cameraTarget={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}M4 vp=mul(proj,look(eye,cameraTarget,{0,1,0}));landscapeDraw(vp.v);drawWorldProps(vp,eye);drawAnimals(vp,eye);float viewPos[3]={eye.x,eye.y,eye.z};
+static void renderLegacyGameFrame(){M4 proj=perspective(cameraFovCurrent,aspect,.08f,700);V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f),pz};playerEye.y+=jumpOffset;float renderPitch=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 cameraTarget{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};cameraTarget={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}V3 legacyViewDir=norm(sub(cameraTarget,eye));V3 legacyRight{-cosf(yaw),0.0f,sinf(yaw)};V3 legacyUp=norm(cross(legacyViewDir,legacyRight));M4 vp=mul(proj,look(eye,cameraTarget,legacyUp));landscapeDraw(vp.v);drawWorldProps(vp,eye);drawAnimals(vp,eye);float viewPos[3]={eye.x,eye.y,eye.z};
 M4 pistolGun=currentWeaponTransform();if(!thirdPersonView){glClear(GL_DEPTH_BUFFER_BIT);const float cameraOrigin[3]={0.f,0.f,0.f};glbDrawModel("m1911",proj.v,pistolGun.v,cameraOrigin,0.f,-1,true);}
 }
 
@@ -1818,12 +1820,12 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCameraState(JNIEnv* env,jclass){
  float deathT=playerDeathElapsed<0.0f?0.0f:std::min(1.0f,playerDeathElapsed/1.35f);float fall=deathT*deathT*(3.0f-2.0f*deathT);
- float renderPitch=playerDeathElapsed>=0.0f?pitch+(1.42f-pitch)*fall:std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ float renderPitch=playerDeathElapsed>=0.0f?pitch+(1.42f-pitch)*fall:std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
  V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};if(playerDeathElapsed>=0.0f)playerEye.y-=1.18f*fall;
  V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
  if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};target={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}
  float cameraOffset=playerDeathElapsed>=0.0f?0.0f:cameraVerticalFeedback();eye.y+=cameraOffset;target.y+=cameraOffset;
- float roll=playerDeathElapsed>=0.0f?0.16f*fall:0.0f;V3 right=norm(cross(dir,{0.0f,1.0f,0.0f}));V3 up{right.x*sinf(roll),cosf(roll),right.z*sinf(roll)};
+ float roll=playerDeathElapsed>=0.0f?0.16f*fall:0.0f;V3 viewDir=norm(sub(target,eye));V3 right{-cosf(yaw),0.0f,sinf(yaw)};V3 baseUp=norm(cross(viewDir,right));V3 up{baseUp.x*cosf(roll)+right.x*sinf(roll),baseUp.y*cosf(roll)+right.y*sinf(roll),baseUp.z*cosf(roll)+right.z*sinf(roll)};
  const jfloat values[11]={eye.x,eye.y,eye.z,target.x,target.y,target.z,cameraFovCurrent,thirdPersonView?1.f:0.f,up.x,up.y,up.z};
  jfloatArray out=env->NewFloatArray(11);if(out)env->SetFloatArrayRegion(out,0,11,values);return out;
 }
@@ -1831,12 +1833,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCameraStateInto(JNIEnv* env,jclass,jfloatArray out){
  if(!out||env->GetArrayLength(out)<11)return;
  float deathT=playerDeathElapsed<0.0f?0.0f:std::min(1.0f,playerDeathElapsed/1.35f);float fall=deathT*deathT*(3.0f-2.0f*deathT);
- float renderPitch=playerDeathElapsed>=0.0f?pitch+(1.42f-pitch)*fall:std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+ float renderPitch=playerDeathElapsed>=0.0f?pitch+(1.42f-pitch)*fall:std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
  V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};if(playerDeathElapsed>=0.0f)playerEye.y-=1.18f*fall;
  V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
  if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};target={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}
  float cameraOffset=playerDeathElapsed>=0.0f?0.0f:cameraVerticalFeedback();eye.y+=cameraOffset;target.y+=cameraOffset;
- float roll=playerDeathElapsed>=0.0f?0.16f*fall:0.0f;V3 right=norm(cross(dir,{0.0f,1.0f,0.0f}));V3 up{right.x*sinf(roll),cosf(roll),right.z*sinf(roll)};
+ float roll=playerDeathElapsed>=0.0f?0.16f*fall:0.0f;V3 viewDir=norm(sub(target,eye));V3 right{-cosf(yaw),0.0f,sinf(yaw)};V3 baseUp=norm(cross(viewDir,right));V3 up{baseUp.x*cosf(roll)+right.x*sinf(roll),baseUp.y*cosf(roll)+right.y*sinf(roll),baseUp.z*cosf(roll)+right.z*sinf(roll)};
  const jfloat values[11]={eye.x,eye.y,eye.z,target.x,target.y,target.z,cameraFovCurrent,thirdPersonView?1.f:0.f,up.x,up.y,up.z};env->SetFloatArrayRegion(out,0,11,values);
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAudioEventState(JNIEnv*,jclass){
@@ -1861,7 +1863,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTargetProp(JNIEnv* env,jclass){
  jfloat values[13]={-1.f,0,0,0,0,0,0,0,0,0,0,0,0};size_t best;float distance;
  size_t dropIndex;float dropDistance;
- size_t bi=0;bool hasBuilding=false;float bd=5.5f;V3 bp{};const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 ray{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};if(thirdPersonView){V3 cam{eye.x-ray.x*3.6f,eye.y+1.05f,eye.z-ray.z*3.6f};V3 tar{eye.x+ray.x*2.2f,eye.y+ray.y*1.45f,eye.z+ray.z*2.2f};ray=norm(sub(tar,cam));eye=cam;}
+ size_t bi=0;bool hasBuilding=false;float bd=5.5f;V3 bp{};const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 ray{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};if(thirdPersonView){V3 cam{eye.x-ray.x*3.6f,eye.y+1.05f,eye.z-ray.z*3.6f};V3 tar{eye.x+ray.x*2.2f,eye.y+ray.y*1.45f,eye.z+ray.z*2.2f};ray=norm(sub(tar,cam));eye=cam;}
  BuiltPiece targetBuilding{};
  bool hasCandidateBuilding=false;
  {
@@ -1912,7 +1914,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
   values[11]=static_cast<jfloat>(selectedTool);
   values[12]=static_cast<jfloat>((prop.modelIndex>=11&&prop.modelIndex<=13)?1:0);
  }else{
-  const float rp=std::min(1.25f,std::max(-1.25f,pitch+recoilKick));
+  const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
   V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
   V3 origin=eye,dir{-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)};
   if(thirdPersonView){origin={eye.x-dir.x*3.6f,eye.y+1.05f,eye.z-dir.z*3.6f};V3 target{eye.x+dir.x*2.2f,eye.y+dir.y*1.45f,eye.z+dir.z*2.2f};dir=norm(sub(target,origin));}
