@@ -39,7 +39,7 @@ import java.security.SecureRandom;
 
 public final class MainActivity extends Activity {
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
- private FilamentGameView game;private HudView hud;private LoadingView loading;private GameRenderer audioBridge;private long lastHudRefreshNanos;
+ private FilamentGameView game;private HudView hud;private LoadingView loading;private CheatOverlayView cheatOverlay;private GameRenderer audioBridge;private long lastHudRefreshNanos;
  private volatile float[] renderedCameraState=new float[8];
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -50,12 +50,13 @@ public final class MainActivity extends Activity {
   FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
   audioBridge=new GameRenderer(this);
   game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
+  cheatOverlay=new CheatOverlayView(this);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
- @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
- @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();}
+ @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
+ @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();if(cheatOverlay!=null)cheatOverlay.onResume();}
  @Override protected void onDestroy(){if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
  void restoreSavedBuildings(){
   try{
@@ -118,6 +119,7 @@ public final class MainActivity extends Activity {
  static void filamentSetCheatFlags(int flags){GameRenderer.nativeSetCheatFlags(flags);}
  static int filamentGetCheatFlags(){return GameRenderer.nativeGetCheatFlags();}
  static void filamentDrawCheatConsole(int w,int h,boolean open,boolean spawnPage){GameRenderer.nativeDrawCheatConsole(w,h,open,spawnPage);}
+ static void filamentDrawCheatConsoleOverlay(int w,int h,boolean open,boolean spawnPage){GameRenderer.nativeDrawCheatConsoleOverlay(w,h,open,spawnPage);}
  static float[] filamentCheatDropStates(){return GameRenderer.nativeGetCheatDropStates();}
  static boolean filamentSpawnCheatItem(int model){return GameRenderer.nativeSpawnCheatItem(model)>0;}
  static void filamentSetCheatConsoleFontAtlas(Bitmap atlas){GameRenderer.nativeSetCheatConsoleFontAtlas(atlas);}
@@ -126,6 +128,31 @@ public final class MainActivity extends Activity {
  boolean isCheatSpawnMenuOpen(){return hud!=null&&hud.spawnMenuOpen;}
  static void filamentReleaseTouches(){GameRenderer.nativeReleaseTouches();}
 
+ private final class CheatOverlayView extends GLSurfaceView {
+  CheatOverlayView(Context context){
+   super(context);
+   setEGLContextClientVersion(3);
+   setEGLConfigChooser(8,8,8,8,16,0);
+   getHolder().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+   setZOrderMediaOverlay(true);
+   setPreserveEGLContextOnPause(true);
+   setRenderer(new GLSurfaceView.Renderer(){
+    @Override public void onSurfaceCreated(GL10 gl,EGLConfig config){
+     android.opengl.GLES20.glClearColor(0f,0f,0f,0f);
+     android.opengl.GLES20.glDisable(android.opengl.GLES20.GL_DEPTH_TEST);
+     android.opengl.GLES20.glDisable(android.opengl.GLES20.GL_CULL_FACE);
+    }
+    @Override public void onSurfaceChanged(GL10 gl,int width,int height){
+     android.opengl.GLES20.glViewport(0,0,width,height);
+    }
+    @Override public void onDrawFrame(GL10 gl){
+     android.opengl.GLES20.glClear(android.opengl.GLES20.GL_COLOR_BUFFER_BIT|android.opengl.GLES20.GL_DEPTH_BUFFER_BIT);
+     MainActivity.filamentDrawCheatConsoleOverlay(getWidth(),getHeight(),isManagementOpen(),isCheatSpawnMenuOpen());
+    }
+   });
+   setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+  }
+ }
  private final class LoadingView extends View {
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private int progress=0;private String message="正在准备战场";private long finishAt=0;private boolean firstFrameReady=false,failed=false;
   LoadingView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
@@ -740,6 +767,6 @@ public final class MainActivity extends Activity {
   float[] worldProps(){return nativeGetWorldProps();}
   void setRenderSize(int w,int h){nativeSetRenderSize(w,h);}
   void releaseAllTouches(){nativeReleaseTouches();}
-  private static native int[] nativeGetPersistentState();private static native boolean nativeRestorePersistentState(int[] state);private static native int[] nativeGetPersistentWorldState();private static native boolean nativeRestorePersistentWorldState(int[] state);private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native long nativeGetImpactAudioState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native boolean nativeCraftAmmo();private static native void nativeGetInventorySlotsInto(int[] out);private static native boolean nativeQueueInventoryMove(int from,int to);private static native boolean nativeQueueInventorySplit(int from,int to,int amount);private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native int nativeAddBuildingCollider(float x,float y,float z,float halfX,float halfY,float halfZ,float yaw);private static native boolean nativeRemoveBuildingCollider(int handle);private static native boolean nativePlaceBuilding(int type);private static native boolean nativeCommitBuildingPlacement(int type,float x,float z,float yaw,float baseY,int supportId);private static native int[] nativeGetBuildingPreview(int type);private static native void nativeRotateBuilding();private static native void nativeSetCheatFlags(int flags);private static native int nativeGetCheatFlags();private static native void nativeDrawCheatConsole(int width,int height,boolean open,boolean spawnPage);private static native int nativeSpawnCheatItem(int model);private static native float[] nativeGetCheatDropStates();private static native boolean nativeSetCheatConsoleFontAtlas(Bitmap atlas);private static native int nativeHitCheatConsole(float x,float y,int width,int height,boolean spawnPage);private static native int[] nativeGetBuildingState();private static native boolean nativeRestoreBuildingState(int[] state);private static native void nativeReleaseTouches();
+  private static native int[] nativeGetPersistentState();private static native boolean nativeRestorePersistentState(int[] state);private static native int[] nativeGetPersistentWorldState();private static native boolean nativeRestorePersistentWorldState(int[] state);private static native boolean nativeSetModelBounds(String name,float minX,float minY,float minZ,float maxX,float maxY,float maxZ);private static native void nativePrepareFilament();private static native float[] nativeGetTerrainVertices();private static native int[] nativeGetTerrainIndices();private static native byte[] nativeGetTerrainTexture(int index);private static native long nativeSimulationTick(float deltaSeconds);private static native int nativeGetShotEventCount();private static native float[] nativeGetTargetProp();private static native int nativeGetPickupEventCount();private static native int nativeGetSelectedTool();private static native int nativeGetToolSwingEventCount();private static native int nativeGetReloadEventCount();private static native long nativeGetAudioEventState();private static native long nativeGetImpactAudioState();private static native boolean nativeLoadLandscapeTexture(String name,byte[] data);private static native int[] nativeGetHudStats();private static native float[] nativeGetCombatEvents();private static native float[] nativeGetAnimalStates();private static native float[] nativeGetAnimalDropStates();private static native boolean nativeUseItem(int item);private static native boolean nativeCraftAmmo();private static native void nativeGetInventorySlotsInto(int[] out);private static native boolean nativeQueueInventoryMove(int from,int to);private static native boolean nativeQueueInventorySplit(int from,int to,int amount);private static native float[] nativeGetBulletMarks();private static native void nativeGetHudStatsInto(int[] out);private static native float[] nativeGetCameraState();private static native float[] nativeGetWeaponTransform();private static native void nativeGetCameraStateInto(float[] out);private static native void nativeGetWeaponTransformInto(float[] out);private static native float[] nativeGetWorldProps();private static native void nativeSetRenderSize(int w,int h);private static native void nativeInit();private static native boolean nativeLoadModel(String name,byte[] data);private static native boolean nativeScanModelGeometry(String name,byte[] data);private static native void nativeSetWorldSeed(long seed);private static native void nativeResize(int w,int h);private static native void nativeFrame();private static native void nativeTouch(int id,int action,float x,float y,int w,int h);private static native void nativeControl(int control,boolean down);private static native int nativeAddBuildingCollider(float x,float y,float z,float halfX,float halfY,float halfZ,float yaw);private static native boolean nativeRemoveBuildingCollider(int handle);private static native boolean nativePlaceBuilding(int type);private static native boolean nativeCommitBuildingPlacement(int type,float x,float z,float yaw,float baseY,int supportId);private static native int[] nativeGetBuildingPreview(int type);private static native void nativeRotateBuilding();private static native void nativeSetCheatFlags(int flags);private static native int nativeGetCheatFlags();private static native void nativeDrawCheatConsole(int width,int height,boolean open,boolean spawnPage);private static native void nativeDrawCheatConsoleOverlay(int width,int height,boolean open,boolean spawnPage);private static native int nativeSpawnCheatItem(int model);private static native float[] nativeGetCheatDropStates();private static native boolean nativeSetCheatConsoleFontAtlas(Bitmap atlas);private static native int nativeHitCheatConsole(float x,float y,int width,int height,boolean spawnPage);private static native int[] nativeGetBuildingState();private static native boolean nativeRestoreBuildingState(int[] state);private static native void nativeReleaseTouches();
  }
 }
