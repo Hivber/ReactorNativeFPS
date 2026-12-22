@@ -33,7 +33,7 @@ int main(){
  for(int z=0;z<4;++z)for(int x=0;x<4;++x){
   const Transform foundation{x*3.0f,z*3.0f,0.0f};
   const float baseY=0.0f;
-  if(z==0){assert(wallSupportedByFoundation({foundation.x,foundation.z-1.5f,0.0f},.25f,foundation,baseY));++perimeterWalls;}
+  if(z==0){assert(wallSupportedByFoundation({foundation.x,foundation.z-1.5f,0.0f},.50f,foundation,baseY));++perimeterWalls;}
   if(z==3){assert(wallSupportedByFoundation({foundation.x,foundation.z+1.5f,0.0f},.25f,foundation,baseY));++perimeterWalls;}
   if(x==0){assert(wallSupportedByFoundation({foundation.x-1.5f,foundation.z,1.5707963f},.25f,foundation,baseY));++perimeterWalls;}
   if(x==3){assert(wallSupportedByFoundation({foundation.x+1.5f,foundation.z,1.5707963f},.25f,foundation,baseY));++perimeterWalls;}
@@ -82,10 +82,10 @@ int main(){
  NetworkPiece network[]={
   {1,PieceType::Foundation,{0,0,0},0},
   {2,PieceType::Foundation,{0,3,0},0},
-  {3,PieceType::Wall,{0,1.5f,0},0.25f},
+  {3,PieceType::Wall,{0,1.5f,0},0.50f},
   {4,PieceType::Foundation,{3,3,1.5707963f},0},
   {5,PieceType::Foundation,{0,6.2f,0},0},
-  {6,PieceType::Wall,{0,1.5f,0},3.25f}
+  {6,PieceType::Wall,{0,1.5f,0},3.50f}
  };
  auto components=buildNetworkComponentIds(network,6);
  assert(components.size()==6);
@@ -121,22 +121,22 @@ int main(){
  const float halfPi=1.57079632679f;
  assert(rayIntersectFoundation({4,-2,halfPi},1,4,3,-2,0,-1,0,8,&hx,&hy,&hz,&hd));
  assert(std::fabs(hx-4)<1e-4f&&std::fabs(hz+2)<1e-4f&&std::fabs(hy-1.25f)<1e-4f);
- assert(wallSupportedByFoundation({0,1.5f,0},0.25f,{0,0,0},0));
- assert(!wallSupportedByFoundation({0.8f,1.5f,0},0.25f,{0,0,0},0));
+ assert(wallSupportedByFoundation({0,1.5f,0},0.75f,{0,0,0},0));
+ assert(!wallSupportedByFoundation({0.8f,1.5f,0},0.50f,{0,0,0},0));
  // A second wall tier must sit directly on the lower wall, with a 3 m rise.
- assert(wallSupportedByWall({0,1.5f,0},3.25f,{0,1.5f,0},0.25f));
- assert(!wallSupportedByWall({0,1.5f,0},3.10f,{0,1.5f,0},0.25f));
- assert(!wallSupportedByWall({0.2f,1.5f,0},3.25f,{0,1.5f,0},0.25f));
- assert(wallSegmentsConnectedAtSameLevel({0,0,0},3.25f,{3,0,0},3.25f));
- assert(!wallSegmentsConnectedAtSameLevel({0,0,0},3.25f,{3,0,0},3.0f));
- NetworkPiece sameTierWalls[]={{20,PieceType::Wall,{0,0,0},3.25f},{21,PieceType::Wall,{3,0,0},3.25f}};
+ assert(wallSupportedByWall({0,1.5f,0},3.50f,{0,1.5f,0},0.50f));
+ assert(!wallSupportedByWall({0,1.5f,0},3.35f,{0,1.5f,0},0.50f));
+ assert(!wallSupportedByWall({0.2f,1.5f,0},3.50f,{0,1.5f,0},0.50f));
+ assert(wallSegmentsConnectedAtSameLevel({0,0,0},3.50f,{3,0,0},3.50f));
+ assert(!wallSegmentsConnectedAtSameLevel({0,0,0},3.50f,{3,0,0},3.25f));
+ NetworkPiece sameTierWalls[]={{20,PieceType::Wall,{0,0,0},3.50f},{21,PieceType::Wall,{3,0,0},3.50f}};
  const auto sameTierComponents=buildNetworkComponentIds(sameTierWalls,2);
  assert(sameTierComponents[0]==20&&sameTierComponents[1]==20);
- assert(!piecesOverlap3D(PieceType::Wall,{0,1.5f,0},3.25f,PieceType::Wall,{0,1.5f,0},0.25f));
- assert(piecesOverlap3D(PieceType::Wall,{0,1.5f,0},3.20f,PieceType::Wall,{0,1.5f,0},0.25f));
- assert(!wallSupportedByFoundation({0,1.5f,0.4f},0.25f,{0,0,0},0));
- assert(wallSupportedByFoundation({1.5f,0,1.5707963f},0.25f,{0,0,0},0));
- assert(!wallSupportedByFoundation({0,1.66f,0},0.25f,{0,0,0},0));
+ assert(!piecesOverlap3D(PieceType::Wall,{0,1.5f,0},3.50f,PieceType::Wall,{0,1.5f,0},0.50f));
+ assert(piecesOverlap3D(PieceType::Wall,{0,1.5f,0},3.45f,PieceType::Wall,{0,1.5f,0},0.50f));
+ assert(!wallSupportedByFoundation({0,1.5f,0.4f},0.50f,{0,0,0},0));
+ assert(wallSupportedByFoundation({1.5f,0,1.5707963f},0.50f,{0,0,0},0));
+ assert(!wallSupportedByFoundation({0,1.66f,0},0.50f,{0,0,0},0));
  assert(!wallSupportedByFoundation({0,1.5f,0},0.50f,{0,0,0},0));
  assert(footprintsOverlap(a,touch));assert(!footprintsOverlap(a,gap));
  MonumentZone facility{2,0,2,2,0},distant{20,20,2,2,0};assert(footprintIntersectsZone(a,facility));assert(!footprintIntersectsZone(a,distant));
