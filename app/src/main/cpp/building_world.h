@@ -15,7 +15,7 @@ enum class PieceKind : std::uint8_t {
     Foundation=0, Floor=1, Wall=2, DoorFrame=3, WindowFrame=4,
     Pillar=5, Stair=6, Roof=7
 };
-enum class Material : std::uint8_t { Thatch=0, Wood=1, Stone=2, Metal=3, Armored=4 };
+enum class Material : std::uint8_t { Thatch=0, Wood=1, Stone=2, Metal=3, Armored=4, Titanium=5 };
 enum class RejectReason : std::uint8_t {
     None=0, InvalidInput, DuplicateId, MissingSupport, OccupiedSocket,
     Collision, Unsupported, InvalidMaterial, AtMaxHealth, NotDamaged
