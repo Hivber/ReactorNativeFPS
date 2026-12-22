@@ -22,6 +22,18 @@ final class InventoryItemCatalog {
   if(id>=1&&id<=20)return id-1;
   return 20; // Existing model-drop entries share a neutral crate silhouette.
  }
+ static String iconResourceName(int id) {
+  switch(id) {
+   case 1:return "ic_item_stone"; case 2:return "ic_item_iron_ore"; case 3:return "ic_item_coal";
+   case 4:return "ic_item_ration"; case 5:return "ic_item_water"; case 6:return "ic_item_wood";
+   case 7:return "ic_item_canned_food"; case 8:return "ic_item_bread"; case 9:return "ic_item_dried_meat";
+   case 10:return "ic_item_apple"; case 11:return "ic_item_mushroom"; case 12:return "ic_item_bandage";
+   case 13:return "ic_item_medkit"; case 14:return "ic_item_cloth"; case 15:return "ic_item_scrap_metal";
+   case 16:return "ic_item_plastic_can"; case 17:return "ic_item_glass_shards"; case 18:return "ic_item_rope";
+   case 19:return "ic_item_gear"; case 20:return "ic_item_mechanical_parts";
+   default:return "ic_item_crate";
+  }
+ }
  static boolean isUsable(int id) {
   return id==4||id==5||id==7||id==8||id==9||id==10||id==12||id==13;
  }

@@ -335,14 +335,15 @@ public final class MainActivity extends Activity {
   private void inventoryText(Canvas c,String value,float x,float y,float size,int color,boolean bold,Paint.Align align){
    p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextAlign(align);p.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));p.setTextSize(size);c.drawText(value,x,y,p);
   }
-  private void drawItemGlyph(Canvas c,float cx,float cy,float size,int type){
-   p.setStyle(Paint.Style.FILL);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
-   if(type==0){p.setColor(0xff8b9690);Path a=new Path();a.moveTo(cx-size*.48f,cy+size*.20f);a.lineTo(cx-size*.32f,cy-size*.25f);a.lineTo(cx-size*.05f,cy-size*.42f);a.lineTo(cx+size*.36f,cy-size*.20f);a.lineTo(cx+size*.48f,cy+size*.25f);a.lineTo(cx+size*.12f,cy+size*.40f);a.close();c.drawPath(a,p);p.setColor(0xffb9c1ba);c.drawLine(cx-size*.23f,cy-size*.18f,cx+size*.16f,cy-size*.25f,p);}
-   else if(type==1){p.setColor(0xff777e83);c.drawRoundRect(cx-size*.40f,cy-size*.36f,cx+size*.40f,cy+size*.36f,size*.12f,size*.12f,p);p.setColor(0xffb7c0c2);c.drawCircle(cx-size*.12f,cy-size*.08f,size*.12f,p);c.drawCircle(cx+size*.18f,cy+size*.14f,size*.10f,p);}
-   else if(type==2){p.setColor(0xff292e30);c.drawRoundRect(cx-size*.40f,cy-size*.32f,cx+size*.40f,cy+size*.32f,size*.08f,size*.08f,p);p.setColor(0xff69716f);c.drawLine(cx-size*.28f,cy-size*.12f,cx+size*.26f,cy-size*.12f,p);c.drawLine(cx-size*.22f,cy+size*.10f,cx+size*.20f,cy+size*.10f,p);}
-   else if(type==3){p.setColor(0xffb5a078);c.drawRoundRect(cx-size*.22f,cy-size*.42f,cx+size*.22f,cy+size*.42f,size*.08f,size*.08f,p);p.setColor(0xff4a4c49);c.drawRect(cx-size*.22f,cy-size*.08f,cx+size*.22f,cy+size*.02f,p);p.setColor(0xffd7c49b);c.drawCircle(cx,cy-size*.29f,size*.08f,p);}
-   else if(type==4){p.setColor(0xffb6a06c);c.drawRoundRect(cx-size*.28f,cy-size*.36f,cx+size*.28f,cy+size*.36f,size*.16f,size*.16f,p);p.setColor(0xff555b56);c.drawRect(cx-size*.20f,cy-size*.08f,cx+size*.20f,cy+size*.02f,p);p.setColor(0xffe0c98c);c.drawCircle(cx,cy-size*.23f,size*.06f,p);}
-   else if(type==5){p.setColor(0xff79543a);c.drawRoundRect(cx-size*.43f,cy-size*.22f,cx+size*.43f,cy+size*.22f,size*.12f,size*.12f,p);p.setColor(0xffb98758);c.drawLine(cx-size*.30f,cy-size*.10f,cx+size*.30f,cy-size*.10f,p);c.drawLine(cx-size*.25f,cy+size*.10f,cx+size*.25f,cy+size*.10f,p);}
+  private void drawItemGlyph(Canvas c,float cx,float cy,float size,int itemId){
+   final String resourceName=InventoryItemCatalog.iconResourceName(itemId);
+   final int resourceId=getResources().getIdentifier(resourceName,"drawable",getContext().getPackageName());
+   if(resourceId!=0){
+    android.graphics.drawable.Drawable icon=getContext().getDrawable(resourceId);
+    if(icon!=null){int half=Math.round(size*.48f);icon.setBounds(Math.round(cx)-half,Math.round(cy)-half,Math.round(cx)+half,Math.round(cy)+half);icon.draw(c);return;}
+   }
+   p.setStyle(Paint.Style.FILL);p.setColor(0xff89958f);
+   c.drawRoundRect(cx-size*.34f,cy-size*.34f,cx+size*.34f,cy+size*.34f,size*.08f,size*.08f,p);
   }
   private void drawInventory(Canvas c,float w,float h,int health,int stone,int iron,int coal,int wood,int mag,int reserve,int hunger,int thirst,int food,int water){
    p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(0x68030a0d);c.drawRect(0,0,w,h,p);
@@ -401,7 +402,7 @@ public final class MainActivity extends Activity {
     if(item>0&&count>0){
      String itemName=InventoryItemCatalog.name(item);
      int glyph=InventoryItemCatalog.iconIndex(item);
-     drawItemGlyph(c,x+cellW*.5f,y+cellH*.43f,Math.min(cellW,cellH)*.48f,glyph);
+     drawItemGlyph(c,x+cellW*.5f,y+cellH*.43f,Math.min(cellW,cellH)*.48f,item);
      inventoryText(c,itemName,x+cellW*.5f,y+cellH*.79f,h*.0155f,0xffd5dfd8,false,Paint.Align.CENTER);
      inventoryText(c,String.valueOf(count),x+cellW*.91f,y+cellH*.94f,h*.016f,0xfff0d49b,true,Paint.Align.RIGHT);
     }
