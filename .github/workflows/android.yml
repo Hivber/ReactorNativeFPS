@@ -228,6 +228,16 @@ jobs:
             -o /tmp/building_system_test
           /tmp/building_system_test
 
+      - name: Test replacement BuildingWorld domain model
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra -I app/src/main/cpp \
+            app/src/main/cpp/building_world.cpp \
+            app/src/main/cpp/building_world_test.cpp \
+            -o /tmp/building_world_test
+          /tmp/building_world_test
+
       - name: Test CPU-only scanner against all three source tree GLBs
         shell: bash
         run: |
