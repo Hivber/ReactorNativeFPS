@@ -17,6 +17,7 @@
 #include "landscape.h"
 #include "physics_world.h"
 #include "building_system.h"
+#include "cheat_console.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
 static const char* SKY_VS=R"(#version 300 es
@@ -113,7 +114,8 @@ static float px=0,pz=13,yaw=0,pitch=0,aspect=1;
 static constexpr float kCameraPitchLimit=1.55334306f; // 89 degrees
 static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;
 static std::atomic<int> cheatFlags{0};
-static constexpr int CHEAT_FREE_BUILD=1,CHEAT_GOD_MODE=2,CHEAT_FREEZE_SURVIVAL=4,CHEAT_INFINITE_AMMO=8;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
+static constexpr int CHEAT_FREE_BUILD=1,CHEAT_GOD_MODE=2,CHEAT_FREEZE_SURVIVAL=4,CHEAT_INFINITE_AMMO=8;
+static constexpr int CHEAT_NO_RECOIL=16,CHEAT_NO_SPREAD=32,CHEAT_DAMAGE_BOOST=64,CHEAT_RAPID_FIRE=128,CHEAT_SPEED_BOOST=256,CHEAT_HIGH_JUMP=512;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
 static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudSelectedTool{0};
 enum InventoryItemId{ITEM_STONE=1,ITEM_IRON_ORE=2,ITEM_COAL=3,ITEM_FOOD=4,ITEM_WATER=5,ITEM_WOOD=6};
@@ -356,12 +358,12 @@ static float buildingDamageFor(const BuiltPiece& piece,BuildingAttackType attack
   default:return 0.f;
  }
 }
-static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack){
+static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack,float damageMultiplier=1.0f){
  std::lock_guard<std::mutex> buildingLock(buildingMutex);
  const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 dir=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
  if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
- if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack);if(damage<=0.f)return false;float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
+ if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack)*std::max(1.0f,std::min(20.0f,damageMultiplier));if(damage<=0.f)return false;float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
  buildingImpactEvents.fetch_add(1,std::memory_order_relaxed);lastBuildingImpactTier.store(piece.materialTier,std::memory_order_relaxed);
  addWorldImpactMark(hit,{-dir.x,-dir.y,-dir.z},std::fmod((float)(piece.id*13u+static_cast<uint32_t>(piece.health*10.f))*2.3999632f,6.2831853f));
  if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();}return true;
@@ -1069,14 +1071,17 @@ static bool tryHitAnimal(){
 }
 static void shoot(){
  if(!pistolSelected){if(cooldown>0)return;cooldown=18;tryInteractTarget();return;}
- if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_INFINITE_AMMO)==0&&ammo<=0)return;
- if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_INFINITE_AMMO)==0){ammo--;hudAmmo.store(ammo);}else{ammo=30;hudAmmo.store(ammo);}
- cooldown=8;shotFlashTicks=4;
- recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));
- weaponKick=std::min(.22f,weaponKick+.075f);
+ const int activeCheats=cheatFlags.load(std::memory_order_relaxed);
+ if((activeCheats&CHEAT_INFINITE_AMMO)==0&&ammo<=0)return;
+ if((activeCheats&CHEAT_INFINITE_AMMO)==0){ammo--;hudAmmo.store(ammo);}else{ammo=30;hudAmmo.store(ammo);}
+ cooldown=(activeCheats&CHEAT_RAPID_FIRE)?1:8;shotFlashTicks=4;
+ if((activeCheats&CHEAT_NO_RECOIL)==0){recoilKick=std::min(.18f,recoilKick+(aimHeld?.004f:.012f));weaponKick=std::min(.22f,weaponKick+.075f);}else{recoilKick=0.0f;weaponKick=0.0f;}
  const int event=shotEvents.fetch_add(1)+1;
  const float shotPitch=pitch+recoilKick;
- const V3 direction=norm({-sinf(yaw)*cosf(shotPitch),sinf(shotPitch),-cosf(yaw)*cosf(shotPitch)});
+ const float spread=(activeCheats&CHEAT_NO_SPREAD)?0.0f:0.0018f;
+ const float spreadYaw=sinf(static_cast<float>(event)*12.9898f)*spread;
+ const float spreadPitch=cosf(static_cast<float>(event)*78.233f)*spread;
+ const V3 direction=norm({-sinf(yaw+spreadYaw)*cosf(shotPitch+spreadPitch),sinf(shotPitch+spreadPitch),-cosf(yaw+spreadYaw)*cosf(shotPitch+spreadPitch)});
  const V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
  V3 origin=playerEye;V3 shotDirection=direction;
  if(thirdPersonView){
@@ -1089,7 +1094,7 @@ static void shoot(){
  V3 point{},normal{};const bool worldHit=raycastBulletImpact(origin,shotDirection,point,normal);
  const float worldDistance=worldHit?sqrtf((point.x-origin.x)*(point.x-origin.x)+(point.y-origin.y)*(point.y-origin.y)+(point.z-origin.z)*(point.z-origin.z)):100000.f;
  if(animalHit&&animalDistance<worldDistance){
-  AnimalEntity& animal=animals[animalIndex];animal.provoked=true;const float damage=std::min(34.f,animal.health);
+  AnimalEntity& animal=animals[animalIndex];animal.provoked=true;const float damage=std::min(34.f*((activeCheats&CHEAT_DAMAGE_BOOST)?5.0f:1.0f),animal.health);
    animal.health=std::max(0.f,animal.health-damage);
    const int damageDisplay=std::max(1,static_cast<int>(ceilf(damage)));
    pushCombatEvent(animal.health<=0.f?1:0,damageDisplay,animalPoint.x,animalPoint.y,animalPoint.z);
@@ -1102,7 +1107,7 @@ static void shoot(){
    animals.erase(animals.begin()+static_cast<std::ptrdiff_t>(animalIndex));
   }
  }else if(worldHit){
-   tryDamageBuiltPiece(worldDistance,BUILDING_ATTACK_PISTOL); // Ordinary pistol rounds use the material-specific building profile.
+   tryDamageBuiltPiece(worldDistance,BUILDING_ATTACK_PISTOL,(activeCheats&CHEAT_DAMAGE_BOOST)?5.0f:1.0f); // Ordinary pistol rounds use the material-specific building profile.
   std::lock_guard<std::mutex> lock(bulletMarksMutex);
   if(bulletMarks.size()>=5)bulletMarks.erase(bulletMarks.begin());
   bulletMarks.push_back({point,normal,std::fmod((float)event*2.3999632f,6.2831853f)});
@@ -1530,7 +1535,8 @@ static void updateGameSimulation(){
  if(waterUsed>0){playerThirst=std::min(100,playerThirst+40*waterUsed);hudThirst.store(playerThirst);}
  float moveVX=0.0f,moveVZ=0.0f;
  if(moving&&playerHealth>0){
-  const float speed=crouched?3.3f:6.3f;
+  const int activeCheats=cheatFlags.load(std::memory_order_relaxed);
+  const float speed=(crouched?3.3f:6.3f)*((activeCheats&CHEAT_SPEED_BOOST)?2.0f:1.0f);
   // Normalize the virtual stick so diagonal movement never exceeds straight-line speed.
   const float inputLength=std::sqrt(joyX*joyX+joyY*joyY);
   const float inputScale=inputLength>1.0f?1.0f/inputLength:1.0f;
@@ -1541,7 +1547,7 @@ static void updateGameSimulation(){
  }
  const bool requestJump=jumpRequested.exchange(false,std::memory_order_relaxed);
  float physicsX=px,physicsFeetY=landscapeHeight(px,pz)+jumpOffset,physicsZ=pz;bool grounded=false,cameraGrounded=false;
- if(physicsWorldMoveCharacter(moveVX,moveVZ,requestJump,1.0f/60.0f,&physicsX,&physicsFeetY,&physicsZ,&grounded)){
+ if(physicsWorldMoveCharacter(moveVX,moveVZ,requestJump,1.0f/60.0f,(cheatFlags.load(std::memory_order_relaxed)&CHEAT_HIGH_JUMP)?1.8f:1.0f,&physicsX,&physicsFeetY,&physicsZ,&grounded)){
   cameraGrounded=grounded;
   px=physicsX;pz=physicsZ;jumpOffset=std::max(0.0f,physicsFeetY-landscapeHeight(px,pz));if(grounded&&jumpOffset<0.02f)jumpOffset=0.0f;jumpVelocity=0.0f;
  }else{
@@ -1554,7 +1560,7 @@ static void updateGameSimulation(){
    fallbackVelocityX+=dx*scale;fallbackVelocityZ+=dz*scale;
   }else{fallbackVelocityX=moveVX;fallbackVelocityZ=moveVZ;}
   movePlayer(fallbackVelocityX/60.0f,fallbackVelocityZ/60.0f);
-  if(requestJump&&jumpOffset<=0.001f)jumpVelocity=.13f;
+  if(requestJump&&jumpOffset<=0.001f)jumpVelocity=.13f*((cheatFlags.load(std::memory_order_relaxed)&CHEAT_HIGH_JUMP)?1.8f:1.0f);
   if(jumpOffset>0.0f||jumpVelocity>0.0f){jumpOffset+=jumpVelocity;jumpVelocity-=.012f;if(jumpOffset<=0.0f){jumpOffset=0.0f;jumpVelocity=0.0f;}}
   cameraGrounded=jumpOffset<=0.001f&&jumpVelocity<=0.0f;
  }
@@ -1629,8 +1635,10 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
         ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetCheatFlags(JNIEnv*,jclass,jint flags){cheatFlags.store(flags&15,std::memory_order_relaxed);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetCheatFlags(JNIEnv*,jclass,jint flags){cheatFlags.store(flags&1023,std::memory_order_relaxed);}
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCheatFlags(JNIEnv*,jclass){return cheatFlags.load(std::memory_order_relaxed);}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeDrawCheatConsole(JNIEnv*,jclass,jint width,jint height,jboolean open){cheatConsoleDraw(width,height,open==JNI_TRUE,cheatFlags.load(std::memory_order_relaxed));}
+extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeHitCheatConsole(JNIEnv*,jclass,jfloat x,jfloat y,jint width,jint height){return cheatConsoleHit(x,y,width,height);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRotateBuilding(JNIEnv*,jclass){
  std::lock_guard<std::mutex> lock(buildingMutex);
  buildingYawOffset=std::remainder(buildingYawOffset+1.57079632679f,6.28318530718f);

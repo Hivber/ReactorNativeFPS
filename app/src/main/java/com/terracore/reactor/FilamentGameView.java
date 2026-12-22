@@ -1972,6 +1972,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         boolean frameStarted = renderer.beginFrame(swapChain, frameTimeNanos);
         if (frameStarted) {
             renderer.render(filamentView);
+            MainActivity.filamentDrawCheatConsole(getWidth(), getHeight(), activity.isManagementOpen());
             renderer.endFrame();
             if (!firstFramePublished) {
                 firstFramePublished = true;

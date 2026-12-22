@@ -287,7 +287,8 @@ bool physicsWorldCreateCharacter(float x, float feetY, float z) {
 }
 
 bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
-                               float deltaTime, float* outX, float* outFeetY,
+                               float deltaTime, float jumpMultiplier,
+                               float* outX, float* outFeetY,
                                float* outZ, bool* outGrounded) {
     std::shared_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
     // Keep the full virtual-character query/update transaction exclusive with
@@ -298,6 +299,7 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
         !outX || !outFeetY || !outZ || !outGrounded) return false;
 
     const float dt = std::max(1.0f / 120.0f, std::min(1.0f / 20.0f, deltaTime));
+    const float safeJumpMultiplier = std::max(1.0f, std::min(2.5f, jumpMultiplier));
     const RVec3 startPosition = gPhysics.character->GetPosition();
     Vec3 currentVelocity = gPhysics.character->GetLinearVelocity();
     const bool grounded =
@@ -311,7 +313,7 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
 
     float vertical = currentVelocity.GetY();
     if (jump && grounded && !gJumpImpulseActive) {
-        vertical = 4.6f;
+        vertical = 4.6f * safeJumpMultiplier;
         gJumpImpulseActive = true;
     } else if (grounded && vertical < 0.0f) {
         vertical = 0.0f;
@@ -321,7 +323,7 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
     // Jolt's gravity argument is used for support against moving platforms; the
     // application must integrate airborne velocity explicitly every fixed step.
     vertical -= 9.81f * dt;
-    vertical = std::max(-18.0f, std::min(vertical, 4.6f));
+    vertical = std::max(-18.0f, std::min(vertical, 4.6f * safeJumpMultiplier));
 
     // Ground locomotion uses acceleration and braking instead of snapping the
     // character to the joystick velocity. This keeps starts and direction changes
