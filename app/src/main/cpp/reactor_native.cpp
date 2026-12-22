@@ -1839,7 +1839,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
  V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 target{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};
  if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};target={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}
  float cameraOffset=playerDeathElapsed>=0.0f?0.0f:cameraVerticalFeedback();eye.y+=cameraOffset;target.y+=cameraOffset;
- float roll=playerDeathElapsed>=0.0f?0.16f*fall:0.0f;V3 viewDir=norm(sub(target,eye));V3 right{-cosf(yaw),0.0f,sinf(yaw)};V3 baseUp=norm(cross(viewDir,right));V3 up{baseUp.x*cosf(roll)+right.x*sinf(roll),baseUp.y*cosf(roll)+right.y*sinf(roll),baseUp.z*cosf(roll)+right.z*sinf(roll)};
+ float roll=playerDeathElapsed>=0.0f?0.16f*fall:0.0f;V3 viewDir=norm(sub(target,eye));V3 right{cosf(yaw),0.0f,-sinf(yaw)};V3 baseUp=norm(cross(right,viewDir));V3 up{baseUp.x*cosf(roll)+right.x*sinf(roll),baseUp.y*cosf(roll)+right.y*sinf(roll),baseUp.z*cosf(roll)+right.z*sinf(roll)};
  const jfloat values[11]={eye.x,eye.y,eye.z,target.x,target.y,target.z,cameraFovCurrent,thirdPersonView?1.f:0.f,up.x,up.y,up.z};env->SetFloatArrayRegion(out,0,11,values);
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAudioEventState(JNIEnv*,jclass){
