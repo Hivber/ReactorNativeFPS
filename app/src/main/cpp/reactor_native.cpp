@@ -135,10 +135,22 @@ static int inventoryCount(int item){
 }
 static int inventoryInsert(int item,int amount){
  if(!isValidInventoryItem(item)||amount<=0)return 0;
+ const int stackLimit=inventoryStackLimit(item);
  int remaining=amount;
- for(auto& slot:inventorySlots){const int stackLimit=inventoryStackLimit(item);
- for(auto& slot:inventorySlots){if(slot.item==item&&slot.quantity<stackLimit){int moved=std::min(remaining,stackLimit-slot.quantity);slot.quantity+=moved;remaining-=moved;if(remaining==0)break;}}
- for(auto& slot:inventorySlots){if(remaining==0)break;if(slot.quantity==0){int moved=std::min(remaining,inventoryStackLimit(item));slot.item=item;slot.quantity=moved;remaining-=moved;}}
+ for(auto& slot:inventorySlots){
+  if(slot.item==item&&slot.quantity<stackLimit){
+   const int moved=std::min(remaining,stackLimit-slot.quantity);
+   slot.quantity+=moved;remaining-=moved;
+   if(remaining==0)break;
+  }
+ }
+ for(auto& slot:inventorySlots){
+  if(remaining==0)break;
+  if(slot.quantity==0){
+   const int moved=std::min(remaining,stackLimit);
+   slot.item=item;slot.quantity=moved;remaining-=moved;
+  }
+ }
  return amount-remaining;
 }
 static int inventoryExtract(int item,int amount){
@@ -162,9 +174,9 @@ static bool moveInventorySlots(int from,int to,int amount=-1){
  if(from<0||from>=INVENTORY_SLOT_COUNT||to<0||to>=INVENTORY_SLOT_COUNT||from==to)return false;
  auto& source=inventorySlots[from];auto& target=inventorySlots[to];
  if(source.item==0||source.quantity<=0)return false;
- if(amount>0){if(target.item!=0&&target.item!=source.item)return false;int moved=std::min(std::min(amount,source.quantity),target.item==0?INVENTORY_STACK_LIMIT:INVENTORY_STACK_LIMIT-target.quantity);if(moved<=0)return false;if(target.item==0)target.item=source.item;target.quantity+=moved;source.quantity-=moved;if(source.quantity==0)source.item=0;}
+ if(amount>0){if(target.item!=0&&target.item!=source.item)return false;int moved=std::min(std::min(amount,source.quantity),target.item==0?inventoryStackLimit(source.item):inventoryStackLimit(source.item)-target.quantity);if(moved<=0)return false;if(target.item==0)target.item=source.item;target.quantity+=moved;source.quantity-=moved;if(source.quantity==0)source.item=0;}
  else if(target.item==0){target=source;source=InventoryStack{};}
- else if(target.item==source.item&&target.quantity<INVENTORY_STACK_LIMIT){int moved=std::min(source.quantity,INVENTORY_STACK_LIMIT-target.quantity);target.quantity+=moved;source.quantity-=moved;if(source.quantity==0)source.item=0;}
+ else if(target.item==source.item&&target.quantity<inventoryStackLimit(source.item)){int moved=std::min(source.quantity,inventoryStackLimit(source.item)-target.quantity);target.quantity+=moved;source.quantity-=moved;if(source.quantity==0)source.item=0;}
  else std::swap(source,target);
  syncInventoryCounters();return true;
 }
@@ -1221,7 +1233,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  healthRegenTick=std::max(0,std::min(29,static_cast<int>(state[13])));
  for(int i=0;i<INVENTORY_SLOT_COUNT;i++){
   const int item=state[14+i*2],quantity=state[15+i*2];
-  if(isValidInventoryItem(item)&&quantity>0&&quantity<=INVENTORY_STACK_LIMIT)inventorySlots[i]={item,quantity};
+  if(isValidInventoryItem(item)&&quantity>0&&quantity<=inventoryStackLimit(item))inventorySlots[i]={item,quantity};
   else inventorySlots[i]=InventoryStack{};
  }
  syncInventoryCounters();
@@ -2134,7 +2146,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 }
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetInventorySlotsInto(JNIEnv* env,jclass,jintArray out){if(!out||env->GetArrayLength(out)<INVENTORY_SLOT_COUNT*2)return;jint values[INVENTORY_SLOT_COUNT*2]{};for(int i=0;i<INVENTORY_SLOT_COUNT*2;i++)values[i]=hudInventorySlots[i].load(std::memory_order_relaxed);env->SetIntArrayRegion(out,0,INVENTORY_SLOT_COUNT*2,values);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeQueueInventoryMove(JNIEnv*,jclass,jint from,jint to){if(from<0||from>=INVENTORY_SLOT_COUNT||to<0||to>=INVENTORY_SLOT_COUNT||from==to||hudHealth.load(std::memory_order_relaxed)<=0)return JNI_FALSE;std::lock_guard<std::mutex> lock(inventoryCommandMutex);if(inventoryMoveCommands.size()>=32)return JNI_FALSE;inventoryMoveCommands.push_back({static_cast<int>(from),static_cast<int>(to),-1});return JNI_TRUE;}
-extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeQueueInventorySplit(JNIEnv*,jclass,jint from,jint to,jint amount){if(from<0||from>=INVENTORY_SLOT_COUNT||to<0||to>=INVENTORY_SLOT_COUNT||from==to||amount<=0||amount>INVENTORY_STACK_LIMIT||hudHealth.load(std::memory_order_relaxed)<=0)return JNI_FALSE;std::lock_guard<std::mutex> lock(inventoryCommandMutex);if(inventoryMoveCommands.size()>=32)return JNI_FALSE;inventoryMoveCommands.push_back({static_cast<int>(from),static_cast<int>(to),static_cast<int>(amount)});return JNI_TRUE;}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeQueueInventorySplit(JNIEnv*,jclass,jint from,jint to,jint amount){if(from<0||from>=INVENTORY_SLOT_COUNT||to<0||to>=INVENTORY_SLOT_COUNT||from==to||amount<=0||amount>inventoryStackLimit(hudInventorySlots[from*2].load(std::memory_order_relaxed))||hudHealth.load(std::memory_order_relaxed)<=0)return JNI_FALSE;std::lock_guard<std::mutex> lock(inventoryCommandMutex);if(inventoryMoveCommands.size()>=32)return JNI_FALSE;inventoryMoveCommands.push_back({static_cast<int>(from),static_cast<int>(to),static_cast<int>(amount)});return JNI_TRUE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeCraftAmmo(JNIEnv*,jclass){if(hudHealth.load(std::memory_order_relaxed)<=0||hudIronOre.load(std::memory_order_relaxed)<2||hudCoal.load(std::memory_order_relaxed)<1||hudReserve.load(std::memory_order_relaxed)>230)return JNI_FALSE;int queued=pendingAmmoCrafts.load(std::memory_order_relaxed);while(queued<4){if(pendingAmmoCrafts.compare_exchange_weak(queued,queued+1,std::memory_order_release,std::memory_order_relaxed))return JNI_TRUE;}return JNI_FALSE;}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAnimalStates(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(animals.size());jfloatArray out=env->NewFloatArray(count*9);if(!out||count<=0)return out;
