@@ -1461,18 +1461,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             minZ = Math.min(minZ, vertices[i + 2]); maxZ = Math.max(maxZ, vertices[i + 2]);
         }
 
-        // Use the uploaded 1K PBR maps in the actual Filament terrain GLB.
+        // Use rocky_terrain_02 as the replacement default terrain material in the Filament GLB.
         // Preserve the existing terrain mesh, indices, and collision data; add subtle vertex-scale macro variation.
         byte[][] images = new byte[4][];
-        images[0] = readAsset("environment/grass/coast_sand_rocks_02_diff_1k.png");
-        images[1] = readAsset("environment/grass/coast_sand_rocks_02_nor_gl_1k.png");
-        images[2] = readAsset("environment/grass/coast_sand_rocks_02_rough_1k.png");
-        images[3] = readAsset("environment/grass/coast_sand_rocks_02_ao_1k.png");
+        images[0] = readAsset("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png");
+        images[1] = readAsset("environment/terrain/rocky_terrain_02/rocky_terrain_02_nor_gl_2k.png");
+        // Poly Haven ARM packing: R=AO, G=roughness, B=metallic. Reuse it for both glTF slots.
+        images[2] = readAsset("environment/terrain/rocky_terrain_02/rocky_terrain_02_arm_2k.png");
+        images[3] = images[2];
         for (int i = 0; i < images.length; i++) {
             if (images[i] == null || images[i].length < 24
                     || (images[i][0] & 255) != 0x89 || images[i][1] != 0x50
                     || images[i][2] != 0x4e || images[i][3] != 0x47) {
-                throw new IllegalStateException("草地 PBR 贴图缺失或 PNG 无效，索引：" + i);
+                throw new IllegalStateException("默认地表 PBR 贴图缺失或 PNG 无效，索引：" + i);
             }
         }
 
