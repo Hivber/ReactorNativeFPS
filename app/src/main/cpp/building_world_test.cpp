@@ -71,7 +71,7 @@ int main(){
     assert(multiSupport.find(902)->supportCount==2);
     assert(multiSupport.remove(900,false));
     assert(multiSupport.find(902)!=nullptr);
-    assert(multiSupport.find(902)->supportCount==2); // persisted graph is unchanged until rebuild
+    assert(multiSupport.find(902)->supportCount==1);
     assert(multiSupport.remove(901,false).reason==RejectReason::Unsupported);
     assert(multiSupport.remove(901,true));
     assert(multiSupport.find(902)==nullptr);
