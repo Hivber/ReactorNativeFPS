@@ -74,6 +74,7 @@ public:
 private:
     bool hasSupport(const Piece& piece) const;
     bool overlaps(const Piece& candidate) const;
+    void rebuildSupportLinks();
     std::vector<std::uint32_t> unsupportedAfterRemoving(std::uint32_t id) const;
     std::vector<Piece> pieces_;
 };
