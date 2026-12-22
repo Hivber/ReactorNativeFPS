@@ -34,9 +34,9 @@ int main(){
   const Transform foundation{x*3.0f,z*3.0f,0.0f};
   const float baseY=0.0f;
   if(z==0){assert(wallSupportedByFoundation({foundation.x,foundation.z-1.5f,0.0f},.50f,foundation,baseY));++perimeterWalls;}
-  if(z==3){assert(wallSupportedByFoundation({foundation.x,foundation.z+1.5f,0.0f},.25f,foundation,baseY));++perimeterWalls;}
-  if(x==0){assert(wallSupportedByFoundation({foundation.x-1.5f,foundation.z,1.5707963f},.25f,foundation,baseY));++perimeterWalls;}
-  if(x==3){assert(wallSupportedByFoundation({foundation.x+1.5f,foundation.z,1.5707963f},.25f,foundation,baseY));++perimeterWalls;}
+  if(z==3){assert(wallSupportedByFoundation({foundation.x,foundation.z+1.5f,0.0f},.50f,foundation,baseY));++perimeterWalls;}
+  if(x==0){assert(wallSupportedByFoundation({foundation.x-1.5f,foundation.z,1.5707963f},.50f,foundation,baseY));++perimeterWalls;}
+  if(x==3){assert(wallSupportedByFoundation({foundation.x+1.5f,foundation.z,1.5707963f},.50f,foundation,baseY));++perimeterWalls;}
  }
  assert(perimeterWalls==16);
  // A 32x32 base remains one connected component without a quadratic all-pairs scan.
