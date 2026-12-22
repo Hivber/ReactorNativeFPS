@@ -409,21 +409,20 @@ static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack,float damag
  if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
  if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const uint32_t hitPieceId=piece.id;const int hitMaterialTier=piece.materialTier;float hitHealth=piece.health;const float damage=buildingDamageFor(piece,attack)*std::max(1.0f,std::min(20.0f,damageMultiplier));if(damage<=0.f)return false;
- reactor::building_v2::BuildingWorld structuralWorld;
- const bool structuralSnapshotReady=buildBuildingWorldV2Snapshot(structuralWorld,piece.networkId);
+ if(!liveBuildingWorldV2Ready)rebuildLiveBuildingWorldV2();
  reactor::building_v2::DamageResult structuralDamage{};
- if(structuralSnapshotReady)structuralDamage=structuralWorld.damage(piece.id,reactor::building_v2::DamageKind::Melee,damage);
- if(!structuralSnapshotReady||!structuralDamage.operation){
+ if(liveBuildingWorldV2Ready)structuralDamage=liveBuildingWorldV2.damage(hitPieceId,reactor::building_v2::DamageKind::Melee,damage);
+ if(!liveBuildingWorldV2Ready||!structuralDamage.operation){
   const float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);hitHealth=piece.health;
   pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
   if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();}
  }else{
   const float applied=structuralDamage.applied;
   if(!structuralDamage.destroyed){
-   if(const auto* updated=structuralWorld.find(hitPieceId)){piece.health=updated->health;hitHealth=updated->health;}
+   if(const auto* updated=liveBuildingWorldV2.find(hitPieceId)){piece.health=updated->health;hitHealth=updated->health;}
   }else{
    for(auto it=builtPieces.begin();it!=builtPieces.end();){
-    if(structuralWorld.find(it->id)){++it;continue;}
+    if(liveBuildingWorldV2.find(it->id)){++it;continue;}
     if(it->collider)physicsWorldRemoveBuilding(it->collider);
     it=builtPieces.erase(it);
    }
