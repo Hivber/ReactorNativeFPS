@@ -272,6 +272,8 @@ struct BuiltPiece {
  uint32_t socketOccupants[4]{}; // +Z, +X, -Z, -X; occupant piece IDs, zero means free
 };
 static std::vector<BuiltPiece> builtPieces;
+static reactor::building_v2::BuildingWorld liveBuildingWorldV2;
+static bool liveBuildingWorldV2Ready=true;
 // Revisioned 3 m spatial hash. Its cached vector indices are valid only until
 // the next add/remove/restore mutation; all callers hold buildingMutex.
 static constexpr float kBuildingSpatialCellSize=3.0f;
@@ -308,24 +310,40 @@ static void queryBuildingSpatialRange(float minX,float maxX,float minZ,float max
   if(it!=buildingSpatialCells.end())out.insert(out.end(),it->second.begin(),it->second.end());
  }
 }
-static bool buildBuildingWorldV2Snapshot(reactor::building_v2::BuildingWorld& world,uint32_t networkId=0){
+static reactor::building_v2::Piece toBuildingWorldV2Piece(const BuiltPiece& old){
  using namespace reactor::building_v2;
- std::vector<const BuiltPiece*> ordered;ordered.reserve(builtPieces.size());
- for(const auto& piece:builtPieces)if(networkId==0||piece.networkId==networkId)ordered.push_back(&piece);
+ Piece piece{};piece.id=old.id;piece.kind=old.type==0?PieceKind::Foundation:PieceKind::Wall;
+ const int tier=std::max(0,std::min(5,old.materialTier));
+ piece.material=static_cast<Material>(tier);
+ piece.transform={old.x,old.baseY,old.z,old.yaw};
+ piece.maxHealth=maximumHealth(piece.material);
+ piece.health=std::min(piece.maxHealth,std::max(0.0f,old.health));
+ return piece;
+}
+static bool buildBuildingWorldV2Snapshot(const std::vector<BuiltPiece>& source,
+    reactor::building_v2::BuildingWorld& world,uint32_t networkId=0){
+ using namespace reactor::building_v2;
+ std::vector<const BuiltPiece*> ordered;ordered.reserve(source.size());
+ for(const auto& piece:source)if(networkId==0||piece.networkId==networkId)ordered.push_back(&piece);
  std::stable_sort(ordered.begin(),ordered.end(),[](const BuiltPiece* a,const BuiltPiece* b){
   if((a->type==0)!=(b->type==0))return a->type==0;
   return a->baseY<b->baseY;
  });
  for(const BuiltPiece* old:ordered){
   if(old->type<0||old->type>1||old->materialTier<0||old->materialTier>5)return false;
-  Piece piece{};piece.id=old->id;piece.kind=old->type==0?PieceKind::Foundation:PieceKind::Wall;
-  piece.material=static_cast<Material>(old->materialTier);
-  piece.transform={old->x,old->baseY,old->z,old->yaw};
-  piece.maxHealth=maximumHealth(piece.material);
-  piece.health=std::min(piece.maxHealth,std::max(0.0f,old->health));
-  if(!world.place(piece))return false;
+  if(!world.place(toBuildingWorldV2Piece(*old)))return false;
  }
  return world.validate();
+}
+static bool buildBuildingWorldV2Snapshot(reactor::building_v2::BuildingWorld& world,uint32_t networkId=0){
+ return buildBuildingWorldV2Snapshot(builtPieces,world,networkId);
+}
+static bool rebuildLiveBuildingWorldV2(){
+ reactor::building_v2::BuildingWorld rebuilt;
+ if(!buildBuildingWorldV2Snapshot(builtPieces,rebuilt)){
+  liveBuildingWorldV2Ready=false;return false;
+ }
+ liveBuildingWorldV2=std::move(rebuilt);liveBuildingWorldV2Ready=true;return true;
 }
 static bool rebuildBuildingSocketOccupancy(std::vector<BuiltPiece>& pieces){
  using namespace reactor::building;
