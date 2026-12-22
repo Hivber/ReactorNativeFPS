@@ -729,13 +729,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         lastBuildingPollNanos = frameTimeNanos;
         int[] state = MainActivity.filamentBuildingState();
         if (state == null || state.length < 3 || state[0] != 0x52425531
-                || state[1] != 3 || state[2] < 0 || state.length != 3 + state[2] * 9) return;
+                || state[1] != 4 || state[2] < 0 || state.length != 3 + state[2] * 13) return;
         // A state snapshot is not considered rendered merely because it was read.
         // If material setup or a transient Filament buffer upload failed, retry the
         // missing entity on the next poll instead of caching an invisible building.
         if (lastBuildingState != null && Arrays.equals(lastBuildingState, state)) {
             boolean allEntitiesPresent = true;
-            for (int i = 0, at = 3; i < state[2]; i++, at += 9) {
+            for (int i = 0, at = 3; i < state[2]; i++, at += 13) {
                 if (state[at] > 0 && !buildingRenders.containsKey(state[at])) {
                     allEntitiesPresent = false;
                     break;
@@ -747,7 +747,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // Reconcile by stable piece ID. Placing one new foundation must not tear down
         // and re-upload every existing building mesh on the Filament render thread.
         HashSet<Integer> presentIds = new HashSet<>(Math.max(16, state[2] * 2));
-        for (int i = 0, at = 3; i < state[2]; i++, at += 9) {
+        for (int i = 0, at = 3; i < state[2]; i++, at += 13) {
             int id = state[at];
             if (id > 0) presentIds.add(id);
         }
@@ -759,7 +759,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             Log.e(TAG, "Stone building geometry is retained but material is unavailable; retrying on next poll");
             return;
         }
-        for (int i = 0, at = 3; i < state[2]; i++, at += 9) {
+        for (int i = 0, at = 3; i < state[2]; i++, at += 13) {
             int id = state[at], type = state[at + 1];
             float x = Float.intBitsToFloat(state[at + 2]);
             float z = Float.intBitsToFloat(state[at + 3]);
