@@ -490,11 +490,12 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   }
   if(support){
    FoundationSocket socket{};
-   // When the ray hits a foundation, use the builder's horizontal position
-   // to choose the approached edge. The hit point is commonly near the
-   // center of the top face and can otherwise select the same edge from
-   // every approach direction.
-   if(!resolveFoundationSocket({support->x,support->z,support->yaw},origin.x,origin.z,
+   // Select the socket in the direction the player is aiming, not the
+   // side where the player happens to stand. Using the player position here
+   // traps repeated placement on the near edge and prevents 4-way expansion.
+   const float aimTargetX=origin.x+direction.x*8.0f;
+   const float aimTargetZ=origin.z+direction.z*8.0f;
+   if(!resolveFoundationSocket({support->x,support->z,support->yaw},aimTargetX,aimTargetZ,
        static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f)),&socket))candidate.reason=5;
    else if(support->socketOccupants[static_cast<int>(socket.edge)]!=0)candidate.reason=9;
    else{candidate.transform={socket.x,socket.z,socket.yawRadians};candidate.baseY=support->baseY;candidate.supportId=support->id;}
