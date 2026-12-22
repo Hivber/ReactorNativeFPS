@@ -1,0 +1,67 @@
+#include "building_world.h"
+#include <cassert>
+#include <cmath>
+#include <iostream>
+using namespace reactor::building_v2;
+
+int main(){
+    BuildingWorld world;
+    // 4x4 foundations: adjacency is valid, but overlap is not.
+    for(int z=0;z<4;z++)for(int x=0;x<4;x++){
+        Piece p;p.id=static_cast<std::uint32_t>(1+z*4+x);p.kind=PieceKind::Foundation;
+        p.transform={x*3.0f,0.0f,z*3.0f,0.0f};
+        assert(world.place(p));
+    }
+    assert(world.pieces().size()==16);
+    Piece overlap;overlap.id=99;overlap.kind=PieceKind::Foundation;overlap.transform={0,0,0,0};
+    assert(world.place(overlap).reason==RejectReason::Collision);
+
+    // Full-edge wall placement on the outer perimeter.
+    Piece wall;wall.id=100;wall.kind=PieceKind::Wall;wall.transform={0,0.5f,-1.5f,0};
+    assert(world.place(wall));
+    assert(world.find(100)!=nullptr);
+    assert(world.find(100)->supportCount==1);
+
+    // Material upgrade, damage resistance and repair are stateful operations.
+    assert(world.upgrade(100,Material::Stone,0));
+    assert(std::fabs(world.find(100)->maxHealth-500.0f)<0.001f);
+    auto bullet=world.damage(100,DamageKind::Firearm,100.0f);
+    assert(bullet.operation&&!bullet.destroyed&&bullet.applied<100.0f);
+    assert(world.repair(100,25.0f,0));
+    assert(world.find(100)->health>world.find(100)->maxHealth-100.0f);
+
+    // A supporting foundation cannot be removed while dependants remain,
+    // unless the caller explicitly requests cascading structural removal.
+    assert(world.remove(1,false).reason==RejectReason::Unsupported);
+    assert(world.remove(1,true));
+    assert(world.find(100)==nullptr);
+
+    // Save/load is versioned, validated and transactional.
+    const auto bytes=world.serialize();
+    BuildingWorld restored;
+    std::string error;
+    assert(restored.deserialize(bytes.data(),bytes.size(),&error));
+    assert(restored.pieces().size()==world.pieces().size());
+    assert(restored.validate(&error));
+    const auto before=restored.pieces().size();
+    const std::uint8_t corrupt[]={0,1,2,3};
+    assert(!restored.deserialize(corrupt,sizeof(corrupt),&error));
+    assert(restored.pieces().size()==before);
+
+    // Save a minimal world and verify stable transform/material data.
+    BuildingWorld small;
+    Piece foundation;foundation.id=700;foundation.kind=PieceKind::Foundation;
+    foundation.material=Material::Wood;foundation.transform={12.0f,2.0f,-9.0f,0.5f};
+    assert(small.place(foundation));
+    const auto save=small.serialize();
+    BuildingWorld loaded;
+    assert(loaded.deserialize(save.data(),save.size(),&error));
+    const Piece*copy=loaded.find(700);
+    assert(copy&&copy->material==Material::Wood);
+    assert(std::fabs(copy->transform.x-12.0f)<0.001f);
+    assert(std::fabs(copy->transform.y-2.0f)<0.001f);
+    assert(std::fabs(copy->transform.z+9.0f)<0.001f);
+    assert(std::fabs(copy->transform.yaw-0.5f)<0.001f);
+
+    std::cout<<"Replacement BuildingWorld regression tests passed.\\n";
+}
