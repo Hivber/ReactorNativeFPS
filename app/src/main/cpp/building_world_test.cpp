@@ -22,6 +22,13 @@ int main(){
     assert(world.find(100)!=nullptr);
     assert(world.find(100)->supportCount==1);
 
+    // Perpendicular perimeter walls may meet at a shared endpoint. This
+    // is a legal structural corner joint, not a collision.
+    Piece eastWall;eastWall.id=101;eastWall.kind=PieceKind::Wall;
+    eastWall.transform={1.5f,0.5f,0.0f,1.57079632679f};
+    assert(world.place(eastWall));
+    assert(world.validate(&error));
+
     // Material upgrade, damage resistance and repair are stateful operations.
     assert(world.upgrade(100,Material::Stone,0));
     assert(std::fabs(world.find(100)->maxHealth-500.0f)<0.001f);
