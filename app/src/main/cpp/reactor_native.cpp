@@ -362,7 +362,7 @@ static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack){
  if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack);if(damage<=0.f)return false;float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
  buildingImpactEvents.fetch_add(1,std::memory_order_relaxed);lastBuildingImpactTier.store(piece.materialTier,std::memory_order_relaxed);
  addWorldImpactMark(hit,{-dir.x,-dir.y,-dir.z},std::fmod((float)(piece.id*13u+static_cast<uint32_t>(piece.health*10.f))*2.3999632f,6.2831853f));
- if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildBuildingNetworkIds();}return true;
+ if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();}return true;
 }
 
 static uint32_t nextBuiltPieceId=1;
@@ -1663,6 +1663,11 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  piece.type=type;piece.materialTier=2;piece.maxHealth=kBuildingMaterialProfiles[piece.materialTier].maxHealth;piece.health=piece.maxHealth;piece.x=candidate.transform.x;piece.z=candidate.transform.z;
  piece.yaw=candidate.transform.yawRadians;piece.baseY=candidate.baseY;piece.collider=collider;
  builtPieces.push_back(piece);
+ if(!rebuildLiveBuildingSocketOccupancy()){
+  builtPieces.pop_back();physicsWorldRemoveBuilding(collider);invalidateBuildingSpatialIndex();
+  LOGI("Building placement rejected: foundation socket already occupied");
+  return JNI_FALSE;
+ }
  invalidateBuildingSpatialIndex();
  const double stateMs=elapsedMs(stateStart);
  const auto networkStart=PlacementClock::now();
@@ -1702,6 +1707,11 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  piece.type=type;piece.materialTier=2;piece.maxHealth=kBuildingMaterialProfiles[piece.materialTier].maxHealth;piece.health=piece.maxHealth;
  piece.x=x;piece.z=z;piece.yaw=yawRadians;piece.baseY=baseY;piece.collider=collider;
  builtPieces.push_back(piece);
+ if(!rebuildLiveBuildingSocketOccupancy()){
+  builtPieces.pop_back();physicsWorldRemoveBuilding(collider);invalidateBuildingSpatialIndex();
+  LOGI("Building placement commit rejected: occupied foundation socket");
+  return JNI_FALSE;
+ }
  invalidateBuildingSpatialIndex();
  rebuildBuildingNetworkIds();
  LOGI("Building placement committed asynchronously id=%u type=%d support=%d pieces=%zu",
