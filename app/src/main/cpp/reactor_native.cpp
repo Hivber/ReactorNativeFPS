@@ -1589,12 +1589,26 @@ static void updateAnimals(){
      }
     }
    }
+   // Rotate to the movement heading before translating. Animal models face local -Z:
+   // rotY(yaw) therefore maps their forward axis to (-sin(yaw), -cos(yaw)).
    const float moveLength=sqrtf(moveX*moveX+moveZ*moveZ);
-   if(moveLength>0.0005f){
-    a.x+=moveX;a.z+=moveZ;
-    turnAnimalToward(a,atan2f(-moveX,-moveZ));
+   const bool hasMoveIntent=moveLength>0.0005f;
+   float desiredYaw=a.yaw;
+   if(hasMoveIntent){
+    desiredYaw=atan2f(-moveX,-moveZ);
    }else if(predatorChase&&dist>0.001f){
-    turnAnimalToward(a,atan2f(-dx,-dz));
+    // Keep a predator visually focused on the player even inside its attack standoff.
+    desiredYaw=atan2f(-dx,-dz);
+   }
+   const float turnError=animalAngleDelta(desiredYaw,a.yaw);
+   turnAnimalToward(a,desiredYaw);
+   // Do not allow sideways skating while the body is still turning.
+   // Once aligned, move along the model's actual forward axis, not the stale steering vector.
+   constexpr float MOVE_ALIGNMENT_EPSILON=0.075f;
+   if(hasMoveIntent&&std::fabs(turnError)<=MOVE_ALIGNMENT_EPSILON){
+    const float speed=moveLength;
+    a.x+=-sinf(a.yaw)*speed;
+    a.z+=-cosf(a.yaw)*speed;
    }
    a.x=std::max(-96.f,std::min(96.f,a.x));a.z=std::max(-96.f,std::min(96.f,a.z));
   }
