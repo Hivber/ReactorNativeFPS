@@ -35,6 +35,21 @@ bool footprintOverlap(const Piece&a,const Piece&b){
     for(const auto v:bb)if(!overlapAxis(a,b,v))return false;
     return true;
 }
+bool legalWallCornerJoint(const Piece&a,const Piece&b){
+    if(a.kind!=PieceKind::Wall||b.kind!=PieceKind::Wall||
+       !near(a.transform.y,b.transform.y,0.055f))return false;
+    const float ac=std::cos(a.transform.yaw),as=std::sin(a.transform.yaw);
+    const float bc=std::cos(b.transform.yaw),bs=std::sin(b.transform.yaw);
+    for(int ea=-1;ea<=1;ea+=2)for(int eb=-1;eb<=1;eb+=2){
+        const float ax=a.transform.x+ea*1.5f*ac,az=a.transform.z+ea*1.5f*as;
+        const float bx=b.transform.x+eb*1.5f*bc,bz=b.transform.z+eb*1.5f*bs;
+        if((ax-bx)*(ax-bx)+(az-bz)*(az-bz)<=0.055f*0.055f)return true;
+    }
+    return false;
+}
+bool piecesOverlap(const Piece&a,const Piece&b){
+    return footprintOverlap(a,b)&&!legalWallCornerJoint(a,b);
+}
 bool edgeAdjacent(const Piece&a,const Piece&b){
     if(std::fabs(std::remainder(a.transform.yaw-b.transform.yaw,kPi*.5f))>kTolerance)return false;
     const float c=std::cos(a.transform.yaw),s=std::sin(a.transform.yaw);
@@ -70,7 +85,7 @@ bool validMaterial(Material m){return static_cast<std::uint8_t>(m)<=static_cast<
 bool validTransform(const Transform&t){return std::isfinite(t.x)&&std::isfinite(t.y)&&std::isfinite(t.z)&&std::isfinite(t.yaw)&&std::fabs(t.x)<100000&&std::fabs(t.y)<10000&&std::fabs(t.z)<100000;}
 const Piece* BuildingWorld::find(std::uint32_t id)const{for(const auto&p:pieces_)if(p.id==id)return &p;return nullptr;}
 bool BuildingWorld::hasSupport(const Piece&p)const{for(const auto&s:pieces_)if(supports(p,s))return true;return false;}
-bool BuildingWorld::overlaps(const Piece&p)const{for(const auto&q:pieces_)if(footprintOverlap(p,q))return true;return false;}
+bool BuildingWorld::overlaps(const Piece&p)const{for(const auto&q:pieces_)if(piecesOverlap(p,q))return true;return false;}
 void BuildingWorld::rebuildSupportLinks(){
     for(auto& p:pieces_){
         p.supports.fill(0);p.supportCount=0;
@@ -181,7 +196,7 @@ bool BuildingWorld::validate(std::string*error)const{
         if(!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth!=maximumHealth(p.material)||p.health<0||p.health>p.maxHealth)return fail("invalid health");
         for(std::size_t j=i+1;j<pieces_.size();j++){
             if(p.id==pieces_[j].id)return fail("duplicate piece id");
-            if(footprintOverlap(p,pieces_[j]))return fail("overlapping pieces");
+            if(piecesOverlap(p,pieces_[j]))return fail("overlapping pieces");
         }
         if(p.kind!=PieceKind::Foundation&&!hasSupport(p))return fail("unsupported piece");
         std::array<std::uint32_t,8> expected{};std::uint8_t expectedCount=0;
