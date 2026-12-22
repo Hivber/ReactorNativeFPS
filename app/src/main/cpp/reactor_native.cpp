@@ -529,7 +529,7 @@ static bool validatePlacementWithBuildingWorldV2(
  });
  auto convert=[](const BuiltPiece& old){
   Piece p{};p.id=old.id;p.kind=old.type==0?PieceKind::Foundation:PieceKind::Wall;
-  const int tier=std::max(0,std::min(4,old.materialTier));
+  const int tier=std::max(0,std::min(5,old.materialTier));
   p.material=static_cast<Material>(tier);
   p.transform={old.x,old.baseY,old.z,old.yaw};
   p.maxHealth=maximumHealth(p.material);
