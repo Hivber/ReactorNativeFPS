@@ -71,6 +71,14 @@ bool validTransform(const Transform&t){return std::isfinite(t.x)&&std::isfinite(
 const Piece* BuildingWorld::find(std::uint32_t id)const{for(const auto&p:pieces_)if(p.id==id)return &p;return nullptr;}
 bool BuildingWorld::hasSupport(const Piece&p)const{for(const auto&s:pieces_)if(supports(p,s))return true;return false;}
 bool BuildingWorld::overlaps(const Piece&p)const{for(const auto&q:pieces_)if(footprintOverlap(p,q))return true;return false;}
+void BuildingWorld::rebuildSupportLinks(){
+    for(auto& p:pieces_){
+        p.supports.fill(0);p.supportCount=0;
+        if(p.kind==PieceKind::Foundation)continue;
+        for(const auto& candidate:pieces_)if(supports(p,candidate)&&p.supportCount<p.supports.size())
+            p.supports[p.supportCount++]=candidate.id;
+    }
+}
 OperationResult BuildingWorld::place(const Piece&input){
     Piece p=input;
     if(!p.id||!validPieceKind(p.kind)||!validMaterial(p.material)||!validTransform(p.transform))return {RejectReason::InvalidInput,p.id};
@@ -126,6 +134,7 @@ OperationResult BuildingWorld::remove(std::uint32_t id,bool cascade){
     const auto removal=unsupportedAfterRemoving(id);
     if(removal.size()>1&&!cascade)return {RejectReason::Unsupported,id};
     pieces_.erase(std::remove_if(pieces_.begin(),pieces_.end(),[&](const Piece&p){return std::find(removal.begin(),removal.end(),p.id)!=removal.end();}),pieces_.end());
+    rebuildSupportLinks();
     return {RejectReason::None,id};
 }
 OperationResult BuildingWorld::upgrade(std::uint32_t id,Material m,std::uint32_t actor){
@@ -155,6 +164,7 @@ DamageResult BuildingWorld::damage(std::uint32_t id,DamageKind kind,float amount
         pieces_.erase(std::remove_if(pieces_.begin(),pieces_.end(),[&](const Piece&p){
             return std::find(removal.begin(),removal.end(),p.id)!=removal.end();
         }),pieces_.end());
+        rebuildSupportLinks();
         return {{RejectReason::None,id},applied,true};
     }
     return {{RejectReason::None,id},applied,false};
