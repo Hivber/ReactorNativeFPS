@@ -1450,6 +1450,40 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 + (d + (e - d) * fx) * fz;
     }
 
+    // Decode terrain maps directly from the APK at a bounded 1K working resolution.
+    // This avoids retaining 25 MB+ source PNG byte arrays and embedding multi-4K images
+    // in a temporary GLB, which previously caused a single ~75 MiB allocation at startup.
+    private byte[] readTerrainTexture(String path) throws Exception {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream input = activity.getAssets().open(path)) {
+            BitmapFactory.decodeStream(input, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new IllegalStateException("地表贴图无法读取尺寸：" + path);
+        }
+        int sample = 1;
+        while (Math.max(bounds.outWidth / sample, bounds.outHeight / sample) > 1024) {
+            sample <<= 1;
+        }
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = sample;
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        Bitmap bitmap;
+        try (InputStream input = activity.getAssets().open(path)) {
+            bitmap = BitmapFactory.decodeStream(input, null, options);
+        }
+        if (bitmap == null) throw new IllegalStateException("地表贴图解码失败：" + path);
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                throw new IllegalStateException("地表贴图压缩失败：" + path);
+            }
+            return output.toByteArray();
+        } finally {
+            bitmap.recycle();
+        }
+    }
+
     private byte[] buildTerrainGlb(float[] vertices, int[] indices) throws Exception {
         if (vertices.length % 6 != 0) throw new IllegalArgumentException("地形顶点数据长度错误");
         int vertexCount = vertices.length / 6;
@@ -1463,12 +1497,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         // Use rocky_terrain_02 as the replacement default terrain material in the Filament GLB.
         // Preserve the existing terrain mesh, indices, and collision data; add subtle vertex-scale macro variation.
-        byte[][] images = new byte[4][];
-        images[0] = readAsset("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png");
-        images[1] = readAsset("environment/terrain/rocky_terrain_02/rocky_terrain_02_nor_gl_2k.png");
-        // Poly Haven ARM packing: R=AO, G=roughness, B=metallic. Reuse it for both glTF slots.
-        images[2] = readAsset("environment/terrain/rocky_terrain_02/rocky_terrain_02_arm_2k.png");
-        images[3] = images[2];
+        // Keep only three 1K maps. The ARM image supplies AO (R), roughness (G),
+        // and metallic (B), so the same glTF texture is referenced by both slots.
+        byte[][] images = new byte[3][];
+        images[0] = readTerrainTexture("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png");
+        images[1] = readTerrainTexture("environment/terrain/rocky_terrain_02/rocky_terrain_02_nor_gl_2k.png");
+        images[2] = readTerrainTexture("environment/terrain/rocky_terrain_02/rocky_terrain_02_arm_2k.png");
         for (int i = 0; i < images.length; i++) {
             if (images[i] == null || images[i].length < 24
                     || (images[i][0] & 255) != 0x89 || images[i][1] != 0x50
@@ -1547,7 +1581,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 + "\"images\":[" + imageJson + "],"
                 + "\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987,\"wrapS\":10497,\"wrapT\":10497}],"
                 + "\"textures\":[" + textures + "],"
-                + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicRoughnessTexture\":{\"index\":2},\"metallicFactor\":0.0,\"roughnessFactor\":1.0},\"normalTexture\":{\"index\":1},\"occlusionTexture\":{\"index\":3}}],"
+                + "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0},\"metallicRoughnessTexture\":{\"index\":2},\"metallicFactor\":0.0,\"roughnessFactor\":1.0},\"normalTexture\":{\"index\":1},\"occlusionTexture\":{\"index\":2}}],"
                 + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"COLOR_0\":3},\"indices\":4,\"material\":0}]}],"
                 + "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
         byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
