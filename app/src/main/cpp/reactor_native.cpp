@@ -856,11 +856,24 @@ static void tryInteractTarget(){
  int acceptedLoot=0;
  switch(prop.modelIndex){
   case 1: reserveAmmo=std::min(240,reserveAmmo+30);hudReserve.store(reserveAmmo);acceptedLoot=30;break;
-  case 2: acceptedLoot+=addInventoryItem(ITEM_IRON_ORE,2);acceptedLoot+=addInventoryItem(ITEM_COAL,2);acceptedLoot+=addInventoryItem(ITEM_FOOD,1);acceptedLoot+=addInventoryItem(ITEM_WATER,1);break;
-  case 6: acceptedLoot=addInventoryItem(ITEM_STONE,2);break;
-  case 7: acceptedLoot+=addInventoryItem(ITEM_IRON_ORE,2);acceptedLoot+=addInventoryItem(ITEM_COAL,1);acceptedLoot+=addInventoryItem(ITEM_FOOD,2);acceptedLoot+=addInventoryItem(ITEM_WATER,2);break;
-  case 17: reserveAmmo=std::min(240,reserveAmmo+30);hudReserve.store(reserveAmmo);acceptedLoot=30+addInventoryItem(ITEM_IRON_ORE,1);break;
-  case 18: reserveAmmo=std::min(240,reserveAmmo+15);hudReserve.store(reserveAmmo);acceptedLoot=15+addInventoryItem(ITEM_IRON_ORE,2)+addInventoryItem(ITEM_FOOD,1)+addInventoryItem(ITEM_WATER,1);break;
+  case 2:
+   acceptedLoot+=addInventoryItem(ITEM_IRON_ORE,2);acceptedLoot+=addInventoryItem(ITEM_COAL,2);
+   acceptedLoot+=addInventoryItem(ITEM_CANNED_FOOD,1);acceptedLoot+=addInventoryItem(ITEM_WATER,1);
+   acceptedLoot+=addInventoryItem(ITEM_BANDAGE,1);acceptedLoot+=addInventoryItem(ITEM_SCRAP_METAL,2);break;
+  case 6: acceptedLoot=addInventoryItem(ITEM_STONE,2)+addInventoryItem(ITEM_WOOD,2);break;
+  case 7:
+   acceptedLoot+=addInventoryItem(ITEM_IRON_ORE,2);acceptedLoot+=addInventoryItem(ITEM_COAL,1);
+   acceptedLoot+=addInventoryItem(ITEM_DRIED_MEAT,2);acceptedLoot+=addInventoryItem(ITEM_WATER,2);
+   acceptedLoot+=addInventoryItem(ITEM_CLOTH,2);acceptedLoot+=addInventoryItem(ITEM_ROPE,1);
+   acceptedLoot+=addInventoryItem(ITEM_GEAR,1);break;
+  case 17:
+   reserveAmmo=std::min(240,reserveAmmo+30);hudReserve.store(reserveAmmo);
+   acceptedLoot=30+addInventoryItem(ITEM_IRON_ORE,1)+addInventoryItem(ITEM_MECHANICAL_PARTS,1);break;
+  case 18:
+   reserveAmmo=std::min(240,reserveAmmo+15);hudReserve.store(reserveAmmo);
+   acceptedLoot=15+addInventoryItem(ITEM_IRON_ORE,2)+addInventoryItem(ITEM_BREAD,1);
+   acceptedLoot+=addInventoryItem(ITEM_MEDKIT,1)+addInventoryItem(ITEM_PLASTIC_CAN,1);
+   acceptedLoot+=addInventoryItem(ITEM_GLASS_SHARDS,2);break;
   default:return;
  }
  if(acceptedLoot<=0){LOGI("container remains closed: inventory full model=%d",prop.modelIndex);return;}
