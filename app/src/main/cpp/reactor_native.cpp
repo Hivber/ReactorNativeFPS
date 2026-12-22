@@ -1215,7 +1215,7 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_0
  if(!nativeStateInitialized)return nullptr;
  constexpr jsize SAVE_LENGTH=62;
  jint state[SAVE_LENGTH]{};
- state[0]=SAVE_MAGIC;state[1]=1;
+ state[0]=SAVE_MAGIC;state[1]=2;
  state[2]=playerHealth;state[3]=playerHunger;state[4]=playerThirst;
  state[5]=ammo;state[6]=reserveAmmo;state[7]=kills;state[8]=selectedTool;
  state[9]=hungerDrainTicks;state[10]=thirstDrainTicks;state[11]=survivalDamageTicks;
@@ -1231,7 +1231,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  if(!input||env->GetArrayLength(input)!=SAVE_LENGTH)return JNI_FALSE;
  jint state[SAVE_LENGTH]{};
  env->GetIntArrayRegion(input,0,SAVE_LENGTH,state);
- if(env->ExceptionCheck()||state[0]!=SAVE_MAGIC||state[1]!=1)return JNI_FALSE;
+ if(env->ExceptionCheck()||state[0]!=SAVE_MAGIC||(state[1]!=1&&state[1]!=2))return JNI_FALSE;
  playerHealth=std::max(0,std::min(100,static_cast<int>(state[2])));
  playerHunger=std::max(0,std::min(100,static_cast<int>(state[3])));
  playerThirst=std::max(0,std::min(100,static_cast<int>(state[4])));
@@ -1239,9 +1239,13 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  reserveAmmo=std::max(0,std::min(9999,static_cast<int>(state[6])));
  kills=std::max(0,static_cast<int>(state[7]));
  selectedTool=std::max(0,std::min(2,static_cast<int>(state[8])));
- hungerDrainTicks=std::max(0,std::min(2699,static_cast<int>(state[9])));
- thirstDrainTicks=std::max(0,std::min(1799,static_cast<int>(state[10])));
- survivalDamageTicks=std::max(0,std::min(299,static_cast<int>(state[11])));
+ // Save v1 used 45 s hunger / 30 s thirst / 5 s damage intervals.
+ // Preserve elapsed progress proportionally when migrating to v2 pacing.
+ const bool legacySave=state[1]==1;
+ hungerDrainTicks=std::max(0,std::min(legacySave?2699:17999,static_cast<int>(state[9])));
+ thirstDrainTicks=std::max(0,std::min(legacySave?1799:10799,static_cast<int>(state[10])));
+ survivalDamageTicks=std::max(0,std::min(legacySave?299:1799,static_cast<int>(state[11])));
+ if(legacySave){hungerDrainTicks=hungerDrainTicks*18000/2700;thirstDrainTicks=thirstDrainTicks*10800/1800;survivalDamageTicks=survivalDamageTicks*1800/300;}
  healthRegenDelay=std::max(0,std::min(18000,static_cast<int>(state[12])));
  healthRegenTick=std::max(0,std::min(29,static_cast<int>(state[13])));
  for(int i=0;i<INVENTORY_SLOT_COUNT;i++){
@@ -1677,8 +1681,8 @@ static void updateGameSimulation(){
  if(toolSwingCooldownTicks>0)--toolSwingCooldownTicks;
  if(toolSwingTicks>0){if(toolSwingTicks==12){if(!tryHitAnimal())tryHarvestTarget();}--toolSwingTicks;}
  if(reloadTicks>0){--reloadTicks;hudReloadTicks.store(reloadTicks);if(reloadTicks==0){int n=std::min(30-ammo,reserveAmmo);ammo+=n;reserveAmmo-=n;hudAmmo.store(ammo);hudReserve.store(reserveAmmo);}}if(enemyAttackCooldown>0)enemyAttackCooldown--;if(healthRegenDelay>0)healthRegenDelay--;
- if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0){if(++hungerDrainTicks>=2700){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=1800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}}
- if(playerHealth>0){if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)!=0){playerHealth=100;hudHealth.store(100);playerDeathElapsed=-1.0f;}else if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0&&(playerHunger==0||playerThirst==0)){if(++survivalDamageTicks>=300){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=300;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}}
+ if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0){if(++hungerDrainTicks>=18000){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=10800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}}
+ if(playerHealth>0){if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)!=0){playerHealth=100;hudHealth.store(100);playerDeathElapsed=-1.0f;}else if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0&&(playerHunger==0||playerThirst==0)){if(++survivalDamageTicks>=1800){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=1800;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}}
  updateAnimals();updateCheatDrops();updateRocketProjectiles();
  if(fireHeld&&pistolSelected&&cooldown==0&&reloadTicks==0)shoot();
  animClock+=1.0f/60.0f;
