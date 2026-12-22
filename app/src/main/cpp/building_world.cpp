@@ -123,7 +123,13 @@ DamageResult BuildingWorld::damage(std::uint32_t id,DamageKind kind,float amount
     if(kind==DamageKind::Firearm)amount*=it->material==Material::Thatch?1.0f:0.15f;
     if(kind==DamageKind::Explosive&&it->material==Material::Armored)amount*=0.35f;
     const float applied=std::min(it->health,amount);it->health-=applied;
-    if(it->health<=0){pieces_.erase(it);return {{RejectReason::None,id},applied,true};}
+    if(it->health<=0){
+        const auto removal=unsupportedAfterRemoving(id);
+        pieces_.erase(std::remove_if(pieces_.begin(),pieces_.end(),[&](const Piece&p){
+            return std::find(removal.begin(),removal.end(),p.id)!=removal.end();
+        }),pieces_.end());
+        return {{RejectReason::None,id},applied,true};
+    }
     return {{RejectReason::None,id},applied,false};
 }
 void BuildingWorld::clear(){pieces_.clear();}
