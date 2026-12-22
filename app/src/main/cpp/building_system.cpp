@@ -34,8 +34,9 @@ bool resolveFoundationSocket(const Transform& foundation,float targetX,float tar
  const float c=std::cos(foundation.yawRadians),s=std::sin(foundation.yawRadians);
  const float dx=targetX-foundation.x,dz=targetZ-foundation.z;
  const float lx=dx*c+dz*s,lz=-dx*s+dz*c;
- int side=(std::fabs(lx)>std::fabs(lz))?(lx>=0?1:3):(lz>=0?0:2);
- side=(side+(quarterTurns%4)+4)%4;
+ // Select the edge facing the target position. Rotation changes the
+ // square foundation's orientation, not which edge the player aimed at.
+ const int side=(std::fabs(lx)>std::fabs(lz))?(lx>=0?1:3):(lz>=0?0:2);
  float ox=0,oz=0;
  if(side==0)oz=three;else if(side==1)ox=three;else if(side==2)oz=-three;else ox=-three;
  out->x=foundation.x+ox*c-oz*s;out->z=foundation.z+ox*s+oz*c;
