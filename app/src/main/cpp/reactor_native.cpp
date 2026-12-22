@@ -1536,8 +1536,16 @@ static void updateAnimals(){
    const bool passive=a.species<=1;
    const float territoryRadius=a.species==3?10.f:(a.species==2?14.f:12.f);
    const bool returning=homeDist>territoryRadius;
-   const bool flee=!returning&&passive&&(dist<10.f||(a.provoked&&dist<18.f));
-   const bool predatorChase=!returning&&!passive&&((a.species==2&&dist<8.f)||(a.species==3&&dist<6.f));
+   // Hysteresis keeps an animal from rapidly switching between calm and alert
+   // when the player stands exactly on a perception boundary.
+   const bool wasFleeing=a.state==1;
+   const bool wasChasing=a.state==2;
+   const float fleeEnter=a.provoked?18.f:10.f;
+   const float fleeExit=a.provoked?21.f:12.f;
+   const bool flee=!returning&&passive&&(dist<(wasFleeing?fleeExit:fleeEnter));
+   const float chaseEnter=a.species==2?8.f:6.f;
+   const float chaseExit=chaseEnter+2.f;
+   const bool predatorChase=!returning&&!passive&&(dist<(wasChasing?chaseExit:chaseEnter));
    float moveX=0.f,moveZ=0.f;
    if(returning){
     a.state=0;a.animationSpeed=1.0f;
@@ -1589,6 +1597,40 @@ static void updateAnimals(){
      }
     }
    }
+   // Local separation steering prevents animals from occupying the same space.
+   // It is deliberately local (O(n^2) over the small, capped animal population).
+   float separationX=0.f,separationZ=0.f;
+   for(size_t j=0;j<animals.size();++j){
+    if(i==j)continue;
+    const AnimalEntity& other=animals[j];
+    const float sx=a.x-other.x,sz=a.z-other.z;
+    const float d2=sx*sx+sz*sz;
+    constexpr float SEPARATION_RADIUS=1.65f;
+    if(d2>0.0004f&&d2<SEPARATION_RADIUS*SEPARATION_RADIUS){
+     const float d=sqrtf(d2);
+     const float weight=(SEPARATION_RADIUS-d)/SEPARATION_RADIUS;
+     separationX+=(sx/d)*weight;
+     separationZ+=(sz/d)*weight;
+    }
+   }
+   const float separationLength=sqrtf(separationX*separationX+separationZ*separationZ);
+   if(separationLength>0.001f){
+    separationX/=separationLength;separationZ/=separationLength;
+    const float intendedLength=sqrtf(moveX*moveX+moveZ*moveZ);
+    if(intendedLength>0.0005f){
+     // Blend avoidance with the current goal so animals still pursue/flee coherently.
+     moveX=moveX*0.72f+separationX*intendedLength*0.28f;
+     moveZ=moveZ*0.72f+separationZ*intendedLength*0.28f;
+    }else if(separationLength>0.35f){
+     moveX=separationX*0.022f;moveZ=separationZ*0.022f;
+    }
+   }
+   // Soft world-edge steering avoids repeatedly pressing against the map boundary.
+   constexpr float WORLD_LIMIT=96.f,EDGE_STEER_START=5.f;
+   if(a.x>WORLD_LIMIT-EDGE_STEER_START)moveX-=0.035f*((a.x-(WORLD_LIMIT-EDGE_STEER_START))/EDGE_STEER_START);
+   else if(a.x< -WORLD_LIMIT+EDGE_STEER_START)moveX+=0.035f*(((-WORLD_LIMIT+EDGE_STEER_START)-a.x)/EDGE_STEER_START);
+   if(a.z>WORLD_LIMIT-EDGE_STEER_START)moveZ-=0.035f*((a.z-(WORLD_LIMIT-EDGE_STEER_START))/EDGE_STEER_START);
+   else if(a.z< -WORLD_LIMIT+EDGE_STEER_START)moveZ+=0.035f*(((-WORLD_LIMIT+EDGE_STEER_START)-a.z)/EDGE_STEER_START);
    // Rotate to the movement heading before translating. Animal models face local -Z:
    // rotY(yaw) therefore maps their forward axis to (-sin(yaw), -cos(yaw)).
    const float moveLength=sqrtf(moveX*moveX+moveZ*moveZ);
