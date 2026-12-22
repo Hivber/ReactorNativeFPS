@@ -120,7 +120,7 @@ public final class MainActivity extends Activity {
  static void filamentDrawCheatConsole(int w,int h,boolean open){GameRenderer.nativeDrawCheatConsole(w,h,open);}
  static void filamentSetCheatConsoleFontAtlas(Bitmap atlas){GameRenderer.nativeSetCheatConsoleFontAtlas(atlas);}
  static int filamentHitCheatConsole(float x,float y,int w,int h){return GameRenderer.nativeHitCheatConsole(x,y,w,h);}
- boolean isManagementOpen(){return hud!=null&&hud.managementOpen;}
+ boolean isManagementOpen(){return cheatConsoleOpen;}
  static void filamentReleaseTouches(){GameRenderer.nativeReleaseTouches();}
 
  private final class LoadingView extends View {
@@ -151,6 +151,7 @@ public final class MainActivity extends Activity {
   int[] hudStats(){return renderer.hudStats();}
   void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
  }
+ private volatile boolean cheatConsoleOpen=false;
  private final class HudView extends View {
   private float compassSmoothedHeading=0f;
   private boolean compassHeadingInitialized=false;
@@ -572,7 +573,7 @@ public final class MainActivity extends Activity {
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
-    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else if(control==13){buildingMode=!buildingMode;selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==14||control==15){selectedBuildType=control==14?0:1;game.setBuildingPreviewType(selectedBuildType);invalidate();}else if(control==16){if(selectedBuildType>=0)game.rotateBuilding();}else if(control==17){if(selectedBuildType>=0)game.placeBuilding(selectedBuildType);}else if(control==18){selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==19){managementOpen=!managementOpen;invalidate();}else if(control>=20&&control<=29){switch(control){case 20:freeBuildCheat=!freeBuildCheat;break;case 21:godModeCheat=!godModeCheat;break;case 22:freezeSurvivalCheat=!freezeSurvivalCheat;break;case 23:infiniteAmmoCheat=!infiniteAmmoCheat;break;case 24:noRecoilCheat=!noRecoilCheat;break;case 25:noSpreadCheat=!noSpreadCheat;break;case 26:damageBoostCheat=!damageBoostCheat;break;case 27:rapidFireCheat=!rapidFireCheat;break;case 28:speedBoostCheat=!speedBoostCheat;break;case 29:highJumpCheat=!highJumpCheat;break;}applyCheatFlags();invalidate();}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else if(control==13){buildingMode=!buildingMode;selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==14||control==15){selectedBuildType=control==14?0:1;game.setBuildingPreviewType(selectedBuildType);invalidate();}else if(control==16){if(selectedBuildType>=0)game.rotateBuilding();}else if(control==17){if(selectedBuildType>=0)game.placeBuilding(selectedBuildType);}else if(control==18){selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==19){managementOpen=!managementOpen;cheatConsoleOpen=managementOpen;invalidate();}else if(control>=20&&control<=29){switch(control){case 20:freeBuildCheat=!freeBuildCheat;break;case 21:godModeCheat=!godModeCheat;break;case 22:freezeSurvivalCheat=!freezeSurvivalCheat;break;case 23:infiniteAmmoCheat=!infiniteAmmoCheat;break;case 24:noRecoilCheat=!noRecoilCheat;break;case 25:noSpreadCheat=!noSpreadCheat;break;case 26:damageBoostCheat=!damageBoostCheat;break;case 27:rapidFireCheat=!rapidFireCheat;break;case 28:speedBoostCheat=!speedBoostCheat;break;case 29:highJumpCheat=!highJumpCheat;break;}applyCheatFlags();invalidate();}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
     invalidate();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
