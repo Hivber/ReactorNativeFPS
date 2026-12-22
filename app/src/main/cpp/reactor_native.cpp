@@ -463,18 +463,22 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
  if(type<0||type>1){candidate.reason=8;return candidate;}
  if(playerHealth<=0||!physicsWorldReady()){candidate.reason=7;return candidate;}
  if(type==0){
-  const BuiltPiece* support=nullptr;V3 foundationHit{};float nearest=8.0f;
+  const BuiltPiece* support=nullptr;float nearest=8.0f;
   for(const std::size_t pieceIndex:nearbyPieces){
    const auto& piece=builtPieces[pieceIndex];
    if(piece.type!=0)continue;
    V3 point{};float distance=0.0f;
    if(raycastFoundation(piece,origin,direction,8.0f,&point,&distance)&&distance<nearest){
-    support=&piece;foundationHit=point;nearest=distance;
+    support=&piece;nearest=distance;
    }
   }
   if(support){
    FoundationSocket socket{};
-   if(!resolveFoundationSocket({support->x,support->z,support->yaw},foundationHit.x,foundationHit.z,
+   // When the ray hits a foundation, use the builder's horizontal position
+   // to choose the approached edge. The hit point is commonly near the
+   // center of the top face and can otherwise select the same edge from
+   // every approach direction.
+   if(!resolveFoundationSocket({support->x,support->z,support->yaw},origin.x,origin.z,
        static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f)),&socket))candidate.reason=5;
    else{candidate.transform={socket.x,socket.z,socket.yawRadians};candidate.baseY=support->baseY;candidate.supportId=support->id;}
   }else{
