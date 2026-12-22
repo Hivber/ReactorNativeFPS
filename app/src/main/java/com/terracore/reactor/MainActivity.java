@@ -399,8 +399,8 @@ public final class MainActivity extends Activity {
     inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,selected?0xffb4d0b9:0x667d8b82,true);
     int item=inventorySlotData[i*2],count=inventorySlotData[i*2+1];
     if(item>0&&count>0){
-     String[] modelItemNames={"油桶","弹药箱","宝箱","苹果","鸡","郊狼","鸽子","北极熊","M1911"};String itemName=item>=100&&item<109?modelItemNames[item-100]:item==1?"石头":item==2?"铁矿":item==3?"煤炭":item==4?"食物":item==5?"饮水":item==6?"木材":"未知";
-     int glyph=item>=100?5:item==1?0:item==2?1:item==3?2:item==4?4:item==5?3:5;
+     String itemName=InventoryItemCatalog.name(item);
+     int glyph=InventoryItemCatalog.iconIndex(item);
      drawItemGlyph(c,x+cellW*.5f,y+cellH*.43f,Math.min(cellW,cellH)*.48f,glyph);
      inventoryText(c,itemName,x+cellW*.5f,y+cellH*.79f,h*.0155f,0xffd5dfd8,false,Paint.Align.CENTER);
      inventoryText(c,String.valueOf(count),x+cellW*.91f,y+cellH*.94f,h*.016f,0xfff0d49b,true,Paint.Align.RIGHT);
@@ -417,7 +417,7 @@ public final class MainActivity extends Activity {
    }
    int selectedItem=selectedInventorySlot>=0?inventorySlotData[selectedInventorySlot*2]:0;
    int selectedCount=selectedInventorySlot>=0?inventorySlotData[selectedInventorySlot*2+1]:0;
-   String[] modelItemNames={"油桶","弹药箱","宝箱","苹果","鸡","郊狼","鸽子","北极熊","M1911"};String selectedName=selectedItem>=100&&selectedItem<109?modelItemNames[selectedItem-100]:selectedItem==1?"石头":selectedItem==2?"铁矿":selectedItem==3?"煤炭":selectedItem==4?"食物":selectedItem==5?"饮水":selectedItem==6?"木材":"空槽位";
+   String selectedName=InventoryItemCatalog.name(selectedItem);
    inventoryText(c,selectedInventorySlot>=0?selectedName+"  ×"+selectedCount:"点击选择物品，再点击目标格移动或合并",invL,b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
   }
   private void handleInventoryTap(float x,float y){
@@ -449,7 +449,7 @@ public final class MainActivity extends Activity {
      boolean queued=MainActivity.filamentQueueInventoryMove(selectedInventorySlot,slot);
      if(queued)android.widget.Toast.makeText(getContext(),"物品移动请求已提交",android.widget.Toast.LENGTH_SHORT).show();
      selectedInventorySlot=-1;
-    }else if(item==4||item==5){
+    }else if(InventoryItemCatalog.isUsable(item)){
      boolean used=MainActivity.filamentUseItem(item);
      if(used)selectedInventorySlot=-1;
     }else selectedInventorySlot=selectedInventorySlot==slot?-1:slot;
