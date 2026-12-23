@@ -221,6 +221,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private boolean resumed;
     private boolean weaponVisible = true;
     private int muzzleLightEntity;
+    private final float[] muzzleLightTransform = new float[16];
     private int lastShotEvent;
     private long lastBulletDecalShotEvent = -1L;
     private Material bulletDecalMaterial;
@@ -1419,6 +1420,22 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
+        private void updateMuzzleLightTransform() {
+        if (rifleInstance == null || muzzleLightEntity == 0) return;
+        MainActivity.filamentWeaponTransformInto(weaponTransformBuffer);
+        if (weaponTransformBuffer.length != 16) return;
+        final float mx = .683f, my = .594f, mz = .002f;
+        float[] m = weaponTransformBuffer;
+        float x = m[0] * mx + m[4] * my + m[8] * mz + m[12];
+        float y = m[1] * mx + m[5] * my + m[9] * mz + m[13];
+        float z = m[2] * mx + m[6] * my + m[10] * mz + m[14];
+        for (int i = 0; i < 16; i++) muzzleLightTransform[i] = 0.0f;
+        muzzleLightTransform[0] = muzzleLightTransform[5] = muzzleLightTransform[10] = muzzleLightTransform[15] = 1.0f;
+        muzzleLightTransform[12] = x; muzzleLightTransform[13] = y; muzzleLightTransform[14] = z;
+        int transform = engine.getTransformManager().getInstance(muzzleLightEntity);
+        if (transform != 0) engine.getTransformManager().setTransform(transform, muzzleLightTransform);
+    }
+
     private void setWeaponTransform(float ignoredRecoil) {
         if (weaponInstance == null) return;
         MainActivity.filamentWeaponTransformInto(weaponTransformBuffer);
@@ -2000,7 +2017,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         updateBuildingPreview();
         syncAnimalEntities(deltaSeconds);
         syncSelectedStoneTool();
-        if (selectedStoneTool == 2) setWeaponTransform(0.0f);
+        if (selectedStoneTool == 2) {
+            setWeaponTransform(0.0f);
+            updateMuzzleLightTransform();
+        }
         updateStoneToolSwingAnimation(frameTimeNanos);
         if (lastTargetPollNanos == 0L || frameTimeNanos - lastTargetPollNanos >= 100_000_000L) {
             lastTargetPollNanos = frameTimeNanos;
