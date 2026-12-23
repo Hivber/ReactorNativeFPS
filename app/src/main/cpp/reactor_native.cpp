@@ -175,6 +175,7 @@ static constexpr CraftRecipe kCraftRecipes[] = {
  {ITEM_CLOTH,4,ITEM_SCRAP_METAL,2,ITEM_MECHANICAL_PARTS,1,ITEM_MEDKIT,1},
  {ITEM_CLOTH,2,0,0,0,0,ITEM_ROPE,1}
 };
+static void syncInventoryCounters();
 static bool craftInventoryRecipe(int recipeId){
  if(recipeId<1||recipeId>static_cast<int>(sizeof(kCraftRecipes)/sizeof(kCraftRecipes[0])))return false;
  const CraftRecipe& r=kCraftRecipes[recipeId-1];
