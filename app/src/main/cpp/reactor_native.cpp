@@ -1093,7 +1093,7 @@ static void generateWorldProps(uint64_t seed){
 }
 static void drawWorldProps(M4 vp,V3 eye){
  const float viewPos[3]={eye.x,eye.y,eye.z};
- for(auto& prop:worldProps){
+ for(const auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
   float dx=prop.x-eye.x,dz=prop.z-eye.z;
   constexpr float maxDistance=100.0f;
@@ -1623,7 +1623,7 @@ static void rebuildJoltWorld(){
   return;
  }
  int bodyCount=0;
- for(const auto& prop:worldProps){
+ for(auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];
   if(!info.ready||prop.modelIndex==9||prop.modelIndex==10)continue;
   const float s=info.baseScale*prop.scale;
