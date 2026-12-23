@@ -294,6 +294,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private long frameCpuNanosMax;
     private long worldSyncNanosTotal;
     private long worldSyncNanosMax;
+    private long worldPropsSyncNanosTotal, worldPropsSyncNanosMax;
+    private long buildingSyncNanosTotal, buildingSyncNanosMax;
+    private long animalSyncNanosTotal, animalSyncNanosMax;
+    private long playerSyncNanosTotal, playerSyncNanosMax;
     private long submittedIntervalNanosTotal;
     private long submittedIntervalNanosMax;
     private long lastSubmittedFrameTimeNanos;
@@ -358,14 +362,23 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                             ? worldSyncNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
                     double averageSubmittedIntervalMs = submittedIntervalSamples > 0
                             ? submittedIntervalNanosTotal / (double) submittedIntervalSamples / 1_000_000.0 : 0.0;
+                    double averagePropsSyncMs = frameStatsFrames > 0 ? worldPropsSyncNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
+                    double averageBuildingSyncMs = frameStatsFrames > 0 ? buildingSyncNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
+                    double averageAnimalSyncMs = frameStatsFrames > 0 ? animalSyncNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
+                    double averagePlayerSyncMs = frameStatsFrames > 0 ? playerSyncNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
                     Log.i(TAG, String.format(Locale.US,
                             "Frame pacing: %.1f FPS, submitted_interval avg/max=%.2f/%.2f ms, "
                                     + "world_sync avg/max=%.3f/%.3f ms, CPU callback avg/max=%.2f/%.2f ms, "
+                                    + "sync phases props=%.3f/%.3f building=%.3f/%.3f animals=%.3f/%.3f player=%.3f/%.3f ms, "
                                     + "tree cull avg/max=%.3f/%.3f ms, trees visible=%d/%d, "
                                     + "scene visibility transitions=%d, skipped vsync=%d",
                             measuredFps, averageSubmittedIntervalMs, submittedIntervalNanosMax / 1_000_000.0,
                             averageWorldSyncMs, worldSyncNanosMax / 1_000_000.0,
                             averageCpuMs, frameCpuNanosMax / 1_000_000.0,
+                            averagePropsSyncMs, worldPropsSyncNanosMax / 1_000_000.0,
+                            averageBuildingSyncMs, buildingSyncNanosMax / 1_000_000.0,
+                            averageAnimalSyncMs, animalSyncNanosMax / 1_000_000.0,
+                            averagePlayerSyncMs, playerSyncNanosMax / 1_000_000.0,
                             averageTreeCullMs, treeCullNanosMax / 1_000_000.0,
                             lastVisibleTreeCount, lastTotalTreeCount, treeCullTransitionsTotal,
                             skippedVsyncCallbacks));
@@ -377,6 +390,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     frameCpuNanosMax = 0L;
                     worldSyncNanosTotal = 0L;
                     worldSyncNanosMax = 0L;
+                    worldPropsSyncNanosTotal = worldPropsSyncNanosMax = 0L;
+                    buildingSyncNanosTotal = buildingSyncNanosMax = 0L;
+                    animalSyncNanosTotal = animalSyncNanosMax = 0L;
+                    playerSyncNanosTotal = playerSyncNanosMax = 0L;
                     submittedIntervalNanosTotal = 0L;
                     submittedIntervalNanosMax = 0L;
                     submittedIntervalSamples = 0;
@@ -2260,14 +2277,21 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 (frameTimeNanos - lastSuccessfulRenderFrameNanos) / 1_000_000_000.0f));
         lastSuccessfulRenderFrameNanos = frameTimeNanos;
         long worldSyncStartNanos=System.nanoTime();
+        long phaseStartNanos = worldSyncStartNanos;
         syncBulletDecals(MainActivity.filamentShotEventCount()
                 + MainActivity.filamentPickupEventCount()
                 + MainActivity.filamentToolSwingEventCount()
                 + MainActivity.filamentImpactAudioState());
         syncCollectedWorldProps();
+        long propsPhaseNanos = System.nanoTime() - phaseStartNanos;
+        phaseStartNanos = System.nanoTime();
         syncBuildingEntities(frameTimeNanos);
         updateBuildingPreview();
+        long buildingPhaseNanos = System.nanoTime() - phaseStartNanos;
+        phaseStartNanos = System.nanoTime();
         syncAnimalEntities(renderDeltaSeconds);
+        long animalPhaseNanos = System.nanoTime() - phaseStartNanos;
+        phaseStartNanos = System.nanoTime();
         syncSelectedStoneTool();
         if (selectedStoneTool == 2) {
             setWeaponTransform(0.0f);
@@ -2302,7 +2326,16 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 lastProjectionAspect = projectionAspect;
             }
         }
+        long playerPhaseNanos = System.nanoTime() - phaseStartNanos;
         lastWorldSyncPhaseNanos = System.nanoTime() - worldSyncStartNanos;
+        worldPropsSyncNanosTotal += propsPhaseNanos;
+        worldPropsSyncNanosMax = Math.max(worldPropsSyncNanosMax, propsPhaseNanos);
+        buildingSyncNanosTotal += buildingPhaseNanos;
+        buildingSyncNanosMax = Math.max(buildingSyncNanosMax, buildingPhaseNanos);
+        animalSyncNanosTotal += animalPhaseNanos;
+        animalSyncNanosMax = Math.max(animalSyncNanosMax, animalPhaseNanos);
+        playerSyncNanosTotal += playerPhaseNanos;
+        playerSyncNanosMax = Math.max(playerSyncNanosMax, playerPhaseNanos);
         long visibilityStartNanos = System.nanoTime();
         updateWorldPropVisibility(state);
         updateBuildingVisibility(state, frameTimeNanos);
