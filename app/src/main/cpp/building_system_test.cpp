@@ -9,14 +9,14 @@ bool height(float x,float,float*out){if(!out)return false;if(mode==Mode::Flat)*o
 int main(){
  const PieceSpec&w=pieceSpec(PieceType::Wall);assert(std::fabs(w.length-3)<1e-5f&&std::fabs(w.height-3)<1e-5f&&std::fabs(w.depth-.30f)<1e-5f);
  Transform t{0,0,0};mode=Mode::Flat;auto flat=validateTerrain(PieceType::Wall,t,0.0f,height);assert(flat.code==PlacementCode::Valid&&flat.sampleCount==15);
- mode=Mode::Slope;auto slope=validateTerrain(PieceType::Wall,t,0.0f,height);assert(slope.code==PlacementCode::Valid&&slope.sampleCount==15);
- mode=Mode::Step;auto step=validateTerrain(PieceType::Wall,t,0.0f,height);assert(step.code==PlacementCode::Valid&&step.sampleCount==15);
+ mode=Mode::Slope;auto slope=validateTerrain(PieceType::Wall,t,0.0f,height);assert(slope.code==PlacementCode::Valid&&slope.sampleCount==15&&slope.maxSlopeDegrees>11.0f&&slope.maxSlopeDegrees<12.0f);
+ mode=Mode::Step;auto step=validateTerrain(PieceType::Wall,t,0.0f,height);assert(step.code==PlacementCode::TerrainTooSteep&&step.sampleCount==15&&step.maxSlopeDegrees>12.0f);
  auto steppedFoundation=validateTerrain(PieceType::Foundation,t,0.0f,height);
- assert(steppedFoundation.code==PlacementCode::Valid&&std::fabs(steppedFoundation.maxHeight-0.5f)<1e-5f);
+ assert(steppedFoundation.code==PlacementCode::TerrainTooSteep&&std::fabs(steppedFoundation.maxHeight-0.5f)<1e-5f);
  mode=Mode::Flat;
  auto floating=validateTerrain(PieceType::Foundation,t,1.0f,height);assert(floating.code==PlacementCode::MissingSupport);
  auto buried=validateTerrain(PieceType::Foundation,t,-1.0f,height);assert(buried.code==PlacementCode::MissingSupport);
- mode=Mode::SevereSlope;auto steep=validateTerrain(PieceType::Foundation,t,0.0f,height);assert(steep.code==PlacementCode::TerrainTooUneven);
+ mode=Mode::SevereSlope;auto steep=validateTerrain(PieceType::Foundation,t,0.0f,height);assert(steep.code==PlacementCode::TerrainTooSteep&&steep.maxSlopeDegrees>12.0f);
  mode=Mode::Flat;auto highFloating=validateTerrain(PieceType::Foundation,t,0.8f,height);assert(highFloating.code==PlacementCode::MissingSupport);
  Footprint a{0,0,1.5f,.15f,0},touch{0,.30f,1.5f,.15f,0},gap{0,.36f,1.5f,.15f,0};
  // Regression: a 4x4 foundation grid must connect as one building network,
