@@ -1441,7 +1441,16 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 final float maxDistance = 100.0f;
                 worldPropCullData.put(propId, new float[]{props[i + 2], props[i + 4], radius, maxDistance});
                 worldPropVisible.put(propId, true);
-                nonTreeWorldPropEntities.put(propId, instanceEntities);
+                if (isTreePropIndex(model)) {
+                    // Trees share a conservative 24 m broad-phase cell, then retain
+                    // the exact per-tree 100 m distance test in updateWorldPropVisibility.
+                    long cellKey = treeCellKey(props[i + 2], props[i + 4]);
+                    TreeCullCell cell = treeCullCells.computeIfAbsent(cellKey, key -> new TreeCullCell());
+                    cell.add(propId, instanceEntities, props[i + 2], props[i + 4], radius);
+                    treePropCellKeys.put(propId, cellKey);
+                } else {
+                    nonTreeWorldPropEntities.put(propId, instanceEntities);
+                }
             }
             if (!instanceEntitySets.isEmpty()) {
                 pendingResourceAssets.add(asset);
