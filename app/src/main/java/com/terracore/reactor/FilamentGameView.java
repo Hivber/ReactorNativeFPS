@@ -232,7 +232,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int muzzleLightEntity;
     private final float[] muzzleLightTransform = new float[16];
     private int lastShotEvent;
-    private long lastBulletDecalShotEvent = -1L;
+    private int lastBulletMarkRevision = -1;
     private Material bulletDecalMaterial;
     private MaterialInstance bulletDecalMaterialInstance;
     private Texture bulletDecalTexture;
@@ -1145,10 +1145,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         bulletDecals.clear();
     }
 
-    private void syncBulletDecals(long shotEvents) {
-        if (shotEvents == lastBulletDecalShotEvent) return;
-        lastBulletDecalShotEvent = shotEvents;
+    private void syncBulletDecals() {
+        int revision = MainActivity.filamentBulletMarkRevision();
+        if (revision == lastBulletMarkRevision) return;
         if (bulletDecalMaterialInstance == null || bulletDecalTexture == null) return;
+        lastBulletMarkRevision = revision;
         float[] marks = MainActivity.filamentBulletMarks();
         clearBulletDecals();
         if (marks == null) return;
@@ -2292,10 +2293,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         lastSuccessfulRenderFrameNanos = frameTimeNanos;
         long worldSyncStartNanos=System.nanoTime();
         long phaseStartNanos = worldSyncStartNanos;
-        syncBulletDecals(MainActivity.filamentShotEventCount()
-                + MainActivity.filamentPickupEventCount()
-                + MainActivity.filamentToolSwingEventCount()
-                + MainActivity.filamentImpactAudioState());
+        syncBulletDecals();
         syncCollectedWorldProps();
         long propsPhaseNanos = System.nanoTime() - phaseStartNanos;
         phaseStartNanos = System.nanoTime();
