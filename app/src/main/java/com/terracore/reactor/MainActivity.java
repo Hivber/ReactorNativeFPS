@@ -283,7 +283,7 @@ public final class MainActivity extends Activity {
    if(circleHit(x,y,w*.91f,h*.855f,r*1.00f))return 3;
    if(circleHit(x,y,w*.81f,h*.90f,r*.98f))return 4;
    if(circleHit(x,y,w*.70f,h*.90f,r*.98f))return 5;
-   if(circleHit(x,y,w*.49f,h*.90f,r*.92f))return 8;
+   if(circleHit(x,y,w*.52f,h*.77f,r*.92f))return 8;
    if(isContainerTarget()){float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;if(x>=left&&x<=right&&y>=top&&y<=bottom)return 11;}
    return 0;
   }
@@ -358,7 +358,7 @@ public final class MainActivity extends Activity {
    button(c,w*.91f,h*.855f,r*.98f,3,false);
    button(c,w*.81f,h*.90f,r*.94f,4,false);
    button(c,w*.70f,h*.90f,r*.94f,5,false);
-   button(c,w*.49f,h*.90f,r*.88f,8,false);
+   button(c,w*.52f,h*.77f,r*.88f,8,false);
    button(c,w*.29f,h*.075f,r*.62f,9,false);
    // Weapon/equipment strip: centered, compact and highlighted with the signature amber selection.
    String[] weaponSlots={"AK-47","石镐","石斧"};int[] slotTools={2,0,1};
