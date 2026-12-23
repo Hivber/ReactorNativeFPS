@@ -182,7 +182,7 @@ static bool moveInventorySlots(int from,int to,int amount=-1){
 }
 static int selectedTool=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};
 static std::atomic<int> pendingConsumableUses[21]{};
-static std::atomic<int> stoneImpactEvents{0},woodImpactEvents{0},buildingImpactEvents{0},lastBuildingImpactTier{2};static bool pistolSelected=false;static std::atomic<int> pendingFoodUses{0},pendingWaterUses{0},pendingAmmoCrafts{0};static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;static int toolSwingTicks=0,toolSwingCooldownTicks=0;static std::atomic<int> toolSwingEvents{0};
+static std::atomic<int> stoneImpactEvents{0},woodImpactEvents{0},buildingImpactEvents{0},lastBuildingImpactTier{2};static bool firearmSelected=false;static std::atomic<int> pendingFoodUses{0},pendingWaterUses{0},pendingAmmoCrafts{0};static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;static int toolSwingTicks=0,toolSwingCooldownTicks=0;static std::atomic<int> toolSwingEvents{0};
 static float simulationAccumulator=0.f;
 static std::mutex weaponTransformMutex;
 static M4 publishedWeaponTransform=ident();
@@ -221,7 +221,7 @@ static void updateRocketProjectiles();
 static void drawAnimals(M4 vp,V3 eye);
 static bool findTargetDrop(size_t& best,float& bestDistance);
 static void beginToolSwing(){
- if(pistolSelected||toolSwingTicks>0||toolSwingCooldownTicks>0)return;
+ if(firearmSelected||toolSwingTicks>0||toolSwingCooldownTicks>0)return;
  toolSwingTicks=24;
  toolSwingCooldownTicks=42;
  toolSwingEvents.fetch_add(1,std::memory_order_relaxed);
@@ -230,15 +230,17 @@ static void hudControl(int control,bool down){
  switch(control){
  case 1:
   if(down){
-   if(pistolSelected){hudFireHeld=true;fireHeld=true;for(const auto &p:touches)if(p.active&&p.mode==3)fireHeld=true;}
+   if(firearmSelected){hudFireHeld=true;fireHeld=true;for(const auto &p:touches)if(p.active&&p.mode==3)fireHeld=true;}
    else{hudFireHeld=false;fireHeld=false;beginToolSwing();}
-  }else{hudFireHeld=false;fireHeld=false;for(const auto &p:touches)if(p.active&&p.mode==3&&pistolSelected)fireHeld=true;}
+  }else{hudFireHeld=false;fireHeld=false;for(const auto &p:touches)if(p.active&&p.mode==3&&firearmSelected)fireHeld=true;}
   break;
  case 2: aimHeld=down;break;
  case 3: if(down)jumpRequested.store(true,std::memory_order_relaxed);break;
  case 4: if(down)crouched=!crouched;break;
- case 5: if(down&&pistolSelected&&ammo<30&&reserveAmmo>0&&reloadTicks==0){reloadTicks=72;reloadEvents.fetch_add(1);hudReloadTicks.store(reloadTicks);}break;
- case 6: if(down){selectedTool=(selectedTool+1)%3;pistolSelected=(selectedTool==2);if(pistolSelected){toolSwingTicks=0;}else{fireHeld=false;hudFireHeld=false;}hudSelectedTool.store(selectedTool,std::memory_order_relaxed);}break;
+ case 5: if(down&&firearmSelected&&ammo<30&&reserveAmmo>0&&reloadTicks==0){reloadTicks=72;reloadEvents.fetch_add(1);hudReloadTicks.store(reloadTicks);}break;
+ case 50: if(down){selectedTool=2;firearmSelected=true;toolSwingTicks=0;hudSelectedTool.store(selectedTool,std::memory_order_relaxed);}break;
+ case 51: if(down){selectedTool=0;firearmSelected=false;fireHeld=false;hudFireHeld=false;hudSelectedTool.store(selectedTool,std::memory_order_relaxed);}break;
+ case 52: if(down){selectedTool=1;firearmSelected=false;fireHeld=false;hudFireHeld=false;hudSelectedTool.store(selectedTool,std::memory_order_relaxed);}break;
  case 7: if(down)thirdPersonView=!thirdPersonView;break;
  case 8: if(down)tryInteractTarget();break;
  case 9: if(down&&removeInventoryItem(ITEM_FOOD,1)>0){playerHunger=std::min(100,playerHunger+35);hudHunger.store(playerHunger);healthRegenDelay=0;}break;
@@ -1131,7 +1133,7 @@ static bool raycastAnimal(V3 origin,V3 direction,size_t& best,float& bestDistanc
  return found;
 }
 static bool tryHitAnimal(){
- if(pistolSelected||playerHealth<=0)return false;
+ if(firearmSelected||playerHealth<=0)return false;
  const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
  V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
  V3 direction=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
@@ -1169,13 +1171,12 @@ static void damageBuiltPiecesInRadius(V3 center,float radius){std::lock_guard<st
 static void explodeRocket(V3 center){constexpr float radius=6.0f;const float boost=(cheatFlags.load(std::memory_order_relaxed)&CHEAT_DAMAGE_BOOST)?5.0f:1.0f;for(std::size_t i=0;i<animals.size();){AnimalEntity& a=animals[i];const float cy=landscapeHeight(a.x,a.z)+(a.species==3?.85f:(a.species==2?.55f:.32f));const float dx=a.x-center.x,dy=cy-center.y,dz=a.z-center.z;const float d=sqrtf(dx*dx+dy*dy+dz*dz);if(d>radius){++i;continue;}const float damage=150.0f*boost*(1.0f-d/radius);a.provoked=true;a.health=std::max(0.0f,a.health-damage);pushCombatEvent(a.health<=0.f?1:0,std::max(1,(int)ceilf(damage)),a.x,cy,a.z);if(a.health<=0.f){const int meat=a.species==3?3:(a.species==2?2:1);animalDrops.push_back({nextAnimalDropId++,a.x,a.z,meat});++kills;hudKills.store(kills,std::memory_order_relaxed);animals.erase(animals.begin()+static_cast<std::ptrdiff_t>(i));}else ++i;}damageBuiltPiecesInRadius(center,radius);const float playerY=landscapeHeight(px,pz)+1.0f+jumpOffset;const float pdx=px-center.x,pdy=playerY-center.y,pdz=pz-center.z;const float playerDistance=sqrtf(pdx*pdx+pdy*pdy+pdz*pdz);if(playerDistance<radius&&(cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)==0){const int damage=std::max(1,(int)ceilf(95.0f*(1.0f-playerDistance/radius)));playerHealth=std::max(0,playerHealth-damage);hudHealth.store(playerHealth,std::memory_order_relaxed);pushCombatEvent(0,damage,px,playerY,pz);}addWorldImpactMark(center,{0.f,1.f,0.f},0.f);rocketExplosions.push_back({center,0.f});}
 static void updateRocketProjectiles(){constexpr float dt=1.0f/60.0f;for(auto& e:rocketExplosions)e.age+=dt;rocketExplosions.erase(std::remove_if(rocketExplosions.begin(),rocketExplosions.end(),[](const RocketExplosion& e){return e.age>=.55f;}),rocketExplosions.end());for(std::size_t i=0;i<rocketProjectiles.size();){RocketProjectile& r=rocketProjectiles[i];r.age+=dt;r.velocity.y-=1.8f*dt;const V3 next{r.position.x+r.velocity.x*dt,r.position.y+r.velocity.y*dt,r.position.z+r.velocity.z*dt};const V3 segment{next.x-r.position.x,next.y-r.position.y,next.z-r.position.z};const float length=sqrtf(segment.x*segment.x+segment.y*segment.y+segment.z*segment.z);const V3 direction=norm(segment);V3 worldPoint{},worldNormal{},animalPoint{};const bool worldHit=raycastBulletImpact(r.position,direction,worldPoint,worldNormal);const float worldDistance=worldHit?sqrtf((worldPoint.x-r.position.x)*(worldPoint.x-r.position.x)+(worldPoint.y-r.position.y)*(worldPoint.y-r.position.y)+(worldPoint.z-r.position.z)*(worldPoint.z-r.position.z)):100000.f;size_t animalIndex=animals.size();float animalDistance=100000.f;const bool animalHit=raycastAnimal(r.position,direction,animalIndex,animalDistance,animalPoint);bool impact=false;V3 impactPoint=next;if(animalHit&&animalDistance<=length&&animalDistance<worldDistance){impact=true;impactPoint=animalPoint;}else if(worldHit&&worldDistance<=length){impact=true;impactPoint=worldPoint;}else if(r.age>=7.0f){impact=true;impactPoint=next;}if(impact){explodeRocket(impactPoint);rocketProjectiles.erase(rocketProjectiles.begin()+static_cast<std::ptrdiff_t>(i));}else{r.position=next;++i;}}}
 static void shoot(){
- if(!pistolSelected){if(cooldown>0)return;cooldown=18;tryInteractTarget();return;}
+ if(!firearmSelected){if(cooldown>0)return;cooldown=18;tryInteractTarget();return;}
  const int activeCheats=cheatFlags.load(std::memory_order_relaxed);
  if((activeCheats&CHEAT_INFINITE_AMMO)==0&&ammo<=0)return;
  if((activeCheats&CHEAT_INFINITE_AMMO)==0){ammo--;hudAmmo.store(ammo);}else{ammo=30;hudAmmo.store(ammo);}
- // M1911 is semi-automatic: use a deliberate practical trigger cadence,
- // not the weapon's theoretical mechanical cycle rate.
- cooldown=(activeCheats&CHEAT_RAPID_FIRE)?1:15;shotFlashTicks=4;
+ // AK-47 full-auto cadence: 600 rounds/minute at the 60 Hz simulation step.
+ cooldown=(activeCheats&CHEAT_RAPID_FIRE)?1:6;shotFlashTicks=4;
  const int event=shotEvents.fetch_add(1)+1;
  // The projectile leaves along the current sight line; this shot's recoil
  // is applied only after its trajectory has been sampled.
@@ -1188,9 +1189,9 @@ static void shoot(){
  const float spreadPitch=cosf(static_cast<float>(event)*78.233f)*spread;
  const V3 direction=norm({-sinf(yaw+spreadYaw)*cosf(shotPitch+spreadPitch),sinf(shotPitch+spreadPitch),-cosf(yaw+spreadYaw)*cosf(shotPitch+spreadPitch)});
  if((activeCheats&CHEAT_NO_RECOIL)==0){
-  const float cameraImpulse=aimHeld?0.014f:0.026f;
-  recoilKick=std::min(0.20f,recoilKick+cameraImpulse);
-  weaponKick=std::min(0.30f,weaponKick+0.12f);
+  const float cameraImpulse=aimHeld?0.012f:0.020f;
+  recoilKick=std::min(0.24f,recoilKick+cameraImpulse);
+  weaponKick=std::min(0.46f,weaponKick+0.075f);
  }else{recoilKick=0.0f;weaponKick=0.0f;}
  const V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
  V3 origin=playerEye;V3 shotDirection=direction;
@@ -1228,7 +1229,7 @@ static void shoot(){
  }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){nativeStateInitialized=false;nativeWorldInitialized=false;stoneImpactEvents.store(0);woodImpactEvents.store(0);buildingImpactEvents.store(0);lastBuildingImpactTier.store(2);playerDeathElapsed=-1.0f;cheatFlags.store(0,std::memory_order_relaxed);{std::lock_guard<std::mutex> lock(cheatDropsMutex);cheatDrops.clear();pendingCheatSpawns.clear();nextCheatDropId=1;}rocketProjectiles.clear();rocketExplosions.clear();nextRocketProjectileId=1;playerHealth=100;hudHealth.store(100);for(auto& slot:inventorySlots)slot=InventoryStack{};{std::lock_guard<std::mutex> lock(inventoryCommandMutex);inventoryMoveCommands.clear();}syncInventoryCounters();playerHunger=100;playerThirst=100;hudHunger.store(100);hudThirst.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);pistolSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);pendingAmmoCrafts.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();{std::lock_guard<std::mutex> lock(buildingMutex);builtPieces.clear();invalidateBuildingSpatialIndex();nextBuiltPieceId=1;}physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);nativeStateInitialized=true;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){nativeStateInitialized=false;nativeWorldInitialized=false;stoneImpactEvents.store(0);woodImpactEvents.store(0);buildingImpactEvents.store(0);lastBuildingImpactTier.store(2);playerDeathElapsed=-1.0f;cheatFlags.store(0,std::memory_order_relaxed);{std::lock_guard<std::mutex> lock(cheatDropsMutex);cheatDrops.clear();pendingCheatSpawns.clear();nextCheatDropId=1;}rocketProjectiles.clear();rocketExplosions.clear();nextRocketProjectileId=1;playerHealth=100;hudHealth.store(100);for(auto& slot:inventorySlots)slot=InventoryStack{};{std::lock_guard<std::mutex> lock(inventoryCommandMutex);inventoryMoveCommands.clear();}syncInventoryCounters();playerHunger=100;playerThirst=100;hudHunger.store(100);hudThirst.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=0;hudSelectedTool.store(0,std::memory_order_relaxed);firearmSelected=false;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);pendingAmmoCrafts.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();{std::lock_guard<std::mutex> lock(buildingMutex);builtPieces.clear();invalidateBuildingSpatialIndex();nextBuiltPieceId=1;}physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);nativeStateInitialized=true;}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPersistentState(JNIEnv* env,jclass){
  constexpr jint SAVE_MAGIC=0x52535431;
  if(!nativeStateInitialized)return nullptr;
@@ -1280,7 +1281,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  hudReserve.store(reserveAmmo,std::memory_order_relaxed);
  hudKills.store(kills,std::memory_order_relaxed);
  hudSelectedTool.store(selectedTool,std::memory_order_relaxed);
- pistolSelected=(selectedTool==2);
+ firearmSelected=(selectedTool==2);
  pendingFoodUses.store(0,std::memory_order_relaxed);
  pendingWaterUses.store(0,std::memory_order_relaxed);
  pendingAmmoCrafts.store(0,std::memory_order_relaxed);
@@ -1760,7 +1761,7 @@ static void updateGameSimulation(){
  if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0){if(++hungerDrainTicks>=18000){hungerDrainTicks=0;playerHunger=std::max(0,playerHunger-1);hudHunger.store(playerHunger);}if(++thirstDrainTicks>=10800){thirstDrainTicks=0;playerThirst=std::max(0,playerThirst-1);hudThirst.store(playerThirst);}}
  if(playerHealth>0){if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)!=0){playerHealth=100;hudHealth.store(100);playerDeathElapsed=-1.0f;}else if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_FREEZE_SURVIVAL)==0&&(playerHunger==0||playerThirst==0)){if(++survivalDamageTicks>=1800){playerHealth=std::max(0,playerHealth-1);hudHealth.store(playerHealth);healthRegenDelay=1800;survivalDamageTicks=0;}}else if(playerHealth<100&&playerHunger>=60&&playerThirst>=60&&healthRegenDelay==0&&++healthRegenTick>=30){playerHealth++;hudHealth.store(playerHealth);healthRegenTick=0;}}
  updateAnimals();updateCheatDrops();updateRocketProjectiles();
- if(fireHeld&&pistolSelected&&cooldown==0&&reloadTicks==0)shoot();
+ if(fireHeld&&firearmSelected&&cooldown==0&&reloadTicks==0)shoot();
  animClock+=1.0f/60.0f;
  // Smooth, frame-rate-independent recovery of camera and weapon recoil.
  weaponKick*=expf(-11.0f/60.0f);
@@ -1773,15 +1774,15 @@ static M4 currentWeaponTransform(){
  float sway=moving?sinf(animClock*6.f)*.014f:sinf(animClock*1.4f)*.003f;
  float reloadPhase=reloadTicks>0?1.f-(float)reloadTicks/72.f:0.f;
  float reloadDip=reloadTicks>0?sinf(reloadPhase*3.1415926f):0.f;
- float gs=.22f;
- // Whole-weapon recoil: muzzle rise, a short rearward/upward impulse and
- // slight roll. The GLB is a single rigid model, so no fake slide-only motion.
+ const float gs=.62f;
+ // Camera-space AK-47 pose: long axis aligned down the view, with full-weapon
+ // recoil and a restrained movement sway. The authored GLB remains unmodified.
  M4 weaponPose=mul(rotZ(sway*1.8f+weaponKick*.10f),rotX(-weaponKick*1.8f+reloadDip*.42f));
- M4 pistolBasis=ident();pistolBasis.v[0]=0.f;pistolBasis.v[1]=0.f;pistolBasis.v[2]=-gs;pistolBasis.v[4]=0.f;pistolBasis.v[5]=gs;pistolBasis.v[6]=0.f;pistolBasis.v[8]=gs;pistolBasis.v[9]=0.f;pistolBasis.v[10]=0.f;
- return mul(trans(.20f+sway,-.14f-walkBob-.07f*reloadDip+weaponKick*.055f,-.36f-weaponKick*.16f),mul(pistolBasis,weaponPose));
+ M4 rifleBasis=ident();rifleBasis.v[0]=0.f;rifleBasis.v[1]=0.f;rifleBasis.v[2]=-gs;rifleBasis.v[4]=0.f;rifleBasis.v[5]=gs;rifleBasis.v[6]=0.f;rifleBasis.v[8]=gs;rifleBasis.v[9]=0.f;rifleBasis.v[10]=0.f;
+ return mul(trans(.26f+sway,-.20f-walkBob-.07f*reloadDip+weaponKick*.055f,-.52f-weaponKick*.16f),mul(rifleBasis,weaponPose));
 }
 static void renderLegacyGameFrame(){M4 proj=perspective(cameraFovCurrent,aspect,.08f,700);V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f),pz};playerEye.y+=jumpOffset;float renderPitch=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 cameraTarget{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};cameraTarget={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}V3 legacyViewDir=norm(sub(cameraTarget,eye));V3 legacyRight{cosf(yaw),0.0f,-sinf(yaw)};V3 legacyUp=norm(cross(legacyRight,legacyViewDir));M4 vp=mul(proj,look(eye,cameraTarget,legacyUp));landscapeDraw(vp.v);drawWorldProps(vp,eye);drawAnimals(vp,eye);float viewPos[3]={eye.x,eye.y,eye.z};
-M4 pistolGun=currentWeaponTransform();if(!thirdPersonView){glClear(GL_DEPTH_BUFFER_BIT);const float cameraOrigin[3]={0.f,0.f,0.f};glbDrawModel("m1911",proj.v,pistolGun.v,cameraOrigin,0.f,-1,true);}
+M4 pistolGun=currentWeaponTransform();if(!thirdPersonView){glClear(GL_DEPTH_BUFFER_BIT);const float cameraOrigin[3]={0.f,0.f,0.f};glbDrawModel("ak47",proj.v,pistolGun.v,cameraOrigin,0.f,-1,true);}
 }
 
 static void advanceSimulation(float deltaSeconds){

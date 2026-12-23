@@ -21,6 +21,7 @@ def modelPackAssetNames = [
  'wooden_box存储.glb',
  'fiexed_-_stone_axe_free.glb',
  'pickaxe_-_stone_ageprimal.glb',
+ 'ak-47.glb',
  'lowpoly_bonfire.glb',
  'cliff_shrub_for_terrain.glb',
  'dry_grass.glb'
@@ -29,7 +30,7 @@ def modelPackAssetNames = [
 tasks.register('prepareModelPackAssets', Copy) {
  from(rootProject.file('assets/model-pack')) {
   include modelPackAssetNames
-  rename { fileName -> fileName == 'wooden_box存储.glb' ? 'wooden_storage_box.glb' : fileName == 'fiexed_-_stone_axe_free.glb' ? 'stone_axe.glb' : fileName == 'pickaxe_-_stone_ageprimal.glb' ? 'stone_pickaxe.glb' : fileName }
+  rename { fileName -> fileName == 'wooden_box存储.glb' ? 'wooden_storage_box.glb' : fileName == 'fiexed_-_stone_axe_free.glb' ? 'stone_axe.glb' : fileName == 'pickaxe_-_stone_ageprimal.glb' ? 'stone_pickaxe.glb' : fileName == 'ak-47.glb' ? 'ak47.glb' : fileName }
  }
  from(rootProject.file('assets/model-candidates')) {
   include 'box.glb', 'leaf_tree_-_ps1_low_poly.glb', 'pine_tree_-_ps1_low_poly.glb', 'sakura_tree_01_-_low_poly_model.glb'

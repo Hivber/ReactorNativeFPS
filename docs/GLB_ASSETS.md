@@ -8,7 +8,8 @@ The game loads the following user-supplied GLB assets through the native cgltf /
 |---|---|---|
 | stone_pickaxe | assets/model-pack/pickaxe_-_stone_ageprimal.glb | Starting first-person harvesting tool |
 | stone_axe | assets/model-pack/fiexed_-_stone_axe_free.glb | Starting first-person tree-harvesting tool |
-| m1911 | app/src/main/assets/models/m1911.glb | Deferred firearm loot/equipment; not part of the starting loadout |
+| ak47 | assets/model-pack/ak-47.glb | Active first-person automatic rifle |
+| m1911 | app/src/main/assets/models/m1911.glb | Retained source asset; not loaded into the current runtime |
 | barrel | app/src/main/assets/models/barrel.glb | Industrial prop |
 | ammo_box | app/src/main/assets/models/ammo_box.glb | Supply prop |
 | treasure_chest | app/src/main/assets/models/treasure_chest.glb | Rare container prop |
@@ -26,14 +27,14 @@ The Gradle prepareModelPackAssets task copies only the selected world and tool m
 
 ## Deferred assets
 
-The AK-47 variants, DZJ-08 launcher, C4, sci-fi rocket, melee weapons/tools, and the 2,070-mesh tree.glb are not activated in gameplay in this integration. The current game has no weapon switching, melee combat, pickup/inventory, or resource-harvesting interaction system; the high-complexity tree also presents an avoidable draw-call risk. They remain available in the source model pack for a later feature-specific integration.
+The graffiti AK-47 variant, DZJ-08 launcher, C4, sci-fi rocket, melee weapons/tools, and the 2,070-mesh tree.glb remain deferred. The standard AK-47 is now the active firearm; weapon selection uses dedicated HUD quick slots rather than a cycle button. The high-complexity tree remains deferred because of its draw-call cost.
 
 ## Runtime implementation
 
 - cgltf.h parses GLB 2.0 and stb_image.h decodes embedded raster textures.
 - Static world props are normalized from measured mesh bounds and drawn by the existing GLB/PBR renderer.
 - tree_animate uses its first glTF animation clip for node-transform animation; it has no skin/skeleton.
-- The new-game first-person loadout uses the stone pickaxe and stone axe. The M1911 remains packaged but is not loaded as the starting view model; firearm pickup/equipment is not yet implemented.
+- The new-game first-person loadout provides three direct-selection slots: AK-47, stone pickaxe, and stone axe. The AK-47 uses a 30-round magazine and automatic-fire input; weapon pickup and world-loot equipment are not implemented.
 - Terrain remains the existing traversable height-field; imported assets are decorative/resource visuals, not a replacement for terrain collision.
 
 ## Gameplay and validation limits

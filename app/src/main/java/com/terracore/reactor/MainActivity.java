@@ -273,6 +273,7 @@ public final class MainActivity extends Activity {
    if(buildingMode&&selectedBuildType>=0&&rectHit(x,y,w*.405f,h*.275f,w*.495f,h*.335f))return 17;
    if(buildingMode&&selectedBuildType>=0&&rectHit(x,y,w*.505f,h*.275f,w*.595f,h*.335f))return 18;
    if(rectHit(x,y,w*.82f,h*.125f,w*.985f,h*.225f))return 7;
+   for(int slot=0;slot<3;slot++){float left=w*(.735f+slot*.088f);if(rectHit(x,y,left,h*.245f,left+w*.082f,h*.325f))return 50+slot;}
    if(circleHit(x,y,w*.29f,h*.07f,r*.657f))return 9;
    if(circleHit(x,y,w*.875f,h*.58f,r*1.647f))return 1;
    if(circleHit(x,y,w*.745f,h*.75f,r*1.06f))return 2;
@@ -316,10 +317,11 @@ public final class MainActivity extends Activity {
    button(c,w*.895f,h*.82f,r,3,false);
    button(c,w*.785f,h*.90f,r,4,false);
    button(c,w*.615f,h*.89f,r,5,false);
-   button(c,w*.60f,h*.70f,r,6,false);
    button(c,w*.43f,h*.89f,r*.88f,8,false);
    button(c,w*.29f,h*.07f,r*.62f,9,false);
    p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(Math.max(12,h*.022f));c.drawText(thirdPersonMode?"第三人称":"第一人称",w*.9025f,h*.185f,p);
+   String[] weaponSlots={"AK-47","石镐","石斧"};int[] slotTools={2,0,1};
+   for(int slot=0;slot<3;slot++){float left=w*(.735f+slot*.088f),top=h*.245f,right=left+w*.082f,bottom=h*.325f;boolean selected=selectedTool==slotTools[slot];p.setStyle(Paint.Style.FILL);p.setColor(selected?0xd08d642f:0xb30b1113);c.drawRoundRect(left,top,right,bottom,h*.009f,h*.009f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,h*.002f));p.setColor(selected?0xffffd27a:0x997f918b);c.drawRoundRect(left,top,right,bottom,h*.009f,h*.009f,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(Math.max(10,h*.024f));p.setColor(0xffe8eee8);c.drawText(weaponSlots[slot],(left+right)*.5f,top+h*.052f,p);}
    drawCompass(c,w,h);
    p.setStyle(Paint.Style.FILL);p.setColor(buildingMode?0xe0a8793f:0xb30b1113);c.drawRoundRect(w*.405f,h*.105f,w*.595f,h*.175f,h*.012f,h*.012f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(buildingMode?0xffffd27a:0x997f918b);c.drawRoundRect(w*.405f,h*.105f,w*.595f,h*.175f,h*.012f,h*.012f,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(h*.022f);p.setColor(0xffe8eee8);c.drawText(buildingMode?"退出建造":"建造",w*.5f,h*.151f,p);
    if(buildingMode){p.setColor(0xe00b1113);c.drawRoundRect(w*.385f,h*.185f,w*.735f,h*.265f,h*.01f,h*.01f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(selectedBuildType==0?0xffffd27a:0xffc49a55);c.drawRoundRect(w*.385f,h*.185f,w*.495f,h*.265f,h*.01f,h*.01f,p);p.setColor(selectedBuildType==1?0xffffd27a:0xffc49a55);c.drawRoundRect(w*.505f,h*.185f,w*.615f,h*.265f,h*.01f,h*.01f,p);p.setColor(0xffc49a55);c.drawRoundRect(w*.625f,h*.185f,w*.735f,h*.265f,h*.01f,h*.01f,p);p.setStyle(Paint.Style.FILL);p.setTextSize(h*.019f);p.setColor(0xffe8eee8);c.drawText("石地基",w*.44f,h*.217f,p);c.drawText("石墙",w*.56f,h*.217f,p);c.drawText("旋转",w*.68f,h*.217f,p);p.setTextSize(h*.014f);p.setColor(0xffc0c9c1);c.drawText("蓝色：可摆放  ·  红色：不可摆放，需调整",w*.56f,h*.247f,p);if(selectedBuildType>=0){p.setStyle(Paint.Style.FILL);p.setColor(0xe00b1113);c.drawRoundRect(w*.405f,h*.275f,w*.595f,h*.335f,h*.01f,h*.01f,p);p.setStyle(Paint.Style.STROKE);p.setColor(0xffd6ad62);c.drawRoundRect(w*.405f,h*.275f,w*.495f,h*.335f,h*.01f,h*.01f,p);c.drawRoundRect(w*.505f,h*.275f,w*.595f,h*.335f,h*.01f,h*.01f,p);p.setStyle(Paint.Style.FILL);p.setTextSize(h*.018f);p.setColor(0xffe8eee8);c.drawText("确认放置",w*.45f,h*.312f,p);c.drawText("取消选择",w*.55f,h*.312f,p);}}
@@ -327,14 +329,13 @@ public final class MainActivity extends Activity {
    
    int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water,wood,selectedTool;boolean reloading;synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];wood=currentHudStats[12];selectedTool=currentHudStats[13];}
    // Tool status remains text-only; no grey HUD card.
-   p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.043f);c.drawText(selectedTool==2?"M1911":selectedTool==1?"石斧":"石镐",w*.95f,h*.855f,p);
+   p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.043f);c.drawText(selectedTool==2?"AK-47":selectedTool==1?"石斧":"石镐",w*.95f,h*.855f,p);
    if(selectedTool==2){
     p.setTextSize(h*.026f);p.setColor(magazine<=5?0xffff786b:0xffd6a84e);c.drawText(magazine+" / "+reserve,w*.95f,h*.886f,p);
     if(reloading){float progress=1f-Math.max(0f,Math.min(72f,currentHudStats[4]))/72f;p.setColor(0x66303b37);c.drawRect(w*.835f,h*.900f,w*.95f,h*.907f,p);p.setColor(0xffd6ad62);c.drawRect(w*.835f,h*.900f,w*(.835f+.115f*progress),h*.907f,p);p.setTextSize(h*.016f);p.setColor(0xffd6ad62);c.drawText("换弹",w*.95f,h*.928f,p);
     }else if(magazine==0){p.setTextSize(h*.017f);p.setColor(0xffff6258);c.drawText("空仓 · 请换弹",w*.95f,h*.912f,p);}
-    else{p.setTextSize(h*.016f);p.setColor(0xffaabbb4);c.drawText("弹药",w*.95f,h*.912f,p);}
+    else{p.setTextSize(h*.016f);p.setColor(0xffaabbb4);c.drawText("7.62毫米",w*.95f,h*.912f,p);}
    }else{p.setTextSize(h*.020f);p.setColor(0xffaabbb4);c.drawText("工具",w*.95f,h*.895f,p);}
-   p.setColor(0xffd6a84e);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.020f);c.drawText("切换",w*.815f,h*.855f,p);
    // Minimal survival HUD: labels, values and their corresponding bars only.
    final float statusL=w*.025f,statusR=w*.255f,statusT=h*.045f;
    final float labelX=statusL,valueX=statusR,barL=statusL,barR=statusR;
@@ -785,7 +786,7 @@ public final class MainActivity extends Activity {
   private void loadModels(){
    publishLoading(5,"正在加载武器与角色");
    String[][] files={
-    {"m1911","models/m1911.glb"},
+    {"ak47","models/ak47.glb"},
     {"barrel","models/barrel.glb"},
     {"ammo_box","models/ammo_box.glb"},
     {"treasure_chest","models/treasure_chest.glb"},
