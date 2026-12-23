@@ -265,22 +265,25 @@ public final class MainActivity extends Activity {
    if(isPlayerDead())return 12;
    float w=getWidth(),h=getHeight(),r=radius();
    if(inventoryOpen){if(x>w*.80f&&y<h*.20f||x<w*.105f||x>w*.895f||y<h*.105f||y>h*.895f)return 9;return 10;}
-   if(rectHit(x,y,w*.635f,h*.105f,w*.785f,h*.175f))return 19;
    if(managementOpen){int nativeControl=MainActivity.filamentHitCheatConsole(x,y,(int)w,(int)h,spawnMenuOpen);if(nativeControl!=0)return nativeControl;}
-   if(rectHit(x,y,w*.405f,h*.105f,w*.595f,h*.175f))return 13;
-   if(buildingMode&&rectHit(x,y,w*.385f,h*.185f,w*.495f,h*.265f))return 14;
-   if(buildingMode&&rectHit(x,y,w*.505f,h*.185f,w*.615f,h*.265f))return 15;
-   if(buildingMode&&rectHit(x,y,w*.625f,h*.185f,w*.735f,h*.265f))return 16;
-   if(buildingMode&&selectedBuildType>=0&&rectHit(x,y,w*.405f,h*.275f,w*.495f,h*.335f))return 17;
-   if(buildingMode&&selectedBuildType>=0&&rectHit(x,y,w*.505f,h*.275f,w*.595f,h*.335f))return 18;
-   if(rectHit(x,y,w*.82f,h*.125f,w*.985f,h*.225f))return 7;
-   for(int slot=0;slot<3;slot++){float left=w*(.735f+slot*.088f);if(rectHit(x,y,left,h*.245f,left+w*.082f,h*.325f))return 50+slot;}
-   if(circleHit(x,y,w*.29f,h*.07f,r*.657f))return 9;
-   if(circleHit(x,y,w*.875f,h*.58f,r*1.647f))return 1;
-   if(circleHit(x,y,w*.745f,h*.75f,r*1.06f))return 2;
-   if(circleHit(x,y,w*.895f,h*.82f,r*1.06f))return 3;
-   if(circleHit(x,y,w*.785f,h*.90f,r*1.06f))return 4;
-   if(circleHit(x,y,w*.615f,h*.89f,r*1.06f))return 5;
+   if(rectHit(x,y,w*.405f,h*.095f,w*.535f,h*.165f))return 13;
+   if(rectHit(x,y,w*.555f,h*.095f,w*.695f,h*.165f))return 19;
+   if(rectHit(x,y,w*.815f,h*.075f,w*.985f,h*.165f))return 7;
+   if(buildingMode&&rectHit(x,y,w*.35f,h*.185f,w*.72f,h*.295f)){
+    if(rectHit(x,y,w*.35f,h*.185f,w*.47f,h*.255f))return 14;
+    if(rectHit(x,y,w*.48f,h*.185f,w*.60f,h*.255f))return 15;
+    if(rectHit(x,y,w*.61f,h*.185f,w*.72f,h*.255f))return 16;
+    if(selectedBuildType>=0&&rectHit(x,y,w*.405f,h*.265f,w*.60f,h*.325f))return x<w*.50f?17:18;
+   }
+   for(int slot=0;slot<3;slot++){float cx=w*(.40f+slot*.10f);if(rectHit(x,y,cx-w*.045f,h*.875f,cx+w*.045f,h*.985f))return 50+slot;}
+   if(circleHit(x,y,w*.29f,h*.075f,r*.68f))return 9;
+   if(circleHit(x,y,w*.085f,h*.56f,r*.92f))return 1;
+   if(circleHit(x,y,w*.90f,h*.70f,r*1.30f))return 1;
+   if(circleHit(x,y,w*.78f,h*.69f,r*1.02f))return 2;
+   if(circleHit(x,y,w*.91f,h*.855f,r*1.00f))return 3;
+   if(circleHit(x,y,w*.81f,h*.90f,r*.98f))return 4;
+   if(circleHit(x,y,w*.70f,h*.90f,r*.98f))return 5;
+   if(circleHit(x,y,w*.49f,h*.90f,r*.92f))return 8;
    if(isContainerTarget()){float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;if(x>=left&&x<=right&&y>=top&&y<=bottom)return 11;}
    return 0;
   }
@@ -302,69 +305,87 @@ public final class MainActivity extends Activity {
   }
   private boolean isPressed(int type){for(int i=0;i<active.size();i++)if(active.valueAt(i)==type)return true;return false;}
   private void button(Canvas c,float x,float y,float r,int type,boolean large){
-   boolean down=isPressed(type);float buttonRadius=r*(large?1.22f:1.06f);
-   p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(down?0xb34b5b50:0x99202a2b);c.drawCircle(x,y,buttonRadius,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,r*.075f));p.setColor(down?0xffffc36b:0xbbaabbb4);c.drawCircle(x,y,buttonRadius,p);
-   icon(c,x,y,r*.82f,type);p.setStyle(Paint.Style.FILL);
+   boolean down=isPressed(type);float br=r*(large?1.22f:1.06f);
+   p.setShader(null);p.setStyle(Paint.Style.FILL);
+   p.setColor(0x30000000);c.drawCircle(x,y+Math.max(1.5f,r*.10f),br*1.08f,p);
+   p.setColor(down?0xb34c5146:0x80202a31);c.drawCircle(x,y,br,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,r*.045f));
+   p.setColor(down?0xffe7bd70:0x99e1e9ed);c.drawCircle(x,y,br,p);
+   p.setStrokeWidth(Math.max(1f,r*.018f));p.setColor(0x557f9098);c.drawCircle(x,y,br*.84f,p);
+   icon(c,x,y,r*.78f,type);p.setStyle(Paint.Style.FILL);p.setShader(null);
   }
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);float w=getWidth(),h=getHeight(),r=radius();consumeCombatEvents(w,h);
-   p.setStyle(Paint.Style.FILL);p.setColor(0x38202b30);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setColor(0x88d6e4df);c.drawCircle(w*.16f,h*.77f,r*2.05f,p);
-   p.setStyle(Paint.Style.FILL);p.setColor(0x665f7773);float sx=stickPointer>=0?stickX:w*.16f,sy=stickPointer>=0?stickY:h*.77f;c.drawCircle(sx,sy,r*.82f,p);
-   button(c,w*.875f,h*.58f,r*1.35f,1,true);
-   button(c,w*.745f,h*.75f,r,2,false);
-   button(c,w*.895f,h*.82f,r,3,false);
-   button(c,w*.785f,h*.90f,r,4,false);
-   button(c,w*.615f,h*.89f,r,5,false);
-   button(c,w*.43f,h*.89f,r*.88f,8,false);
-   button(c,w*.29f,h*.07f,r*.62f,9,false);
-   p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0x997f918b);c.drawRect(w*.82f,h*.125f,w*.985f,h*.225f,p);p.setStyle(Paint.Style.FILL);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(Math.max(12,h*.022f));c.drawText(thirdPersonMode?"第三人称":"第一人称",w*.9025f,h*.185f,p);
-   int slotSelectedTool; synchronized(currentHudStats){slotSelectedTool=currentHudStats[13];}
-   String[] weaponSlots={"AK-47","石镐","石斧"};int[] slotTools={2,0,1};
-   for(int slot=0;slot<3;slot++){float left=w*(.735f+slot*.088f),top=h*.245f,right=left+w*.082f,bottom=h*.325f;boolean selected=slotSelectedTool==slotTools[slot];p.setStyle(Paint.Style.FILL);p.setColor(selected?0xd08d642f:0xb30b1113);c.drawRoundRect(left,top,right,bottom,h*.009f,h*.009f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,h*.002f));p.setColor(selected?0xffffd27a:0x997f918b);c.drawRoundRect(left,top,right,bottom,h*.009f,h*.009f,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(Math.max(10,h*.024f));p.setColor(0xffe8eee8);c.drawText(weaponSlots[slot],(left+right)*.5f,top+h*.052f,p);}
-   drawCompass(c,w,h);
-   p.setStyle(Paint.Style.FILL);p.setColor(buildingMode?0xe0a8793f:0xb30b1113);c.drawRoundRect(w*.405f,h*.105f,w*.595f,h*.175f,h*.012f,h*.012f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(buildingMode?0xffffd27a:0x997f918b);c.drawRoundRect(w*.405f,h*.105f,w*.595f,h*.175f,h*.012f,h*.012f,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(h*.022f);p.setColor(0xffe8eee8);c.drawText(buildingMode?"退出建造":"建造",w*.5f,h*.151f,p);
-   if(buildingMode){p.setColor(0xe00b1113);c.drawRoundRect(w*.385f,h*.185f,w*.735f,h*.265f,h*.01f,h*.01f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(selectedBuildType==0?0xffffd27a:0xffc49a55);c.drawRoundRect(w*.385f,h*.185f,w*.495f,h*.265f,h*.01f,h*.01f,p);p.setColor(selectedBuildType==1?0xffffd27a:0xffc49a55);c.drawRoundRect(w*.505f,h*.185f,w*.615f,h*.265f,h*.01f,h*.01f,p);p.setColor(0xffc49a55);c.drawRoundRect(w*.625f,h*.185f,w*.735f,h*.265f,h*.01f,h*.01f,p);p.setStyle(Paint.Style.FILL);p.setTextSize(h*.019f);p.setColor(0xffe8eee8);c.drawText("石地基",w*.44f,h*.217f,p);c.drawText("石墙",w*.56f,h*.217f,p);c.drawText("旋转",w*.68f,h*.217f,p);p.setTextSize(h*.014f);p.setColor(0xffc0c9c1);c.drawText("蓝色：可摆放  ·  红色：不可摆放，需调整",w*.56f,h*.247f,p);if(selectedBuildType>=0){p.setStyle(Paint.Style.FILL);p.setColor(0xe00b1113);c.drawRoundRect(w*.405f,h*.275f,w*.595f,h*.335f,h*.01f,h*.01f,p);p.setStyle(Paint.Style.STROKE);p.setColor(0xffd6ad62);c.drawRoundRect(w*.405f,h*.275f,w*.495f,h*.335f,h*.01f,h*.01f,p);c.drawRoundRect(w*.505f,h*.275f,w*.595f,h*.335f,h*.01f,h*.01f,p);p.setStyle(Paint.Style.FILL);p.setTextSize(h*.018f);p.setColor(0xffe8eee8);c.drawText("确认放置",w*.45f,h*.312f,p);c.drawText("取消选择",w*.55f,h*.312f,p);}}
-   p.setStyle(Paint.Style.FILL);p.setColor(managementOpen?0xe0a8793f:0xb30b1113);c.drawRoundRect(w*.635f,h*.105f,w*.785f,h*.175f,h*.012f,h*.012f,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(managementOpen?0xffffd27a:0x997f918b);c.drawRoundRect(w*.635f,h*.105f,w*.785f,h*.175f,h*.012f,h*.012f,p);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);p.setColor(0xffe8eee8);c.drawText(managementOpen?"关闭管理":"单机管理",w*.71f,h*.151f,p);
-   
-   int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water,wood,selectedTool;boolean reloading;synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];wood=currentHudStats[12];selectedTool=currentHudStats[13];}
-   // Tool status remains text-only; no grey HUD card.
-   p.setColor(0xffe7eee9);p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.043f);c.drawText(selectedTool==2?"AK-47":selectedTool==1?"石斧":"石镐",w*.95f,h*.855f,p);
-   if(selectedTool==2){
-    p.setTextSize(h*.026f);p.setColor(magazine<=5?0xffff786b:0xffd6a84e);c.drawText(magazine+" / "+reserve,w*.95f,h*.886f,p);
-    if(reloading){float progress=1f-Math.max(0f,Math.min(72f,currentHudStats[4]))/72f;p.setColor(0x66303b37);c.drawRect(w*.835f,h*.900f,w*.95f,h*.907f,p);p.setColor(0xffd6ad62);c.drawRect(w*.835f,h*.900f,w*(.835f+.115f*progress),h*.907f,p);p.setTextSize(h*.016f);p.setColor(0xffd6ad62);c.drawText("换弹",w*.95f,h*.928f,p);
-    }else if(magazine==0){p.setTextSize(h*.017f);p.setColor(0xffff6258);c.drawText("空仓 · 请换弹",w*.95f,h*.912f,p);}
-    else{p.setTextSize(h*.016f);p.setColor(0xffaabbb4);c.drawText("7.62毫米",w*.95f,h*.912f,p);}
-   }else{p.setTextSize(h*.020f);p.setColor(0xffaabbb4);c.drawText("工具",w*.95f,h*.895f,p);}
-   // Minimal survival HUD: labels, values and their corresponding bars only.
-   final float statusL=w*.025f,statusR=w*.255f,statusT=h*.045f;
-   final float labelX=statusL,valueX=statusR,barL=statusL,barR=statusR;
-   final float rowY[]={statusT+h*.030f,statusT+h*.105f,statusT+h*.180f};
-   final int vals[]={health,hunger,thirst};
-   final String labels[]={"生命","饥饿","口渴"};
-   final int fills[]={0xff79c99a,0xffd6ad62,0xff75b9d2};
+   int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water,wood,selectedTool;boolean reloading;
+   synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];wood=currentHudStats[12];selectedTool=currentHudStats[13];}
+   p.setShader(null);p.setStyle(Paint.Style.FILL);
+   // Compact survival panel: translucent glass-like plate, quiet labels and readable bars.
+   p.setColor(0x70202a30);c.drawRoundRect(w*.022f,h*.025f,w*.245f,h*.205f,h*.014f,h*.014f,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,h*.0016f));p.setColor(0x668f9da3);c.drawRoundRect(w*.022f,h*.025f,w*.245f,h*.205f,h*.014f,h*.014f,p);
+   final float statusL=w*.038f,statusR=w*.228f;
+   final float rowY[]={h*.071f,h*.126f,h*.181f};
+   final int vals[]={health,hunger,thirst};final String labels[]={"生命","饥饿","口渴"};
+   final int fills[]={0xff80cba0,0xffd9b36a,0xff78bed3};
    for(int i=0;i<3;i++){
     float value=Math.max(0,Math.min(100,vals[i]));
-    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-    p.setTextSize(h*.018f);p.setColor(0xffe5ece7);c.drawText(labels[i],labelX,rowY[i],p);
-    p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(i==0&&value<=25?0xffff786b:0xffe4ebe6);
-    c.drawText(String.format(java.util.Locale.US,"%d%%",Math.round(value)),valueX,rowY[i],p);
-    p.setColor(0x66303b37);c.drawRect(barL,rowY[i]+h*.012f,barR,rowY[i]+h*.020f,p);
-    p.setColor(i==0&&value<=25?0xffe76e62:fills[i]);
-    if(value>0)c.drawRect(barL,rowY[i]+h*.012f,barL+(barR-barL)*value/100f,rowY[i]+h*.020f,p);
+    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(h*.017f);p.setColor(0xffe8eef0);c.drawText(labels[i],statusL,rowY[i],p);
+    p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(i==0&&value<=25?0xffff786b:0xffe8eef0);c.drawText(String.format(java.util.Locale.US,"%d%%",Math.round(value)),statusR,rowY[i],p);
+    float by=rowY[i]+h*.012f,bh=Math.max(3f,h*.006f);p.setColor(0x663c484e);c.drawRoundRect(statusL,by,statusR,by+bh,bh,bh,p);
+    p.setColor(i==0&&value<=25?0xffe76e62:fills[i]);if(value>0)c.drawRoundRect(statusL,by,statusL+(statusR-statusL)*value/100f,by+bh,bh,bh,p);
    }
-   long reticleNow=System.currentTimeMillis();float shotPulse=reticleNow<flashUntilMs?1f-(flashUntilMs-reticleNow)/105f:0f;float reticleGap=h*(.004f+shotPulse*.004f),reticleArm=h*(.012f+shotPulse*.004f);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,h*.002f));p.setColor(reticleNow<hitMarkerUntilMs?0xffffe8b0:reticleNow<flashUntilMs?0xffffd27a:0x99d6e4df);c.drawLine(w*.5f-reticleArm,h*.5f,w*.5f-reticleGap,h*.5f,p);c.drawLine(w*.5f+reticleGap,h*.5f,w*.5f+reticleArm,h*.5f,p);c.drawLine(w*.5f,h*.5f-reticleArm,w*.5f,h*.5f-reticleGap,p);c.drawLine(w*.5f,h*.5f+reticleGap,w*.5f,h*.5f+reticleArm,p);
+   // Compass remains camera-driven and centered along the top edge.
+   drawCompass(c,w,h);
+   // Top utility controls use the same restrained capsule treatment.
+   hudPill(c,w*.405f,h*.095f,w*.535f,h*.165f,buildingMode?0xffe2b76d:0xffe7edf0,buildingMode?"退出建造":"建造");
+   hudPill(c,w*.555f,h*.095f,w*.695f,h*.165f,managementOpen?0xffe2b76d:0xffe7edf0,managementOpen?"关闭管理":"单机管理");
+   hudPill(c,w*.815f,h*.075f,w*.985f,h*.165f,0xffe7edf0,thirdPersonMode?"第三人称":"第一人称");
+   if(buildingMode){
+    hudPill(c,w*.35f,h*.185f,w*.47f,h*.255f,selectedBuildType==0?0xffffd27a:0xffe7edf0,"石地基");
+    hudPill(c,w*.48f,h*.185f,w*.60f,h*.255f,selectedBuildType==1?0xffffd27a:0xffe7edf0,"石墙");
+    hudPill(c,w*.61f,h*.185f,w*.72f,h*.255f,0xffe7edf0,"旋转");
+    if(selectedBuildType>=0){hudPill(c,w*.405f,h*.265f,w*.50f,h*.325f,0xffffd27a,"确认放置");hudPill(c,w*.505f,h*.265f,w*.60f,h*.325f,0xffe7edf0,"取消选择");}
+   }
+   // Left movement stick and independent left fire control.
+   p.setStyle(Paint.Style.FILL);p.setColor(0x30000000);c.drawCircle(w*.15f,h*.77f,r*2.12f,p);
+   p.setColor(0x75202b33);c.drawCircle(w*.15f,h*.77f,r*1.96f,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.3f,r*.045f));p.setColor(0x88e0e8ec);c.drawCircle(w*.15f,h*.77f,r*1.96f,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(0x665b747d);float sx=stickPointer>=0?stickX:w*.15f,sy=stickPointer>=0?stickY:h*.77f;c.drawCircle(sx,sy,r*.80f,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,r*.035f));p.setColor(0x667d929a);c.drawCircle(sx,sy,r*.80f,p);p.setStyle(Paint.Style.FILL);
+   button(c,w*.085f,h*.56f,r*.78f,1,false);
+   // Right combat cluster: fire, aim, jump, crouch, prone, reload and interaction.
+   button(c,w*.90f,h*.70f,r*1.30f,1,true);
+   button(c,w*.78f,h*.69f,r,2,false);
+   button(c,w*.91f,h*.855f,r*.98f,3,false);
+   button(c,w*.81f,h*.90f,r*.94f,4,false);
+   button(c,w*.70f,h*.90f,r*.94f,5,false);
+   button(c,w*.49f,h*.90f,r*.88f,8,false);
+   button(c,w*.29f,h*.075f,r*.62f,9,false);
+   // Weapon/equipment strip: centered, compact and highlighted with the signature amber selection.
+   String[] weaponSlots={"AK-47","石镐","石斧"};int[] slotTools={2,0,1};
+   for(int slot=0;slot<3;slot++){
+    float cx=w*(.40f+slot*.10f),left=cx-w*.045f,top=h*.875f,right=cx+w*.045f,bottom=h*.985f;
+    boolean selected=selectedTool==slotTools[slot];
+    p.setStyle(Paint.Style.FILL);p.setColor(selected?0x9b75552b:0x70202a30);c.drawRoundRect(left,top,right,bottom,h*.010f,h*.010f,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,h*.0018f));p.setColor(selected?0xffe5bd70:0x7795a2a7);c.drawRoundRect(left,top,right,bottom,h*.010f,h*.010f,p);
+    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(Math.max(10,h*.021f));p.setColor(0xfff0f3f3);c.drawText(weaponSlots[slot],cx,top+h*.039f,p);
+    if(slot==0){p.setTextSize(Math.max(9,h*.018f));p.setColor(magazine<=5?0xffff8277:0xffe3c27d);c.drawText(magazine+" / "+reserve,cx,top+h*.077f,p);if(reloading){p.setTextSize(h*.012f);p.setColor(0xffffd27a);c.drawText("换弹中",cx,bottom-h*.006f,p);}}
+   }
+   // Contextual selected tool label stays close to the equipment strip, not floating on the screen edge.
+   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.018f);p.setColor(0xffe8eef0);
+   c.drawText(selectedTool==2?"自动步枪":selectedTool==1?"石斧":"石镐",w*.72f,h*.855f,p);
+   if(selectedTool==2&&magazine==0&&!reloading){p.setTextSize(h*.014f);p.setColor(0xffff786b);c.drawText("弹匣为空",w*.72f,h*.875f,p);}
+   // Minimal center reticle and interaction feedback.
+   long reticleNow=System.currentTimeMillis();float shotPulse=reticleNow<flashUntilMs?1f-(flashUntilMs-reticleNow)/105f:0f;float reticleGap=h*(.004f+shotPulse*.004f),reticleArm=h*(.012f+shotPulse*.004f);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,h*.0018f));p.setColor(reticleNow<hitMarkerUntilMs?0xffffe8b0:reticleNow<flashUntilMs?0xffffd27a:0x99e7eef0);
+   c.drawLine(w*.5f-reticleArm,h*.5f,w*.5f-reticleGap,h*.5f,p);c.drawLine(w*.5f+reticleGap,h*.5f,w*.5f+reticleArm,h*.5f,p);c.drawLine(w*.5f,h*.5f-reticleArm,w*.5f,h*.5f-reticleGap,p);c.drawLine(w*.5f,h*.5f+reticleGap,w*.5f,h*.5f+reticleArm,p);
    if(hasTargetProp&&(Math.round(targetPropState[0])==21||Math.round(targetPropState[0])==22)&&!inventoryOpen){
-    float ratio=Math.max(0f,Math.min(1f,targetPropState[9]/Math.max(1f,targetPropState[10])));
-    float bw=w*.105f,bh=Math.max(4f,h*.008f),cx=w*.5f,by=h*.5f+h*.062f;
-    if(Math.round(targetPropState[0])==22){p.setShader(null);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.017f);p.setColor(0xffe7d2a8);c.drawText(String.format(java.util.Locale.US,"耐久 %.0f / %.0f",targetPropState[9],targetPropState[10]),cx,by-h*.010f,p);}
-    p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x99070b0d);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);
-    p.setColor(Math.round(targetPropState[0])==22?0xffd6ad62:0xffd95f52);if(ratio>0)c.drawRoundRect(cx-bw*.5f,by,cx-bw*.5f+bw*ratio,by+bh,bh,bh,p);
+    float ratio=Math.max(0f,Math.min(1f,targetPropState[9]/Math.max(1f,targetPropState[10]))),bw=w*.105f,bh=Math.max(4f,h*.008f),cx=w*.5f,by=h*.5f+h*.062f;
+    if(Math.round(targetPropState[0])==22){p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.017f);p.setColor(0xffe7d2a8);c.drawText(String.format(java.util.Locale.US,"耐久 %.0f / %.0f",targetPropState[9],targetPropState[10]),cx,by-h*.010f,p);}
+    p.setStyle(Paint.Style.FILL);p.setColor(0x99070b0d);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);p.setColor(Math.round(targetPropState[0])==22?0xffd6ad62:0xffd95f52);if(ratio>0)c.drawRoundRect(cx-bw*.5f,by,cx-bw*.5f+bw*ratio,by+bh,bh,bh,p);
     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(0x99e5e9e4);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);
    }
    if(isContainerTarget()&&!inventoryOpen)drawOpenButton(c,w,h);
-   if(System.currentTimeMillis()<pickupToastUntilMs){p.setStyle(Paint.Style.FILL);p.setColor(0xb30b1113);c.drawRoundRect(w*.40f,h*.79f,w*.60f,h*.84f,h*.012f,h*.012f,p);p.setColor(0xffdce8e2);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);c.drawText(pickupToastText,w*.5f,h*.823f,p);}
+   if(System.currentTimeMillis()<pickupToastUntilMs){p.setStyle(Paint.Style.FILL);p.setColor(0x99202a30);c.drawRoundRect(w*.40f,h*.79f,w*.60f,h*.84f,h*.012f,h*.012f,p);p.setColor(0xffe8eef0);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);c.drawText(pickupToastText,w*.5f,h*.823f,p);}
    drawMuzzleFlash(c,w,h);drawCombatFeedback(c,w,h);
    if(inventoryOpen&&!isPlayerDead())drawInventory(c,w,h,health,stone,iron,coal,wood,magazine,reserve,hunger,thirst,food,water);
    if(isPlayerDead()){
@@ -372,15 +393,18 @@ public final class MainActivity extends Activity {
     float panelW=w*.72f,panelH=h*.34f,left=(w-panelW)*.5f,top=(h-panelH)*.5f;
     p.setColor(0xe20d1416);c.drawRoundRect(left,top,left+panelW,top+panelH,h*.018f,h*.018f,p);
     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,h*.0025f));p.setColor(0xffa85b52);c.drawRoundRect(left,top,left+panelW,top+panelH,h*.018f,h*.018f,p);
-    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
-    p.setTextSize(h*.060f);p.setColor(0xfff0e8e2);c.drawText("你已死亡",w*.5f,top+panelH*.43f,p);
-    p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(h*.023f);p.setColor(0xffc0aaa4);
-    c.drawText("生命值已归零，本次生存结束",w*.5f,top+panelH*.66f,p);
+    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.060f);p.setColor(0xfff0e8e2);c.drawText("你已死亡",w*.5f,top+panelH*.43f,p);
+    p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(h*.023f);p.setColor(0xffc0aaa4);c.drawText("生命值已归零，本次生存结束",w*.5f,top+panelH*.66f,p);
    }
    postInvalidateOnAnimation();
-   
   }
-  private void panel(Canvas c,float l,float t,float r,float b,boolean accent){
+  private void hudPill(Canvas c,float l,float t,float r,float b,int color,String label){
+   float radius=Math.min(b-t,h*.018f);
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x70202a30);c.drawRoundRect(l,t,r,b,radius,radius,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,h*.0016f));p.setColor(0x7796a4aa);c.drawRoundRect(l,t,r,b,radius,radius,p);
+   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(Math.max(11f,(b-t)*.31f));p.setColor(color);c.drawText(label,(l+r)*.5f,(t+b)*.5f+(b-t)*.11f,p);
+  }
+    private void panel(Canvas c,float l,float t,float r,float b,boolean accent){
    p.setStyle(Paint.Style.FILL);p.setColor(0xe00b1113);c.drawRect(l,t,r,b,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent?0xffc49a55:0xff65756f);c.drawRect(l,t,r,b,p);
    p.setStyle(Paint.Style.FILL);
@@ -697,7 +721,7 @@ public final class MainActivity extends Activity {
     invalidate();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
-    for(int i=0;i<e.getPointerCount();i++){int id=e.getPointerId(i),at=active.indexOfKey(id);if(at>=0&&(active.valueAt(at)==0||active.valueAt(at)==1)){game.touchExternal(id,1,e.getX(i),e.getY(i));if(active.valueAt(at)==0&&id==stickPointer){float dx=e.getX(i)-getWidth()*.16f,dy=e.getY(i)-getHeight()*.77f,max=radius()*1.2f,len=(float)Math.sqrt(dx*dx+dy*dy);if(len>max){dx*=max/len;dy*=max/len;}stickX=getWidth()*.16f+dx;stickY=getHeight()*.77f+dy;}}}invalidate();return true;
+    for(int i=0;i<e.getPointerCount();i++){int id=e.getPointerId(i),at=active.indexOfKey(id);if(at>=0&&(active.valueAt(at)==0||active.valueAt(at)==1)){game.touchExternal(id,1,e.getX(i),e.getY(i));if(active.valueAt(at)==0&&id==stickPointer){float dx=e.getX(i)-getWidth()*.15f,dy=e.getY(i)-getHeight()*.77f,max=radius()*1.2f,len=(float)Math.sqrt(dx*dx+dy*dy);if(len>max){dx*=max/len;dy*=max/len;}stickX=getWidth()*.15f+dx;stickY=getHeight()*.77f+dy;}}}invalidate();return true;
    }
    if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
     int id=e.getPointerId(idx),at=active.indexOfKey(id);
