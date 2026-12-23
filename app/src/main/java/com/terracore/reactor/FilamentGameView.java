@@ -2228,6 +2228,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         renderHandler.post(() -> {
             resumed = false;
             lastRenderedFrameNanos = 0L;
+            PerformanceMonitor.resetFrameClock();
             if (renderChoreographer != null) renderChoreographer.removeFrameCallback(frameCallback);
             MainActivity.filamentReleaseTouches();
         });
@@ -2239,6 +2240,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (shuttingDown || resumed) return;
             resumed = true;
             lastRenderedFrameNanos = 0L;
+            PerformanceMonitor.resetFrameClock();
             if (swapChain != null && !frameFailureLatched && renderChoreographer != null) {
                 renderChoreographer.postFrameCallback(frameCallback);
             }
