@@ -283,6 +283,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private int lastVisibleTreeCount;
     private int lastTotalTreeCount;
     private int lastTreeCullTransitions;
+    private long lastSimulationPhaseNanos,lastWorldSyncPhaseNanos,lastTreeCullFrameNanos,lastRenderSubmitPhaseNanos;
     private final float[] cameraStateBuffer = new float[11];
     private final float[] weaponTransformBuffer = new float[16];
     private final float[][] stoneToolBaseTransforms = {new float[16], new float[16]};
@@ -301,6 +302,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             try {
                 boolean frameRendered = renderFrame(frameTimeNanos);
                 long callbackCpuNanos = System.nanoTime() - callbackStartNanos;
+                PerformanceMonitor.recordFrame(frameTimeNanos, callbackCpuNanos, lastSimulationPhaseNanos, lastWorldSyncPhaseNanos, lastTreeCullFrameNanos, lastRenderSubmitPhaseNanos, frameRendered);
                 frameCpuNanosTotal += callbackCpuNanos;
                 frameCpuNanosMax = Math.max(frameCpuNanosMax, callbackCpuNanos);
                 if (frameRendered) {
@@ -1727,6 +1729,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         lastMemoryLogNanos = frameTimeNanos;
         Debug.MemoryInfo memory = new Debug.MemoryInfo();
         Debug.getMemoryInfo(memory);
+        PerformanceMonitor.sampleMemory();
         Runtime runtime = Runtime.getRuntime();
         long javaUsed = runtime.totalMemory() - runtime.freeMemory();
         Log.i(TAG, String.format(Locale.US,
@@ -2003,6 +2006,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         lastTreeCullTransitions = sceneTransitions;
         treeCullTransitionsTotal += sceneTransitions;
         long cullElapsedNanos = System.nanoTime() - cullStartNanos;
+        lastTreeCullFrameNanos = cullElapsedNanos;
         treeCullNanosTotal += cullElapsedNanos;
         treeCullNanosMax = Math.max(treeCullNanosMax, cullElapsedNanos);
 
@@ -2062,7 +2066,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         float deltaSeconds = lastSimulationFrameNanos == 0L ? (1.0f / 60.0f)
                 : Math.max(0.0f, Math.min(0.10f, (frameTimeNanos - lastSimulationFrameNanos) / 1_000_000_000.0f));
         lastSimulationFrameNanos = frameTimeNanos;
+        lastSimulationPhaseNanos=lastWorldSyncPhaseNanos=lastTreeCullFrameNanos=lastRenderSubmitPhaseNanos=0L;
+        long simulationStartNanos=System.nanoTime();
         long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
+        lastSimulationPhaseNanos=System.nanoTime()-simulationStartNanos;
+        long worldSyncStartNanos=System.nanoTime();
         activity.pollFilamentAudio(audioEventState);
         syncBulletDecals(MainActivity.filamentShotEventCount()
                 + MainActivity.filamentPickupEventCount()
@@ -2132,11 +2140,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // reload; even getAnimator() then throws "Using Animator on destroyed asset".
         // World props are intentionally rendered in their authored static pose until
         // animation ownership is managed by a dedicated, lifetime-safe runtime.
+        lastWorldSyncPhaseNanos=System.nanoTime()-worldSyncStartNanos;
+        long renderSubmitStartNanos=System.nanoTime();
         boolean frameStarted = renderer.beginFrame(swapChain, frameTimeNanos);
         if (frameStarted) {
             renderer.render(filamentView);
             // The C++ cheat UI is rendered by CheatOverlayView on its own transparent GLES surface.
             renderer.endFrame();
+            lastRenderSubmitPhaseNanos=System.nanoTime()-renderSubmitStartNanos;
             if (!firstFramePublished) {
                 firstFramePublished = true;
                 activity.runOnUiThread(() -> activity.publishFilamentFirstFrame());

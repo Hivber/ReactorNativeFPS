@@ -40,7 +40,7 @@ import java.security.SecureRandom;
 
 public final class MainActivity extends Activity {
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
- private FilamentGameView game;private HudView hud;private LoadingView loading;private CheatOverlayView cheatOverlay;private GameRenderer audioBridge;private long lastHudRefreshNanos;
+ private FilamentGameView game;private HudView hud;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;
  private volatile float[] renderedCameraState=new float[8];
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -53,6 +53,7 @@ public final class MainActivity extends Activity {
   game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
   cheatOverlay=new CheatOverlayView(this);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
+  performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
