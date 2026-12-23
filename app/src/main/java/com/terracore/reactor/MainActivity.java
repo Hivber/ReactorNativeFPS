@@ -57,8 +57,8 @@ public final class MainActivity extends Activity {
   game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
   cheatOverlay=new CheatOverlayView(this);cheatOverlay.setVisibility(View.GONE);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
-  settingsView=new GameSettingsView(this,game);root.addView(settingsView,new FrameLayout.LayoutParams(-1,-1));
   performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
+  settingsView=new GameSettingsView(this,game);root.addView(settingsView,new FrameLayout.LayoutParams(-1,-1));
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
