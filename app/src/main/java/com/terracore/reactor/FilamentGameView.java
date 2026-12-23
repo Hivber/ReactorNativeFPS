@@ -1149,11 +1149,24 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         int revision = MainActivity.filamentBulletMarkRevision();
         if (revision == lastBulletMarkRevision) return;
         if (bulletDecalMaterialInstance == null || bulletDecalTexture == null) return;
-        lastBulletMarkRevision = revision;
         float[] marks = MainActivity.filamentBulletMarks();
-        clearBulletDecals();
-        if (marks == null) return;
+        lastBulletMarkRevision = revision;
+        if (marks == null) {
+            clearBulletDecals();
+            return;
+        }
         int count = Math.min(64, marks.length / 7);
+        int existingCount = bulletDecals.size();
+        // Appends are common while the decal ring is not full. Create only the new
+        // renderables; rebuild only when the native ring evicts/reorders old marks,
+        // is cleared, or multiple changes cannot be represented as a pure append.
+        if (count > existingCount && count - existingCount == 1) {
+            int at = (count - 1) * 7;
+            createBulletDecal(marks[at], marks[at + 1], marks[at + 2],
+                    marks[at + 3], marks[at + 4], marks[at + 5], marks[at + 6]);
+            return;
+        }
+        clearBulletDecals();
         for (int i = 0; i < count; i++) {
             int at = i * 7;
             createBulletDecal(marks[at], marks[at + 1], marks[at + 2],
