@@ -1,0 +1,6 @@
+Asset: Utility Box 01
+Source: Poly Haven
+License: CC0
+Format: GLB
+Game name: 实用工具箱
+Purpose: Territory management device
