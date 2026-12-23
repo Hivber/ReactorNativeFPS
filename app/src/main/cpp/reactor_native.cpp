@@ -360,12 +360,12 @@ struct BuildingMaterialProfile {
 // One exterior damage profile is used for every hit point and orientation.
 // No front/back, inner/outer, soft-side, or hard-side calculation is performed.
 static constexpr BuildingMaterialProfile kBuildingMaterialProfiles[] = {
- {10.f,25.f,18.f,5.f,18.f},       // Twig
- {250.f,5.f,3.f,2.5f,180.f},       // Wood
- {500.f,2.f,1.f,0.35f,95.f},       // Stone
- {1000.f,0.8f,0.4f,0.18f,70.f},    // Iron / sheet metal
- {2000.f,0.35f,0.18f,0.08f,48.f}, // Steel / armored
- {3000.f,0.15f,0.08f,0.04f,35.f}  // Titanium
+ {10.f,25.f,18.f,1.0f,18.f},       // Twig
+ {250.f,5.f,3.f,0.50f,180.f},       // Wood
+ {500.f,0.50f,0.25f,0.07f,95.f},    // Stone: weak tools and pistol rounds have little effect
+ {1000.f,0.8f,0.4f,0.036f,70.f},    // Iron / sheet metal
+ {2000.f,0.35f,0.18f,0.016f,48.f}, // Steel / armored
+ {3000.f,0.15f,0.08f,0.008f,35.f}  // Titanium
 };
 static float buildingDamageFor(const BuiltPiece& piece,BuildingAttackType attack){
  if(piece.materialTier<0||piece.materialTier>=static_cast<int>(sizeof(kBuildingMaterialProfiles)/sizeof(kBuildingMaterialProfiles[0])))return 0.f;
@@ -378,15 +378,26 @@ static float buildingDamageFor(const BuiltPiece& piece,BuildingAttackType attack
   default:return 0.f;
  }
 }
-static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack,float damageMultiplier=1.0f){
+static bool tryDamageBuiltPieceAlongRay(const V3& origin,const V3& dir,float maxD,BuildingAttackType attack,float damageMultiplier=1.0f){
+ if(maxD<=0.f)return false;
  std::lock_guard<std::mutex> buildingLock(buildingMutex);
- const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};V3 dir=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
- if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
- size_t best=builtPieces.size();float bestD=maxD;V3 hit{};for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
- if(best>=builtPieces.size())return false;BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack)*std::max(1.0f,std::min(20.0f,damageMultiplier));if(damage<=0.f)return false;float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
+ size_t best=builtPieces.size();float bestD=maxD;V3 hit{};
+ for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
+ if(best>=builtPieces.size())return false;
+ BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack)*std::max(1.0f,std::min(20.0f,damageMultiplier));if(damage<=0.f)return false;
+ const float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);
+ pushCombatEvent(piece.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),hit.x,hit.y,hit.z);
  buildingImpactEvents.fetch_add(1,std::memory_order_relaxed);lastBuildingImpactTier.store(piece.materialTier,std::memory_order_relaxed);
  addWorldImpactMark(hit,{-dir.x,-dir.y,-dir.z},std::fmod((float)(piece.id*13u+static_cast<uint32_t>(piece.health*10.f))*2.3999632f,6.2831853f));
- if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();}return true;
+ if(piece.health<=0.f){if(piece.collider)physicsWorldRemoveBuilding(piece.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(best));pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();}
+ return true;
+}
+static bool tryDamageBuiltPiece(float maxD,BuildingAttackType attack,float damageMultiplier=1.0f){
+ const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
+ V3 origin{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
+ V3 dir=norm({-sinf(yaw)*cosf(rp),sinf(rp),-cosf(yaw)*cosf(rp)});
+ if(thirdPersonView){V3 cam{origin.x-dir.x*3.6f,origin.y+1.05f,origin.z-dir.z*3.6f};V3 target{origin.x+dir.x*2.2f,origin.y+dir.y*1.45f,origin.z+dir.z*2.2f};dir=norm(sub(target,cam));origin=cam;}
+ return tryDamageBuiltPieceAlongRay(origin,dir,maxD,attack,damageMultiplier);
 }
 
 static uint32_t nextBuiltPieceId=1;
@@ -1193,6 +1204,10 @@ static void shoot(){
  const bool animalHit=raycastAnimal(origin,shotDirection,animalIndex,animalDistance,animalPoint);
  V3 point{},normal{};const bool worldHit=raycastBulletImpact(origin,shotDirection,point,normal);
  const float worldDistance=worldHit?sqrtf((point.x-origin.x)*(point.x-origin.x)+(point.y-origin.y)*(point.y-origin.y)+(point.z-origin.z)*(point.z-origin.z)):100000.f;
+ // Check foundation and wall geometry along the exact projectile ray; the
+ // generic world raycast does not consistently report foundation colliders.
+ const float nearestBlocker=std::min(worldDistance,animalHit?animalDistance:100000.f);
+ if(tryDamageBuiltPieceAlongRay(origin,shotDirection,std::min(80.0f,nearestBlocker+0.001f),BUILDING_ATTACK_PISTOL,(activeCheats&CHEAT_DAMAGE_BOOST)?5.0f:1.0f))return;
  if(animalHit&&animalDistance<worldDistance){
   AnimalEntity& animal=animals[animalIndex];animal.provoked=true;const float damage=std::min(34.f*((activeCheats&CHEAT_DAMAGE_BOOST)?5.0f:1.0f),animal.health);
    animal.health=std::max(0.f,animal.health-damage);
@@ -1207,7 +1222,6 @@ static void shoot(){
    animals.erase(animals.begin()+static_cast<std::ptrdiff_t>(animalIndex));
   }
  }else if(worldHit){
-   tryDamageBuiltPiece(worldDistance,BUILDING_ATTACK_PISTOL,(activeCheats&CHEAT_DAMAGE_BOOST)?5.0f:1.0f); // Ordinary pistol rounds use the material-specific building profile.
   std::lock_guard<std::mutex> lock(bulletMarksMutex);
   if(bulletMarks.size()>=5)bulletMarks.erase(bulletMarks.begin());
   bulletMarks.push_back({point,normal,std::fmod((float)event*2.3999632f,6.2831853f)});
