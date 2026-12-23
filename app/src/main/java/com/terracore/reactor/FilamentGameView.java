@@ -59,6 +59,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Locale;
+import org.json.JSONObject;
 import java.util.concurrent.CountDownLatch;
 
 /**
@@ -644,6 +645,38 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
+    private byte[] buildGeometryScanGlb(byte[] gltfJson, byte[] binary) throws Exception {
+        JSONObject document = new JSONObject(new String(gltfJson, StandardCharsets.UTF_8));
+        JSONObject sourceBuffer = document.getJSONArray("buffers").getJSONObject(0);
+        int requiredBytes = sourceBuffer.getInt("byteLength");
+        if (binary == null || binary.length < requiredBytes) {
+            throw new IllegalStateException("Quiver Tree geometry buffer is truncated: required="
+                    + requiredBytes + " actual=" + (binary == null ? 0 : binary.length));
+        }
+        // The CPU-only geometry scanner accepts GLB. Wrap the original glTF JSON
+        // and its exact binary buffer as a minimal GLB; images are not needed for
+        // geometry / ground-anchor analysis and remain external for Filament.
+        sourceBuffer.remove("uri");
+        sourceBuffer.put("byteLength", binary.length);
+        byte[] json = document.toString().getBytes(StandardCharsets.UTF_8);
+        int jsonLength = (json.length + 3) & ~3;
+        int binaryLength = (binary.length + 3) & ~3;
+        int totalLength = 12 + 8 + jsonLength + 8 + binaryLength;
+        ByteBuffer glb = ByteBuffer.allocate(totalLength).order(ByteOrder.LITTLE_ENDIAN);
+        glb.put("glTF".getBytes(StandardCharsets.US_ASCII));
+        glb.putInt(2);
+        glb.putInt(totalLength);
+        glb.putInt(jsonLength);
+        glb.putInt(0x4E4F534A);
+        glb.put(json);
+        while (glb.position() < 20 + jsonLength) glb.put((byte) 0x20);
+        glb.putInt(binaryLength);
+        glb.putInt(0x004E4942);
+        glb.put(binary);
+        while (glb.position() < totalLength) glb.put((byte) 0);
+        return glb.array();
+    }
+
     private void initializeBulletDecalResources() {
         try {
             byte[] materialBytes = readAsset("filament/materials/bullet_hole.filamat");
@@ -1175,22 +1208,28 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         for (int i = 0; i < PROP_FILES.length; i++) {
             if (PROP_FILES[i] == null) continue; // Reserved legacy model index; monument building removed.
             byte[] bytes = readAsset(PROP_FILES[i]);
-            // Tree geometry is scanned from CPU-side GLB buffers only. This path
-            // must not initialize the legacy GLES renderer or silently substitute
-            // an estimated trunk collider when source geometry cannot be inspected.
+            byte[] quiverGeometryBuffer = null;
+            byte[] geometryScanBytes = bytes;
+            final String quiverBase = "models/vegetation/quiver_tree/";
+            if (i == 19) {
+                quiverGeometryBuffer = readAsset(quiverBase + "quiver_tree_02.bin");
+                geometryScanBytes = buildGeometryScanGlb(bytes, quiverGeometryBuffer);
+            }
+            // Tree geometry is scanned from source vertices on the CPU. For the
+            // external-buffer Quiver glTF, build a temporary geometry-only GLB;
+            // the actual Filament asset keeps its original PBR image URIs.
             if (isTreePropIndex(i)) {
-                if (!MainActivity.filamentScanModelGeometry(PROP_NAMES[i], bytes)) {
+                if (!MainActivity.filamentScanModelGeometry(PROP_NAMES[i], geometryScanBytes)) {
                     throw new IllegalStateException("CPU-only tree geometry scan failed: " + PROP_FILES[i]);
                 }
             }
             FilamentAsset asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
             if (asset == null) throw new IllegalStateException("Filament 无法解析模型：" + PROP_FILES[i]);
             if (i == 19) {
-                // JSON glTF uses external binary geometry and PBR texture resources.
-                // Register each URI before ResourceLoader starts asynchronous upload.
-                final String base = "models/vegetation/quiver_tree/";
                 for (String uri : asset.getResourceUris()) {
-                    byte[] resourceBytes = readAsset(base + uri);
+                    byte[] resourceBytes = uri.equals("quiver_tree_02.bin")
+                            ? quiverGeometryBuffer : readAsset(quiverBase + uri);
+                    if (resourceBytes == null) throw new IllegalStateException("Quiver Tree resource missing: " + uri);
                     resourceLoader.addResourceData(uri, ByteBuffer.wrap(resourceBytes));
                     Log.i(TAG, "Registered Quiver Tree resource: " + uri
                             + " (" + resourceBytes.length + " bytes)");
