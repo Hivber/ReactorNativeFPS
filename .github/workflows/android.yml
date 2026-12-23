@@ -7,8 +7,7 @@ concurrency:
   group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: read
-  actions: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -381,9 +380,32 @@ jobs:
           echo "Imported Kenney VFX textures and CC0 license packaging verified."
           echo "APK packaging verification passed for all approved models."
 
-      - uses: actions/upload-artifact@v4
+      - name: Verify APK signature and prepare direct downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          cp "$APK" ReactorNativeFPS-Android-ARM64-Debug.apk
+          sha256sum ReactorNativeFPS-Android-ARM64-Debug.apk > ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+          file ReactorNativeFPS-Android-ARM64-Debug.apk
+          unzip -t ReactorNativeFPS-Android-ARM64-Debug.apk
+          echo "Direct APK publication files prepared."
+
+      - name: Publish raw APK to GitHub Release (no ZIP artifact)
+        uses: softprops/action-gh-release@v2
         with:
-          name: ReactorNativeFPS-Android-ARM64-Debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
+          tag_name: android-latest
+          target_commitish: ${{ github.sha }}
+          name: ReactorNativeFPS Android Latest
+          body: |
+            Latest ARM64 Debug APK built by GitHub Actions.
+            Download the .apk asset directly; it is not wrapped in an Actions artifact ZIP.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            ReactorNativeFPS-Android-ARM64-Debug.apk
+            ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
