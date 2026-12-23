@@ -298,7 +298,7 @@ static GLuint sh(GLenum t,const char*s){GLuint x=glCreateShader(t);glShaderSourc
 static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGMENT_SHADER,SKY_FS);skyProgram=glCreateProgram();glAttachShader(skyProgram,vs);glAttachShader(skyProgram,fs);glLinkProgram(skyProgram);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(skyProgram,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(skyProgram,sizeof(log),nullptr,log);LOGI("skybox link: %s",log);glDeleteProgram(skyProgram);skyProgram=0;return;}skyPitchLoc=glGetUniformLocation(skyProgram,"uPitch");skyYawLoc=glGetUniformLocation(skyProgram,"uYaw");skyAspectLoc=glGetUniformLocation(skyProgram,"uAspect");skyFovLoc=glGetUniformLocation(skyProgram,"uFov");skyHdriLoc=glGetUniformLocation(skyProgram,"uHdri");skyUseHdriLoc=glGetUniformLocation(skyProgram,"uUseHdri");}
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,cameraFovCurrent);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 
-struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;int harvestHits=0;int harvestHitsRequired=0;};
+struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;int harvestHits=0;int harvestHitsRequired=0;uint32_t colliderHandle=0;};
 struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float baseCenterX=0.f,baseCenterZ=0.f;bool baseCenterReady=false;};
 static constexpr float TREE_TRUNK_COLLIDER_RADIUS=0.36f;
 static constexpr float TREE_GROUND_SINK=0.12f;
@@ -892,8 +892,12 @@ static void tryHarvestTarget(){
   bonus=addInventoryItem(item,resourceRandom(3,6));
   const uint32_t removedId=prop.id;
   LOGI("resource node depleted: id=%u model=%d hits=%d bonus=%d",removedId,model,hits,bonus);
+  if(prop.colliderHandle!=0){
+   if(!physicsWorldRemoveManagedStatic(prop.colliderHandle))
+    LOGI("WARNING failed to remove depleted resource collider: id=%u handle=%u",removedId,prop.colliderHandle);
+   prop.colliderHandle=0;
+  }
   worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
-  rebuildJoltWorld();
  }
  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
  LOGI("resource harvest: model=%d hit=%d/%d amount=%d bonus=%d distance=%.2f",model,hits,required,amount,bonus,hitDistance);
@@ -1089,7 +1093,7 @@ static void generateWorldProps(uint64_t seed){
 }
 static void drawWorldProps(M4 vp,V3 eye){
  const float viewPos[3]={eye.x,eye.y,eye.z};
- for(const auto& prop:worldProps){
+ for(auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
   float dx=prop.x-eye.x,dz=prop.z-eye.z;
   constexpr float maxDistance=100.0f;
@@ -1606,6 +1610,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 
 static void rebuildJoltWorld(){
  if(!physicsWorldReady())return;
+ for(auto& prop:worldProps)prop.colliderHandle=0;
  {std::lock_guard<std::mutex> lock(buildingMutex);for(auto& piece:builtPieces)piece.collider=0;}
  physicsWorldClearStatic();
  float terrainSamples[129*129];int sampleCount=0;float originX=0.0f,originZ=0.0f,spacing=0.0f;
@@ -1637,8 +1642,9 @@ static void rebuildJoltWorld(){
    const float localTrunkZ=info.baseCenterZ-info.centerZ;
    const float trunkWorldX=prop.x+s*(c*localTrunkX+sn*localTrunkZ);
    const float trunkWorldZ=prop.z+s*(-sn*localTrunkX+c*localTrunkZ);
-   if(physicsWorldAddStaticCylinder(trunkWorldX,centerY,trunkWorldZ,
-       TREE_TRUNK_COLLIDER_RADIUS,halfHeight,0.82f))++bodyCount;
+   if(physicsWorldAddManagedStaticCylinder(trunkWorldX,centerY,trunkWorldZ,
+       TREE_TRUNK_COLLIDER_RADIUS,halfHeight,0.82f,&prop.colliderHandle))++bodyCount;
+   else LOGI("WARNING failed to create tree collider: id=%u model=%d",prop.id,prop.modelIndex);
    continue;
   }
   // Non-tree props retain their measured oriented box collision.
@@ -1652,7 +1658,9 @@ static void rebuildJoltWorld(){
   const float halfX=info.halfX;
   const float halfY=info.halfY;
   const float halfZ=info.halfZ;
-  if(physicsWorldAddStaticBox(centerX,centerY,centerZ,halfX*s,halfY*s,halfZ*s,prop.yaw,0.82f))++bodyCount;
+  if(physicsWorldAddManagedStaticBox(centerX,centerY,centerZ,halfX*s,halfY*s,halfZ*s,
+      prop.yaw,0.82f,&prop.colliderHandle))++bodyCount;
+  else LOGI("WARNING failed to create world-prop collider: id=%u model=%d",prop.id,prop.modelIndex);
  }
  if(!physicsWorldCreateCharacter(px,landscapeHeight(px,pz)+jumpOffset,pz)){
   LOGI("Jolt character creation failed; disabling incomplete physics world");
