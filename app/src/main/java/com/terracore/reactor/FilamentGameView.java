@@ -230,8 +230,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<BulletDecal> bulletDecals = new ArrayList<>();
     private static final class BuildingRender {
         final int entity; final VertexBuffer vertices; final IndexBuffer indices;
-        BuildingRender(int entity, VertexBuffer vertices, IndexBuffer indices) {
+        final float x, y, z, radius;
+        boolean visible = true;
+        BuildingRender(int entity, VertexBuffer vertices, IndexBuffer indices,
+                float x, float y, float z, float radius) {
             this.entity = entity; this.vertices = vertices; this.indices = indices;
+            this.x = x; this.y = y; this.z = z; this.radius = radius;
         }
     }
     private final Map<Integer, BuildingRender> buildingRenders = new HashMap<>();
@@ -797,6 +801,58 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         lastBuildingState = state.clone();
     }
 
+    private long lastBuildingCullNanos;
+    private float lastBuildingCullCameraX = Float.NaN;
+    private float lastBuildingCullCameraY = Float.NaN;
+    private float lastBuildingCullCameraZ = Float.NaN;
+    private float lastBuildingCullForwardX = Float.NaN;
+    private float lastBuildingCullForwardY = Float.NaN;
+    private float lastBuildingCullForwardZ = Float.NaN;
+
+    private void updateBuildingVisibility(float[] cameraState, long frameTimeNanos) {
+        if (cameraState == null || cameraState.length < 11 || buildingRenders.isEmpty()) return;
+        float eyeX = cameraState[0], eyeY = cameraState[1], eyeZ = cameraState[2];
+        float fx = cameraState[3] - eyeX, fy = cameraState[4] - eyeY, fz = cameraState[5] - eyeZ;
+        float fl = (float) Math.sqrt(fx * fx + fy * fy + fz * fz);
+        if (fl < 1.0e-5f) return;
+        fx /= fl; fy /= fl; fz /= fl;
+        if (frameTimeNanos - lastBuildingCullNanos < 80_000_000L
+                && Math.abs(eyeX-lastBuildingCullCameraX)<0.35f
+                && Math.abs(eyeY-lastBuildingCullCameraY)<0.35f
+                && Math.abs(eyeZ-lastBuildingCullCameraZ)<0.35f
+                && fx*lastBuildingCullForwardX+fy*lastBuildingCullForwardY+fz*lastBuildingCullForwardZ>0.9995f) return;
+        lastBuildingCullNanos = frameTimeNanos;
+        lastBuildingCullCameraX=eyeX; lastBuildingCullCameraY=eyeY; lastBuildingCullCameraZ=eyeZ;
+        lastBuildingCullForwardX=fx; lastBuildingCullForwardY=fy; lastBuildingCullForwardZ=fz;
+        float ux=cameraState[8], uy=cameraState[9], uz=cameraState[10];
+        float rx=fy*uz-fz*uy, ry=fz*ux-fx*uz, rz=fx*uy-fy*ux;
+        float rl=(float)Math.sqrt(rx*rx+ry*ry+rz*rz);
+        if(rl<1.0e-5f){rx=1.0f;ry=0.0f;rz=0.0f;}else{rx/=rl;ry/=rl;rz/=rl;}
+        float vx=ry*fz-rz*fy, vy=rz*fx-rx*fz, vz=rx*fy-ry*fx;
+        double halfVertical=Math.toRadians(Math.max(20.0,Math.min(100.0,Math.toDegrees(cameraState[6]))))*0.5;
+        double tanV=Math.tan(halfVertical);
+        double aspect=(double)Math.max(1,getWidth())/Math.max(1,getHeight());
+        double tanH=tanV*aspect;
+        final float maxDistance=150.0f;
+        for(BuildingRender render:buildingRenders.values()){
+            float dx=render.x-eyeX,dy=render.y-eyeY,dz=render.z-eyeZ;
+            float distance2=dx*dx+dy*dy+dz*dz;
+            boolean visible=distance2<=(maxDistance+render.radius)*(maxDistance+render.radius);
+            if(visible){
+                float forward=dx*fx+dy*fy+dz*fz;
+                float side=Math.abs(dx*rx+dy*ry+dz*rz);
+                float vertical=Math.abs(dx*vx+dy*vy+dz*vz);
+                visible=forward>=-render.radius
+                        && side<=Math.max(0.0f,forward)*tanH+render.radius
+                        && vertical<=Math.max(0.0f,forward)*tanV+render.radius;
+            }
+            if(visible!=render.visible){
+                if(visible)scene.addEntity(render.entity);else scene.removeEntity(render.entity);
+                render.visible=visible;
+            }
+        }
+    }
+
     private void createStoneBuildingRender(int id, int type, float x, float z, float yaw, float baseY) {
         createStoneBuildingRender(id, type, x, z, yaw, baseY, stoneBuildingMaterialInstance, true, false);
     }
@@ -879,7 +935,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     .castShadows(!localSpace).receiveShadows(!localSpace)
                     .build(engine, entity);
             scene.addEntity(entity);
-            BuildingRender created = new BuildingRender(entity, vb, ib);
+            BuildingRender created = new BuildingRender(entity, vb, ib, localSpace ? 0.0f : x, localSpace ? 0.0f : baseY + hy, localSpace ? 0.0f : z, localSpace ? 0.0f : 2.2f);
             if (persistent) buildingRenders.put(id, created);
             else previewBuildingRender = created;
         } catch (Throwable error) {
@@ -2051,6 +2107,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
         updateWorldPropVisibility(state);
+        updateBuildingVisibility(state, frameTimeNanos);
         // Do not call AssetLoader.gc() while the scene is alive.
         // Filament's asset GC can invalidate Animator handles that are still reachable
         // through retained FilamentInstance objects; renderFrame() must never query

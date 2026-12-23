@@ -1211,8 +1211,105 @@ static bool tryHitAnimal(){
  return true;
 }
 
-static void damageBuiltPiecesInRadius(V3 center,float radius){std::lock_guard<std::mutex> lock(buildingMutex);bool topologyChanged=false;const float boost=(cheatFlags.load(std::memory_order_relaxed)&CHEAT_DAMAGE_BOOST)?5.0f:1.0f;for(std::size_t i=0;i<builtPieces.size();){BuiltPiece& p=builtPieces[i];const float c=cosf(p.yaw),sn=sinf(p.yaw),dx=center.x-p.x,dz=center.z-p.z;const float lx=dx*c+dz*sn,lz=-dx*sn+dz*c;const float hz=p.type==0?1.5f:.15f,hy=p.type==0?.25f:1.5f;const float nx=std::max(-1.5f,std::min(1.5f,lx)),nz=std::max(-hz,std::min(hz,lz)),ny=std::max(0.f,std::min(2.f*hy,center.y-p.baseY));const float wx=p.x+nx*c-nz*sn,wz=p.z+nx*sn+nz*c;const float ex=center.x-wx,ey=center.y-(p.baseY+ny),ez=center.z-wz;const float distance=sqrtf(ex*ex+ey*ey+ez*ez);if(distance>radius){++i;continue;}const float damage=buildingDamageFor(p,BUILDING_ATTACK_ROCKET)*boost*(1.0f-distance/radius);if(damage<=0.f){++i;continue;}const float applied=std::min(p.health,damage);p.health=std::max(0.f,p.health-applied);pushCombatEvent(p.health<=0.f?1:0,std::max(1,(int)ceilf(applied)),wx,p.baseY+ny,wz);buildingImpactEvents.fetch_add(1,std::memory_order_relaxed);lastBuildingImpactTier.store(p.materialTier,std::memory_order_relaxed);if(p.health<=0.f){if(p.collider)physicsWorldRemoveBuilding(p.collider);builtPieces.erase(builtPieces.begin()+static_cast<std::ptrdiff_t>(i));topologyChanged=true;}else ++i;}if(topologyChanged){pruneUnsupportedWalls();invalidateBuildingSpatialIndex();rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();}}
-static void explodeRocket(V3 center){constexpr float radius=6.0f;const float boost=(cheatFlags.load(std::memory_order_relaxed)&CHEAT_DAMAGE_BOOST)?5.0f:1.0f;for(std::size_t i=0;i<animals.size();){AnimalEntity& a=animals[i];const float cy=landscapeHeight(a.x,a.z)+(a.species==3?.85f:(a.species==2?.55f:.32f));const float dx=a.x-center.x,dy=cy-center.y,dz=a.z-center.z;const float d=sqrtf(dx*dx+dy*dy+dz*dz);if(d>radius){++i;continue;}const float damage=150.0f*boost*(1.0f-d/radius);a.provoked=true;a.health=std::max(0.0f,a.health-damage);pushCombatEvent(a.health<=0.f?1:0,std::max(1,(int)ceilf(damage)),a.x,cy,a.z);if(a.health<=0.f){const int meat=a.species==3?3:(a.species==2?2:1);animalDrops.push_back({nextAnimalDropId++,a.x,a.z,meat});++kills;hudKills.store(kills,std::memory_order_relaxed);animals.erase(animals.begin()+static_cast<std::ptrdiff_t>(i));}else ++i;}damageBuiltPiecesInRadius(center,radius);const float playerY=landscapeHeight(px,pz)+1.0f+jumpOffset;const float pdx=px-center.x,pdy=playerY-center.y,pdz=pz-center.z;const float playerDistance=sqrtf(pdx*pdx+pdy*pdy+pdz*pdz);if(playerDistance<radius&&(cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)==0){const int damage=std::max(1,(int)ceilf(95.0f*(1.0f-playerDistance/radius)));playerHealth=std::max(0,playerHealth-damage);hudHealth.store(playerHealth,std::memory_order_relaxed);pushCombatEvent(0,damage,px,playerY,pz);}addWorldImpactMark(center,{0.f,1.f,0.f},0.f);rocketExplosions.push_back({center,0.f});}
+static float rocketSplashFalloff(float distance,float radius){
+ constexpr float kFullDamageRadius=1.0f;
+ if(!std::isfinite(distance)||distance>=radius)return 0.0f;
+ if(distance<=kFullDamageRadius)return 1.0f;
+ return std::max(0.0f,std::min(1.0f,(radius-distance)/(radius-kFullDamageRadius)));
+}
+static void damageBuiltPiecesInRadius(V3 center,float radius){
+ std::lock_guard<std::mutex> lock(buildingMutex);
+ static thread_local std::vector<std::size_t> candidates;
+ candidates.clear();
+ queryBuildingSpatialRange(center.x-radius-1.6f,center.x+radius+1.6f,
+                           center.z-radius-1.6f,center.z+radius+1.6f,candidates);
+ if(candidates.empty())return;
+ std::sort(candidates.begin(),candidates.end(),std::greater<std::size_t>());
+ const float boost=(cheatFlags.load(std::memory_order_relaxed)&CHEAT_DAMAGE_BOOST)?5.0f:1.0f;
+ bool topologyChanged=false;
+ for(const std::size_t index:candidates){
+  if(index>=builtPieces.size())continue;
+  BuiltPiece& p=builtPieces[index];if(p.health<=0.0f)continue;
+  const float c=cosf(p.yaw),sn=sinf(p.yaw),dx=center.x-p.x,dz=center.z-p.z;
+  const float lx=dx*c+dz*sn,lz=-dx*sn+dz*c;
+  const float hz=p.type==0?1.5f:.15f,hy=p.type==0?.25f:1.5f;
+  const float nx=std::max(-1.5f,std::min(1.5f,lx));
+  const float nz=std::max(-hz,std::min(hz,lz));
+  const float ny=std::max(0.f,std::min(2.f*hy,center.y-p.baseY));
+  const float wx=p.x+nx*c-nz*sn,wz=p.z+nx*sn+nz*c,wy=p.baseY+ny;
+  const float ex=center.x-wx,ey=center.y-wy,ez=center.z-wz;
+  const float distance=sqrtf(ex*ex+ey*ey+ez*ez);
+  const float falloff=rocketSplashFalloff(distance,radius);
+  if(falloff<=0.0f)continue;
+  // Nearby building pieces can shield pieces behind them from splash damage.
+  bool occluded=false;
+  const float rayLength=std::max(0.0f,distance-0.06f);
+  if(rayLength>0.02f){
+   const V3 rayDir{(wx-center.x)/distance,(wy-center.y)/distance,(wz-center.z)/distance};
+   for(const std::size_t blockerIndex:candidates){
+    if(blockerIndex==index||blockerIndex>=builtPieces.size())continue;
+    const BuiltPiece& blocker=builtPieces[blockerIndex];
+    if(blocker.health<=0.0f)continue;
+    float blockerDistance=0.0f;V3 blockerPoint{};
+    if(raycastBuiltPiece(blocker,center,rayDir,rayLength,&blockerDistance,&blockerPoint)){
+     occluded=true;break;
+    }
+   }
+  }
+  if(occluded)continue;
+  const float damage=buildingDamageFor(p,BUILDING_ATTACK_ROCKET)*boost*falloff;
+  if(damage<=0.0f)continue;
+  const float applied=std::min(p.health,damage);
+  p.health=std::max(0.0f,p.health-applied);
+  pushCombatEvent(p.health<=0.0f?1:0,std::max(1,(int)ceilf(applied)),wx,wy,wz);
+  buildingImpactEvents.fetch_add(1,std::memory_order_relaxed);
+  lastBuildingImpactTier.store(p.materialTier,std::memory_order_relaxed);
+  if(p.health<=0.0f){
+   if(p.collider)physicsWorldRemoveBuilding(p.collider);
+   topologyChanged=true;
+  }
+ }
+ if(topologyChanged){
+  builtPieces.erase(std::remove_if(builtPieces.begin(),builtPieces.end(),
+      [](const BuiltPiece& piece){return piece.health<=0.0f;}),builtPieces.end());
+  pruneUnsupportedWalls();invalidateBuildingSpatialIndex();
+  rebuildLiveBuildingSocketOccupancy();rebuildBuildingNetworkIds();
+ }
+}
+static void explodeRocket(V3 center){
+ constexpr float radius=3.8f;
+ const float boost=(cheatFlags.load(std::memory_order_relaxed)&CHEAT_DAMAGE_BOOST)?5.0f:1.0f;
+ for(std::size_t i=0;i<animals.size();){
+  AnimalEntity& a=animals[i];
+  const float cy=landscapeHeight(a.x,a.z)+(a.species==3?.85f:(a.species==2?.55f:.32f));
+  const float dx=a.x-center.x,dy=cy-center.y,dz=a.z-center.z;
+  const float d=sqrtf(dx*dx+dy*dy+dz*dz);
+  const float falloff=rocketSplashFalloff(d,radius);
+  if(falloff<=0.0f){++i;continue;}
+  const float damage=150.0f*boost*falloff;
+  a.provoked=true;a.health=std::max(0.0f,a.health-damage);
+  pushCombatEvent(a.health<=0.f?1:0,std::max(1,(int)ceilf(damage)),a.x,cy,a.z);
+  if(a.health<=0.f){
+   const int meat=a.species==3?3:(a.species==2?2:1);
+   animalDrops.push_back({nextAnimalDropId++,a.x,a.z,meat});
+   ++kills;hudKills.store(kills,std::memory_order_relaxed);
+   animals.erase(animals.begin()+static_cast<std::ptrdiff_t>(i));
+  }else ++i;
+ }
+ damageBuiltPiecesInRadius(center,radius);
+ const float playerY=landscapeHeight(px,pz)+1.0f+jumpOffset;
+ const float pdx=px-center.x,pdy=playerY-center.y,pdz=pz-center.z;
+ const float playerDistance=sqrtf(pdx*pdx+pdy*pdy+pdz*pdz);
+ const float playerFalloff=rocketSplashFalloff(playerDistance,radius);
+ if(playerFalloff>0.0f&&(cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)==0){
+  const int damage=std::max(1,(int)ceilf(120.0f*playerFalloff));
+  playerHealth=std::max(0,playerHealth-damage);
+  hudHealth.store(playerHealth,std::memory_order_relaxed);
+  pushCombatEvent(0,damage,px,playerY,pz);
+ }
+ addWorldImpactMark(center,{0.f,1.f,0.f},0.f);
+ rocketExplosions.push_back({center,0.f});
+}
 static void updateRocketProjectiles(){constexpr float dt=1.0f/60.0f;for(auto& e:rocketExplosions)e.age+=dt;rocketExplosions.erase(std::remove_if(rocketExplosions.begin(),rocketExplosions.end(),[](const RocketExplosion& e){return e.age>=.55f;}),rocketExplosions.end());for(std::size_t i=0;i<rocketProjectiles.size();){RocketProjectile& r=rocketProjectiles[i];r.age+=dt;r.velocity.y-=1.8f*dt;const V3 next{r.position.x+r.velocity.x*dt,r.position.y+r.velocity.y*dt,r.position.z+r.velocity.z*dt};const V3 segment{next.x-r.position.x,next.y-r.position.y,next.z-r.position.z};const float length=sqrtf(segment.x*segment.x+segment.y*segment.y+segment.z*segment.z);const V3 direction=norm(segment);V3 worldPoint{},worldNormal{},animalPoint{};const bool worldHit=raycastBulletImpact(r.position,direction,worldPoint,worldNormal);const float worldDistance=worldHit?sqrtf((worldPoint.x-r.position.x)*(worldPoint.x-r.position.x)+(worldPoint.y-r.position.y)*(worldPoint.y-r.position.y)+(worldPoint.z-r.position.z)*(worldPoint.z-r.position.z)):100000.f;size_t animalIndex=animals.size();float animalDistance=100000.f;const bool animalHit=raycastAnimal(r.position,direction,animalIndex,animalDistance,animalPoint);bool impact=false;V3 impactPoint=next;if(animalHit&&animalDistance<=length&&animalDistance<worldDistance){impact=true;impactPoint=animalPoint;}else if(worldHit&&worldDistance<=length){impact=true;impactPoint=worldPoint;}else if(r.age>=7.0f){impact=true;impactPoint=next;}if(impact){explodeRocket(impactPoint);rocketProjectiles.erase(rocketProjectiles.begin()+static_cast<std::ptrdiff_t>(i));}else{r.position=next;++i;}}}
 static void shoot(){
  if(!firearmSelected){if(cooldown>0)return;cooldown=18;tryInteractTarget();return;}
