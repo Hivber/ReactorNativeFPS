@@ -218,26 +218,48 @@ bool rebuildFoundationSocketStates(const NetworkPiece* pieces,std::size_t count,
   if(slot&&slot!=id)return false;
   slot=id;return true;
  };
+ // Socket contacts are confined to the same 3 m neighbourhood used by the
+ // building grid. Index all valid pieces once, then inspect nearby cells only.
+ constexpr float cellSize=3.0f;
+ auto cellKey=[](int x,int z)->std::uint64_t{
+  return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x))<<32)
+       | static_cast<std::uint32_t>(z);
+ };
+ std::unordered_map<std::uint64_t,std::vector<std::size_t>> cells;
+ cells.reserve(count*2);
+ for(std::size_t j=0;j<count;j++){
+  const auto& p=pieces[j];
+  if(!p.id||!std::isfinite(p.transform.x)||!std::isfinite(p.transform.z))continue;
+  const int cx=static_cast<int>(std::floor(p.transform.x/cellSize));
+  const int cz=static_cast<int>(std::floor(p.transform.z/cellSize));
+  cells[cellKey(cx,cz)].push_back(j);
+ }
  for(std::size_t i=0;i<count;i++){
   const auto& f=pieces[i];if(f.type!=PieceType::Foundation)continue;
   if(!f.id||!std::isfinite(f.transform.x)||!std::isfinite(f.transform.z)||!std::isfinite(f.transform.yawRadians)||!std::isfinite(f.baseY))return false;
   const float c=std::cos(f.transform.yawRadians),s=std::sin(f.transform.yawRadians);
-  for(std::size_t j=0;j<count;j++){
-   if(i==j||!pieces[j].id)continue;
-   const auto& o=pieces[j];const float dx=o.transform.x-f.transform.x,dz=o.transform.z-f.transform.z;
-   const float lx=dx*c+dz*s,lz=-dx*s+dz*c;int edge=-1;
-   if(o.type==PieceType::Foundation&&foundationsConnected(f.transform,f.baseY,o.transform,o.baseY)){
-    if(std::fabs(lx-3.0f)<=0.055f&&std::fabs(lz)<=0.055f)edge=1;
-    else if(std::fabs(lx+3.0f)<=0.055f&&std::fabs(lz)<=0.055f)edge=3;
-    else if(std::fabs(lz-3.0f)<=0.055f&&std::fabs(lx)<=0.055f)edge=0;
-    else if(std::fabs(lz+3.0f)<=0.055f&&std::fabs(lx)<=0.055f)edge=2;
-   }else if(o.type==PieceType::Wall&&wallSupportedByFoundation(o.transform,o.baseY,f.transform,f.baseY)){
-    if(std::fabs(lz-1.5f)<=0.08f&&std::fabs(lx)<=0.08f)edge=0;
-    else if(std::fabs(lx-1.5f)<=0.08f&&std::fabs(lz)<=0.08f)edge=1;
-    else if(std::fabs(lz+1.5f)<=0.08f&&std::fabs(lx)<=0.08f)edge=2;
-    else if(std::fabs(lx+1.5f)<=0.08f&&std::fabs(lz)<=0.08f)edge=3;
+  const int cx=static_cast<int>(std::floor(f.transform.x/cellSize));
+  const int cz=static_cast<int>(std::floor(f.transform.z/cellSize));
+  for(int dz=-2;dz<=2;dz++)for(int dxCell=-2;dxCell<=2;dxCell++){
+   const auto found=cells.find(cellKey(cx+dxCell,cz+dz));
+   if(found==cells.end())continue;
+   for(const std::size_t j:found->second){
+    if(i==j)continue;
+    const auto& o=pieces[j];const float dx=o.transform.x-f.transform.x,dz=o.transform.z-f.transform.z;
+    const float lx=dx*c+dz*s,lz=-dx*s+dz*c;int edge=-1;
+    if(o.type==PieceType::Foundation&&foundationsConnected(f.transform,f.baseY,o.transform,o.baseY)){
+     if(std::fabs(lx-3.0f)<=0.055f&&std::fabs(lz)<=0.055f)edge=1;
+     else if(std::fabs(lx+3.0f)<=0.055f&&std::fabs(lz)<=0.055f)edge=3;
+     else if(std::fabs(lz-3.0f)<=0.055f&&std::fabs(lx)<=0.055f)edge=0;
+     else if(std::fabs(lz+3.0f)<=0.055f&&std::fabs(lx)<=0.055f)edge=2;
+    }else if(o.type==PieceType::Wall&&wallSupportedByFoundation(o.transform,o.baseY,f.transform,f.baseY)){
+     if(std::fabs(lz-1.5f)<=0.08f&&std::fabs(lx)<=0.08f)edge=0;
+     else if(std::fabs(lx-1.5f)<=0.08f&&std::fabs(lz)<=0.08f)edge=1;
+     else if(std::fabs(lz+1.5f)<=0.08f&&std::fabs(lx)<=0.08f)edge=2;
+     else if(std::fabs(lx+1.5f)<=0.08f&&std::fabs(lz)<=0.08f)edge=3;
+    }
+    if(edge>=0&&!occupy(i,edge,o.id))return false;
    }
-   if(edge>=0&&!occupy(i,edge,o.id))return false;
   }
  }
  return true;
