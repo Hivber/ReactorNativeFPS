@@ -15,6 +15,14 @@ bool physicsWorldAddBuildingBox(float centerX, float centerY, float centerZ,
                                 float yawRadians, float friction,
                                 std::uint32_t* outHandle);
 bool physicsWorldRemoveBuilding(std::uint32_t handle);
+bool physicsWorldAddManagedStaticBox(float centerX, float centerY, float centerZ,
+                                     float halfX, float halfY, float halfZ,
+                                     float yawRadians, float friction,
+                                     std::uint32_t* outHandle);
+bool physicsWorldAddManagedStaticCylinder(float centerX, float centerY, float centerZ,
+                                          float radius, float halfHeight, float friction,
+                                          std::uint32_t* outHandle);
+bool physicsWorldRemoveManagedStatic(std::uint32_t handle);
 bool physicsWorldAddStaticCylinder(float centerX, float centerY, float centerZ,
                                    float radius, float halfHeight, float friction);
 bool physicsWorldSetTerrain(const float* samples, unsigned int sampleCount,
