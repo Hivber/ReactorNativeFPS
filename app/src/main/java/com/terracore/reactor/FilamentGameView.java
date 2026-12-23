@@ -268,7 +268,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
     private float muzzleFlashRemaining;
     private long lastSimulationFrameNanos;
+    private long lastSuccessfulRenderFrameNanos;
     private long lastTargetPollNanos;
+    private int frameStatsCallbacks;
+    private float[] animalStateBuffer = new float[9 * 16];
+    private float[] animalDropStateBuffer = new float[5 * 16];
+    private float[] cheatDropStateBuffer = new float[7 * 32];
     private boolean firstFramePublished;
     private boolean asyncResourceLoadInFlight;
     private boolean frameFailureLatched;
@@ -311,6 +316,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 PerformanceMonitor.recordFrame(frameTimeNanos, callbackCpuNanos, lastSimulationPhaseNanos, lastWorldSyncPhaseNanos, lastTreeCullFrameNanos, lastRenderSubmitPhaseNanos, frameRendered);
                 frameCpuNanosTotal += callbackCpuNanos;
                 frameCpuNanosMax = Math.max(frameCpuNanosMax, callbackCpuNanos);
+                frameStatsCallbacks++;
                 if (frameRendered) {
                     frameStatsFrames++;
                 } else {
@@ -323,8 +329,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (frameTimeNanos - frameStatsWindowStartNanos >= 5_000_000_000L) {
                     double measuredFps = frameStatsFrames * 1_000_000_000.0
                             / (frameTimeNanos - frameStatsWindowStartNanos);
-                    double averageCpuMs = frameStatsFrames > 0
-                            ? frameCpuNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
+                    double averageCpuMs = frameStatsCallbacks > 0
+                            ? frameCpuNanosTotal / (double) frameStatsCallbacks / 1_000_000.0 : 0.0;
                     double averageTreeCullMs = frameStatsFrames > 0
                             ? treeCullNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
                     Log.i(TAG, String.format(Locale.US,
@@ -337,6 +343,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                             skippedVsyncCallbacks));
                     frameStatsWindowStartNanos = frameTimeNanos;
                     frameStatsFrames = 0;
+                    frameStatsCallbacks = 0;
                     skippedVsyncCallbacks = 0;
                     frameCpuNanosTotal = 0L;
                     frameCpuNanosMax = 0L;
@@ -385,6 +392,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         uiHelper.attachTo(this);
     }
 
+    private float getActualDisplayRefreshRate() {
+        float rate = 0.0f;
+        if (Build.VERSION.SDK_INT >= 17 && getDisplay() != null) rate = getDisplay().getRefreshRate();
+        if (rate <= 0.0f) rate = activity.getWindowManager().getDefaultDisplay().getRefreshRate();
+        return rate > 0.0f ? rate : 60.0f;
+    }
+
     void applyGraphicsSettings(boolean shadows, boolean ambientOcclusion, boolean bloomEnabled,
             boolean fxaa, int targetFps) {
         if (shuttingDown) return;
@@ -419,8 +433,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 bloom.haloThreshold = 10.0f;
                 filamentView.setBloomOptions(bloom);
                 filamentView.setAntiAliasing(fxaa ? View.AntiAliasing.FXAA : View.AntiAliasing.NONE);
-                float refreshRate = activity.getRequestedDisplayRefreshRate();
-                if (refreshRate <= 0.0f) refreshRate = 60.0f;
+                float refreshRate = getActualDisplayRefreshRate();
+                Renderer.DisplayInfo displayInfo = new Renderer.DisplayInfo();
+                displayInfo.refreshRate = refreshRate;
+                renderer.setDisplayInfo(displayInfo);
                 float interval = targetFps <= 0 ? 1.0f
                         : Math.max(1.0f, refreshRate / Math.min((float) targetFps, refreshRate));
                 Renderer.FrameRateOptions options = new Renderer.FrameRateOptions();
@@ -447,14 +463,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // Keep Filament's frame pacer synchronized with the actual Android display mode.
         // Renderer.DisplayInfo defaults to 60 Hz; leaving that default while Choreographer
         // delivers 120 Hz callbacks causes the two pacing clocks to disagree.
-        float actualRefreshRate = 0.0f;
-        if (Build.VERSION.SDK_INT >= 17 && getDisplay() != null) {
-            actualRefreshRate = getDisplay().getRefreshRate();
-        }
-        if (actualRefreshRate <= 0.0f) {
-            actualRefreshRate = activity.getWindowManager().getDefaultDisplay().getRefreshRate();
-        }
-        if (actualRefreshRate <= 0.0f) actualRefreshRate = 60.0f;
+        float actualRefreshRate = getActualDisplayRefreshRate();
         Renderer.DisplayInfo displayInfo = new Renderer.DisplayInfo();
         displayInfo.refreshRate = actualRefreshRate;
         renderer.setDisplayInfo(displayInfo);
@@ -1882,11 +1891,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private void syncAnimalEntities(float deltaSeconds) {
         if (!resourcesReady || animalAssets[0] == null) return;
-        float[] states = MainActivity.filamentAnimalStates();
+        int animalCount = MainActivity.filamentAnimalStatesInto(animalStateBuffer);
+        if (animalCount < 0) {
+            animalStateBuffer = Arrays.copyOf(animalStateBuffer, Math.max(-animalCount, animalStateBuffer.length / 9) * 9);
+            animalCount = MainActivity.filamentAnimalStatesInto(animalStateBuffer);
+        }
         HashSet<Integer> activeAnimals = activeAnimalIds; activeAnimals.clear();
-        if (states != null) {
-            for (int i = 0; i + 8 < states.length; i += 9) {
-                int id = Math.round(states[i]), species = Math.round(states[i + 1]);
+        if (animalCount > 0) {
+            for (int i = 0; i < animalCount * 9; i += 9) {
+                int id = Math.round(animalStateBuffer[i]), species = Math.round(animalStateBuffer[i + 1]);
                 if (species < 0 || species >= animalAssets.length) continue;
                 activeAnimals.add(id);
                 animalSpeciesById.put(id, species);
@@ -1919,7 +1932,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 Animator animator = animalAnimators.get(id);
                 if (animator != null) {
                     float duration = animator.getAnimationDuration(0);
-                    float speed = Math.max(0.1f, Math.min(3.0f, states[i + 8]));
+                    float speed = Math.max(0.1f, Math.min(3.0f, animalStateBuffer[i + 8]));
                     float time = animalAnimationTimes.getOrDefault(id, 0.0f) + deltaSeconds * speed;
                     if (duration > 0.0f) time %= duration;
                     animator.applyAnimation(0, time);
@@ -1930,8 +1943,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 float[] center = animalBounds[0], half = animalBounds[1];
                 float targetHeight = species == 0 ? 0.72f : (species == 1 ? 0.42f : (species == 2 ? 1.05f : 1.65f));
                 float scale = targetHeight / Math.max(0.001f, half[1] * 2.0f);
-                setWorldTransform(instance.getRoot(), states[i + 2], states[i + 3], states[i + 4],
-                        states[i + 5], scale, center[0], center[1] - half[1], center[2]);
+                setWorldTransform(instance.getRoot(), animalStateBuffer[i + 2], animalStateBuffer[i + 3], animalStateBuffer[i + 4],
+                        animalStateBuffer[i + 5], scale, center[0], center[1] - half[1], center[2]);
             }
         }
         Iterator<Map.Entry<Integer, FilamentInstance>> animalIterator = animalInstances.entrySet().iterator();
@@ -1951,11 +1964,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 animalIterator.remove();
             }
         }
-        float[] drops = MainActivity.filamentAnimalDropStates();
+        int dropCount = MainActivity.filamentAnimalDropStatesInto(animalDropStateBuffer);
+        if (dropCount < 0) {
+            animalDropStateBuffer = Arrays.copyOf(animalDropStateBuffer, Math.max(-dropCount, animalDropStateBuffer.length / 5) * 5);
+            dropCount = MainActivity.filamentAnimalDropStatesInto(animalDropStateBuffer);
+        }
         HashSet<Integer> activeDrops = activeAnimalDropIds; activeDrops.clear();
-        if (drops != null) {
-            for (int i = 0; i + 4 < drops.length; i += 5) {
-                int id = Math.round(drops[i]);
+        if (dropCount > 0) {
+            for (int i = 0; i < dropCount * 5; i += 5) {
+                int id = Math.round(animalDropStateBuffer[i]);
                 activeDrops.add(id);
                 FilamentInstance instance = animalDropInstances.get(id);
                 if (instance == null) {
@@ -1970,7 +1987,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 float[][] dropBounds = cachedAssetBounds(animalDropAsset);
                 float[] center = dropBounds[0], half = dropBounds[1];
                 float scale = 0.24f / Math.max(0.001f, Math.max(half[0] * 2f, Math.max(half[1] * 2f, half[2] * 2f)));
-                setWorldTransform(instance.getRoot(), drops[i + 1], drops[i + 2] + 0.06f, drops[i + 3],
+                setWorldTransform(instance.getRoot(), animalDropStateBuffer[i + 1], animalDropStateBuffer[i + 2] + 0.06f, animalDropStateBuffer[i + 3],
                         0f, scale, center[0], center[1] - half[1], center[2]);
             }
         }
@@ -1983,11 +2000,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 dropIterator.remove();
             }
         }
-        float[] cheatDropStates = MainActivity.filamentCheatDropStates();
+        int cheatDropCount = MainActivity.filamentCheatDropStatesInto(cheatDropStateBuffer);
+        if (cheatDropCount < 0) {
+            cheatDropStateBuffer = Arrays.copyOf(cheatDropStateBuffer, Math.max(-cheatDropCount, cheatDropStateBuffer.length / 7) * 7);
+            cheatDropCount = MainActivity.filamentCheatDropStatesInto(cheatDropStateBuffer);
+        }
         HashSet<Integer> activeCheatDrops = activeCheatDropIds; activeCheatDrops.clear();
-        if (cheatDropStates != null) {
-            for (int i = 0; i + 6 < cheatDropStates.length; i += 7) {
-                int id = Math.round(cheatDropStates[i]), model = Math.round(cheatDropStates[i + 1]);
+        if (cheatDropCount > 0) {
+            for (int i = 0; i < cheatDropCount * 7; i += 7) {
+                int id = Math.round(cheatDropStateBuffer[i]), model = Math.round(cheatDropStateBuffer[i + 1]);
                 if (model < 0 || model >= CHEAT_DROP_MODEL_COUNT || cheatDropAssets[model] == null) continue;
                 activeCheatDrops.add(id);
                 FilamentInstance instance = cheatDropInstances.get(id);
@@ -2001,8 +2022,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 float[] center = cheatDropBounds[0], half = cheatDropBounds[1];
                 float targetHeight = model==0?0.92f:model==1?0.52f:model==2?0.68f:model==3?0.24f:model==4?0.72f:model==5?1.05f:model==6?0.42f:model==7?1.65f:0.28f;
                 float scale = targetHeight / Math.max(0.001f, half[1] * 2.0f);
-                setWorldTransform(instance.getRoot(), cheatDropStates[i + 2], cheatDropStates[i + 3], cheatDropStates[i + 4],
-                        cheatDropStates[i + 5], scale, center[0], center[1] - half[1], center[2]);
+                setWorldTransform(instance.getRoot(), cheatDropStateBuffer[i + 2], cheatDropStateBuffer[i + 3], cheatDropStateBuffer[i + 4],
+                        cheatDropStateBuffer[i + 5], scale, center[0], center[1] - half[1], center[2]);
             }
         }
         Iterator<Map.Entry<Integer, FilamentInstance>> cheatDropIterator = cheatDropInstances.entrySet().iterator();
@@ -2137,8 +2158,21 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         long simulationStartNanos=System.nanoTime();
         long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
         lastSimulationPhaseNanos=System.nanoTime()-simulationStartNanos;
-        long worldSyncStartNanos=System.nanoTime();
         activity.pollFilamentAudio(audioEventState);
+        long renderSubmitStartNanos=System.nanoTime();
+        boolean frameStarted = renderer.beginFrame(swapChain, frameTimeNanos);
+        if (!frameStarted) {
+            lastWorldSyncPhaseNanos = 0L;
+            lastTreeCullFrameNanos = 0L;
+            lastRenderSubmitPhaseNanos = 0L;
+            activity.pollAudio(audioEventState);
+            return false;
+        }
+        float renderDeltaSeconds = lastSuccessfulRenderFrameNanos == 0L ? deltaSeconds
+                : Math.max(0.0f, Math.min(0.10f,
+                (frameTimeNanos - lastSuccessfulRenderFrameNanos) / 1_000_000_000.0f));
+        lastSuccessfulRenderFrameNanos = frameTimeNanos;
+        long worldSyncStartNanos=System.nanoTime();
         syncBulletDecals(MainActivity.filamentShotEventCount()
                 + MainActivity.filamentPickupEventCount()
                 + MainActivity.filamentToolSwingEventCount()
@@ -2146,7 +2180,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         syncCollectedWorldProps();
         syncBuildingEntities(frameTimeNanos);
         updateBuildingPreview();
-        syncAnimalEntities(deltaSeconds);
+        syncAnimalEntities(renderDeltaSeconds);
         syncSelectedStoneTool();
         if (selectedStoneTool == 2) {
             setWeaponTransform(0.0f);
@@ -2181,8 +2215,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 lastProjectionAspect = projectionAspect;
             }
         }
+        lastWorldSyncPhaseNanos = System.nanoTime() - worldSyncStartNanos;
+        long visibilityStartNanos = System.nanoTime();
         updateWorldPropVisibility(state);
         updateBuildingVisibility(state, frameTimeNanos);
+        lastTreeCullFrameNanos = System.nanoTime() - visibilityStartNanos;
         // Do not call AssetLoader.gc() while the scene is alive.
         // Filament's asset GC can invalidate Animator handles that are still reachable
         // through retained FilamentInstance objects; renderFrame() must never query
@@ -2197,7 +2234,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
         if (muzzleFlashRemaining > 0.0f) {
-            muzzleFlashRemaining -= deltaSeconds;
+            muzzleFlashRemaining -= renderDeltaSeconds;
             if (muzzleFlashRemaining <= 0.0f) {
                 engine.getLightManager().setIntensity(engine.getLightManager().getInstance(muzzleLightEntity), 0.0f);
             }
@@ -2207,14 +2244,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // reload; even getAnimator() then throws "Using Animator on destroyed asset".
         // World props are intentionally rendered in their authored static pose until
         // animation ownership is managed by a dedicated, lifetime-safe runtime.
-        lastWorldSyncPhaseNanos=System.nanoTime()-worldSyncStartNanos;
-        long renderSubmitStartNanos=System.nanoTime();
-        boolean frameStarted = renderer.beginFrame(swapChain, frameTimeNanos);
-        if (frameStarted) {
-            renderer.render(filamentView);
-            // The C++ cheat UI is rendered by CheatOverlayView on its own transparent GLES surface.
-            renderer.endFrame();
-            lastRenderSubmitPhaseNanos=System.nanoTime()-renderSubmitStartNanos;
+        renderSubmitStartNanos = System.nanoTime();
+        renderer.render(filamentView);
+        // The C++ cheat UI is rendered by CheatOverlayView on its own transparent GLES surface.
+        renderer.endFrame();
+        lastRenderSubmitPhaseNanos=System.nanoTime()-renderSubmitStartNanos;
             // GPU timing is asynchronous; sample the preallocated history periodically
             // instead of querying it on every frame or blocking for GPU completion.
             if (++gpuTimingSampleFrames >= 60 && gpuFrameInfoHistory != null) {
@@ -2240,11 +2274,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                         gpuValidFrames > 0 ? gpuTotalNanos / (double) gpuValidFrames / 1.0e6 : 0.0,
                         gpuMaxNanos / 1.0e6, renderer.hasGpuFallenBehind()));
             }
-            if (!firstFramePublished) {
-                firstFramePublished = true;
-                activity.runOnUiThread(() -> activity.publishFilamentFirstFrame());
-                Log.i(TAG, "First Filament frame presented");
-            }
+        if (!firstFramePublished) {
+            firstFramePublished = true;
+            activity.runOnUiThread(() -> activity.publishFilamentFirstFrame());
+            Log.i(TAG, "First Filament frame presented");
         }
         activity.pollAudio(audioEventState);
         return frameStarted;
@@ -2335,6 +2368,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         renderHandler.post(() -> {
             resumed = false;
             lastRenderedFrameNanos = 0L;
+            lastSimulationFrameNanos = 0L;
+            lastSuccessfulRenderFrameNanos = 0L;
             PerformanceMonitor.resetFrameClock();
             if (renderChoreographer != null) renderChoreographer.removeFrameCallback(frameCallback);
             MainActivity.filamentReleaseTouches();
@@ -2347,6 +2382,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (shuttingDown || resumed) return;
             resumed = true;
             lastRenderedFrameNanos = 0L;
+            lastSimulationFrameNanos = 0L;
+            lastSuccessfulRenderFrameNanos = 0L;
             PerformanceMonitor.resetFrameClock();
             if (swapChain != null && !frameFailureLatched && renderChoreographer != null) {
                 renderChoreographer.postFrameCallback(frameCallback);

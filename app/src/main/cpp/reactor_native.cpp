@@ -1963,6 +1963,9 @@ static void advanceSimulation(float deltaSeconds){
  // Bound catch-up work after stalls longer than the accepted 100 ms frame interval.
  if(simulationAccumulator>=fixedStep)simulationAccumulator=0.0f;
 }
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPhysicsTimingInto(JNIEnv* env,jclass,jlongArray out){
+ if(!out||env->GetArrayLength(out)<5)return;uint64_t values[5]{};physicsWorldConsumeTimingStats(&values[0],&values[1],&values[2],&values[3],&values[4]);jlong result[5]={static_cast<jlong>(values[0]),static_cast<jlong>(values[1]),static_cast<jlong>(values[2]),static_cast<jlong>(values[3]),static_cast<jlong>(values[4])};env->SetLongArrayRegion(out,0,5,result);
+}
 extern "C" JNIEXPORT jlong JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSimulationTick(JNIEnv*,jclass,jfloat deltaSeconds){
  advanceSimulation(deltaSeconds);
  const uint64_t shots=static_cast<uint32_t>(shotEvents.load(std::memory_order_relaxed));
@@ -2422,6 +2425,27 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  std::vector<jfloat> values(static_cast<size_t>(count)*9);
  for(jsize i=0;i<count;i++){const auto& a=animals[static_cast<size_t>(i)];size_t at=static_cast<size_t>(i)*9;values[at]=(jfloat)a.id;values[at+1]=(jfloat)a.species;values[at+2]=a.x;values[at+3]=landscapeHeight(a.x,a.z);values[at+4]=a.z;values[at+5]=a.yaw;values[at+6]=a.health;values[at+7]=a.maxHealth;values[at+8]=a.animationSpeed;}
  env->SetFloatArrayRegion(out,0,count*9,values.data());return out;
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAnimalStatesInto(JNIEnv* env,jclass,jfloatArray out){
+ const jsize count=static_cast<jsize>(animals.size());if(!out)return -count;
+ if(env->GetArrayLength(out)<count*9)return -count;
+ if(count<=0)return 0;jfloat* values=env->GetFloatArrayElements(out,nullptr);if(!values)return -count;
+ for(jsize i=0;i<count;i++){const auto& a=animals[static_cast<size_t>(i)];const size_t at=static_cast<size_t>(i)*9;values[at]=static_cast<jfloat>(a.id);values[at+1]=static_cast<jfloat>(a.species);values[at+2]=a.x;values[at+3]=landscapeHeight(a.x,a.z);values[at+4]=a.z;values[at+5]=a.yaw;values[at+6]=a.health;values[at+7]=a.maxHealth;values[at+8]=a.animationSpeed;}
+ env->ReleaseFloatArrayElements(out,values,0);return count;
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAnimalDropStatesInto(JNIEnv* env,jclass,jfloatArray out){
+ const jsize count=static_cast<jsize>(animalDrops.size());if(!out)return -count;
+ if(env->GetArrayLength(out)<count*5)return -count;
+ if(count<=0)return 0;jfloat* values=env->GetFloatArrayElements(out,nullptr);if(!values)return -count;
+ for(jsize i=0;i<count;i++){const auto& d=animalDrops[static_cast<size_t>(i)];const size_t at=static_cast<size_t>(i)*5;values[at]=static_cast<jfloat>(d.id);values[at+1]=d.x;values[at+2]=landscapeHeight(d.x,d.z);values[at+3]=d.z;values[at+4]=static_cast<jfloat>(d.amount);}
+ env->ReleaseFloatArrayElements(out,values,0);return count;
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCheatDropStatesInto(JNIEnv* env,jclass,jfloatArray out){
+ if(!out)return 0;jfloat* values=env->GetFloatArrayElements(out,nullptr);if(!values)return 0;
+ std::lock_guard<std::mutex> lock(cheatDropsMutex);const jsize count=static_cast<jsize>(cheatDrops.size());
+ if(env->GetArrayLength(out)<count*7){env->ReleaseFloatArrayElements(out,values,JNI_ABORT);return -count;}
+ for(jsize i=0;i<count;i++){const auto& d=cheatDrops[static_cast<size_t>(i)];const size_t at=static_cast<size_t>(i)*7;values[at]=static_cast<jfloat>(d.id);values[at+1]=static_cast<jfloat>(d.model);values[at+2]=d.x;values[at+3]=landscapeHeight(d.x,d.z)+d.verticalOffset;values[at+4]=d.z;values[at+5]=d.yaw;values[at+6]=d.scale;}
+ env->ReleaseFloatArrayElements(out,values,0);return count;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAnimalDropStates(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(animalDrops.size());jfloatArray out=env->NewFloatArray(count*5);if(!out||count<=0)return out;

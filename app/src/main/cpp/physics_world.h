@@ -25,3 +25,9 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
                                float* outX, float* outFeetY,
                                float* outZ, bool* outGrounded);
 bool physicsWorldReady();
+// Atomically consume rolling timing counters for the Jolt character update path.
+void physicsWorldConsumeTimingStats(std::uint64_t* averageLockWaitNanos,
+                                    std::uint64_t* maxLockWaitNanos,
+                                    std::uint64_t* averageMoveNanos,
+                                    std::uint64_t* maxMoveNanos,
+                                    std::uint64_t* samples);

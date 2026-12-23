@@ -14,6 +14,8 @@
 #include <Jolt/Core/TempAllocator.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <mutex>
@@ -74,6 +76,13 @@ std::shared_mutex gPhysicsMutex;
 std::mutex gPhysicsStepMutex;
 std::mutex gCharacterMutex;
 std::mutex gBuildingBodiesMutex;
+std::atomic<std::uint64_t> gPhysicsLockWaitTotalNanos{0}, gPhysicsLockWaitMaxNanos{0};
+std::atomic<std::uint64_t> gPhysicsMoveTotalNanos{0}, gPhysicsMoveMaxNanos{0}, gPhysicsMoveSamples{0};
+void updateAtomicMax(std::atomic<std::uint64_t>& target, std::uint64_t value) {
+    std::uint64_t previous = target.load(std::memory_order_relaxed);
+    while (previous < value && !target.compare_exchange_weak(previous, value,
+            std::memory_order_relaxed, std::memory_order_relaxed)) {}
+}
 bool gJumpImpulseActive = false;
 bool gJoltRegistered = false;
 float gTerrainMinX = -98.0f, gTerrainMaxX = 98.0f;
@@ -290,11 +299,13 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
                                float deltaTime, float jumpMultiplier,
                                float* outX, float* outFeetY,
                                float* outZ, bool* outGrounded) {
+    const auto moveStart = std::chrono::steady_clock::now();
     std::shared_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
     // Keep the full virtual-character query/update transaction exclusive with
     // asynchronous building-body insertion into the same Jolt world.
     std::lock_guard<std::mutex> physicsStepLock(gPhysicsStepMutex);
     std::lock_guard<std::mutex> characterLock(gCharacterMutex);
+    const auto locksAcquired = std::chrono::steady_clock::now();
     if (!gPhysics.character || !gPhysics.system || !gPhysics.tempAllocator ||
         !outX || !outFeetY || !outZ || !outGrounded) return false;
 
@@ -387,7 +398,30 @@ bool physicsWorldMoveCharacter(float velocityX, float velocityZ, bool jump,
     *outZ = clampedZ;
     *outGrounded =
         gPhysics.character->GetGroundState() == CharacterBase::EGroundState::OnGround;
+    const auto moveEnd = std::chrono::steady_clock::now();
+    const auto lockWait = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(locksAcquired - moveStart).count());
+    const auto moveTotal = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(moveEnd - moveStart).count());
+    gPhysicsLockWaitTotalNanos.fetch_add(lockWait, std::memory_order_relaxed);
+    updateAtomicMax(gPhysicsLockWaitMaxNanos, lockWait);
+    gPhysicsMoveTotalNanos.fetch_add(moveTotal, std::memory_order_relaxed);
+    updateAtomicMax(gPhysicsMoveMaxNanos, moveTotal);
+    gPhysicsMoveSamples.fetch_add(1, std::memory_order_relaxed);
     return true;
+}
+
+void physicsWorldConsumeTimingStats(std::uint64_t* averageLockWaitNanos,
+                                    std::uint64_t* maxLockWaitNanos,
+                                    std::uint64_t* averageMoveNanos,
+                                    std::uint64_t* maxMoveNanos,
+                                    std::uint64_t* samples) {
+    const std::uint64_t count = gPhysicsMoveSamples.exchange(0, std::memory_order_acq_rel);
+    const std::uint64_t lockTotal = gPhysicsLockWaitTotalNanos.exchange(0, std::memory_order_acq_rel);
+    const std::uint64_t moveTotal = gPhysicsMoveTotalNanos.exchange(0, std::memory_order_acq_rel);
+    if (averageLockWaitNanos) *averageLockWaitNanos = count ? lockTotal / count : 0;
+    if (maxLockWaitNanos) *maxLockWaitNanos = gPhysicsLockWaitMaxNanos.exchange(0, std::memory_order_acq_rel);
+    if (averageMoveNanos) *averageMoveNanos = count ? moveTotal / count : 0;
+    if (maxMoveNanos) *maxMoveNanos = gPhysicsMoveMaxNanos.exchange(0, std::memory_order_acq_rel);
+    if (samples) *samples = count;
 }
 
 bool physicsWorldReady() {
