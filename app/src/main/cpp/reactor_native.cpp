@@ -892,12 +892,17 @@ static void tryHarvestTarget(){
   bonus=addInventoryItem(item,resourceRandom(3,6));
   const uint32_t removedId=prop.id;
   LOGI("resource node depleted: id=%u model=%d hits=%d bonus=%d",removedId,model,hits,bonus);
+  bool colliderRemovalFailed=false;
   if(prop.colliderHandle!=0){
-   if(!physicsWorldRemoveManagedStatic(prop.colliderHandle))
+   colliderRemovalFailed=!physicsWorldRemoveManagedStatic(prop.colliderHandle);
+   if(colliderRemovalFailed)
     LOGI("WARNING failed to remove depleted resource collider: id=%u handle=%u",removedId,prop.colliderHandle);
    prop.colliderHandle=0;
   }
   worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
+  // Preserve collision correctness if a stale handle is ever detected. This is
+  // a recovery-only full rebuild; the normal harvest path removes one body.
+  if(colliderRemovalFailed)rebuildJoltWorld();
  }
  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
  LOGI("resource harvest: model=%d hit=%d/%d amount=%d bonus=%d distance=%.2f",model,hits,required,amount,bonus,hitDistance);
