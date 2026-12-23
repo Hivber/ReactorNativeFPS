@@ -1150,6 +1150,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (revision == lastBulletMarkRevision) return;
         if (bulletDecalMaterialInstance == null || bulletDecalTexture == null) return;
         float[] marks = MainActivity.filamentBulletMarks();
+        int previousRevision = lastBulletMarkRevision;
         lastBulletMarkRevision = revision;
         if (marks == null) {
             clearBulletDecals();
@@ -1157,13 +1158,17 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
         int count = Math.min(64, marks.length / 7);
         int existingCount = bulletDecals.size();
-        // Appends are common while the decal ring is not full. Create only the new
-        // renderables; rebuild only when the native ring evicts/reorders old marks,
-        // is cleared, or multiple changes cannot be represented as a pure append.
-        if (count > existingCount && count - existingCount == 1) {
-            int at = (count - 1) * 7;
-            createBulletDecal(marks[at], marks[at + 1], marks[at + 2],
-                    marks[at + 3], marks[at + 4], marks[at + 5], marks[at + 6]);
+        int appendedCount = count - existingCount;
+        long revisionDelta = previousRevision < 0 ? -1L : (long) revision - previousRevision;
+        // A pure append leaves the existing Filament renderables untouched. If the
+        // native ring evicted marks, was cleared, or reset, the revision delta differs
+        // from the count growth and the full list is reconciled below.
+        if (appendedCount > 0 && revisionDelta == appendedCount) {
+            for (int i = existingCount; i < count; i++) {
+                int at = i * 7;
+                createBulletDecal(marks[at], marks[at + 1], marks[at + 2],
+                        marks[at + 3], marks[at + 4], marks[at + 5], marks[at + 6]);
+            }
             return;
         }
         clearBulletDecals();
