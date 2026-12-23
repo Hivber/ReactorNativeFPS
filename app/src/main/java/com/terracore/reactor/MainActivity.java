@@ -92,6 +92,7 @@ public final class MainActivity extends Activity {
  static int[] filamentHudStats(){return GameRenderer.nativeGetHudStats();}
  static boolean filamentUseItem(int item){return GameRenderer.nativeUseItem(item);}
  static boolean filamentCraftAmmo(){return GameRenderer.nativeCraftAmmo();}
+ static boolean filamentCraftRecipe(int recipe){return GameRenderer.nativeCraftRecipe(recipe);}
  static void filamentInventorySlotsInto(int[] out){GameRenderer.nativeGetInventorySlotsInto(out);}
  static boolean filamentQueueInventoryMove(int from,int to){return GameRenderer.nativeQueueInventoryMove(from,to);}
  static boolean filamentQueueInventorySplit(int from,int to,int amount){return GameRenderer.nativeQueueInventorySplit(from,to,amount);}
@@ -417,6 +418,18 @@ public final class MainActivity extends Activity {
    float closeL=r-w*.095f,closeT=t+h*.018f,closeR=r-w*.018f,closeB=t+h*.078f;
    inventoryBox(c,closeL,closeT,closeR,closeB,h*.012f,0x553b4945,false);
    inventoryText(c,"关闭  ×",(closeL+closeR)*.5f,closeT+h*.041f,h*.021f,0xffe4eae5,true,Paint.Align.CENTER);
+   float ropeL=r-w*.645f,ropeR=r-w*.552f;
+   inventoryBox(c,ropeL,closeT,ropeR,closeB,h*.012f,0x66516b5c,false);
+   inventoryBox(c,ropeL,closeT,ropeR,closeB,h*.012f,0xff8ca996,true);
+   inventoryText(c,"制作绳索",(ropeL+ropeR)*.5f,closeT+h*.041f,h*.018f,0xffe4eee6,true,Paint.Align.CENTER);
+   float bandageL=r-w*.535f,bandageR=r-w*.442f;
+   inventoryBox(c,bandageL,closeT,bandageR,closeB,h*.012f,0x66516b5c,false);
+   inventoryBox(c,bandageL,closeT,bandageR,closeB,h*.012f,0xff8ca996,true);
+   inventoryText(c,"制作绷带",(bandageL+bandageR)*.5f,closeT+h*.041f,h*.018f,0xffe4eee6,true,Paint.Align.CENTER);
+   float medkitL=r-w*.425f,medkitR=r-w*.332f;
+   inventoryBox(c,medkitL,closeT,medkitR,closeB,h*.012f,0x66516b5c,false);
+   inventoryBox(c,medkitL,closeT,medkitR,closeB,h*.012f,0xff8ca996,true);
+   inventoryText(c,"制作急救包",(medkitL+medkitR)*.5f,closeT+h*.041f,h*.017f,0xffe4eee6,true,Paint.Align.CENTER);
    float craftL=r-w*.205f,craftR=r-w*.112f;
    inventoryBox(c,craftL,closeT,craftR,closeB,h*.012f,0x66516b5c,false);
    inventoryBox(c,craftL,closeT,craftR,closeB,h*.012f,0xff8ca996,true);
@@ -494,6 +507,19 @@ public final class MainActivity extends Activity {
     if(item>0&&count>=2&&empty>=0){boolean queued=MainActivity.filamentQueueInventorySplit(selectedInventorySlot,empty,count/2);android.widget.Toast.makeText(getContext(),queued?"已提交拆分一半堆叠":"拆分请求失败",android.widget.Toast.LENGTH_SHORT).show();}
     else android.widget.Toast.makeText(getContext(),"堆叠数量不足或背包已满",android.widget.Toast.LENGTH_SHORT).show();
     selectedInventorySlot=-1;invalidate();return;
+   }
+
+   if(y>t+h*.018f&&y<t+h*.078f&&x>r-w*.645f&&x<r-w*.552f){
+    boolean queued=MainActivity.filamentCraftRecipe(3);
+    android.widget.Toast.makeText(getContext(),queued?"已提交制作：2布料 → 1绳索":"制作队列繁忙或角色状态无效",android.widget.Toast.LENGTH_SHORT).show();invalidate();return;
+   }
+   if(y>t+h*.018f&&y<t+h*.078f&&x>r-w*.535f&&x<r-w*.442f){
+    boolean queued=MainActivity.filamentCraftRecipe(1);
+    android.widget.Toast.makeText(getContext(),queued?"已提交制作：3布料 + 1绳索 → 2绷带":"制作队列繁忙或角色状态无效",android.widget.Toast.LENGTH_SHORT).show();invalidate();return;
+   }
+   if(y>t+h*.018f&&y<t+h*.078f&&x>r-w*.425f&&x<r-w*.332f){
+    boolean queued=MainActivity.filamentCraftRecipe(2);
+    android.widget.Toast.makeText(getContext(),queued?"已提交制作：4布料 + 2废金属 + 1机械零件 → 1急救包":"制作队列繁忙或角色状态无效",android.widget.Toast.LENGTH_SHORT).show();invalidate();return;
    }
    if(x>r-w*.205f&&x<r-w*.112f&&y>t+h*.018f&&y<t+h*.078f){
     boolean queued=MainActivity.filamentCraftAmmo();

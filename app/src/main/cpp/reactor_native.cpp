@@ -159,6 +159,42 @@ static int inventoryExtract(int item,int amount){
  for(auto& slot:inventorySlots){if(slot.item!=item||slot.quantity<=0)continue;int moved=std::min(remaining,slot.quantity);slot.quantity-=moved;remaining-=moved;if(slot.quantity==0)slot.item=0;if(remaining==0)break;}
  return amount-remaining;
 }
+static bool inventoryCanInsert(int item,int amount){
+ if(!isValidInventoryItem(item)||amount<=0)return false;
+ int capacity=0,limit=inventoryStackLimit(item);
+ for(const auto& slot:inventorySlots){
+  if(slot.item==item)capacity+=std::max(0,limit-slot.quantity);
+  else if(slot.item==0)capacity+=limit;
+  if(capacity>=amount)return true;
+ }
+ return false;
+}
+struct CraftRecipe { int inputA,inputACount,inputB,inputBCount,inputC,inputCCount,output,outputCount; };
+static constexpr CraftRecipe kCraftRecipes[] = {
+ {ITEM_CLOTH,3,ITEM_ROPE,1,0,0,ITEM_BANDAGE,2},
+ {ITEM_CLOTH,4,ITEM_SCRAP_METAL,2,ITEM_MECHANICAL_PARTS,1,ITEM_MEDKIT,1},
+ {ITEM_CLOTH,2,0,0,0,0,ITEM_ROPE,1}
+};
+static bool craftInventoryRecipe(int recipeId){
+ if(recipeId<1||recipeId>static_cast<int>(sizeof(kCraftRecipes)/sizeof(kCraftRecipes[0])))return false;
+ const CraftRecipe& r=kCraftRecipes[recipeId-1];
+ if(inventoryCount(r.inputA)<r.inputACount||
+    (r.inputB>0&&inventoryCount(r.inputB)<r.inputBCount)||
+    (r.inputC>0&&inventoryCount(r.inputC)<r.inputCCount)||
+    !inventoryCanInsert(r.output,r.outputCount))return false;
+ if(inventoryExtract(r.inputA,r.inputACount)!=r.inputACount)return false;
+ if(r.inputB>0&&inventoryExtract(r.inputB,r.inputBCount)!=r.inputBCount){inventoryInsert(r.inputA,r.inputACount);return false;}
+ if(r.inputC>0&&inventoryExtract(r.inputC,r.inputCCount)!=r.inputCCount){
+  if(r.inputB>0)inventoryInsert(r.inputB,r.inputBCount);
+  inventoryInsert(r.inputA,r.inputACount);return false;
+ }
+ if(inventoryInsert(r.output,r.outputCount)!=r.outputCount){
+  if(r.inputC>0)inventoryInsert(r.inputC,r.inputCCount);
+  if(r.inputB>0)inventoryInsert(r.inputB,r.inputBCount);
+  inventoryInsert(r.inputA,r.inputACount);return false;
+ }
+ syncInventoryCounters();return true;
+}
 static void syncInventoryCounters(){
  inventoryStone=inventoryCount(ITEM_STONE);inventoryIronOre=inventoryCount(ITEM_IRON_ORE);
  inventoryCoal=inventoryCount(ITEM_COAL);inventoryWood=inventoryCount(ITEM_WOOD);
@@ -182,7 +218,8 @@ static bool moveInventorySlots(int from,int to,int amount=-1){
 }
 static int selectedTool=0;static bool moving=false,lookActive=false,fireHeld=false,hudFireHeld=false,aimHeld=false,crouched=false;static float joyX=0,joyY=0,lastX=0,lastY=0;static int cooldown=0;static std::atomic<int> shotEvents{0},reloadEvents{0};
 static std::atomic<int> pendingConsumableUses[21]{};
-static std::atomic<int> stoneImpactEvents{0},woodImpactEvents{0},buildingImpactEvents{0},lastBuildingImpactTier{2};static bool firearmSelected=false;static std::atomic<int> pendingFoodUses{0},pendingWaterUses{0},pendingAmmoCrafts{0};static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;static int weaponSwitchCooldownTicks=0;static int toolSwingTicks=0,toolSwingCooldownTicks=0;static std::atomic<int> toolSwingEvents{0};
+static std::atomic<int> stoneImpactEvents{0},woodImpactEvents{0},buildingImpactEvents{0},lastBuildingImpactTier{2};static bool firearmSelected=false;static std::atomic<int> pendingFoodUses{0},pendingWaterUses{0},pendingAmmoCrafts{0};
+static std::atomic<int> pendingRecipeCrafts[4]{};static float jumpOffset=0,jumpVelocity=0,recoilKick=0,weaponKick=0,animClock=0;static std::atomic<bool> jumpRequested{false};static int reloadTicks=0;static int weaponSwitchCooldownTicks=0;static int toolSwingTicks=0,toolSwingCooldownTicks=0;static std::atomic<int> toolSwingEvents{0};
 static float simulationAccumulator=0.f;
 static std::mutex weaponTransformMutex;
 static M4 publishedWeaponTransform=ident();
@@ -1727,6 +1764,10 @@ static void updateGameSimulation(){
  if(bandagesUsed>0||medkitsUsed>0){playerHealth=std::min(100,playerHealth+bandagesUsed*18+medkitsUsed*55);hudHealth.store(playerHealth);}
  const int ammoCraftRequests=std::min(4,std::max(0,pendingAmmoCrafts.exchange(0,std::memory_order_acq_rel)));
  for(int craft=0;craft<ammoCraftRequests;craft++){if(reserveAmmo>230||inventoryCount(ITEM_IRON_ORE)<2||inventoryCount(ITEM_COAL)<1)break;if(removeInventoryItem(ITEM_IRON_ORE,2)!=2)break;if(removeInventoryItem(ITEM_COAL,1)!=1){addInventoryItem(ITEM_IRON_ORE,2);break;}reserveAmmo+=10;hudReserve.store(reserveAmmo,std::memory_order_relaxed);}
+ for(int recipeId=1;recipeId<=3;recipeId++){
+  const int requests=std::min(4,std::max(0,pendingRecipeCrafts[recipeId].exchange(0,std::memory_order_acq_rel)));
+  for(int craft=0;craft<requests;craft++)if(!craftInventoryRecipe(recipeId))break;
+ }
  if(foodUsed>0){playerHunger=std::min(100,playerHunger+35*foodUsed);hudHunger.store(playerHunger);healthRegenDelay=0;}
  if(waterUsed>0){playerThirst=std::min(100,playerThirst+40*waterUsed);hudThirst.store(playerThirst);}
  float moveVX=0.0f,moveVZ=0.0f;
@@ -2257,6 +2298,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeQueueInventoryMove(JNIEnv*,jclass,jint from,jint to){if(from<0||from>=INVENTORY_SLOT_COUNT||to<0||to>=INVENTORY_SLOT_COUNT||from==to||hudHealth.load(std::memory_order_relaxed)<=0)return JNI_FALSE;std::lock_guard<std::mutex> lock(inventoryCommandMutex);if(inventoryMoveCommands.size()>=32)return JNI_FALSE;inventoryMoveCommands.push_back({static_cast<int>(from),static_cast<int>(to),-1});return JNI_TRUE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeQueueInventorySplit(JNIEnv*,jclass,jint from,jint to,jint amount){if(from<0||from>=INVENTORY_SLOT_COUNT||to<0||to>=INVENTORY_SLOT_COUNT||from==to||amount<=0||amount>inventoryStackLimit(hudInventorySlots[from*2].load(std::memory_order_relaxed))||hudHealth.load(std::memory_order_relaxed)<=0)return JNI_FALSE;std::lock_guard<std::mutex> lock(inventoryCommandMutex);if(inventoryMoveCommands.size()>=32)return JNI_FALSE;inventoryMoveCommands.push_back({static_cast<int>(from),static_cast<int>(to),static_cast<int>(amount)});return JNI_TRUE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeCraftAmmo(JNIEnv*,jclass){if(hudHealth.load(std::memory_order_relaxed)<=0||hudIronOre.load(std::memory_order_relaxed)<2||hudCoal.load(std::memory_order_relaxed)<1||hudReserve.load(std::memory_order_relaxed)>230)return JNI_FALSE;int queued=pendingAmmoCrafts.load(std::memory_order_relaxed);while(queued<4){if(pendingAmmoCrafts.compare_exchange_weak(queued,queued+1,std::memory_order_release,std::memory_order_relaxed))return JNI_TRUE;}return JNI_FALSE;}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeCraftRecipe(JNIEnv*,jclass,jint recipeId){
+ if(hudHealth.load(std::memory_order_relaxed)<=0||recipeId<1||recipeId>3)return JNI_FALSE;
+ int queued=pendingRecipeCrafts[recipeId].load(std::memory_order_relaxed);
+ while(queued<4){if(pendingRecipeCrafts[recipeId].compare_exchange_weak(queued,queued+1,std::memory_order_release,std::memory_order_relaxed))return JNI_TRUE;}
+ return JNI_FALSE;
+}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetAnimalStates(JNIEnv* env,jclass){
  const jsize count=static_cast<jsize>(animals.size());jfloatArray out=env->NewFloatArray(count*9);if(!out||count<=0)return out;
  std::vector<jfloat> values(static_cast<size_t>(count)*9);
