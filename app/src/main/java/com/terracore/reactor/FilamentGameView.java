@@ -292,6 +292,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private volatile int configuredFrameRateTarget;
     private long frameCpuNanosTotal;
     private long frameCpuNanosMax;
+    private long worldSyncNanosTotal;
+    private long worldSyncNanosMax;
+    private long submittedIntervalNanosTotal;
+    private long submittedIntervalNanosMax;
+    private long lastSubmittedFrameTimeNanos;
+    private int submittedIntervalSamples;
     private long treeCullNanosTotal;
     private long treeCullNanosMax;
     private long treeCullTransitionsTotal;
@@ -325,6 +331,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 frameStatsCallbacks++;
                 if (frameRendered) {
                     frameStatsFrames++;
+                    if (lastSubmittedFrameTimeNanos != 0L && frameTimeNanos > lastSubmittedFrameTimeNanos) {
+                        long submittedInterval = frameTimeNanos - lastSubmittedFrameTimeNanos;
+                        submittedIntervalNanosTotal += submittedInterval;
+                        submittedIntervalNanosMax = Math.max(submittedIntervalNanosMax, submittedInterval);
+                        submittedIntervalSamples++;
+                    }
+                    lastSubmittedFrameTimeNanos = frameTimeNanos;
+                    worldSyncNanosTotal += lastWorldSyncPhaseNanos;
+                    worldSyncNanosMax = Math.max(worldSyncNanosMax, lastWorldSyncPhaseNanos);
                 } else {
                     skippedVsyncCallbacks++;
                     if (skippedVsyncCallbacks == 1 || skippedVsyncCallbacks % 30 == 0) {
@@ -339,11 +354,18 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                             ? frameCpuNanosTotal / (double) frameStatsCallbacks / 1_000_000.0 : 0.0;
                     double averageTreeCullMs = frameStatsFrames > 0
                             ? treeCullNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
+                    double averageWorldSyncMs = frameStatsFrames > 0
+                            ? worldSyncNanosTotal / (double) frameStatsFrames / 1_000_000.0 : 0.0;
+                    double averageSubmittedIntervalMs = submittedIntervalSamples > 0
+                            ? submittedIntervalNanosTotal / (double) submittedIntervalSamples / 1_000_000.0 : 0.0;
                     Log.i(TAG, String.format(Locale.US,
-                            "Frame pacing: %.1f FPS, CPU callback avg/max=%.2f/%.2f ms, "
+                            "Frame pacing: %.1f FPS, submitted_interval avg/max=%.2f/%.2f ms, "
+                                    + "world_sync avg/max=%.3f/%.3f ms, CPU callback avg/max=%.2f/%.2f ms, "
                                     + "tree cull avg/max=%.3f/%.3f ms, trees visible=%d/%d, "
                                     + "scene visibility transitions=%d, skipped vsync=%d",
-                            measuredFps, averageCpuMs, frameCpuNanosMax / 1_000_000.0,
+                            measuredFps, averageSubmittedIntervalMs, submittedIntervalNanosMax / 1_000_000.0,
+                            averageWorldSyncMs, worldSyncNanosMax / 1_000_000.0,
+                            averageCpuMs, frameCpuNanosMax / 1_000_000.0,
                             averageTreeCullMs, treeCullNanosMax / 1_000_000.0,
                             lastVisibleTreeCount, lastTotalTreeCount, treeCullTransitionsTotal,
                             skippedVsyncCallbacks));
@@ -353,6 +375,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     skippedVsyncCallbacks = 0;
                     frameCpuNanosTotal = 0L;
                     frameCpuNanosMax = 0L;
+                    worldSyncNanosTotal = 0L;
+                    worldSyncNanosMax = 0L;
+                    submittedIntervalNanosTotal = 0L;
+                    submittedIntervalNanosMax = 0L;
+                    submittedIntervalSamples = 0;
                     treeCullNanosTotal = 0L;
                     treeCullNanosMax = 0L;
                     treeCullTransitionsTotal = 0L;
