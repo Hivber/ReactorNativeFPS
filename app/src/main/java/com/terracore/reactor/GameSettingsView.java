@@ -119,12 +119,12 @@ final class GameSettingsView extends View {
                     enabled[i] ? "开启" : "关闭", enabled[i]);
         }
 
-        text(canvas, "帧率上限", l + w * 0.030f, t + h * 0.790f, h * 0.024f, 0xffc5d0c8, true);
+        text(canvas, "帧率上限", l + w * 0.030f, t + h * 0.690f, h * 0.024f, 0xffc5d0c8, true);
         String[] rates = {"跟随屏幕", "60", "90", "120"};
         int[] values = {0, 60, 90, 120};
         for (int i = 0; i < rates.length; i++) {
             float x = l + w * (0.030f + i * 0.135f);
-            button(canvas, x, t + h * 0.815f, x + w * 0.120f, t + h * 0.890f,
+            button(canvas, x, t + h * 0.720f, x + w * 0.120f, t + h * 0.795f,
                     rates[i], targetFps == values[i]);
         }
         text(canvas, "渲染分辨率固定为 100%    设置自动保存", l + w * 0.360f,
@@ -173,7 +173,7 @@ final class GameSettingsView extends View {
             else if (index == 2) bloom = !bloom;
             else fxaa = !fxaa;
             qualityPreset = -1;
-        } else if (inside(x, y, l + w * 0.020f, t + h * 0.780f, r - w * 0.020f, t + h * 0.900f)) {
+        } else if (inside(x, y, l + w * 0.020f, t + h * 0.700f, r - w * 0.020f, t + h * 0.805f)) {
             int index = Math.max(0, Math.min(3, (int) ((x - (l + w * 0.030f)) / (w * 0.135f))));
             targetFps = new int[]{0, 60, 90, 120}[index];
         } else {
