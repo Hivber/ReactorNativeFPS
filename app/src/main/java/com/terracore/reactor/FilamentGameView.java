@@ -78,7 +78,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass",
             "leaf_tree", "pine_tree", "sakura_tree", "removed_monument_building", "box",
             "bazooka_rocket_launcher_low_poly", "cc0_free_low_poly_military_crate",
-            "openable_crate__loot_box___chest"
+            "openable_crate__loot_box___chest", "quiver_tree", "coconut_palm"
     };
     private static final String[] PROP_FILES = {
             "models/barrel.glb", "models/ammo_box.glb", "models/treasure_chest.glb",
@@ -90,8 +90,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             null, "models/box.glb",
             "models/bazooka_rocket_launcher_low_poly.glb",
             "models/cc0_free_low_poly_military_crate.glb",
-            "models/openable_crate__loot_box___chest.glb"
+            "models/openable_crate__loot_box___chest.glb",
+            "models/vegetation/quiver_tree/quiver_tree_02_1k.gltf",
+            "models/vegetation/coconut_palm/coconut_palm.glb"
     };
+    private static boolean isTreePropIndex(int index) {
+        return (index >= 11 && index <= 13) || index == 19 || index == 20;
+    }
     private static final String[] ANIMAL_NAMES = {"chicken","pigeon","coyote","polarbear"};
     private static final String[] ANIMAL_FILES = {
             "models/chicken.glb","models/pigeon.glb","models/coyote.glb","models/polarbear.glb"
@@ -1173,13 +1178,24 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             // Tree geometry is scanned from CPU-side GLB buffers only. This path
             // must not initialize the legacy GLES renderer or silently substitute
             // an estimated trunk collider when source geometry cannot be inspected.
-            if (i >= 11 && i <= 13) {
+            if (isTreePropIndex(i)) {
                 if (!MainActivity.filamentScanModelGeometry(PROP_NAMES[i], bytes)) {
                     throw new IllegalStateException("CPU-only tree geometry scan failed: " + PROP_FILES[i]);
                 }
             }
             FilamentAsset asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
             if (asset == null) throw new IllegalStateException("Filament 无法解析模型：" + PROP_FILES[i]);
+            if (i == 19) {
+                // JSON glTF uses external binary geometry and PBR texture resources.
+                // Register each URI before ResourceLoader starts asynchronous upload.
+                final String base = "models/vegetation/quiver_tree/";
+                for (String uri : asset.getResourceUris()) {
+                    byte[] resourceBytes = readAsset(base + uri);
+                    resourceLoader.addResourceData(uri, ByteBuffer.wrap(resourceBytes));
+                    Log.i(TAG, "Registered Quiver Tree resource: " + uri
+                            + " (" + resourceBytes.length + " bytes)");
+                }
+            }
             modelAssets[i] = asset;
             ownedAssets.add(asset);
             float[][] assetBounds = cachedAssetBounds(asset);
@@ -1187,7 +1203,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             boolean boundsRegistered = MainActivity.filamentSetModelBounds(PROP_NAMES[i],
                     center[0] - half[0], center[1] - half[1], center[2] - half[2],
                     center[0] + half[0], center[1] + half[1], center[2] + half[2]);
-            if (i >= 11 && i <= 13 && !boundsRegistered) {
+            if (isTreePropIndex(i) && !boundsRegistered) {
                 throw new IllegalStateException("Tree geometry metadata registration failed: " + PROP_FILES[i]);
             }
         }

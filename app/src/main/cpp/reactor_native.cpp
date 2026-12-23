@@ -303,7 +303,7 @@ struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,ba
 static constexpr float TREE_TRUNK_COLLIDER_RADIUS=0.36f;
 static constexpr float TREE_GROUND_SINK=0.12f;
 static constexpr float TREE_COLLIDER_HEIGHT_RATIO=0.72f;
-static constexpr int PROP_MODEL_COUNT=19;
+static constexpr int PROP_MODEL_COUNT=21;
 static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
  {"ammo_box",.62f,0,0,0,1,0,0,0,false},
@@ -324,7 +324,10 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"bazooka_rocket_launcher_low_poly",.22f,0,0,0,1,0,0,0,false},
  {"cc0_free_low_poly_military_crate",.78f,0,0,0,1,0,0,0,false},
  {"openable_crate__loot_box___chest",.92f,0,0,0,1,0,0,0,false},
+ {"quiver_tree",2.5f,0,0,0,1,0,0,0,false},
+ {"coconut_palm",6.0f,0,0,0,1,0,0,0,false},
 };
+static inline bool isTreeModelIndex(int modelIndex){return (modelIndex>=11&&modelIndex<=13)||modelIndex==19||modelIndex==20;}
 static std::vector<WorldProp> worldProps;
 struct BuiltPiece {
  uint32_t id=0; int type=0; int materialTier=2; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; float health=500.f,maxHealth=500.f; uint32_t collider=0; uint32_t networkId=0;
@@ -811,7 +814,7 @@ static uint64_t activeWorldSeed=0;
 static uint64_t persistentWorldSeed=0;
 static bool nativeWorldInitialized=false;
 static float propRandom01(uint64_t& state);
-static bool isHarvestableModel(int model){return model==3||model==4||model==5||(model>=11&&model<=13);}
+static bool isHarvestableModel(int model){return model==3||model==4||model==5||(isTreeModelIndex(model));}
 static bool isContainerModel(int model){return model==1||model==2||model==6||model==7||model==17||model==18;}
 static bool isInteractableModel(int model){return isContainerModel(model)||isHarvestableModel(model);}
 static int resourceRandom(int minimum,int maximum){if(maximum<=minimum)return minimum;return minimum+static_cast<int>(propRandom01(activeWorldSeed)*(maximum-minimum+1));}
@@ -843,7 +846,7 @@ static bool findTargetProp(size_t& best,float& bestDistance){
   const float dz=(s*rayDir.x+c*rayDir.z)/scaleValue;
   float mins[3]={info.boundsCenterX-info.halfX,info.boundsCenterY-info.halfY,info.boundsCenterZ-info.halfZ};
   float maxs[3]={info.boundsCenterX+info.halfX,info.boundsCenterY+info.halfY,info.boundsCenterZ+info.halfZ};
-  if(model>=11&&model<=13&&info.baseCenterReady){
+  if(isTreeModelIndex(model)&&info.baseCenterReady){
    const float localRadius=(TREE_TRUNK_COLLIDER_RADIUS*1.25f)/scaleValue;
    mins[0]=info.baseCenterX-localRadius;maxs[0]=info.baseCenterX+localRadius;
    mins[2]=info.baseCenterZ-localRadius;maxs[2]=info.baseCenterZ+localRadius;
@@ -865,7 +868,7 @@ static void tryHarvestTarget(){
  size_t best;float hitDistance;if(!findTargetProp(best,hitDistance))return;
  WorldProp& prop=worldProps[best];if(prop.opened||!isHarvestableModel(prop.modelIndex))return;
  const int model=prop.modelIndex;
- const bool requiresAxe=model>=11&&model<=13;
+ const bool requiresAxe=isTreeModelIndex(model);
  if((requiresAxe&&selectedTool!=1)||(!requiresAxe&&selectedTool!=0)){
   LOGI("harvest rejected: wrong stone tool selected model=%d selectedTool=%d",model,selectedTool);
   return;
@@ -879,7 +882,7 @@ static void tryHarvestTarget(){
  if(markLength<1.0e-4f){markNX=1.0f;markNZ=0.0f;}else{markNX/=markLength;markNZ/=markLength;}
  const auto& markInfo=propModelInfo[model];
  const float markRadius=std::max(0.08f,markInfo.radiusXZ*markInfo.baseScale*prop.scale*0.82f);
- const bool treeTarget=model>=11&&model<=13;
+ const bool treeTarget=isTreeModelIndex(model);
  addWorldImpactMark({prop.x+markNX*markRadius,landscapeHeight(prop.x,prop.z)+(treeTarget?markInfo.targetHeight*0.55f:markInfo.targetHeight*0.48f),prop.z+markNZ*markRadius},{markNX,treeTarget?0.0f:0.25f,markNZ},std::fmod((float)(prop.id*17u+prop.harvestHits)*2.3999632f,6.2831853f));
  if(treeTarget)woodImpactEvents.fetch_add(1,std::memory_order_relaxed);else stoneImpactEvents.fetch_add(1,std::memory_order_relaxed);
  const int hits=prop.harvestHits,required=prop.harvestHitsRequired;
@@ -975,7 +978,7 @@ static void preparePropModels(){
   const float height=maxY-minY;
   if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("ERROR invalid world prop geometry bounds: %s",info.name);continue;}
   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
-  const bool tree=strcmp(info.name,"leaf_tree")==0||strcmp(info.name,"pine_tree")==0||strcmp(info.name,"sakura_tree")==0;
+  const bool tree=strcmp(info.name,"leaf_tree")==0||strcmp(info.name,"pine_tree")==0||strcmp(info.name,"sakura_tree")==0||strcmp(info.name,"quiver_tree")==0||strcmp(info.name,"coconut_palm")==0;
   float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;
   const bool hasGroundAnchor=glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ);
   if(tree&&!hasGroundAnchor){info.ready=false;info.baseCenterReady=false;LOGI("ERROR tree CPU geometry scan has no valid base support anchor: %s",info.name);continue;}
@@ -1009,7 +1012,7 @@ static bool isTerrainOnlyTreePlacement(float x,float z){
 }
 static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,float maxX,float minZ,float maxZ){
  if(modelIndex<0||modelIndex>=PROP_MODEL_COUNT||!propModelInfo[modelIndex].ready)return;
- const bool tree=modelIndex>=11&&modelIndex<=13;
+ const bool tree=isTreeModelIndex(modelIndex);
  for(int item=0;item<amount;item++){
   bool placed=false;
   for(int attempt=0;attempt<100&&!placed;attempt++){
@@ -1019,7 +1022,7 @@ static void addPropRegion(uint64_t& rng,int modelIndex,int amount,float minX,flo
    bool clear=true;for(const auto& old:worldProps){float dx=x-old.x,dz=z-old.z;if(dx*dx+dz*dz<4.0f*4.0f){clear=false;break;}}
    if(!clear)continue;
    WorldProp prop{nextWorldPropId++,modelIndex,x,z,propRange(rng,0.f,6.2831853f),propRange(rng,.92f,1.08f)};
-   if(isHarvestableModel(modelIndex))prop.harvestHitsRequired=(modelIndex>=11&&modelIndex<=13)?resourceRandom(5,7):resourceRandom(4,6);
+   if(isHarvestableModel(modelIndex))prop.harvestHitsRequired=(isTreeModelIndex(modelIndex))?resourceRandom(5,7):resourceRandom(4,6);
    worldProps.push_back(prop);placed=true;
   }
  }
@@ -1063,6 +1066,9 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,12,6,62.f,90.f,-72.f,72.f);
  addPropRegion(rng,13,6,-58.f,58.f,-90.f,-64.f);
  addPropRegion(rng,11,6,-58.f,58.f,64.f,90.f);
+ // Additional authored vegetation, placed beyond the central service clearing.
+ addPropRegion(rng,19,7,-96.f,-84.f,-48.f,48.f);
+ addPropRegion(rng,20,5,84.f,96.f,-48.f,48.f);
  // Resource outcrops are distributed in separate peripheral clusters rather than around spawn.
  addPropRegion(rng,3,5,-88.f,-66.f,42.f,72.f);
  addPropRegion(rng,3,5,66.f,88.f,-78.f,-48.f);
@@ -1092,7 +1098,7 @@ static void drawWorldProps(M4 vp,V3 eye){
   M4 local=trans(-info.centerX,-info.minY,-info.centerZ);
   // Sample the terrain directly under the model's scanned center. Sink tree
   // roots slightly into the ground to avoid visible floating from coarse bounds.
-  const bool tree=prop.modelIndex>=11&&prop.modelIndex<=13;
+  const bool tree=isTreeModelIndex(prop.modelIndex);
   const float groundY=landscapeHeight(prop.x,prop.z)-(tree?TREE_GROUND_SINK:0.0f);
   M4 world=mul(trans(prop.x,groundY,prop.z),mul(rotY(prop.yaw),mul(scale(s,s,s),local)));
   glbDrawModel(info.name,vp.v,world.v,viewPos,0.f,-1,true);
@@ -1128,7 +1134,7 @@ static void addWorldImpactMark(V3 position,V3 normal,float spin){
 static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNormal){
  float bestDistance=100.0f;bool found=false;
  for(const auto& prop:worldProps){
-  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||(prop.modelIndex>=11&&prop.modelIndex<=13))continue;
+  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||(isTreeModelIndex(prop.modelIndex)))continue;
   const float sc=info.baseScale*prop.scale,c=cosf(prop.yaw),s=sinf(prop.yaw);
   const float tx=prop.x-sc*(c*info.centerX+s*info.centerZ);
   const float ty=landscapeHeight(prop.x,prop.z)-sc*info.minY;
@@ -1563,7 +1569,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
    LOGI("ERROR Filament supplied invalid model bounds: %s",name);
    break;
   }
-  const bool tree=strcmp(name,"leaf_tree")==0||strcmp(name,"pine_tree")==0||strcmp(name,"sakura_tree")==0;
+  const bool tree=strcmp(name,"leaf_tree")==0||strcmp(name,"pine_tree")==0||strcmp(name,"sakura_tree")==0||strcmp(name,"quiver_tree")==0||strcmp(name,"coconut_palm")==0;
   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
   if(tree){
    float groundX=0.f,groundY=0.f,groundZ=0.f;
@@ -1613,7 +1619,7 @@ static void rebuildJoltWorld(){
   const auto& info=propModelInfo[prop.modelIndex];
   if(!info.ready||prop.modelIndex==9||prop.modelIndex==10)continue;
   const float s=info.baseScale*prop.scale;
-  const bool tree=prop.modelIndex>=11&&prop.modelIndex<=13;
+  const bool tree=isTreeModelIndex(prop.modelIndex);
   if(tree){
    // Trees use one narrow, world-space cylinder at the scanned model center.
    // Its radius stays constant across tree variants and never follows the canopy AABB.
@@ -2314,7 +2320,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  const jsize count=static_cast<jsize>(worldProps.size());
  jfloatArray out=env->NewFloatArray(count*10);if(!out||count<=0)return out;
  std::vector<jfloat> values(static_cast<size_t>(count)*10);
- for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const auto& info=propModelInfo[prop.modelIndex];const bool tree=prop.modelIndex>=11&&prop.modelIndex<=13;size_t at=static_cast<size_t>(i)*10;values[at]=(jfloat)prop.id;values[at+1]=(jfloat)prop.modelIndex;values[at+2]=prop.x;values[at+3]=landscapeHeight(prop.x,prop.z)-(tree?TREE_GROUND_SINK:0.0f);values[at+4]=prop.z;values[at+5]=prop.yaw;values[at+6]=info.baseScale*prop.scale;values[at+7]=info.centerX;values[at+8]=info.minY;values[at+9]=info.centerZ;}
+ for(jsize i=0;i<count;i++){const auto& prop=worldProps[static_cast<size_t>(i)];const auto& info=propModelInfo[prop.modelIndex];const bool tree=isTreeModelIndex(prop.modelIndex);size_t at=static_cast<size_t>(i)*10;values[at]=(jfloat)prop.id;values[at+1]=(jfloat)prop.modelIndex;values[at+2]=prop.x;values[at+3]=landscapeHeight(prop.x,prop.z)-(tree?TREE_GROUND_SINK:0.0f);values[at+4]=prop.z;values[at+5]=prop.yaw;values[at+6]=info.baseScale*prop.scale;values[at+7]=info.centerX;values[at+8]=info.minY;values[at+9]=info.centerZ;}
  env->SetFloatArrayRegion(out,0,count*10,values.data());return out;
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetTargetProp(JNIEnv* env,jclass){
@@ -2372,7 +2378,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
   values[4]=info.halfX*sc;values[5]=info.halfY*sc;values[6]=info.halfZ*sc;values[7]=prop.yaw;values[8]=prop.opened?1.f:0.f;
   values[9]=static_cast<jfloat>(prop.harvestHits);values[10]=static_cast<jfloat>(prop.harvestHitsRequired);
   values[11]=static_cast<jfloat>(selectedTool);
-  values[12]=static_cast<jfloat>((prop.modelIndex>=11&&prop.modelIndex<=13)?1:0);
+  values[12]=static_cast<jfloat>((isTreeModelIndex(prop.modelIndex))?1:0);
  }else{
   const float rp=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
   V3 eye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f)+jumpOffset,pz};
