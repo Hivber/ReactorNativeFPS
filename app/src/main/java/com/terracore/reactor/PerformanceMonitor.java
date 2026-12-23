@@ -47,7 +47,17 @@ final class PerformanceMonitor {
    if(h!=null)h.postDelayed(this,5000L);
   }
  };
- static synchronized void sampleMemory(){try{Debug.MemoryInfo i=new Debug.MemoryInfo();Debug.getMemoryInfo(i);latestPssKb=i.getTotalPss();latestNativeHeapKb=Debug.getNativeHeapAllocatedSize()/1024;}catch(RuntimeException ignored){}}
+ static void sampleMemory(){
+  long pss,nativeHeap;
+  try{
+   Debug.MemoryInfo info=new Debug.MemoryInfo();
+   Debug.getMemoryInfo(info);
+   pss=info.getTotalPss();
+   nativeHeap=Debug.getNativeHeapAllocatedSize()/1024;
+  }catch(RuntimeException ignored){return;}
+  // Never hold the frame-recorder monitor while the OS collects memory stats.
+  synchronized(PerformanceMonitor.class){latestPssKb=pss;latestNativeHeapKb=nativeHeap;}
+ }
  static synchronized Snapshot snapshot(){return snapshotLocked();}
  private static Snapshot snapshotLocked(){
   Snapshot s=new Snapshot();if(count==0)return s;long[] vals=new long[count];long cb=0,sim=0,world=0,cul=0,sub=0;int n=0,h=0,miss=0;
