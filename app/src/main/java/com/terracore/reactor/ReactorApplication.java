@@ -27,7 +27,7 @@ public final class ReactorApplication extends Application {
 
     private final Object writerLock = new Object();
     private volatile boolean capturing;
-    private volatile Process logcatProcess;
+    private volatile java.lang.Process logcatProcess;
     private BufferedWriter writer;
     private File currentLogFile;
     private Thread readerThread;
@@ -81,7 +81,7 @@ public final class ReactorApplication extends Application {
     private void readLogcat() {
         int linesSinceFlush = 0;
         try {
-            Process process = new ProcessBuilder("logcat", "-v", "threadtime")
+            java.lang.Process process = new ProcessBuilder("logcat", "-v", "threadtime")
                     .redirectErrorStream(true).start();
             logcatProcess = process;
             try (BufferedReader input = new BufferedReader(new InputStreamReader(
@@ -162,7 +162,7 @@ public final class ReactorApplication extends Application {
     @Override
     public void onTerminate() {
         capturing = false;
-        Process process = logcatProcess;
+        java.lang.Process process = logcatProcess;
         if (process != null) process.destroy();
         synchronized (writerLock) {
             if (writer != null) {
