@@ -1,7 +1,9 @@
 package com.terracore.reactor;
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Build;
 import android.view.MotionEvent;
+import android.view.Display;
 import android.view.View;
 import android.view.WindowManager;
 import android.opengl.GLSurfaceView;
@@ -21,6 +23,7 @@ import android.graphics.RadialGradient;
 import android.graphics.LinearGradient;
 import android.graphics.Shader;
 import android.util.SparseIntArray;
+import android.util.Log;
 import android.util.Base64;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -40,11 +43,12 @@ import java.security.SecureRandom;
 
 public final class MainActivity extends Activity {
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
- private FilamentGameView game;private HudView hud;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;
+ private FilamentGameView game;private HudView hud;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private float requestedDisplayRefreshRate;
  private final float[] renderedCameraState=new float[11];private final Object renderedCameraStateLock=new Object();
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+  applyPreferredDisplayRefreshRate();
   WindowManager.LayoutParams frameRateParams=getWindow().getAttributes();frameRateParams.preferredRefreshRate=0.0f;getWindow().setAttributes(frameRateParams);
   setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
@@ -58,8 +62,30 @@ public final class MainActivity extends Activity {
   setContentView(root);
  }
  @Override protected void onPause(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
- @Override protected void onResume(){super.onResume();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
+ @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
  @Override protected void onDestroy(){PerformanceMonitor.stopBackgroundSampler();if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
+ private void applyPreferredDisplayRefreshRate(){
+  Display display=getWindowManager().getDefaultDisplay();
+  if(display==null)return;
+  float best=display.getRefreshRate();
+  if(Build.VERSION.SDK_INT>=23){
+   Display.Mode current=display.getMode();
+   int width=current.getPhysicalWidth(),height=current.getPhysicalHeight();
+   for(Display.Mode mode:display.getSupportedModes()){
+    if(mode.getPhysicalWidth()==width&&mode.getPhysicalHeight()==height)
+     best=Math.max(best,mode.getRefreshRate());
+   }
+  }
+  if(!(best>0.0f))return;
+  requestedDisplayRefreshRate=best;
+  WindowManager.LayoutParams params=getWindow().getAttributes();
+  if(Math.abs(params.preferredRefreshRate-best)>0.1f){
+   params.preferredRefreshRate=best;
+   getWindow().setAttributes(params);
+  }
+  Log.i("ReactorPerf","Requested highest supported display refresh rate="+best+"Hz");
+ }
+ float getRequestedDisplayRefreshRate(){return requestedDisplayRefreshRate;}
  void restoreSavedBuildings(){
   try{
    String encoded=getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).getString("building_state_v1",null);

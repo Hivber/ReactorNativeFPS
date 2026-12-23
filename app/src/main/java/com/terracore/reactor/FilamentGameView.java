@@ -487,9 +487,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private synchronized void handleNativeWindowChanged(Surface surface) {
         if (shuttingDown || engine == null || surface == null || !surface.isValid()) return;
         if (Build.VERSION.SDK_INT >= 30) {
-            // Clear any app-imposed frame-rate preference. Choreographer remains vsync-driven,
-            // allowing Android to schedule at the display's active refresh rate (90/120/144Hz).
-            surface.setFrameRate(0.0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            // Request the highest refresh mode supported at the current physical resolution.
+            // Android may still apply user, power, and thermal policy limits.
+            float requestedRate = activity.getRequestedDisplayRefreshRate();
+            surface.setFrameRate(requestedRate > 0.0f ? requestedRate : 0.0f,
+                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
         }
         if (swapChain != null) {
             engine.destroySwapChain(swapChain);

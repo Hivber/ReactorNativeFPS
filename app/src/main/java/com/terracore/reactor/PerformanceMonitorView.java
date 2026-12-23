@@ -10,14 +10,14 @@ import java.util.Locale;
 /** Optional square-corner performance panel; touches outside its controls pass through. */
 final class PerformanceMonitorView extends View {
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private boolean open,tracking;private float downX,downY;
- PerformanceMonitorView(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
+ PerformanceMonitorView(Context c){super(c);setClickable(true);}
  private void rect(Canvas c,float l,float t,float r,float b,int color){p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRect(l,t,r,b,p);}
  private void label(Canvas c,String s,float x,float y,float size,int color,boolean bold){p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextSize(size);p.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));p.setTextAlign(Paint.Align.LEFT);c.drawText(s,x,y,p);}
  @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),u=Math.min(w/16f,h/9f),l=w*.715f,t=h*.075f,r=w*.805f,b=h*.165f;
   rect(c,l,t,r,b,0xe0121a1d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(open?0xffffca75:0xff89968e);c.drawRect(l,t,r,b,p);label(c,"性能",l+(r-l)*.22f,t+(b-t)*.65f,Math.max(11,u*.17f),0xffedf1ec,true);if(!open)return;
   PerformanceMonitor.Snapshot s=PerformanceMonitor.snapshot();float pl=w*.31f,pt=h*.205f,pr=w*.805f,pb=h*.805f;rect(c,pl,pt,pr,pb,0xf20b1114);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xff87958c);c.drawRect(pl,pt,pr,pb,p);
   float x=pl+u*.18f,y=pt+u*.28f,line=u*.205f;label(c,"性能诊断 / 回调 "+s.samples+" / 提交 "+s.renderedFrames,x,y,u*.17f,0xffffd18a,true);y+=line*1.25f;
-  label(c,String.format(Locale.US,"提交 FPS %.1f   帧间隔 %.2f ms",s.fps,s.avgFrameMs),x,y,u*.15f,0xfff0f2ed,true);y+=line;
+  label(c,String.format(Locale.US,"提交 FPS %.1f / VSync %.1f Hz",s.fps,s.vsyncFps),x,y,u*.15f,0xfff0f2ed,true);y+=line;
   label(c,String.format(Locale.US,"P95 %.2f ms   P99 %.2f ms",s.p95FrameMs,s.p99FrameMs),x,y,u*.13f,0xffdce5df,false);y+=line;
   label(c,String.format(Locale.US,"卡顿帧 >25ms：%d   未提交帧：%d",s.hitches,s.renderMisses),x,y,u*.13f,0xffffb58a,false);y+=line*1.2f;
   label(c,String.format(Locale.US,"渲染线程 CPU：%.2f ms",s.callbackMs),x,y,u*.13f,0xffdce5df,false);y+=line;

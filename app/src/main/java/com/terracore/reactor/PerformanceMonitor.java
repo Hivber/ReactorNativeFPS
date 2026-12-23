@@ -44,7 +44,7 @@ final class PerformanceMonitor {
     lastMemorySampleNanos=now;
    }
    Snapshot s=snapshot();
-   Log.i(TAG,String.format(Locale.US,"submittedFps=%.1f submitted=%d/%d avgFrame=%.2fms p95=%.2fms p99=%.2fms hitches=%d renderMisses=%d callback=%.2fms sim=%.2fms world=%.2fms cull=%.3fms renderSubmit=%.2fms pss=%.1fMB nativeHeap=%.1fMB",s.fps,s.renderedFrames,s.samples,s.avgFrameMs,s.p95FrameMs,s.p99FrameMs,s.hitches,s.renderMisses,s.callbackMs,s.simulationMs,s.worldSyncMs,s.cullingMs,s.renderSubmitMs,s.pssMb,s.nativeHeapMb));
+   Log.i(TAG,String.format(Locale.US,"submittedFps=%.1f vsync=%.1fHz submitted=%d/%d avgFrame=%.2fms p95=%.2fms p99=%.2fms hitches=%d renderMisses=%d callback=%.2fms sim=%.2fms world=%.2fms cull=%.3fms renderSubmit=%.2fms pss=%.1fMB nativeHeap=%.1fMB",s.fps,s.vsyncFps,s.renderedFrames,s.samples,s.avgFrameMs,s.p95FrameMs,s.p99FrameMs,s.hitches,s.renderMisses,s.callbackMs,s.simulationMs,s.worldSyncMs,s.cullingMs,s.renderSubmitMs,s.pssMb,s.nativeHeapMb));
    Handler h;
    synchronized(PerformanceMonitor.class){h=samplerHandler;}
    if(h!=null)h.postDelayed(this,5000L);
@@ -63,9 +63,9 @@ final class PerformanceMonitor {
  }
  static synchronized Snapshot snapshot(){return snapshotLocked();}
  private static Snapshot snapshotLocked(){
-  Snapshot s=new Snapshot();if(count==0)return s;long[] vals=new long[count];long cb=0,sim=0,world=0,cul=0,sub=0;int n=0,h=0,miss=0,submitted=0;
-  for(int i=0;i<count;i++){int k=(next-count+i+CAPACITY)%CAPACITY;long v=intervals[k];if(rendered[k])submitted++;if(v>0){vals[n++]=v;if(v>25_000_000L)h++;}cb+=callback[k];sim+=simulation[k];world+=worldSync[k];cul+=culling[k];sub+=renderSubmit[k];if(!rendered[k])miss++;}
-  s.samples=count;s.renderedFrames=submitted;s.renderMisses=miss;if(n>0){long total=0;for(int i=0;i<n;i++)total+=vals[i];s.avgFrameMs=total/(double)n/1e6;s.fps=1000/s.avgFrameMs;Arrays.sort(vals,0,n);s.p95FrameMs=vals[Math.min(n-1,(int)Math.ceil(n*.95)-1)]/1e6;s.p99FrameMs=vals[Math.min(n-1,(int)Math.ceil(n*.99)-1)]/1e6;}
+  Snapshot s=new Snapshot();if(count==0)return s;long[] vals=new long[count];long cb=0,sim=0,world=0,cul=0,sub=0,vsyncTotal=0;int n=0,h=0,miss=0,submitted=0,vsyncCount=0;
+  for(int i=0;i<count;i++){int k=(next-count+i+CAPACITY)%CAPACITY;long v=intervals[k],vSync=vsyncIntervals[k];if(rendered[k])submitted++;if(v>0){vals[n++]=v;if(v>25_000_000L)h++;}if(vSync>0){vsyncTotal+=vSync;vsyncCount++;}cb+=callback[k];sim+=simulation[k];world+=worldSync[k];cul+=culling[k];sub+=renderSubmit[k];if(!rendered[k])miss++;}
+  s.samples=count;s.renderedFrames=submitted;s.renderMisses=miss;s.vsyncFps=vsyncCount>0?vsyncCount*1_000_000_000.0/vsyncTotal:0.0;if(n>0){long total=0;for(int i=0;i<n;i++)total+=vals[i];s.avgFrameMs=total/(double)n/1e6;s.fps=1000/s.avgFrameMs;Arrays.sort(vals,0,n);s.p95FrameMs=vals[Math.min(n-1,(int)Math.ceil(n*.95)-1)]/1e6;s.p99FrameMs=vals[Math.min(n-1,(int)Math.ceil(n*.99)-1)]/1e6;}
   s.callbackMs=cb/(double)count/1e6;s.simulationMs=sim/(double)count/1e6;s.worldSyncMs=world/(double)count/1e6;s.cullingMs=cul/(double)count/1e6;s.renderSubmitMs=submitted>0?sub/(double)submitted/1e6:0.0;s.hitches=h;s.pssMb=latestPssKb<0?-1:latestPssKb/1024.0;s.nativeHeapMb=latestNativeHeapKb<0?-1:latestNativeHeapKb/1024.0;return s;
  }
  static synchronized File export(Context c){
@@ -73,5 +73,5 @@ final class PerformanceMonitor {
   File out=new File(dir,"performance_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(new Date())+".csv");
   try(BufferedWriter w=new BufferedWriter(new FileWriter(out))){w.write("elapsed_nanos,vsync_interval_ms,submitted_frame_interval_ms,callback_cpu_ms,simulation_cpu_ms,world_sync_cpu_ms,visibility_culling_cpu_ms,render_submit_cpu_ms,frame_rendered\n");for(int i=0;i<count;i++){int k=(next-count+i+CAPACITY)%CAPACITY;w.write(String.format(Locale.US,"%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%s\n",times[k],vsyncIntervals[k]/1e6,intervals[k]/1e6,callback[k]/1e6,simulation[k]/1e6,worldSync[k]/1e6,culling[k]/1e6,renderSubmit[k]/1e6,rendered[k]));}w.flush();return out;}catch(Exception e){Log.e(TAG,"Unable to export performance trace",e);return null;}
  }
- static final class Snapshot {double fps,avgFrameMs,p95FrameMs,p99FrameMs,callbackMs,simulationMs,worldSyncMs,cullingMs,renderSubmitMs,pssMb,nativeHeapMb;int samples,renderedFrames,hitches,renderMisses;}
+ static final class Snapshot {double fps,avgFrameMs,p95FrameMs,p99FrameMs,callbackMs,simulationMs,worldSyncMs,cullingMs,renderSubmitMs,pssMb,nativeHeapMb;int samples,renderedFrames,hitches,renderMisses;double vsyncFps;}
 }
