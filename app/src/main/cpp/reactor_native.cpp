@@ -521,13 +521,14 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    const float c=std::cos(support->yaw),s=std::sin(support->yaw);
    const float hitDx=supportHit.x-support->x,hitDz=supportHit.z-support->z;
    const float localHitX=hitDx*c+hitDz*s,localHitZ=-hitDx*s+hitDz*c;
-   // Only treat an actual perimeter aim as a socket-placement request.
-   // Aiming at the interior/top of a foundation must not silently redirect
-   // the player's placement to whichever edge happens to face the builder.
-   const float edgeInset=1.5f-std::max(std::fabs(localHitX),std::fabs(localHitZ));
-   const bool aimedAtPerimeter=edgeInset<=0.65f;
+   // Aiming near the foundation center is common in the mobile camera view.
+   // In that case choose the nearest edge from the builder's position, rather
+   // than rejecting the preview or pinning expansion to a single edge.
+   if(std::fabs(localHitX)<0.65f&&std::fabs(localHitZ)<0.65f){
+    socketTargetX=origin.x;socketTargetZ=origin.z;
+   }
    const int quarterTurns=static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f));
-   bool socketResolved=aimedAtPerimeter&&resolveFoundationSocket({support->x,support->z,support->yaw},
+   bool socketResolved=resolveFoundationSocket({support->x,support->z,support->yaw},
        socketTargetX,socketTargetZ,quarterTurns,&socket);
    // If the reticle-selected edge is already connected, keep the foundation
    // expandable from its remaining perimeter edges. Prefer the nearest free
@@ -570,9 +571,9 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
     const int quarterTurns=static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f));
     const BuiltPiece* snapSupport=nullptr;
     FoundationSocket snapSocket{};
-    // Keep edge snapping precise. A wide capture radius hijacks otherwise
-    // valid free-ground placements around an existing base.
-    float snapDistance=0.65f;
+    // Allow practical mobile-camera aiming tolerance around a foundation.
+    // The selected socket is still checked against occupancy and collisions.
+    float snapDistance=1.80f;
     for(const std::size_t pieceIndex:nearbyPieces){
      const auto& piece=builtPieces[pieceIndex];
      if(piece.type!=0)continue;
