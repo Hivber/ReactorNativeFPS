@@ -1239,10 +1239,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // ResourceLoader finishes: releaseSourceData() makes later createInstance()
         // calls invalid according to Filament's AssetLoader contract.
         int[] initialAnimalCounts = new int[ANIMAL_FILES.length];
-        float[] initialAnimalStates = MainActivity.filamentAnimalStates();
-        if (initialAnimalStates != null) {
-            for (int i = 0; i + 8 < initialAnimalStates.length; i += 9) {
-                int species = Math.round(initialAnimalStates[i + 1]);
+        int initialAnimalCount = MainActivity.filamentAnimalStatesInto(animalStateBuffer);
+        if (initialAnimalCount < 0) {
+            animalStateBuffer = Arrays.copyOf(animalStateBuffer,
+                    Math.max(-initialAnimalCount, animalStateBuffer.length / 9) * 9);
+            initialAnimalCount = MainActivity.filamentAnimalStatesInto(animalStateBuffer);
+        }
+        if (initialAnimalCount > 0) {
+            for (int i = 0; i < initialAnimalCount * 9; i += 9) {
+                int species = Math.round(animalStateBuffer[i + 1]);
                 if (species >= 0 && species < initialAnimalCounts.length) initialAnimalCounts[species]++;
             }
         }
