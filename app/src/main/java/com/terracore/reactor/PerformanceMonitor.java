@@ -1,6 +1,8 @@
 package com.terracore.reactor;
 import android.content.Context;
 import android.os.Debug;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.util.Log;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -13,14 +15,38 @@ import java.util.Locale;
 final class PerformanceMonitor {
  private static final String TAG="ReactorPerf"; private static final int CAPACITY=600;
  private static final long[] times=new long[CAPACITY],intervals=new long[CAPACITY],callback=new long[CAPACITY],simulation=new long[CAPACITY],worldSync=new long[CAPACITY],culling=new long[CAPACITY],renderSubmit=new long[CAPACITY];
- private static final boolean[] rendered=new boolean[CAPACITY]; private static int next,count; private static long previousFrameNanos,lastLogNanos; private static long latestPssKb=-1,latestNativeHeapKb=-1;
+ private static final boolean[] rendered=new boolean[CAPACITY]; private static int next,count; private static long previousFrameNanos; private static long latestPssKb=-1,latestNativeHeapKb=-1; private static HandlerThread samplerThread; private static Handler samplerHandler; private static long lastMemorySampleNanos;
  private PerformanceMonitor(){}
  static synchronized void recordFrame(long frameNanos,long callbackNanos,long simulationNanos,long worldNanos,long cullNanos,long submitNanos,boolean didRender){
   long interval=previousFrameNanos==0?0:Math.max(0,frameNanos-previousFrameNanos);previousFrameNanos=frameNanos;
   times[next]=frameNanos;intervals[next]=interval;callback[next]=Math.max(0,callbackNanos);simulation[next]=Math.max(0,simulationNanos);worldSync[next]=Math.max(0,worldNanos);culling[next]=Math.max(0,cullNanos);renderSubmit[next]=Math.max(0,submitNanos);rendered[next]=didRender;
   next=(next+1)%CAPACITY;if(count<CAPACITY)count++;
-  if(lastLogNanos==0||frameNanos-lastLogNanos>=5_000_000_000L){lastLogNanos=frameNanos;Snapshot s=snapshotLocked();Log.i(TAG,String.format(Locale.US,"fps=%.1f avgFrame=%.2fms p95=%.2fms p99=%.2fms hitches=%d callback=%.2fms sim=%.2fms world=%.2fms cull=%.3fms renderSubmit=%.2fms",s.fps,s.avgFrameMs,s.p95FrameMs,s.p99FrameMs,s.hitches,s.callbackMs,s.simulationMs,s.worldSyncMs,s.cullingMs,s.renderSubmitMs));}
  }
+ static synchronized void startBackgroundSampler(){
+  if(samplerThread!=null)return;
+  samplerThread=new HandlerThread("ReactorPerformanceSampler");
+  samplerThread.start();
+  samplerHandler=new Handler(samplerThread.getLooper());
+  samplerHandler.post(backgroundSampler);
+ }
+ static synchronized void stopBackgroundSampler(){
+  if(samplerHandler!=null){samplerHandler.removeCallbacks(backgroundSampler);samplerHandler=null;}
+  if(samplerThread!=null){samplerThread.quitSafely();samplerThread=null;}
+ }
+ private static final Runnable backgroundSampler=new Runnable(){
+  @Override public void run(){
+   long now=System.nanoTime();
+   if(lastMemorySampleNanos==0L||now-lastMemorySampleNanos>=10_000_000_000L){
+    sampleMemory();
+    lastMemorySampleNanos=now;
+   }
+   Snapshot s=snapshot();
+   Log.i(TAG,String.format(Locale.US,"fps=%.1f avgFrame=%.2fms p95=%.2fms p99=%.2fms hitches=%d renderMisses=%d callback=%.2fms sim=%.2fms world=%.2fms cull=%.3fms renderSubmit=%.2fms pss=%.1fMB nativeHeap=%.1fMB",s.fps,s.avgFrameMs,s.p95FrameMs,s.p99FrameMs,s.hitches,s.renderMisses,s.callbackMs,s.simulationMs,s.worldSyncMs,s.cullingMs,s.renderSubmitMs,s.pssMb,s.nativeHeapMb));
+   Handler h;
+   synchronized(PerformanceMonitor.class){h=samplerHandler;}
+   if(h!=null)h.postDelayed(this,5000L);
+  }
+ };
  static synchronized void sampleMemory(){try{Debug.MemoryInfo i=new Debug.MemoryInfo();Debug.getMemoryInfo(i);latestPssKb=i.getTotalPss();latestNativeHeapKb=Debug.getNativeHeapAllocatedSize()/1024;}catch(RuntimeException ignored){}}
  static synchronized Snapshot snapshot(){return snapshotLocked();}
  private static Snapshot snapshotLocked(){

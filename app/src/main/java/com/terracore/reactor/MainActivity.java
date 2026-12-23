@@ -41,7 +41,7 @@ import java.security.SecureRandom;
 public final class MainActivity extends Activity {
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
  private FilamentGameView game;private HudView hud;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;
- private volatile float[] renderedCameraState=new float[8];
+ private final float[] renderedCameraState=new float[11];private final Object renderedCameraStateLock=new Object();
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -51,15 +51,15 @@ public final class MainActivity extends Activity {
   FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
   audioBridge=new GameRenderer(this);
   game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
-  cheatOverlay=new CheatOverlayView(this);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
+  cheatOverlay=new CheatOverlayView(this);cheatOverlay.setVisibility(View.GONE);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
   performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
- @Override protected void onPause(){if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
- @Override protected void onResume(){super.onResume();if(game!=null)game.onResume();if(cheatOverlay!=null)cheatOverlay.onResume();}
- @Override protected void onDestroy(){if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
+ @Override protected void onPause(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
+ @Override protected void onResume(){super.onResume();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
+ @Override protected void onDestroy(){PerformanceMonitor.stopBackgroundSampler();if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
  void restoreSavedBuildings(){
   try{
    String encoded=getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).getString("building_state_v1",null);
@@ -74,8 +74,14 @@ public final class MainActivity extends Activity {
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
  void publishFilamentTargetProp(float[] state){runOnUiThread(()->{if(hud!=null)hud.setTargetProp(state);});}
- void publishRenderedCameraState(float[] state){if(state!=null&&state.length>=8)renderedCameraState=state.clone();}
- void copyRenderedCameraState(float[] out){if(out==null||out.length<8)return;float[] state=renderedCameraState;System.arraycopy(state,0,out,0,8);}
+ void publishRenderedCameraState(float[] state){
+  if(state==null||state.length<8)return;
+  synchronized(renderedCameraStateLock){System.arraycopy(state,0,renderedCameraState,0,Math.min(state.length,renderedCameraState.length));}
+ }
+ void copyRenderedCameraState(float[] out){
+  if(out==null||out.length<8)return;
+  synchronized(renderedCameraStateLock){System.arraycopy(renderedCameraState,0,out,0,Math.min(out.length,renderedCameraState.length));}
+ }
  static void filamentPrepareTerrain(){GameRenderer.nativePrepareFilament();}
  static boolean filamentLoadModel(String name,byte[] bytes){return GameRenderer.nativeLoadModel(name,bytes);}
  static boolean filamentScanModelGeometry(String name,byte[] bytes){return GameRenderer.nativeScanModelGeometry(name,bytes);}
@@ -127,6 +133,7 @@ public final class MainActivity extends Activity {
  static boolean filamentSpawnCheatItem(int model){return GameRenderer.nativeSpawnCheatItem(model)>0;}
  static void filamentSetCheatConsoleFontAtlas(Bitmap atlas){GameRenderer.nativeSetCheatConsoleFontAtlas(atlas);}
  static int filamentHitCheatConsole(float x,float y,int w,int h,boolean spawnPage){return GameRenderer.nativeHitCheatConsole(x,y,w,h,spawnPage);}
+ void requestCheatOverlayRender(){if(cheatOverlay==null)return;boolean visible=cheatConsoleOpen||(hud!=null&&hud.spawnMenuOpen);int visibility=visible?View.VISIBLE:View.GONE;if(cheatOverlay.getVisibility()!=visibility)cheatOverlay.setVisibility(visibility);if(visible)cheatOverlay.requestRender();}
  boolean isManagementOpen(){return cheatConsoleOpen;}
  boolean isCheatSpawnMenuOpen(){return hud!=null&&hud.spawnMenuOpen;}
  static void filamentReleaseTouches(){GameRenderer.nativeReleaseTouches();}
@@ -153,7 +160,7 @@ public final class MainActivity extends Activity {
      MainActivity.filamentDrawCheatConsoleOverlay(getWidth(),getHeight(),isManagementOpen(),isCheatSpawnMenuOpen());
     }
    });
-   setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+   setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
   }
  }
  private final class LoadingView extends View {
@@ -719,17 +726,17 @@ public final class MainActivity extends Activity {
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
     if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else if(control==13){buildingMode=!buildingMode;selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==14||control==15){selectedBuildType=control==14?0:1;game.setBuildingPreviewType(selectedBuildType);invalidate();}else if(control==16){if(selectedBuildType>=0)game.rotateBuilding();}else if(control==17){if(selectedBuildType>=0)game.placeBuilding(selectedBuildType);}else if(control==18){selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==19){managementOpen=!managementOpen;cheatConsoleOpen=managementOpen;spawnMenuOpen=false;invalidate();}else if(control==30){rocketAmmoCheat=!rocketAmmoCheat;applyCheatFlags();invalidate();}else if(control==31){spawnMenuOpen=true;invalidate();}else if(control==39){spawnMenuOpen=false;invalidate();}else if(control>=40&&control<=48){boolean spawned=MainActivity.filamentSpawnCheatItem(control-40);android.widget.Toast.makeText(getContext(),spawned?"模型物品已生成并掉落到地面":"模型实例池已满或生成失败",android.widget.Toast.LENGTH_SHORT).show();invalidate();}else if(control>=20&&control<=29){switch(control){case 20:freeBuildCheat=!freeBuildCheat;break;case 21:godModeCheat=!godModeCheat;break;case 22:freezeSurvivalCheat=!freezeSurvivalCheat;break;case 23:infiniteAmmoCheat=!infiniteAmmoCheat;break;case 24:noRecoilCheat=!noRecoilCheat;break;case 25:noSpreadCheat=!noSpreadCheat;break;case 26:damageBoostCheat=!damageBoostCheat;break;case 27:rapidFireCheat=!rapidFireCheat;break;case 28:speedBoostCheat=!speedBoostCheat;break;case 29:highJumpCheat=!highJumpCheat;break;}applyCheatFlags();invalidate();}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
-    invalidate();return true;
+    invalidate();requestCheatOverlayRender();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
     for(int i=0;i<e.getPointerCount();i++){int id=e.getPointerId(i),at=active.indexOfKey(id);if(at>=0&&(active.valueAt(at)==0||active.valueAt(at)==1)){game.touchExternal(id,1,e.getX(i),e.getY(i));if(active.valueAt(at)==0&&id==stickPointer){float dx=e.getX(i)-getWidth()*.15f,dy=e.getY(i)-getHeight()*.77f,max=radius()*1.2f,len=(float)Math.sqrt(dx*dx+dy*dy);if(len>max){dx*=max/len;dy*=max/len;}stickX=getWidth()*.15f+dx;stickY=getHeight()*.77f+dy;}}}invalidate();return true;
    }
    if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
     int id=e.getPointerId(idx),at=active.indexOfKey(id);
-    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else if(control==11){game.control(8,false);}else if(control!=9&&control!=10&&control!=13&&control!=14&&control!=15&&control!=16&&control!=17&&control!=18&&control!=19&&control!=31&&control!=39&&(control<20||control>30)&&(control<40||control>48)){if(control==1)game.touchExternal(id,2,e.getX(idx),e.getY(idx));game.control(control,false);}if(id==stickPointer)stickPointer=-1;invalidate();}
+    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else if(control==11){game.control(8,false);}else if(control!=9&&control!=10&&control!=13&&control!=14&&control!=15&&control!=16&&control!=17&&control!=18&&control!=19&&control!=31&&control!=39&&(control<20||control>30)&&(control<40||control>48)){if(control==1)game.touchExternal(id,2,e.getX(idx),e.getY(idx));game.control(control,false);}if(id==stickPointer)stickPointer=-1;invalidate();requestCheatOverlayRender();}
     return true;
    }
-   if(a==MotionEvent.ACTION_CANCEL){releaseControls();return true;}
+   if(a==MotionEvent.ACTION_CANCEL){releaseControls();requestCheatOverlayRender();return true;}
    return true;
   }
  }

@@ -2,7 +2,6 @@ package com.terracore.reactor;
 
 import android.content.Context;
 import android.os.Build;
-import android.os.Debug;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.view.Choreographer;
@@ -55,6 +54,7 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.List;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
@@ -179,6 +179,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private Texture iblCubemap;
     private Texture skyboxCubemap;
     private final List<FilamentAsset> ownedAssets = new ArrayList<>();
+    private final Map<FilamentAsset, float[][]> assetBoundsCache = new IdentityHashMap<>();
+    private final HashSet<Integer> activeAnimalIds = new HashSet<>();
+    private final HashSet<Integer> activeAnimalDropIds = new HashSet<>();
+    private final HashSet<Integer> activeCheatDropIds = new HashSet<>();
     private final List<int[]> ownedEntitySets = new ArrayList<>();
     private final List<FilamentAsset> pendingResourceAssets = new ArrayList<>();
     private final Map<Integer, int[]> worldPropEntities = new HashMap<>();
@@ -192,7 +196,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final Map<Integer, FilamentInstance> animalDropInstances = new HashMap<>();
     // Reuse dropped-item instances instead of allocating new Filament entities after every pickup.
     private final ArrayDeque<FilamentInstance> animalDropInstancePool = new ArrayDeque<>();
-    private long lastMemoryLogNanos;
     private final int[] animalInstanceCounts = new int[ANIMAL_FILES.length];
     private int animalDropInstanceCount;
     // Keep per-object culling data only for non-tree props. Trees are represented by cells.
@@ -1088,8 +1091,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (asset == null) throw new IllegalStateException("Filament 无法解析模型：" + PROP_FILES[i]);
             modelAssets[i] = asset;
             ownedAssets.add(asset);
-            float[] center = asset.getBoundingBox().getCenter();
-            float[] half = asset.getBoundingBox().getHalfExtent();
+            float[][] assetBounds = cachedAssetBounds(asset);
+            float[] center = assetBounds[0], half = assetBounds[1];
             boolean boundsRegistered = MainActivity.filamentSetModelBounds(PROP_NAMES[i],
                     center[0] - half[0], center[1] - half[1], center[2] - half[2],
                     center[0] + half[0], center[1] + half[1], center[2] + half[2]);
@@ -1106,7 +1109,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             ownedAssets.add(asset);
             pendingResourceAssets.add(asset);
             pendingEntitySets.add(java.util.Collections.emptyList());
-            float[] half = asset.getBoundingBox().getHalfExtent();
+            float[] half = cachedAssetBounds(asset)[1];
             if (half == null || half.length < 3 || !(half[1] > 0.001f) || !Float.isFinite(half[1])) {
                 throw new IllegalStateException("动物模型包围盒无效：" + ANIMAL_FILES[i]);
             }
@@ -1217,7 +1220,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 }
                 continue;
             }
-            float[] modelHalf = asset.getBoundingBox().getHalfExtent();
+            float[] modelHalf = cachedAssetBounds(asset)[1];
             ArrayList<FilamentInstance> instances = new ArrayList<>(counts[model]);
             instances.add(asset.getInstance());
             for (int i = 1; i < counts[model]; i++) {
@@ -1269,8 +1272,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             stoneToolInstances[tool] = instance;
             int root = engine.getTransformManager().getInstance(instance.getRoot());
             engine.getTransformManager().setParent(root, cameraTransform);
-            float[] center = toolAsset.getBoundingBox().getCenter();
-            float[] half = toolAsset.getBoundingBox().getHalfExtent();
+            float[][] toolBounds = cachedAssetBounds(toolAsset);
+            float[] center = toolBounds[0], half = toolBounds[1];
             float maxDimension = Math.max(half[0] * 2.0f,
                     Math.max(half[1] * 2.0f, half[2] * 2.0f));
             if (!(maxDimension > 0.001f) || !Float.isFinite(maxDimension)) {
@@ -1724,20 +1727,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
 
-    private void logRuntimeMemory(long frameTimeNanos) {
-        if (lastMemoryLogNanos != 0L && frameTimeNanos - lastMemoryLogNanos < 10_000_000_000L) return;
-        lastMemoryLogNanos = frameTimeNanos;
-        Debug.MemoryInfo memory = new Debug.MemoryInfo();
-        Debug.getMemoryInfo(memory);
-        PerformanceMonitor.sampleMemory();
-        Runtime runtime = Runtime.getRuntime();
-        long javaUsed = runtime.totalMemory() - runtime.freeMemory();
-        Log.i(TAG, String.format(Locale.US,
-                "TOTAL_MEMORY pss=%dKB nativePss=%dKB dalvikPss=%dKB otherPss=%dKB nativeHeap=%dKB javaHeapUsed=%dKB javaHeapMax=%dKB",
-                memory.getTotalPss(), memory.nativePss, memory.dalvikPss, memory.otherPss,
-                Debug.getNativeHeapAllocatedSize() / 1024L, javaUsed / 1024L, runtime.maxMemory() / 1024L));
-    }
-
     private void beginNextResourceLoad() {
         if (nextResourceAssetIndex >= pendingResourceAssets.size()) {
             if (resourceLoader != null) resourceLoader.evictResourceData();
@@ -1797,16 +1786,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     }
 
-    private float statesForAnimalSpecies(int animalId) {
-        float[] current = MainActivity.filamentAnimalStates();
-        if (current != null) {
-            for (int i = 0; i + 8 < current.length; i += 9) {
-                if (Math.round(current[i]) == animalId) return current[i + 1];
-            }
+    private float[][] cachedAssetBounds(FilamentAsset asset) {
+        float[][] bounds = assetBoundsCache.get(asset);
+        if (bounds == null) {
+            Box box = asset.getBoundingBox();
+            bounds = new float[][]{box.getCenter(), box.getHalfExtent()};
+            assetBoundsCache.put(asset, bounds);
         }
-        // Species is stable for an animal; preserve it in the instance-id mapping instead
-        // of inferring it from a state array that no longer contains dead animals.
-        return animalSpeciesById.getOrDefault(animalId, -1);
+        return bounds;
     }
 
     private final Map<Integer, Integer> animalSpeciesById = new HashMap<>();
@@ -1814,7 +1801,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private void syncAnimalEntities(float deltaSeconds) {
         if (!resourcesReady || animalAssets[0] == null) return;
         float[] states = MainActivity.filamentAnimalStates();
-        HashSet<Integer> activeAnimals = new HashSet<>();
+        HashSet<Integer> activeAnimals = activeAnimalIds; activeAnimals.clear();
         if (states != null) {
             for (int i = 0; i + 8 < states.length; i += 9) {
                 int id = Math.round(states[i]), species = Math.round(states[i + 1]);
@@ -1857,8 +1844,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     animator.updateBoneMatrices();
                     animalAnimationTimes.put(id, time);
                 }
-                float[] center = animalAssets[species].getBoundingBox().getCenter();
-                float[] half = animalAssets[species].getBoundingBox().getHalfExtent();
+                float[][] animalBounds = cachedAssetBounds(animalAssets[species]);
+                float[] center = animalBounds[0], half = animalBounds[1];
                 float targetHeight = species == 0 ? 0.72f : (species == 1 ? 0.42f : (species == 2 ? 1.05f : 1.65f));
                 float scale = targetHeight / Math.max(0.001f, half[1] * 2.0f);
                 setWorldTransform(instance.getRoot(), states[i + 2], states[i + 3], states[i + 4],
@@ -1874,7 +1861,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 forgetOwnedEntitySet(entities);
                 animalAnimators.remove(entry.getKey());
                 animalAnimationTimes.remove(entry.getKey());
-                int species = Math.round(statesForAnimalSpecies(entry.getKey()));
+                int species = animalSpeciesById.getOrDefault(entry.getKey(), -1);
                 if (species >= 0 && species < animalInstancePools.length) {
                     animalInstancePools[species].addLast(entry.getValue());
                 }
@@ -1883,7 +1870,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
         float[] drops = MainActivity.filamentAnimalDropStates();
-        HashSet<Integer> activeDrops = new HashSet<>();
+        HashSet<Integer> activeDrops = activeAnimalDropIds; activeDrops.clear();
         if (drops != null) {
             for (int i = 0; i + 4 < drops.length; i += 5) {
                 int id = Math.round(drops[i]);
@@ -1898,8 +1885,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     animalDropInstances.put(id, instance);
                     scene.addEntities(instance.getEntities());
                 }
-                float[] center = animalDropAsset.getBoundingBox().getCenter();
-                float[] half = animalDropAsset.getBoundingBox().getHalfExtent();
+                float[][] dropBounds = cachedAssetBounds(animalDropAsset);
+                float[] center = dropBounds[0], half = dropBounds[1];
                 float scale = 0.24f / Math.max(0.001f, Math.max(half[0] * 2f, Math.max(half[1] * 2f, half[2] * 2f)));
                 setWorldTransform(instance.getRoot(), drops[i + 1], drops[i + 2] + 0.06f, drops[i + 3],
                         0f, scale, center[0], center[1] - half[1], center[2]);
@@ -1915,7 +1902,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
         float[] cheatDropStates = MainActivity.filamentCheatDropStates();
-        HashSet<Integer> activeCheatDrops = new HashSet<>();
+        HashSet<Integer> activeCheatDrops = activeCheatDropIds; activeCheatDrops.clear();
         if (cheatDropStates != null) {
             for (int i = 0; i + 6 < cheatDropStates.length; i += 7) {
                 int id = Math.round(cheatDropStates[i]), model = Math.round(cheatDropStates[i + 1]);
@@ -1928,8 +1915,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     cheatDropInstances.put(id, instance);cheatDropModelById.put(id, model);
                     scene.addEntities(instance.getEntities());ownedEntitySets.add(instance.getEntities());
                 }
-                float[] center = cheatDropAssets[model].getBoundingBox().getCenter();
-                float[] half = cheatDropAssets[model].getBoundingBox().getHalfExtent();
+                float[][] cheatDropBounds = cachedAssetBounds(cheatDropAssets[model]);
+                float[] center = cheatDropBounds[0], half = cheatDropBounds[1];
                 float targetHeight = model==0?0.92f:model==1?0.52f:model==2?0.68f:model==3?0.24f:model==4?0.72f:model==5?1.05f:model==6?0.42f:model==7?1.65f:0.28f;
                 float scale = targetHeight / Math.max(0.001f, half[1] * 2.0f);
                 setWorldTransform(instance.getRoot(), cheatDropStates[i + 2], cheatDropStates[i + 3], cheatDropStates[i + 4],
@@ -2001,15 +1988,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
 
-        lastVisibleTreeCount = visibleTrees;
-        lastTotalTreeCount = totalTrees;
-        lastTreeCullTransitions = sceneTransitions;
-        treeCullTransitionsTotal += sceneTransitions;
-        long cullElapsedNanos = System.nanoTime() - cullStartNanos;
-        lastTreeCullFrameNanos = cullElapsedNanos;
-        treeCullNanosTotal += cullElapsedNanos;
-        treeCullNanosMax = Math.max(treeCullNanosMax, cullElapsedNanos);
-
         // Every world model uses the same 100 m horizontal distance rule.
         // Do not frustum-cull objects inside this radius: off-screen and edge-of-screen
         // objects remain resident until they pass the distance boundary.
@@ -2024,13 +2002,20 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 worldPropVisible.put(entry.getKey(), visible);
             }
         }
+        lastVisibleTreeCount = visibleTrees;
+        lastTotalTreeCount = totalTrees;
+        lastTreeCullTransitions = sceneTransitions;
+        treeCullTransitionsTotal += sceneTransitions;
+        long cullElapsedNanos = System.nanoTime() - cullStartNanos;
+        lastTreeCullFrameNanos = cullElapsedNanos;
+        treeCullNanosTotal += cullElapsedNanos;
+        treeCullNanosMax = Math.max(treeCullNanosMax, cullElapsedNanos);
     }
 
     // Serialize frame work with surface teardown and Activity shutdown. Removing a
     // Choreographer callback does not wait for a callback that is already executing.
     private synchronized boolean renderFrame(long frameTimeNanos) {
         if (swapChain == null || renderer == null || filamentView == null) return false;
-        logRuntimeMemory(frameTimeNanos);
         // Choreographer is the actual frame scheduler and follows the display's vsync.
         // This does not force 120 FPS: the delivered rate depends on the device/display.
         if (!resourcesReady && resourceLoader != null && nextResourceAssetIndex < pendingResourceAssets.size()) {

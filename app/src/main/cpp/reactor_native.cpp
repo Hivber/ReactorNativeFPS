@@ -367,6 +367,16 @@ static void queryBuildingSpatialRange(float minX,float maxX,float minZ,float max
   if(it!=buildingSpatialCells.end())out.insert(out.end(),it->second.begin(),it->second.end());
  }
 }
+static void queryBuildingRayCandidates(const V3& origin,const V3& direction,float maxDistance,std::vector<std::size_t>& out){
+ if(!std::isfinite(maxDistance)||maxDistance<=0.0f){out.clear();return;}
+ constexpr float kBuildingBroadPhasePadding=2.25f;
+ const float endX=origin.x+direction.x*maxDistance;
+ const float endZ=origin.z+direction.z*maxDistance;
+ queryBuildingSpatialRange(std::min(origin.x,endX)-kBuildingBroadPhasePadding,
+                           std::max(origin.x,endX)+kBuildingBroadPhasePadding,
+                           std::min(origin.z,endZ)-kBuildingBroadPhasePadding,
+                           std::max(origin.z,endZ)+kBuildingBroadPhasePadding,out);
+}
 static bool rebuildBuildingSocketOccupancy(std::vector<BuiltPiece>& pieces){
  using namespace reactor::building;
  std::vector<NetworkPiece> nodes;nodes.reserve(pieces.size());
@@ -428,8 +438,10 @@ static float buildingDamageFor(const BuiltPiece& piece,BuildingAttackType attack
 static bool tryDamageBuiltPieceAlongRay(const V3& origin,const V3& dir,float maxD,BuildingAttackType attack,float damageMultiplier=1.0f){
  if(maxD<=0.f)return false;
  std::lock_guard<std::mutex> buildingLock(buildingMutex);
+ static thread_local std::vector<std::size_t> candidates;
+ queryBuildingRayCandidates(origin,dir,maxD,candidates);
  size_t best=builtPieces.size();float bestD=maxD;V3 hit{};
- for(size_t i=0;i<builtPieces.size();++i){float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
+ for(const std::size_t i:candidates){if(i>=builtPieces.size())continue;float d=0;V3 p{};if(raycastBuiltPiece(builtPieces[i],origin,dir,bestD,&d,&p)){best=i;bestD=d;hit=p;}}
  if(best>=builtPieces.size())return false;
  BuiltPiece& piece=builtPieces[best];const float damage=buildingDamageFor(piece,attack)*std::max(1.0f,std::min(20.0f,damageMultiplier));if(damage<=0.f)return false;
  const float applied=std::min(piece.health,damage);piece.health=std::max(0.f,piece.health-applied);
@@ -2313,8 +2325,11 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
   // obstruction raycast. raycastBulletImpact() also locks buildingMutex.
   // Calling it while this scope owns the mutex deadlocks the render thread.
   std::lock_guard<std::mutex> buildingLock(buildingMutex);
+  static thread_local std::vector<std::size_t> targetCandidates;
+  queryBuildingRayCandidates(eye,ray,bd,targetCandidates);
   bi=builtPieces.size();
-  for(size_t k=0;k<builtPieces.size();++k){
+  for(const std::size_t k:targetCandidates){
+   if(k>=builtPieces.size())continue;
    float d=0;V3 p{};
    if(raycastBuiltPiece(builtPieces[k],eye,ray,bd,&d,&p)){
     bi=k;bd=d;bp=p;
