@@ -1253,14 +1253,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     + " half=" + Arrays.toString(half));
         }
 
-        byte[] pistolBytes = readAsset("models/ak47.glb");
-        rifleAsset = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
+        byte[] rifleBytes = readAsset("models/ak47.glb");
+        rifleAsset = assetLoader.createAsset(ByteBuffer.wrap(rifleBytes));
         if (rifleAsset == null) throw new IllegalStateException("Filament 无法解析 AK-47：models/ak47.glb");
         ownedAssets.add(rifleAsset);
         rifleInstance = rifleAsset.getInstance();
         if (rifleInstance == null) throw new IllegalStateException("AK-47 Filament 实例创建失败");
-        int pistolRoot = engine.getTransformManager().getInstance(rifleInstance.getRoot());
-        engine.getTransformManager().setParent(pistolRoot, cameraTransform);
+        int rifleRoot = engine.getTransformManager().getInstance(rifleInstance.getRoot());
+        engine.getTransformManager().setParent(rifleRoot, cameraTransform);
         disableShadowsForEntities(rifleInstance.getEntities());
         pendingResourceAssets.add(rifleAsset);
         pendingEntitySets.add(java.util.Collections.singletonList(rifleInstance.getEntities()));

@@ -1782,7 +1782,7 @@ static M4 currentWeaponTransform(){
  return mul(trans(.26f+sway,-.20f-walkBob-.07f*reloadDip+weaponKick*.055f,-.52f-weaponKick*.16f),mul(rifleBasis,weaponPose));
 }
 static void renderLegacyGameFrame(){M4 proj=perspective(cameraFovCurrent,aspect,.08f,700);V3 playerEye{px,landscapeHeight(px,pz)+(crouched?1.12f:1.65f),pz};playerEye.y+=jumpOffset;float renderPitch=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));V3 dir{-sinf(yaw)*cosf(renderPitch),sinf(renderPitch),-cosf(yaw)*cosf(renderPitch)};V3 eye=playerEye;V3 cameraTarget{playerEye.x+dir.x,playerEye.y+dir.y,playerEye.z+dir.z};if(thirdPersonView){eye={playerEye.x-dir.x*3.6f,playerEye.y+1.05f,playerEye.z-dir.z*3.6f};cameraTarget={playerEye.x+dir.x*2.2f,playerEye.y+dir.y*1.45f,playerEye.z+dir.z*2.2f};}V3 legacyViewDir=norm(sub(cameraTarget,eye));V3 legacyRight{cosf(yaw),0.0f,-sinf(yaw)};V3 legacyUp=norm(cross(legacyRight,legacyViewDir));M4 vp=mul(proj,look(eye,cameraTarget,legacyUp));landscapeDraw(vp.v);drawWorldProps(vp,eye);drawAnimals(vp,eye);float viewPos[3]={eye.x,eye.y,eye.z};
-M4 pistolGun=currentWeaponTransform();if(!thirdPersonView){glClear(GL_DEPTH_BUFFER_BIT);const float cameraOrigin[3]={0.f,0.f,0.f};glbDrawModel("ak47",proj.v,pistolGun.v,cameraOrigin,0.f,-1,true);}
+M4 ak47Gun=currentWeaponTransform();if(!thirdPersonView){glClear(GL_DEPTH_BUFFER_BIT);const float cameraOrigin[3]={0.f,0.f,0.f};glbDrawModel("ak47",proj.v,ak47Gun.v,cameraOrigin,0.f,-1,true);}
 }
 
 static void advanceSimulation(float deltaSeconds){

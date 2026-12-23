@@ -280,7 +280,6 @@ public final class MainActivity extends Activity {
    if(circleHit(x,y,w*.895f,h*.82f,r*1.06f))return 3;
    if(circleHit(x,y,w*.785f,h*.90f,r*1.06f))return 4;
    if(circleHit(x,y,w*.615f,h*.89f,r*1.06f))return 5;
-   if(circleHit(x,y,w*.60f,h*.70f,r*1.06f))return 6;
    if(isContainerTarget()){float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;if(x>=left&&x<=right&&y>=top&&y<=bottom)return 11;}
    return 0;
   }
