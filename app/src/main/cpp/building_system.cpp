@@ -21,6 +21,17 @@ bool overlapOnAxis(const Footprint&a,const Footprint&b,const Vec2&axis,float cle
  const Vec2 delta{b.x-a.x,b.z-a.z};return std::fabs(dot(delta,axis))<=ra+rb+clearance;
 }
 Footprint zoneFootprint(const MonumentZone&z){return {z.x,z.z,z.halfLength,z.halfWidth,z.yawRadians};}
+bool foundationsTouchAtCorner(const Transform&a,const Transform&b){
+ constexpr float halfPi=1.57079632679489661923f;
+ constexpr float halfExtent=1.5f;
+ constexpr float contactEpsilon=0.002f;
+ if(std::fabs(std::remainder(a.yawRadians-b.yawRadians,halfPi))>0.001f)return false;
+ const float c=std::cos(a.yawRadians),s=std::sin(a.yawRadians);
+ const float dx=b.x-a.x,dz=b.z-a.z;
+ const float localX=dx*c+dz*s,localZ=-dx*s+dz*c;
+ return std::fabs(std::fabs(localX)-2.0f*halfExtent)<=contactEpsilon
+     &&std::fabs(std::fabs(localZ)-2.0f*halfExtent)<=contactEpsilon;
+}
 }
 const PieceSpec& pieceSpec(PieceType type){return type==PieceType::Foundation?kFoundationSpec:kWallSpec;}
 const char* materialTierName(MaterialTier tier){
@@ -34,13 +45,9 @@ bool resolveFoundationSocket(const Transform& foundation,float targetX,float tar
  const float c=std::cos(foundation.yawRadians),s=std::sin(foundation.yawRadians);
  const float dx=targetX-foundation.x,dz=targetZ-foundation.z;
  const float lx=dx*c+dz*s,lz=-dx*s+dz*c;
- // Select the edge facing the target position. Rotation changes the
- // square foundation's orientation, not which edge the player aimed at.
- const int aimedSide=(std::fabs(lx)>std::fabs(lz))?(lx>=0?1:3):(lz>=0?0:2);
- // The build rotate control must cycle the selected connection edge as well
- // as the square foundation's yaw. Otherwise the preview keeps selecting the
- // same occupied edge and a base can only grow along one axis.
- const int side=aimedSide;
+ // Select the edge explicitly indicated by the aim target. Rotation changes
+ // the square foundation's yaw, not the edge selected by the aim direction.
+ const int side=(std::fabs(lx)>std::fabs(lz))?(lx>=0?1:3):(lz>=0?0:2);
  float ox=0,oz=0;
  if(side==0)oz=three;else if(side==1)ox=three;else if(side==2)oz=-three;else ox=-three;
  out->x=foundation.x+ox*c-oz*s;out->z=foundation.z+ox*s+oz*c;
@@ -238,6 +245,9 @@ bool rebuildFoundationSocketStates(const NetworkPiece* pieces,std::size_t count,
 
 bool piecesOverlap3D(PieceType aType,const Transform&a,float aBaseY,PieceType bType,const Transform&b,float bBaseY,float clearance){
  if(!std::isfinite(aBaseY)||!std::isfinite(bBaseY)||!std::isfinite(clearance)||clearance<0.0f)return false;
+ // A diagonal corner touch has zero area and must not be inflated into a collision.
+ if(aType==PieceType::Foundation&&bType==PieceType::Foundation
+    &&std::fabs(aBaseY-bBaseY)<=0.055f&&foundationsTouchAtCorner(a,b))return false;
  const float aHeight=pieceSpec(aType).height,bHeight=pieceSpec(bType).height;
  if(aBaseY+aHeight<=bBaseY+clearance||bBaseY+bHeight<=aBaseY+clearance)return false;
  return footprintsOverlap(makeFootprint(aType,a),makeFootprint(bType,b),clearance);

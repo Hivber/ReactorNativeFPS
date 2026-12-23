@@ -107,6 +107,23 @@ int main(){
  assert(resolveFoundationSocket({0,0,0},0,2.0f,1,&fs));
  assert(fs.edge==FoundationEdge::PositiveZ&&std::fabs(fs.x)<1e-5f&&std::fabs(fs.z-3.0f)<1e-5f);
  assert(std::fabs(fs.yawRadians-1.5707963f)<1e-5f);
+ // Regression: after the second foundation, all three remaining edges
+ // must permit expansion, including diagonal corner-only contact with base 1.
+ assert(!piecesOverlap3D(PieceType::Foundation,{0,0,0},0,PieceType::Foundation,{3,3,0},0,0.015f));
+ assert(!piecesOverlap3D(PieceType::Foundation,{0,0,0},0,PieceType::Foundation,{-3,3,0},0,0.015f));
+ assert(!piecesOverlap3D(PieceType::Foundation,{0,0,0},0,PieceType::Foundation,{0,6,0},0,0.015f));
+ assert(piecesOverlap3D(PieceType::Foundation,{0,0,0},0,PieceType::Foundation,{0,0,0},0,0.015f));
+ assert(piecesOverlap3D(PieceType::Foundation,{0,0,0},0,PieceType::Foundation,{2.99f,2.99f,0},0,0.015f));
+ NetworkPiece twoBases[]={{1,PieceType::Foundation,{0,0,0},0},{2,PieceType::Foundation,{0,3,0},0}};
+ std::vector<FoundationSocketState> twoBaseSockets;
+ assert(rebuildFoundationSocketStates(twoBases,2,&twoBaseSockets));
+ assert(twoBaseSockets[0].occupantIds[0]==2);
+ assert(twoBaseSockets[0].occupantIds[1]==0&&twoBaseSockets[0].occupantIds[2]==0&&twoBaseSockets[0].occupantIds[3]==0);
+ assert(twoBaseSockets[1].occupantIds[2]==1);
+ assert(twoBaseSockets[1].occupantIds[0]==0&&twoBaseSockets[1].occupantIds[1]==0&&twoBaseSockets[1].occupantIds[3]==0);
+ assert(foundationsConnected(twoBases[1].transform,0,{3,3,0},0));
+ assert(foundationsConnected(twoBases[1].transform,0,{-3,3,0},0));
+ assert(foundationsConnected(twoBases[1].transform,0,{0,6,0},0));
  // All four adjacent directions are valid foundation connections.
  assert(foundationsConnected({0,0,0},0,{0,3,0},0));
  assert(foundationsConnected({0,0,0},0,{0,-3,0},0));

@@ -479,6 +479,22 @@ static bool raycastBuildingTerrain(const V3& o,const V3& d,float maxD,V3* hit){
   prev=cur;prevT=curT;if(curT>=maxD)break;
  }return false;
 }
+static bool resolveBuildingGroundTarget(const V3& origin,const V3& direction,float maxDistance,V3* hit){
+ if(!hit||!std::isfinite(maxDistance)||maxDistance<=0.0f)return false;
+ if(raycastBuildingTerrain(origin,direction,maxDistance,hit))return true;
+ // Level/upward aim rays cannot intersect terrain; project to measured ground.
+ float dx=direction.x,dz=direction.z;
+ float horizontal=std::sqrt(dx*dx+dz*dz);
+ if(!std::isfinite(horizontal)||horizontal<0.05f){
+  dx=-sinf(yaw);dz=-cosf(yaw);horizontal=std::sqrt(dx*dx+dz*dz);
+ }
+ if(!std::isfinite(horizontal)||horizontal<1.0e-4f)return false;
+ const float distance=std::min(4.0f,maxDistance);
+ hit->x=origin.x+(dx/horizontal)*distance;
+ hit->z=origin.z+(dz/horizontal)*distance;
+ if(!buildingHeightQuery(hit->x,hit->z,&hit->y))return false;
+ return std::isfinite(hit->x)&&std::isfinite(hit->y)&&std::isfinite(hit->z);
+}
 static bool raycastFoundation(const BuiltPiece& f,const V3& o,const V3& d,float maxD,V3* hit,float* distance){
  if(!hit||!distance||f.type!=0)return false;
  return reactor::building::rayIntersectFoundation({f.x,f.z,f.yaw},f.baseY,o.x,o.y,o.z,d.x,d.y,d.z,maxD,&hit->x,&hit->y,&hit->z,distance);
@@ -496,8 +512,12 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
  const float endX=origin.x+direction.x*8.0f,endZ=origin.z+direction.z*8.0f;
  queryBuildingSpatialRange(std::min(origin.x,endX)-4.5f,std::max(origin.x,endX)+4.5f,
                            std::min(origin.z,endZ)-4.5f,std::max(origin.z,endZ)+4.5f,nearbyPieces);
- V3 fallback{origin.x+direction.x*fallbackDistance,0.0f,origin.z+direction.z*fallbackDistance};
- fallback.y=landscapeHeight(fallback.x,fallback.z);
+ V3 fallback{};
+ if(!resolveBuildingGroundTarget(origin,direction,8.0f,&fallback)){
+  fallback.x=origin.x-sinf(yaw)*fallbackDistance;
+  fallback.z=origin.z-cosf(yaw)*fallbackDistance;
+  fallback.y=landscapeHeight(fallback.x,fallback.z);
+ }
  candidate.transform={fallback.x,fallback.z,buildingPreviewBaseYaw+buildingYawOffset};
  candidate.baseY=fallback.y;
  if(type<0||type>1){candidate.reason=8;return candidate;}
@@ -530,27 +550,9 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    const int quarterTurns=static_cast<int>(lroundf(buildingYawOffset/1.5707963267948966f));
    bool socketResolved=resolveFoundationSocket({support->x,support->z,support->yaw},
        socketTargetX,socketTargetZ,quarterTurns,&socket);
-   // If the reticle-selected edge is already connected, keep the foundation
-   // expandable from its remaining perimeter edges. Prefer the nearest free
-   // edge to the builder instead of treating the occupied edge as a global lock.
-   if(socketResolved&&support->socketOccupants[static_cast<int>(socket.edge)]!=0){
-    float nearestFree=std::numeric_limits<float>::max();
-    FoundationSocket freeSocket{};
-    bool foundFree=false;
-    for(int edge=0;edge<4;++edge){
-     const float angle=support->yaw+static_cast<float>(edge)*1.5707963267948966f;
-     const float targetX=support->x+std::sin(angle)*2.0f;
-     const float targetZ=support->z+std::cos(angle)*2.0f;
-     FoundationSocket option{};
-     if(!resolveFoundationSocket({support->x,support->z,support->yaw},targetX,targetZ,quarterTurns,&option))continue;
-     if(support->socketOccupants[static_cast<int>(option.edge)]!=0)continue;
-     const float dx=option.x-origin.x,dz=option.z-origin.z;
-     const float distance=dx*dx+dz*dz;
-     if(distance<nearestFree){nearestFree=distance;freeSocket=option;foundFree=true;}
-    }
-    if(foundFree)socket=freeSocket;
-    else socketResolved=false;
-   }
+   // Never redirect an occupied socket to a different edge automatically.
+   if(socketResolved&&support->socketOccupants[static_cast<int>(socket.edge)]!=0)
+    socketResolved=false;
    if(!socketResolved)candidate.reason=9;
    else{
     const Transform snapped{socket.x,socket.z,socket.yawRadians};
@@ -564,7 +566,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
    }
   }else{
    V3 hit{};
-   if(!raycastBuildingTerrain(origin,direction,8.0f,&hit))candidate.reason=1;
+   if(!resolveBuildingGroundTarget(origin,direction,8.0f,&hit))candidate.reason=1;
    else{
     // Ground aiming near an existing foundation should snap to its nearest
     // edge socket; direct ray intersection with the old foundation is not required.
@@ -617,7 +619,7 @@ static BuildingPlacementCandidate calculateBuildingPlacement(int type){
   }
   if(!support){
    V3 groundHit{};
-   if(raycastBuildingTerrain(origin,direction,8.0f,&groundHit)){
+   if(resolveBuildingGroundTarget(origin,direction,8.0f,&groundHit)){
     candidate.transform={groundHit.x,groundHit.z,buildingPreviewBaseYaw+buildingYawOffset};
     candidate.baseY=groundHit.y;
    }
