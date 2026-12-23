@@ -1120,6 +1120,7 @@ static void movePlayer(float dx,float dz){
 }
 struct BulletMark { V3 position; V3 normal; float spin; };
 static std::vector<BulletMark> bulletMarks;
+static std::atomic<int> bulletMarkRevision{0};
 static std::mutex bulletMarksMutex;
 static void addWorldImpactMark(V3 position,V3 normal,float spin){
  if(!std::isfinite(position.x)||!std::isfinite(position.y)||!std::isfinite(position.z)||
@@ -1130,6 +1131,7 @@ static void addWorldImpactMark(V3 position,V3 normal,float spin){
  std::lock_guard<std::mutex> lock(bulletMarksMutex);
  if(bulletMarks.size()>=64)bulletMarks.erase(bulletMarks.begin());
  bulletMarks.push_back({position,normal,spin});
+ bulletMarkRevision.fetch_add(1,std::memory_order_release);
 }
 static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNormal){
  float bestDistance=100.0f;bool found=false;
@@ -1386,6 +1388,7 @@ static void shoot(){
   std::lock_guard<std::mutex> lock(bulletMarksMutex);
   if(bulletMarks.size()>=5)bulletMarks.erase(bulletMarks.begin());
   bulletMarks.push_back({point,normal,std::fmod((float)event*2.3999632f,6.2831853f)});
+  bulletMarkRevision.fetch_add(1,std::memory_order_release);
  }
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeLoadLandscapeTexture(JNIEnv* env,jclass,jstring name,jbyteArray data){if(!name||!data)return JNI_FALSE;const char* key=env->GetStringUTFChars(name,nullptr);jsize n=env->GetArrayLength(data);jbyte* bytes=env->GetByteArrayElements(data,nullptr);bool ok=landscapeLoadTexture(key,reinterpret_cast<const unsigned char*>(bytes),(size_t)n);env->ReleaseByteArrayElements(data,bytes,JNI_ABORT);env->ReleaseStringUTFChars(name,key);return ok?JNI_TRUE:JNI_FALSE;}
@@ -1669,7 +1672,7 @@ static void rebuildJoltWorld(){
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetWorldSeed(JNIEnv*,jclass,jlong seed){
  nativeWorldInitialized=false;
  activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;persistentWorldSeed=activeWorldSeed;
- {std::lock_guard<std::mutex> lock(bulletMarksMutex);bulletMarks.clear();}
+ {std::lock_guard<std::mutex> lock(bulletMarksMutex);bulletMarks.clear();bulletMarkRevision.fetch_add(1,std::memory_order_release);}
  generateWorldProps(activeWorldSeed);nextAnimalId=1;nextAnimalDropId=1;
  spawnAnimals(activeWorldSeed);rebuildJoltWorld();nativeWorldInitialized=true;
 }
@@ -2397,6 +2400,9 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
  }
  }
  jfloatArray out=env->NewFloatArray(13);if(out)env->SetFloatArrayRegion(out,0,13,values);return out;
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBulletMarkRevision(JNIEnv*,jclass){
+ return bulletMarkRevision.load(std::memory_order_acquire);
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBulletMarks(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> lock(bulletMarksMutex);
