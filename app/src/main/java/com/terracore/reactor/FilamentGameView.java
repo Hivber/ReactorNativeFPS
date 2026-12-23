@@ -296,6 +296,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final float[] stoneToolDeltaTransform = new float[16];
     private int lastToolSwingEventCount = -1;
     private long toolSwingStartNanos = 0L;
+    private Renderer.FrameInfo[] gpuFrameInfoHistory;
+    private int gpuTimingSampleFrames;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
@@ -389,6 +391,31 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         engine.setAutomaticInstancingEnabled(true);
         Log.i(TAG, "Filament automatic instancing enabled=" + engine.isAutomaticInstancingEnabled());
         renderer = engine.createRenderer();
+        // Keep Filament's frame pacer synchronized with the actual Android display mode.
+        // Renderer.DisplayInfo defaults to 60 Hz; leaving that default while Choreographer
+        // delivers 120 Hz callbacks causes the two pacing clocks to disagree.
+        float actualRefreshRate = 0.0f;
+        if (Build.VERSION.SDK_INT >= 17 && getDisplay() != null) {
+            actualRefreshRate = getDisplay().getRefreshRate();
+        }
+        if (actualRefreshRate <= 0.0f) {
+            actualRefreshRate = activity.getWindowManager().getDefaultDisplay().getRefreshRate();
+        }
+        if (actualRefreshRate <= 0.0f) actualRefreshRate = 60.0f;
+        Renderer.DisplayInfo displayInfo = new Renderer.DisplayInfo();
+        displayInfo.refreshRate = actualRefreshRate;
+        renderer.setDisplayInfo(displayInfo);
+        Renderer.FrameRateOptions frameRateOptions = new Renderer.FrameRateOptions();
+        frameRateOptions.interval = 1.0f;
+        renderer.setFrameRateOptions(frameRateOptions);
+        int gpuHistorySize = Math.max(1, renderer.getMaxFrameHistorySize());
+        gpuFrameInfoHistory = new Renderer.FrameInfo[gpuHistorySize];
+        for (int i = 0; i < gpuHistorySize; i++) {
+            gpuFrameInfoHistory[i] = new Renderer.FrameInfo();
+        }
+        Log.i(TAG, String.format(Locale.US,
+                "Filament display pacing configured: %.1f Hz, target interval=%.2f",
+                actualRefreshRate, frameRateOptions.interval));
         scene = engine.createScene();
         filamentView = engine.createView();
         filamentView.setScene(scene);
@@ -2135,6 +2162,31 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             // The C++ cheat UI is rendered by CheatOverlayView on its own transparent GLES surface.
             renderer.endFrame();
             lastRenderSubmitPhaseNanos=System.nanoTime()-renderSubmitStartNanos;
+            // GPU timing is asynchronous; sample the preallocated history periodically
+            // instead of querying it on every frame or blocking for GPU completion.
+            if (++gpuTimingSampleFrames >= 60 && gpuFrameInfoHistory != null) {
+                gpuTimingSampleFrames = 0;
+                int historyCount = renderer.getFrameInfoHistory(gpuFrameInfoHistory);
+                long gpuTotalNanos = 0L;
+                long gpuMaxNanos = 0L;
+                int gpuValidFrames = 0;
+                int gpuPendingFrames = 0;
+                for (int i = 0; i < historyCount; i++) {
+                    long gpuNanos = gpuFrameInfoHistory[i].denoisedGpuFrameDuration;
+                    if (gpuNanos == Renderer.FrameInfo.PENDING) {
+                        gpuPendingFrames++;
+                    } else if (gpuNanos > 0L) {
+                        gpuTotalNanos += gpuNanos;
+                        gpuMaxNanos = Math.max(gpuMaxNanos, gpuNanos);
+                        gpuValidFrames++;
+                    }
+                }
+                Log.i(TAG, String.format(Locale.US,
+                        "GPU timing: valid=%d pending=%d avg=%.2fms max=%.2fms gpuBehind=%s",
+                        gpuValidFrames, gpuPendingFrames,
+                        gpuValidFrames > 0 ? gpuTotalNanos / (double) gpuValidFrames / 1.0e6 : 0.0,
+                        gpuMaxNanos / 1.0e6, renderer.hasGpuFallenBehind()));
+            }
             if (!firstFramePublished) {
                 firstFramePublished = true;
                 activity.runOnUiThread(() -> activity.publishFilamentFirstFrame());
