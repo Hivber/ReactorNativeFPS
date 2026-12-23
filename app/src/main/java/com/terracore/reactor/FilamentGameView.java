@@ -278,6 +278,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private long frameStatsWindowStartNanos;
     private int frameStatsFrames;
     private int skippedVsyncCallbacks;
+    private volatile int configuredFrameRateTarget;
     private long frameCpuNanosTotal;
     private long frameCpuNanosMax;
     private long treeCullNanosTotal;
@@ -382,6 +383,58 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         });
         uiHelper.attachTo(this);
+    }
+
+    void applyGraphicsSettings(boolean shadows, boolean ambientOcclusion, boolean bloomEnabled,
+            boolean fxaa, int targetFps) {
+        if (shuttingDown) return;
+        renderHandler.post(() -> {
+            if (shuttingDown || engine == null || renderer == null || filamentView == null) return;
+            try {
+                filamentView.setShadowingEnabled(shadows);
+                View.AmbientOcclusionOptions ao = new View.AmbientOcclusionOptions();
+                ao.enabled = ambientOcclusion;
+                ao.radius = 0.35f;
+                ao.power = 1.15f;
+                ao.resolution = 0.5f;
+                ao.intensity = 1.0f;
+                ao.quality = ambientOcclusion ? View.QualityLevel.MEDIUM : View.QualityLevel.LOW;
+                ao.lowPassFilter = View.QualityLevel.MEDIUM;
+                ao.upsampling = View.QualityLevel.MEDIUM;
+                filamentView.setAmbientOcclusionOptions(ao);
+                View.BloomOptions bloom = new View.BloomOptions();
+                bloom.enabled = bloomEnabled;
+                bloom.strength = 0.10f;
+                bloom.resolution = 256;
+                bloom.levels = 5;
+                bloom.threshold = true;
+                bloom.highlight = 1000.0f;
+                bloom.lensFlare = false;
+                bloom.starburst = false;
+                bloom.ghostCount = 0;
+                bloom.ghostSpacing = 0.6f;
+                bloom.ghostThreshold = 10.0f;
+                bloom.haloThickness = 0.08f;
+                bloom.haloRadius = 0.30f;
+                bloom.haloThreshold = 10.0f;
+                filamentView.setBloomOptions(bloom);
+                filamentView.setAntiAliasing(fxaa ? View.AntiAliasing.FXAA : View.AntiAliasing.NONE);
+                float refreshRate = activity.getRequestedDisplayRefreshRate();
+                if (refreshRate <= 0.0f) refreshRate = 60.0f;
+                float interval = targetFps <= 0 ? 1.0f
+                        : Math.max(1.0f, refreshRate / Math.min((float) targetFps, refreshRate));
+                Renderer.FrameRateOptions options = new Renderer.FrameRateOptions();
+                options.interval = interval;
+                renderer.setFrameRateOptions(options);
+                configuredFrameRateTarget = targetFps;
+                Log.i(TAG, "Graphics settings applied: shadows=" + shadows
+                        + " ao=" + ambientOcclusion + " bloom=" + bloomEnabled
+                        + " fxaa=" + fxaa + " targetFps=" + targetFps
+                        + " frameInterval=" + interval);
+            } catch (Throwable error) {
+                Log.e(TAG, "Unable to apply graphics settings", error);
+            }
+        });
     }
 
     private void initializeEngine() {
