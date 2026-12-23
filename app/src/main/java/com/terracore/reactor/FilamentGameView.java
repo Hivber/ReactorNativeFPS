@@ -206,8 +206,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final List<List<int[]>> pendingEntitySets = new ArrayList<>();
     private int nextResourceAssetIndex;
     private FilamentInstance weaponInstance;
-    private FilamentInstance pistolInstance;
-    private FilamentAsset pistolAsset;
+    private FilamentInstance rifleInstance;
+    private FilamentAsset rifleAsset;
     private static final int CHEAT_DROP_MODEL_COUNT = 9;
     private final FilamentAsset[] cheatDropAssets = new FilamentAsset[CHEAT_DROP_MODEL_COUNT];
     @SuppressWarnings("unchecked")
@@ -1253,20 +1253,20 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     + " half=" + Arrays.toString(half));
         }
 
-        byte[] pistolBytes = readAsset("models/m1911.glb");
-        pistolAsset = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
-        if (pistolAsset == null) throw new IllegalStateException("Filament 无法解析 M1911：models/m1911.glb");
-        ownedAssets.add(pistolAsset);
-        pistolInstance = pistolAsset.getInstance();
-        if (pistolInstance == null) throw new IllegalStateException("M1911 Filament 实例创建失败");
-        int pistolRoot = engine.getTransformManager().getInstance(pistolInstance.getRoot());
+        byte[] pistolBytes = readAsset("models/ak47.glb");
+        rifleAsset = assetLoader.createAsset(ByteBuffer.wrap(pistolBytes));
+        if (rifleAsset == null) throw new IllegalStateException("Filament 无法解析 AK-47：models/ak47.glb");
+        ownedAssets.add(rifleAsset);
+        rifleInstance = rifleAsset.getInstance();
+        if (rifleInstance == null) throw new IllegalStateException("AK-47 Filament 实例创建失败");
+        int pistolRoot = engine.getTransformManager().getInstance(rifleInstance.getRoot());
         engine.getTransformManager().setParent(pistolRoot, cameraTransform);
-        disableShadowsForEntities(pistolInstance.getEntities());
-        pendingResourceAssets.add(pistolAsset);
-        pendingEntitySets.add(java.util.Collections.singletonList(pistolInstance.getEntities()));
-        cheatDropAssets[0]=modelAssets[0];cheatDropAssets[1]=modelAssets[1];cheatDropAssets[2]=modelAssets[2];cheatDropAssets[3]=animalDropAsset;cheatDropAssets[4]=animalAssets[0];cheatDropAssets[5]=animalAssets[2];cheatDropAssets[6]=animalAssets[1];cheatDropAssets[7]=animalAssets[3];cheatDropAssets[8]=pistolAsset;
+        disableShadowsForEntities(rifleInstance.getEntities());
+        pendingResourceAssets.add(rifleAsset);
+        pendingEntitySets.add(java.util.Collections.singletonList(rifleInstance.getEntities()));
+        cheatDropAssets[0]=modelAssets[0];cheatDropAssets[1]=modelAssets[1];cheatDropAssets[2]=modelAssets[2];cheatDropAssets[3]=animalDropAsset;cheatDropAssets[4]=animalAssets[0];cheatDropAssets[5]=animalAssets[2];cheatDropAssets[6]=animalAssets[1];cheatDropAssets[7]=animalAssets[3];cheatDropAssets[8]=rifleAsset;
         for(int model=0;model<CHEAT_DROP_MODEL_COUNT;model++){cheatDropPools[model]=new ArrayDeque<>();FilamentAsset dropAsset=cheatDropAssets[model];if(dropAsset==null)continue;for(int n=0;n<4;n++){FilamentInstance extra=assetLoader.createInstance(dropAsset);if(extra==null)throw new IllegalStateException("单机刷物品实例预分配失败：model="+model+" count="+n);cheatDropPools[model].addLast(extra);disableShadowsForEntities(extra.getEntities());}}
-        Log.i(TAG, "M1911 Filament view model loaded: models/m1911.glb");
+        Log.i(TAG, "AK-47 Filament view model loaded: models/ak47.glb");
 
         loadFilamentEnvironment();
         updateCameraProjection();
@@ -1347,14 +1347,14 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     private void syncSelectedStoneTool() {
-        if (!resourcesReady || stoneToolInstances[0] == null || stoneToolInstances[1] == null || pistolInstance == null) return;
+        if (!resourcesReady || stoneToolInstances[0] == null || stoneToolInstances[1] == null || rifleInstance == null) return;
         int desired = Math.max(0, Math.min(2, MainActivity.filamentSelectedTool()));
         if (desired == selectedStoneTool) return;
-        FilamentInstance next = desired == 2 ? pistolInstance : stoneToolInstances[desired];
+        FilamentInstance next = desired == 2 ? rifleInstance : stoneToolInstances[desired];
         if (selectedStoneTool < 0) {
             // All three view models were attached by the resource loader.
             for (FilamentInstance tool : stoneToolInstances) scene.removeEntities(tool.getEntities());
-            scene.removeEntities(pistolInstance.getEntities());
+            scene.removeEntities(rifleInstance.getEntities());
         } else if (weaponInstance != null) {
             scene.removeEntities(weaponInstance.getEntities());
         }
@@ -1362,7 +1362,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         weaponInstance = next;
         if (weaponVisible) scene.addEntities(next.getEntities());
         if (desired == 2) setWeaponTransform(0.0f);
-        Log.i(TAG, "Selected equipment: " + (desired == 0 ? "stone pickaxe" : desired == 1 ? "stone axe" : "M1911"));
+        Log.i(TAG, "Selected equipment: " + (desired == 0 ? "stone pickaxe" : desired == 1 ? "stone axe" : "AK-47"));
     }
 
     private void updateStoneToolSwingAnimation(long frameTimeNanos) {
@@ -2223,7 +2223,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 }
                 ownedEntitySets.clear();
                 weaponInstance = null;
-                pistolInstance = null;
+                rifleInstance = null;
                 for (FilamentAsset asset : ownedAssets) {
                     try { assetLoader.destroyAsset(asset); } catch (Throwable ignored) { }
                 }
