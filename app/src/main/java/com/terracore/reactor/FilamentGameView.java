@@ -435,6 +435,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         ambientOcclusion.upsampling = View.QualityLevel.MEDIUM;
         filamentView.setAmbientOcclusionOptions(ambientOcclusion);
         filamentView.setShadowingEnabled(ENABLE_SHADOWS);
+        activity.publishFilamentLoading(1, "正在预热着色器");
         materialProvider = new UbershaderProvider(engine);
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
         resourceLoader = new ResourceLoader(engine, true);
