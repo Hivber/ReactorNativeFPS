@@ -74,3 +74,8 @@ KTX2 is deliberately not enabled in this integration. The project has two asset 
 - Recast/Detour are compiled as reusable libraries, but animal movement remains unchanged until world-geometry extraction, navmesh baking and path following are validated together.
 - Google Benchmark results are diagnostic baselines, not device FPS claims or hard performance promises.
 - This phase does not change render resolution, graphics settings, materials or game assets.
+
+
+### Build integration correction
+
+The initial Filament animal-instance preallocation now reads the native animal snapshot through the reusable `filamentAnimalStatesInto` JNI buffer API. This removes the stale allocation-returning Java method call and keeps startup preallocation aligned with the per-frame snapshot path.
