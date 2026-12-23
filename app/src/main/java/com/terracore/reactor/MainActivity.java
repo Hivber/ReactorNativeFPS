@@ -399,7 +399,7 @@ public final class MainActivity extends Activity {
    postInvalidateOnAnimation();
   }
   private void hudPill(Canvas c,float l,float t,float r,float b,int color,String label){
-   float radius=Math.min(b-t,getHeight()*.018f);
+   float viewHeight=getHeight();float radius=Math.min(b-t,viewHeight*.018f);
    p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x70202a30);c.drawRoundRect(l,t,r,b,radius,radius,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,getHeight()*.0016f));p.setColor(0x7796a4aa);c.drawRoundRect(l,t,r,b,radius,radius,p);
    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(Math.max(11f,(b-t)*.31f));p.setColor(color);c.drawText(label,(l+r)*.5f,(t+b)*.5f+(b-t)*.11f,p);
