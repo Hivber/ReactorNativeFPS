@@ -250,6 +250,14 @@ jobs:
             assets/model-candidates/pine_tree_-_ps1_low_poly.glb \
             assets/model-candidates/sakura_tree_01_-_low_poly_model.glb
 
+      - name: Run mesh optimization microbenchmark
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S tools/perf -B "$RUNNER_TEMP/reactor-perf-bench" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/reactor-perf-bench" --parallel 2
+          "$RUNNER_TEMP/reactor-perf-bench/reactor_mesh_bench" --benchmark_min_time=0.05
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

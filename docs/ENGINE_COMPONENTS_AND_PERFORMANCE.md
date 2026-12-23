@@ -54,3 +54,23 @@ These are project source files. Some use external APIs or libraries; that does n
 ## Validation requirements
 
 A successful CI build proves source compilation and packaging, not device performance. Real-device validation must compare identical scenes and camera paths at 60/90/120 FPS and record at least 30 seconds per run, then repeat after thermal stabilization. Compare submitted-frame P50/P95/P99, hitch count, render misses, callback CPU, simulation CPU, world sync, visibility culling, render submit, Jolt lock wait/move time, GPU duration and GPU-behind events. Keep render resolution at 100% and do not infer a GPU bottleneck from CPU submit time alone.
+
+ 
+## First external-component phase
+
+| Dependency | Version | Integration status |
+|---|---|---|
+| meshoptimizer | v1.3, MIT | Used in the custom GLB preview path to reorder triangle indices for vertex-cache locality. Vertex IDs remain unchanged, preserving skinning and morph-target source arrays. |
+| Recast Navigation | v1.6.0, zlib-style license | Recast, Detour and DetourCrowd are built and linked as the navigation foundation. Existing animal AI is not switched to NavMesh until authored world collision geometry can feed a tested navmesh build pipeline. |
+| Google Benchmark | v1.10.0, Apache-2.0 | CI-only host benchmark for the mesh optimization path; it is not packaged into the Android APK. |
+
+### KTX2 decision
+
+KTX2 is deliberately not enabled in this integration. The project has two asset paths: Filament's glTF runtime and a custom GLES GLB preview renderer that decodes embedded images through stb_image. Enabling KTX2 before both paths have a defined and tested Basis/KTX2 transcode route risks missing textures or broken materials. KTX2 remains a follow-up: establish one supported KTX2/BasisU encoding profile, add runtime transcode support to the custom GLB path, and verify GPU format fallback before converting shipped textures. Existing PNG/HDR assets remain unchanged.
+
+### Scope and safety
+
+- meshoptimizer changes triangle index ordering only; it does not rewrite source GLB assets or reorder vertices.
+- Recast/Detour are compiled as reusable libraries, but animal movement remains unchanged until world-geometry extraction, navmesh baking and path following are validated together.
+- Google Benchmark results are diagnostic baselines, not device FPS claims or hard performance promises.
+- This phase does not change render resolution, graphics settings, materials or game assets.

@@ -13,6 +13,29 @@ FetchContent_Declare(
     GIT_TAG cf16769bb0ede9c45d57d06068ff0689e9702f5c
     GIT_SHALLOW FALSE
 )
+set(MESHOPT_BUILD_DEMO OFF CACHE BOOL "" FORCE)
+set(MESHOPT_BUILD_GLTFPACK OFF CACHE BOOL "" FORCE)
+set(MESHOPT_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(MESHOPT_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    meshoptimizer
+    GIT_REPOSITORY https://github.com/zeux/meshoptimizer.git
+    GIT_TAG v1.3
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(meshoptimizer)
+
+set(RECASTNAVIGATION_DEMO OFF CACHE BOOL "" FORCE)
+set(RECASTNAVIGATION_TESTS OFF CACHE BOOL "" FORCE)
+set(RECASTNAVIGATION_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    RecastNavigation
+    GIT_REPOSITORY https://github.com/recastnavigation/recastnavigation.git
+    GIT_TAG v1.6.0
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(RecastNavigation)
+
 FetchContent_GetProperties(JoltPhysics)
 if(NOT joltphysics_POPULATED)
     FetchContent_Populate(JoltPhysics)
@@ -30,4 +53,4 @@ target_compile_options(reactor_native PRIVATE -O2 -Wall -Wextra -Wno-unused-para
 find_library(log-lib log)
 find_library(gles-lib GLESv3)
 find_library(jnigraphics-lib jnigraphics)
-target_link_libraries(reactor_native PRIVATE ${log-lib} ${gles-lib} ${jnigraphics-lib} Jolt)
+target_link_libraries(reactor_native PRIVATE ${log-lib} ${gles-lib} ${jnigraphics-lib} Jolt meshoptimizer Recast Detour DetourCrowd)

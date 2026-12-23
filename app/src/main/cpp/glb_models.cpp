@@ -1,6 +1,7 @@
 #define CGLTF_IMPLEMENTATION
 #define STB_IMAGE_IMPLEMENTATION
 #include "cgltf.h"
+#include "meshoptimizer.h"
 #include "stb_image.h"
 #include "glb_models.h"
 #include "vrm_loader.h"
@@ -87,7 +88,15 @@ static bool buildPrimitive(cgltf_primitive* src,int nodeIndex,int skinIndex,GLBP
  if(src->targets_count>0){out.morphTargets.resize(src->targets_count);for(cgltf_size ti=0;ti<src->targets_count;ti++){for(cgltf_size ai=0;ai<src->targets[ti].attributes_count;ai++){const auto& attr=src->targets[ti].attributes[ai];if(!attr.data||attr.data->count!=pa->count)continue;if(attr.type==cgltf_attribute_type_position||attr.type==cgltf_attribute_type_normal){auto& values=out.morphTargets[ti][attr.type==cgltf_attribute_type_position?0:1];values.resize(pa->count*3);cgltf_accessor_unpack_floats(attr.data,values.data(),values.size());}}}}
  std::vector<GLBVertex> vertices(pa->count);for(cgltf_size i=0;i<pa->count;i++){for(int k=0;k<3;k++){vertices[i].p[k]=positions[i*3+k];vertices[i].n[k]=normals[i*3+k];}vertices[i].uv[0]=uvs[i*2];vertices[i].uv[1]=uvs[i*2+1];for(int k=0;k<4;k++)vertices[i].color[k]=colors[i*4+k];for(int k=0;k<4;k++){vertices[i].joints[k]=joints[i*4+k];vertices[i].weights[k]=weights[i*4+k];}}
  std::vector<unsigned int> indices;if(src->indices){indices.resize(src->indices->count);for(cgltf_size i=0;i<src->indices->count;i++)indices[i]=(unsigned int)cgltf_accessor_read_index(src->indices,i);}else{indices.resize(pa->count);for(cgltf_size i=0;i<pa->count;i++)indices[i]=(unsigned int)i;}
- if(indices.empty()||indices.size()>static_cast<size_t>(INT_MAX))return false;out.node=nodeIndex;out.skin=(ja&&wa)?skinIndex:-1;out.sourceVertices=vertices;
+ if(indices.empty()||indices.size()>static_cast<size_t>(INT_MAX))return false;
+ // Reorder triangle indices for post-transform vertex-cache locality.
+ // Vertex IDs remain unchanged, preserving skinning and morph-target source arrays.
+ if(src->type==cgltf_primitive_type_triangles&&indices.size()>=3&&indices.size()%3==0){
+  std::vector<unsigned int> optimizedIndices(indices.size());
+  meshopt_optimizeVertexCache(optimizedIndices.data(),indices.data(),indices.size(),vertices.size());
+  indices.swap(optimizedIndices);
+ }
+ out.node=nodeIndex;out.skin=(ja&&wa)?skinIndex:-1;out.sourceVertices=vertices;
  if(src->material){out.doubleSided=src->material->double_sided;out.alphaMode=(int)src->material->alpha_mode;out.alphaCutoff=src->material->alpha_cutoff>0.f?src->material->alpha_cutoff:.5f;if(src->material->has_pbr_specular_glossiness){auto& pbr=src->material->pbr_specular_glossiness;for(int i=0;i<4;i++)out.color[i]=pbr.diffuse_factor[i];out.metallic=0.f;out.roughness=std::max(.08f,1.f-pbr.glossiness_factor);out.baseTex=loadTexture(&pbr.diffuse_texture,true);out.mrTex=loadTexture(&pbr.specular_glossiness_texture);}else{auto& pbr=src->material->pbr_metallic_roughness;for(int i=0;i<4;i++)out.color[i]=pbr.base_color_factor[i];out.metallic=pbr.metallic_factor;out.roughness=pbr.roughness_factor;out.baseTex=loadTexture(&pbr.base_color_texture,true);out.mrTex=loadTexture(&pbr.metallic_roughness_texture);}out.normalScale=src->material->normal_texture.scale;out.normalTex=loadTexture(&src->material->normal_texture);GLBLOG("primitive material %s: baseTex=%u mrTex=%u normalTex=%u alphaMode=%d cutoff=%.3f baseColor=(%.2f,%.2f,%.2f,%.2f) metallic=%.2f roughness=%.2f",src->material->name?src->material->name:"unnamed",out.baseTex,out.mrTex,out.normalTex,out.alphaMode,out.alphaCutoff,out.color[0],out.color[1],out.color[2],out.color[3],out.metallic,out.roughness);}else{GLBLOG("primitive has no material; using neutral fallback");}
  glGenVertexArrays(1,&out.vao);glBindVertexArray(out.vao);glGenBuffers(1,&out.vbo);glBindBuffer(GL_ARRAY_BUFFER,out.vbo);glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(GLBVertex),vertices.data(),GL_STATIC_DRAW);glGenBuffers(1,&out.ebo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,out.ebo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,indices.size()*sizeof(unsigned int),indices.data(),GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(GLBVertex),(void*)offsetof(GLBVertex,p));glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(GLBVertex),(void*)offsetof(GLBVertex,n));glEnableVertexAttribArray(2);glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,sizeof(GLBVertex),(void*)offsetof(GLBVertex,uv));glEnableVertexAttribArray(3);glVertexAttribPointer(3,4,GL_FLOAT,GL_FALSE,sizeof(GLBVertex),(void*)offsetof(GLBVertex,color));out.count=(GLsizei)indices.size();return true;
 }
