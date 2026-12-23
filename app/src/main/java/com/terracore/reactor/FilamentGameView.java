@@ -2170,10 +2170,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 if (cell.visible) {
                     scene.removeEntities(cell.entities);
                     sceneTransitions++;
+                    // A newly hidden cell must publish the per-tree hidden state
+                    // once. Rewriting boxed Boolean entries every frame creates
+                    // avoidable work and garbage for every distant foliage cell.
+                    for (int i = 0; i < cell.propVisible.size(); i++) {
+                        cell.propVisible.set(i, false);
+                    }
                 }
                 cell.visible = false;
                 totalTrees += cell.propVisible.size();
-                for (int i = 0; i < cell.propVisible.size(); i++) cell.propVisible.set(i, false);
                 continue;
             }
             cell.visible = true;
