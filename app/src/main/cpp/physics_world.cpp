@@ -199,7 +199,64 @@ bool physicsWorldAddBuildingBox(float cx, float cy, float cz,
     return true;
 }
 
-bool physicsWorldRemoveBuilding(std::uint32_t handle) {
+bool physicsWorldAddManagedStaticBox(float cx, float cy, float cz,
+                                     float hx, float hy, float hz,
+                                     float yawRadians, float friction,
+                                     std::uint32_t* outHandle) {
+    std::shared_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
+    std::lock_guard<std::mutex> physicsStepLock(gPhysicsStepMutex);
+    std::lock_guard<std::mutex> managedBodiesLock(gBuildingBodiesMutex);
+    if (!gPhysics.initialized || !gPhysics.system || !outHandle) return false;
+    if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz) ||
+        !std::isfinite(hx) || !std::isfinite(hy) || !std::isfinite(hz) ||
+        !std::isfinite(yawRadians) || hx <= 0.0f || hy <= 0.0f || hz <= 0.0f)
+        return false;
+    RefConst<Shape> shape = new BoxShape(Vec3(hx, hy, hz));
+    BodyCreationSettings settings(shape, RVec3(cx, cy, cz),
+        Quat::sRotation(Vec3::sAxisY(), yawRadians),
+        EMotionType::Static, Layers::NON_MOVING);
+    settings.mFriction = std::max(0.0f, std::min(1.5f, friction));
+    BodyInterface& bodies = gPhysics.system->GetBodyInterface();
+    BodyID body = bodies.CreateAndAddBody(settings, EActivation::DontActivate);
+    if (body.IsInvalid()) return false;
+    std::uint32_t handle = gPhysics.nextBuildingHandle++;
+    if (handle == 0) handle = gPhysics.nextBuildingHandle++;
+    gPhysics.buildingBodies.push_back({handle, body});
+    *outHandle = handle;
+    return true;
+}
+
+bool physicsWorldAddManagedStaticCylinder(float cx, float cy, float cz,
+                                          float radius, float halfHeight, float friction,
+                                          std::uint32_t* outHandle) {
+    std::shared_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
+    std::lock_guard<std::mutex> physicsStepLock(gPhysicsStepMutex);
+    std::lock_guard<std::mutex> managedBodiesLock(gBuildingBodiesMutex);
+    if (!gPhysics.initialized || !gPhysics.system || !outHandle) return false;
+    if (!std::isfinite(cx) || !std::isfinite(cy) || !std::isfinite(cz) ||
+        !std::isfinite(radius) || !std::isfinite(halfHeight) ||
+        radius <= 0.0f || halfHeight <= 0.0f) return false;
+    const float safeRadius = std::max(0.05f, radius);
+    const float safeHalfHeight = std::max(0.10f, halfHeight);
+    CylinderShapeSettings shapeSettings(safeHalfHeight, safeRadius,
+                                         std::min(0.02f, safeRadius * 0.1f));
+    ShapeSettings::ShapeResult shapeResult = shapeSettings.Create();
+    if (shapeResult.HasError()) return false;
+    RefConst<Shape> shape = shapeResult.Get();
+    BodyCreationSettings settings(shape, RVec3(cx, cy, cz),
+        Quat::sIdentity(), EMotionType::Static, Layers::NON_MOVING);
+    settings.mFriction = std::max(0.0f, std::min(1.5f, friction));
+    BodyInterface& bodies = gPhysics.system->GetBodyInterface();
+    BodyID body = bodies.CreateAndAddBody(settings, EActivation::DontActivate);
+    if (body.IsInvalid()) return false;
+    std::uint32_t handle = gPhysics.nextBuildingHandle++;
+    if (handle == 0) handle = gPhysics.nextBuildingHandle++;
+    gPhysics.buildingBodies.push_back({handle, body});
+    *outHandle = handle;
+    return true;
+}
+
+bool physicsWorldRemoveManagedStatic(std::uint32_t handle) {
     std::unique_lock<std::shared_mutex> physicsLock(gPhysicsMutex);
     if (!gPhysics.initialized || !gPhysics.system || handle == 0) return false;
     BodyInterface& bodies = gPhysics.system->GetBodyInterface();
@@ -211,6 +268,10 @@ bool physicsWorldRemoveBuilding(std::uint32_t handle) {
         return true;
     }
     return false;
+}
+
+bool physicsWorldRemoveBuilding(std::uint32_t handle) {
+    return physicsWorldRemoveManagedStatic(handle);
 }
 
 bool physicsWorldAddStaticCylinder(float cx, float cy, float cz,
