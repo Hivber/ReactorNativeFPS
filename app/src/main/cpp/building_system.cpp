@@ -261,6 +261,7 @@ TerrainResult validateTerrain(PieceType type,const Transform&t,float placementBa
  const PieceSpec& spec=pieceSpec(type);
  const auto basis=axes(t.yawRadians);
  constexpr int kLongitudinalSamples=4,kLateralSamples=2;
+ std::array<float,(kLongitudinalSamples+1)*(kLateralSamples+1)> heights{};
  for(int iz=0;iz<=kLateralSamples;++iz){
   const float across=-spec.depth*.5f+spec.depth*static_cast<float>(iz)/kLateralSamples;
   for(int ix=0;ix<=kLongitudinalSamples;++ix){
@@ -269,9 +270,29 @@ TerrainResult validateTerrain(PieceType type,const Transform&t,float placementBa
    const float z=t.z+basis[0].z*along+basis[1].z*across;
    float y=0.0f;
    if(!query(x,z,&y)||!std::isfinite(y)){r.code=PlacementCode::TerrainUnavailable;return r;}
+   heights[static_cast<std::size_t>(iz*(kLongitudinalSamples+1)+ix)]=y;
    r.minHeight=std::min(r.minHeight,y);r.maxHeight=std::max(r.maxHeight,y);++r.sampleCount;
   }
  }
+ // Estimate the steepest local terrain gradient from adjacent samples.
+ // This is deliberately independent of total relief: a long gentle slope
+ // and a short abrupt ledge must not be treated as the same terrain.
+ const float stepLong=spec.length/static_cast<float>(kLongitudinalSamples);
+ const float stepLateral=spec.depth/static_cast<float>(kLateralSamples);
+ float maxGradient=0.0f;
+ for(int iz=0;iz<=kLateralSamples;++iz)for(int ix=0;ix<=kLongitudinalSamples;++ix){
+  const auto index=static_cast<std::size_t>(iz*(kLongitudinalSamples+1)+ix);
+  if(ix<kLongitudinalSamples){
+   const float delta=std::fabs(heights[index+1]-heights[index]);
+   maxGradient=std::max(maxGradient,delta/stepLong);
+  }
+  if(iz<kLateralSamples){
+   const float delta=std::fabs(heights[index+(kLongitudinalSamples+1)]-heights[index]);
+   maxGradient=std::max(maxGradient,delta/stepLateral);
+  }
+ }
+ r.maxSlopeDegrees=std::atan(maxGradient)*(180.0f/kPi);
+ if(r.maxSlopeDegrees>spec.maxSlopeDegrees){r.code=PlacementCode::TerrainTooSteep;return r;}
  // Anchor the foundation datum at the highest sampled point. This avoids
  // burying the uphill edge while allowing a bounded clearance over downhill
  // terrain. Reject severe relief and rays that are far above/below the site.
