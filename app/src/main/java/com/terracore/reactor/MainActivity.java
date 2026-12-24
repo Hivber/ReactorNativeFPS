@@ -113,12 +113,14 @@ public final class MainActivity extends Activity {
    synchronized(hud.currentHudStats){System.arraycopy(hud.currentHudStats,0,stats,0,Math.min(stats.length,hud.currentHudStats.length));}
    float heading=hud.currentHeading();
    int model=Math.round(hud.targetPropState[0]);
+   boolean dead=hud.isPlayerDead();
+   if(dead&&inventoryView!=null&&inventoryView.getVisibility()==View.VISIBLE){inventoryView.showInventory(false);hud.inventoryOpen=false;}
    boolean target=hud.hasTargetProp;
    boolean container=hud.isContainerTarget();
    String toast=System.currentTimeMillis()<hud.pickupToastUntilMs?hud.pickupToastText:"";
    if(inventoryView!=null&&inventoryView.getVisibility()==View.VISIBLE)inventoryView.refresh();
    hudComponents.update(stats,heading,hud.buildingMode,hud.managementOpen,hud.thirdPersonMode,
-    hud.isPlayerDead(),target,container,model,hud.targetPropState[9],hud.targetPropState[10],
+    dead,target,container,model,hud.targetPropState[9],hud.targetPropState[10],
     toast,stats[4]>0,stats[13],hud.stickX,hud.stickY,hud.stickPointer>=0);
   });
  }
