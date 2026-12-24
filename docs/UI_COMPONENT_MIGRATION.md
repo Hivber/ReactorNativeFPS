@@ -31,6 +31,13 @@ Branch: `ui/pubg-mobile-inspired-overhaul`
 4. Review building-mode panel layout, landscape safe areas, multi-touch input routing, and accessibility on device.
 5. Complete Android CI and device-level regression tests before treating this branch as release-ready.
 
+## UI regression tests
+
+- `app/src/androidTest/java/com/terracore/reactor/UiRegressionTest.java` covers lobby navigation into the real inventory, graphics-settings entry and FPS preference persistence, and simultaneous movement/fire pointers including pointer-up and ACTION_CANCEL release.
+- Android CI compiles both the ARM64 debug APK and the instrumentation test APK. Compilation does not execute device-dependent tests.
+- On a connected ARM64 Android device, run `gradle --no-daemon :app:connectedDebugAndroidTest` (or install the app and test APK and run the instrumentation runner with `adb shell am instrument -w com.terracore.reactor.test/androidx.test.runner.AndroidJUnitRunner`).
+- A passing device run is required before marking multi-touch and UI regression verification complete. CI compilation alone is not a real-device test.
+
 ## CI policy
 
 The Android workflow now includes `ui/pubg-mobile-inspired-overhaul` in its push trigger. Run #1292 was queued for the current UI branch; it must complete successfully before claiming build verification. A successful CI build still does not replace on-device UI and multi-touch testing.
