@@ -17,7 +17,7 @@ import java.util.Locale;
 /** Native component-based optional performance diagnostics overlay. */
 final class PerformanceMonitorView extends FrameLayout {
     private final LinearLayout panel;
-    private final TextView metrics;
+    private final TextView metrics;\n    private final TextView toggleButton;
     private boolean open;
     private final Runnable refreshTask = new Runnable() {
         @Override public void run() {
@@ -80,11 +80,11 @@ final class PerformanceMonitorView extends FrameLayout {
                     : "已保存：" + file.getAbsolutePath(), Toast.LENGTH_LONG).show();
         });
 
-        toggle.setOnClickListener(v -> setOpen(!open, dim));
+        toggleButton.setOnClickListener(v -> setOpen(!open, dim));
         dim.setOnClickListener(v -> setOpen(false, dim));
     }
 
-    private void setOpen(boolean value, View dim) {
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {\n        super.onSizeChanged(w,h,oldw,oldh);\n        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)toggleButton.getLayoutParams();\n        lp.width=Math.max(1,Math.round(w*.09f));lp.height=Math.max(1,Math.round(h*.09f));\n        lp.leftMargin=Math.round(w*.715f);lp.topMargin=Math.round(h*.075f);\n        toggleButton.setLayoutParams(lp);\n    }\n\n    private void setOpen(boolean value, View dim) {
         open = value;
         dim.setVisibility(value ? VISIBLE : GONE);
         panel.setVisibility(value ? VISIBLE : GONE);
