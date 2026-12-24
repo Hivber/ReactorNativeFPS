@@ -84,7 +84,15 @@ final class PerformanceMonitorView extends FrameLayout {
         dim.setOnClickListener(v -> setOpen(false, dim));
     }
 
-    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {\n        super.onSizeChanged(w,h,oldw,oldh);\n        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)toggleButton.getLayoutParams();\n        lp.width=Math.max(1,Math.round(w*.09f));lp.height=Math.max(1,Math.round(h*.09f));\n        lp.leftMargin=Math.round(w*.715f);lp.topMargin=Math.round(h*.075f);\n        toggleButton.setLayoutParams(lp);\n    }\n\n    private void setOpen(boolean value, View dim) {
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+        super.onSizeChanged(w,h,oldw,oldh);
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)toggleButton.getLayoutParams();
+        lp.width=Math.max(1,Math.round(w*.09f));lp.height=Math.max(1,Math.round(h*.09f));
+        lp.leftMargin=Math.round(w*.715f);lp.topMargin=Math.round(h*.075f);
+        toggleButton.setLayoutParams(lp);
+    }
+
+    private void setOpen(boolean value, View dim) {
         open = value;
         dim.setVisibility(value ? VISIBLE : GONE);
         panel.setVisibility(value ? VISIBLE : GONE);
