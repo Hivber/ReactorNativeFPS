@@ -65,7 +65,7 @@ ozz-animation is therefore not a drop-in replacement for missing functionality. 
 - [x] BehaviorTree.CPP static library builds with Android NDK `arm64-v8a`.
 - [x] A minimal BehaviorTree.CPP API consumer links for Android ARM64.
 - [x] Animal awareness unit tests pass.
-- [ ] Host behavior-tree branch tests pass on the integrated tree.
+- [x] Host behavior-tree branch tests pass on the integrated tree.
 - [ ] Game branch Android CI builds an APK with BehaviorTree.CPP linked.
 - [ ] Complete NPC navigation: Recast/Detour navmesh generation, path queries, obstacle avoidance, and Jolt-safe movement.
 - [ ] Runtime validation confirms patrol, flee, chase, attack, disengage, and return-home behavior in-game.
