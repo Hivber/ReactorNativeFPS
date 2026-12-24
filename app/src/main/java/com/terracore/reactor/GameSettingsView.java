@@ -3,7 +3,7 @@ package com.terracore.reactor;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.Gravity;
+import android.view.Gravity;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.widget.FrameLayout;
