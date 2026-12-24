@@ -303,6 +303,14 @@ jobs:
       - name: Build ARM64 debug APK and instrumentation test APK
         run: gradle --no-daemon :app:assembleDebug :app:assembleAndroidTest
 
+      - name: Verify instrumentation test APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_APK=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          test -s "$TEST_APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$TEST_APK"
+
       - name: Verify APK and packaged approved models
         shell: bash
         run: |
