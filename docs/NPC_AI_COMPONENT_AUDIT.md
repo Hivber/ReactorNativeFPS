@@ -27,11 +27,19 @@ Regression cases are in `app/src/test/cpp/animal_ai_test.cpp`:
 
 This is a first boundary extraction, not a complete NPC rewrite. The next safe extraction is a navigation/steering interface that accepts a desired destination and returns a collision-aware movement direction.
 
-## BehaviorTree.CPP candidate
+## BehaviorTree.CPP integration prototype
 
 Candidate: BehaviorTree.CPP 4.11.2, pinned to commit `4a4d1ca18c2fba690e950ec2ef0a883c49162346` (MIT).
 
-The isolated build disables shared libraries, Groot2, SQLite logging, examples, tests, and command-line tools; it keeps C++17 and vendored dependencies. Android NDK ARM64 compilation and a linked API smoke target must pass before the library is considered Android-compatible. It is not part of the game target or APK.
+The integration branch now uses BehaviorTree.CPP 4.11.2, pinned to commit `4a4d1ca18c2fba690e950ec2ef0a883c49162346`. The native CMake target builds it statically and disables Groot2, SQLite logging, examples, tests, and command-line tools. Vendored dependencies are used.
+
+Verified so far:
+- Android NDK 27.2 `arm64-v8a` static library build passed.
+- A minimal BehaviorTree.CPP API consumer linked as an Android ARM64 executable.
+- The integration branch adds `AnimalBehaviorTree`, a reusable high-level selector with return-home, flee, chase, and idle branches. The existing pure perception policy remains the source of thresholds and hysteresis; the tree owns branch priority and selected mode.
+- Host regression tests exercise all branches and repeated tree ticks; CI is running for this integration branch.
+
+This is a feature-branch integration prototype, not yet merged into `ui/pubg-mobile-inspired-overhaul`. It is not yet validated on the user's Android device.
 
 Proposed NPC tree responsibilities:
 1. update perception and target confidence;
@@ -52,14 +60,16 @@ The project also contains:
 
 ozz-animation is therefore not a drop-in replacement for missing functionality. It would overlap the existing gltfio playback path and require a separate GLB/ozz conversion and Filament skeleton-palette bridge. Reconsider it only if a measured need remains for animation blending, retargeting, or runtime features that the current Filament path cannot provide. No ozz dependency is added at this stage.
 
-## Acceptance gates
+## Remaining acceptance gates
 
-- [ ] BehaviorTree.CPP static library builds with Android NDK `arm64-v8a`.
-- [ ] A minimal BehaviorTree.CPP API consumer links for Android ARM64.
-- [ ] Animal awareness unit tests pass.
-- [ ] Game branch Android CI builds an APK with the extracted module.
-- [ ] Runtime validation confirms patrol, flee, chase, attack, disengage, and return-home behavior.
-- [ ] Performance capture confirms bounded AI tick cost and no new frame-time spikes.
+- [x] BehaviorTree.CPP static library builds with Android NDK `arm64-v8a`.
+- [x] A minimal BehaviorTree.CPP API consumer links for Android ARM64.
+- [x] Animal awareness unit tests pass.
+- [ ] Host behavior-tree branch tests pass on the integrated tree.
+- [ ] Game branch Android CI builds an APK with BehaviorTree.CPP linked.
+- [ ] Complete NPC navigation: Recast/Detour navmesh generation, path queries, obstacle avoidance, and Jolt-safe movement.
+- [ ] Runtime validation confirms patrol, flee, chase, attack, disengage, and return-home behavior in-game.
+- [ ] Performance capture on Android confirms bounded AI tick cost and no new frame-time spikes.
 - [ ] Animation comparison uses the same GLB clips and target skeleton before any ozz decision.
 
 No candidate is described as formally integrated until all applicable gates pass.
