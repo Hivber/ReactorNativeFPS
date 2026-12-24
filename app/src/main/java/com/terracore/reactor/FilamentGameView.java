@@ -2530,6 +2530,24 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         });
     }
 
+    void savePersistentState(boolean durable) {
+        if (shuttingDown) return;
+        CountDownLatch saved = new CountDownLatch(1);
+        if (!renderHandler.post(() -> {
+            try { activity.savePersistentStateNow(durable); }
+            finally { saved.countDown(); }
+        })) return;
+        boolean interrupted = false;
+        try {
+            if (!saved.await(2, java.util.concurrent.TimeUnit.SECONDS))
+                Log.e(TAG, "Timed out waiting for render-thread save snapshot");
+        } catch (InterruptedException error) {
+            interrupted = true;
+            Log.w(TAG, "Interrupted while waiting for render-thread save snapshot", error);
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+    }
+
     void onResume() {
         if (shuttingDown) return;
         renderHandler.post(() -> {

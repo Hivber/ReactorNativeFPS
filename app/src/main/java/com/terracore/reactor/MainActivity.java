@@ -86,7 +86,7 @@ public final class MainActivity extends Activity {
   if(game!=null)game.onResume();
   Log.i("ReactorLifecycle","Internal state transition: LOBBY -> LOADING");
  }
- @Override protected void onPause(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
+ @Override protected void onPause(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null){game.onPause();game.savePersistentState(true);}else if(audioBridge!=null)audioBridge.savePersistentState(true);}
  @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
  @Override protected void onDestroy(){PerformanceMonitor.stopBackgroundSampler();if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
  private void applyPreferredDisplayRefreshRate(){
@@ -114,6 +114,7 @@ public final class MainActivity extends Activity {
  void initializeNativeGameState(){GameRenderer.nativeInitializeFilamentState();if(audioBridge!=null)audioBridge.restorePersistentState();}
  void restorePersistentWorldState(){if(audioBridge!=null)audioBridge.restorePersistentWorldState();}
  void savePersistentStateIfDue(){if(audioBridge!=null)audioBridge.savePersistentStateIfDue();}
+ void savePersistentStateNow(boolean durable){if(audioBridge!=null)audioBridge.savePersistentState(durable);}
  void restoreSavedBuildings(){
   try{
    String encoded=getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).getString("building_state_v1",null);

@@ -148,6 +148,8 @@ jobs:
           grep -Fq 'nativeStateInitialized=true;' "$native"
           grep -Fq 'activity.restorePersistentWorldState();' "$view"
           grep -Fq 'activity.savePersistentStateIfDue();' "$view"
+          grep -Fq 'game.savePersistentState(true);' "$activity"
+          grep -Fq 'activity.savePersistentStateNow(durable);' "$view"
           grep -Fq 'restorePersistentState();' "$activity"
           grep -Fq 'restorePersistentWorldState();' "$activity"
           if grep -Fq 'new LegacyGameView' "$activity"; then
