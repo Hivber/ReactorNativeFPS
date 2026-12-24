@@ -263,10 +263,16 @@ public final class StartMenuActivity extends Activity {
         box.addView(ReactorUiKit.label(this,
                 "启动器设置入口。图形、音频和灵敏度选项仍由游戏内设置模块管理。",
                 13, ReactorUiKit.COLOR_MUTED, false));
-        TextView back = ReactorUiKit.button(this, "返回大厅", true);
+        TextView open = ReactorUiKit.button(this, "进入图形与操作设置", true);
+        LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(
+                ReactorUiKit.dp(this, 220), ReactorUiKit.dp(this, 46));
+        openParams.topMargin = ReactorUiKit.dp(this, 18);
+        box.addView(open, openParams);
+        open.setOnClickListener(v -> enterGame(false, true));
+        TextView back = ReactorUiKit.button(this, "返回大厅", false);
         LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
-                ReactorUiKit.dp(this, 150), ReactorUiKit.dp(this, 46));
-        backParams.topMargin = ReactorUiKit.dp(this, 18);
+                ReactorUiKit.dp(this, 150), ReactorUiKit.dp(this, 42));
+        backParams.topMargin = ReactorUiKit.dp(this, 8);
         box.addView(back, backParams);
         back.setOnClickListener(v -> showLobby());
         panel.addView(box);
@@ -296,11 +302,14 @@ public final class StartMenuActivity extends Activity {
                 Gravity.CENTER));
     }
 
-    private void enterGame() { enterGame(false); }
+    private void enterGame() { enterGame(false, false); }
 
-    private void enterGame(boolean openInventory) {
+    private void enterGame(boolean openInventory) { enterGame(openInventory, false); }
+
+    private void enterGame(boolean openInventory, boolean openSettings) {
         Intent intent = new Intent(this, MainActivity.class);
         intent.putExtra("open_inventory", openInventory);
+        intent.putExtra("open_settings", openSettings);
         startActivity(intent);
         finish();
     }
