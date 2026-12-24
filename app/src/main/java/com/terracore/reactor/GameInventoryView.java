@@ -9,14 +9,17 @@ import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;\nimport java.util.Arrays;
+import android.widget.Toast;
+import java.util.Arrays;
 
 import com.terracore.reactor.ui.ReactorUiKit;
 
 /** Native component-based inventory overlay backed by the existing simulation inventory API. */
 final class GameInventoryView extends FrameLayout {
     private final Runnable onClose;
-    private final int[] slots = new int[48];\n    private final int[] renderedSlots = new int[48];\n    private int renderedSelection = -2;
+    private final int[] slots = new int[48];
+    private final int[] renderedSlots = new int[48];
+    private int renderedSelection = -2;
     private final TextView[] slotViews = new TextView[24];
     private final TextView selectedLabel;
     private final TextView statsLabel;
