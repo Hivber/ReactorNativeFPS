@@ -111,6 +111,7 @@ public final class MainActivity extends Activity {
   boolean target=hud.hasTargetProp;
   boolean container=hud.isContainerTarget();
   String toast=System.currentTimeMillis()<hud.pickupToastUntilMs?hud.pickupToastText:"";
+  if(inventoryView!=null&&inventoryView.getVisibility()==View.VISIBLE)inventoryView.refresh();
   hudComponents.update(stats,heading,hud.buildingMode,hud.managementOpen,hud.thirdPersonMode,
    hud.isPlayerDead(),target,container,model,hud.targetPropState[9],hud.targetPropState[10],
    toast,stats[4]>0,stats[13],hud.stickX,hud.stickY,hud.stickPointer>=0);
