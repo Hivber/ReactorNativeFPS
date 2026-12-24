@@ -28,10 +28,11 @@ final class LobbySceneView extends SurfaceView {
     private Skybox skybox;
     private int[] lights = new int[0];
     private boolean resumed;
+    private boolean released;
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
-            if (!resumed || viewer == null) return;
+            if (released || !resumed || viewer == null) return;
             try {
                 if (viewer.getAnimator() != null && viewer.getAnimator().getAnimationCount() > 0) {
                     float seconds = (frameTimeNanos % 60_000_000_000L) / 1_000_000_000f;
@@ -96,7 +97,7 @@ final class LobbySceneView extends SurfaceView {
     }
 
     void onHostResume() {
-        if (viewer == null) return;
+        if (released || viewer == null) return;
         resumed = true;
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         Choreographer.getInstance().postFrameCallback(frameCallback);
@@ -112,23 +113,35 @@ final class LobbySceneView extends SurfaceView {
     }
 
     void release() {
+        if (released) return;
+
+        // Stop all frame work before touching any Filament-owned resources.
         onHostPause();
+        released = true;
+
         if (viewer == null) return;
+
         try {
             Engine engine = viewer.getEngine();
+
             for (int entity : lights) {
+                viewer.getScene().removeEntity(entity);
                 engine.destroyEntity(entity);
                 EntityManager.get().destroy(entity);
             }
             lights = new int[0];
+
             if (skybox != null) {
+                viewer.getScene().setSkybox(null);
                 engine.destroySkybox(skybox);
                 skybox = null;
             }
-            viewer.destroy();
         } catch (Throwable error) {
             Log.w(TAG, "Lobby scene cleanup failed", error);
         }
+
+        // ModelViewer owns its Engine and its SurfaceView detach listener.
+        // Do not call viewer.destroy() here: the listener performs the sole
+        // ModelViewer destruction when the Activity window detaches.
         viewer = null;
-    }
-}
+    }}
