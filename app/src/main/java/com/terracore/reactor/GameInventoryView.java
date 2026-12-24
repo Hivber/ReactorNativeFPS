@@ -2,7 +2,7 @@ package com.terracore.reactor;
 
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Gravity;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
