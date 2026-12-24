@@ -33,7 +33,12 @@ def validate_asset_root(asset_root: Path) -> int:
             errors.append(f"{gltf_path.relative_to(root)}: cannot parse JSON: {exc}")
             continue
 
-        version = document.get("asset", {}).get("version")
+        if not isinstance(document, dict):
+            errors.append(f"{gltf_path.relative_to(root)}: glTF root must be a JSON object")
+            continue
+
+        asset = document.get("asset")
+        version = asset.get("version") if isinstance(asset, dict) else None
         if version != "2.0":
             errors.append(
                 f"{gltf_path.relative_to(root)}: expected glTF 2.0, got {version!r}"
@@ -80,7 +85,7 @@ def validate_asset_root(asset_root: Path) -> int:
                         f"{gltf_path.relative_to(root)}: external URI must be relative: {uri!r}"
                     )
                     continue
-                if "\\\\" in decoded_path:
+                if chr(92) in decoded_path:
                     errors.append(
                         f"{gltf_path.relative_to(root)}: URI contains a backslash: {uri!r}"
                     )
