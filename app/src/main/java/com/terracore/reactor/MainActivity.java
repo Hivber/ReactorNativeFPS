@@ -68,10 +68,12 @@ public final class MainActivity extends Activity {
   });root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
-  if(getIntent().getBooleanExtra("open_inventory",false))root.post(()->{
-   if(hud!=null&&inventoryView!=null&&!isFinishing()){
-    hud.inventoryOpen=true;setInventoryVisible(true);hud.invalidate();
-   }
+  boolean openInventory=getIntent().getBooleanExtra("open_inventory",false);
+  boolean openSettings=getIntent().getBooleanExtra("open_settings",false);
+  if(openInventory||openSettings)root.post(()->{
+   if(isFinishing())return;
+   if(openInventory&&hud!=null&&inventoryView!=null){hud.inventoryOpen=true;setInventoryVisible(true);hud.invalidate();}
+   if(openSettings&&settingsView!=null)settingsView.showSettings(true);
   });
  }
  @Override protected void onPause(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
