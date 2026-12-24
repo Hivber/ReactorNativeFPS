@@ -193,83 +193,94 @@ public final class MainActivity extends Activity {
    setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
   }
  }
- private final class LoadingView extends View {
-  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+ private final class LoadingView extends FrameLayout {
+  private final android.widget.ProgressBar progressBar;
+  private final TextView stageLabel,percentLabel,waitingLabel;
   private int progress=0;
   private String message="正在初始化渲染器";
-  private long finishAt=0;
-  private boolean firstFrameReady=false,failed=false;
-  LoadingView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
+  private long finishAt=0L;
+  private boolean firstFrameReady=false,failed=false,hideScheduled=false;
+  LoadingView(){
+   super(MainActivity.this);
+   setClickable(true);
+   android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
+    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+    new int[]{0xff101b1d,0xff203431,0xff0b1214});
+   setBackground(bg);
+   LinearLayout page=new LinearLayout(MainActivity.this);
+   page.setOrientation(LinearLayout.VERTICAL);
+   page.setPadding(ReactorUiKit.dp(MainActivity.this,28),ReactorUiKit.dp(MainActivity.this,18),
+    ReactorUiKit.dp(MainActivity.this,28),ReactorUiKit.dp(MainActivity.this,18));
+   addView(page,new FrameLayout.LayoutParams(-1,-1));
+   LinearLayout brand=ReactorUiKit.column(MainActivity.this);
+   brand.setPadding(0,ReactorUiKit.dp(MainActivity.this,12),0,0);
+   brand.addView(ReactorUiKit.label(MainActivity.this,"REACTOR",25,ReactorUiKit.COLOR_TEXT,true));
+   brand.addView(ReactorUiKit.label(MainActivity.this,"NATIVE SURVIVAL  /  WORLD INITIALIZATION",
+    11,ReactorUiKit.COLOR_MUTED,false));
+   page.addView(brand,new LinearLayout.LayoutParams(-1,0,.23f));
+   LinearLayout center=ReactorUiKit.column(MainActivity.this);
+   center.setGravity(Gravity.CENTER_VERTICAL);
+   center.addView(ReactorUiKit.label(MainActivity.this,"正在部署",34,
+    ReactorUiKit.COLOR_TEXT,true));
+   center.addView(ReactorUiKit.label(MainActivity.this,"隔离区  /  单人行动",13,
+    ReactorUiKit.COLOR_MUTED,false));
+   page.addView(center,new LinearLayout.LayoutParams(-1,0,.48f));
+   LinearLayout footer=ReactorUiKit.column(MainActivity.this);
+   footer.addView(ReactorUiKit.label(MainActivity.this,
+    "请保持游戏运行，首次进入可能需要更长时间",11,ReactorUiKit.COLOR_MUTED,false));
+   LinearLayout progressHeader=ReactorUiKit.row(MainActivity.this,Gravity.CENTER_VERTICAL);
+   stageLabel=ReactorUiKit.label(MainActivity.this,message,13,ReactorUiKit.COLOR_TEXT,true);
+   progressHeader.addView(stageLabel,new LinearLayout.LayoutParams(0,
+    ReactorUiKit.dp(MainActivity.this,30),1f));
+   percentLabel=ReactorUiKit.label(MainActivity.this,"0%",13,ReactorUiKit.COLOR_ACCENT,true);
+   percentLabel.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+   progressHeader.addView(percentLabel);
+   LinearLayout.LayoutParams headerParams=new LinearLayout.LayoutParams(-1,
+    ReactorUiKit.dp(MainActivity.this,32));
+   headerParams.topMargin=ReactorUiKit.dp(MainActivity.this,12);
+   footer.addView(progressHeader,headerParams);
+   progressBar=new android.widget.ProgressBar(MainActivity.this,null,
+    android.R.attr.progressBarStyleHorizontal);
+   progressBar.setMax(100);progressBar.setProgress(0);
+   progressBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffe3b66f));
+   progressBar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff344943));
+   footer.addView(progressBar,new LinearLayout.LayoutParams(-1,
+    ReactorUiKit.dp(MainActivity.this,5)));
+   waitingLabel=ReactorUiKit.label(MainActivity.this,"",11,ReactorUiKit.COLOR_ACCENT,false);
+   LinearLayout.LayoutParams waitingParams=new LinearLayout.LayoutParams(-1,
+    ReactorUiKit.dp(MainActivity.this,24));
+   footer.addView(waitingLabel,waitingParams);
+   page.addView(footer,new LinearLayout.LayoutParams(-1,0,.29f));
+  }
+  private String displayStage(){
+   if(failed)return message;
+   if(message.startsWith("Filament 主场景已加载"))
+    return firstFrameReady?"场景加载完成":"正在等待首帧渲染";
+   if(message.startsWith("正在上传模型和材质资源"))return "正在加载模型与材质";
+   return message;
+  }
   void setProgress(int value,String text){
    progress=Math.max(0,Math.min(100,value));
    message=text==null||text.trim().isEmpty()?"正在初始化渲染器":text;
    failed=message.startsWith("渲染初始化失败")||message.startsWith("渲染帧异常");
-   if(progress>=100&&firstFrameReady&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();
-   invalidate();
+   progressBar.setProgress(progress);
+   stageLabel.setText(displayStage());
+   percentLabel.setText(progress+"%");
+   stageLabel.setTextColor(failed?0xffff9c88:ReactorUiKit.COLOR_TEXT);
+   percentLabel.setTextColor(failed?0xffff9c88:ReactorUiKit.COLOR_ACCENT);
+   updateReadyState();
   }
-  void markFirstFrameReady(){
-   firstFrameReady=true;
-   if(progress>=100&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();
-   invalidate();
-  }
-  private void label(Canvas c,String value,float x,float y,float size,int color,boolean bold){
-   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(color);
-   p.setTypeface(Typeface.create("sans-serif-condensed",bold?Typeface.BOLD:Typeface.NORMAL));
-   p.setTextSize(size);p.setTextAlign(Paint.Align.LEFT);c.drawText(value,x,y,p);
-  }
-  private String displayStage(){
-   if(failed)return message;
-   if(message.contains("正在上传模型和材质资源")||message.contains("正在上传模型和材质资源"))
-    return "正在加载模型与材质";
-   if(message.startsWith("Filament 主场景已加载"))return firstFrameReady?"场景加载完成":"正在等待首帧渲染";
-   return message;
-  }
-  @Override protected void onDraw(Canvas c){
-   super.onDraw(c);
-   float w=getWidth(),h=getHeight(),u=Math.min(w/16f,h/9f);
-   p.setShader(new LinearGradient(0,0,w,h,new int[]{0xff101b1d,0xff203431,0xff0b1214},null,Shader.TileMode.CLAMP));
-   c.drawRect(0,0,w,h,p);p.setShader(null);
-   p.setColor(0xff172624);c.drawRect(0,h*.13f,w,h*.87f,p);
-   p.setColor(0xff2c4039);c.drawRect(0,h*.13f,w,h*.135f,p);c.drawRect(0,h*.865f,w,h*.87f,p);
-   label(c,"REACTOR",w*.075f,h*.22f,u*.28f,0xfff0eee4,true);
-   label(c,"NATIVE SURVIVAL  /  WORLD INITIALIZATION",w*.075f,h*.265f,u*.13f,0xff91a39a,false);
-   label(c,"正在部署",w*.075f,h*.43f,u*.48f,0xfff0eee4,true);
-   label(c,"隔离区  /  单人行动",w*.075f,h*.82f,u*.14f,0xff87968e,false);
-   label(c,"请保持游戏运行，首次进入可能需要更长时间",w*.075f,h*.86f,u*.12f,0xff6f8178,false);
-
-   // Bottom-anchored loading strip. Width is driven only by the real renderer callback.
-   float left=w*.055f,right=w*.945f,barY=h*.965f,barH=Math.max(3.0f,u*.055f);
-   String stage=displayStage();
-   label(c,stage,left,h*.925f,u*.19f,failed?0xffff9c88:0xffd8dfd8,true);
-   p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
-   p.setTextSize(u*.19f);p.setTextAlign(Paint.Align.RIGHT);
-   p.setColor(failed?0xffff9c88:0xffe3b66f);
-   c.drawText(progress+"%",right,h*.925f,p);
-   p.setTextAlign(Paint.Align.LEFT);
-
-   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0xff344943);
-   c.drawRect(left,barY,right,barY+barH,p);
-   float filled=left+(right-left)*(progress/100.0f);
-   if(filled>left){
-    p.setShader(new LinearGradient(left,barY,Math.max(left+1f,filled),barY,
-      new int[]{0xffa9783d,0xffffd18a,0xffd5a45d},null,Shader.TileMode.CLAMP));
-    c.drawRect(left,barY,filled,barY+barH,p);p.setShader(null);
-   }
-   // Fine end marker and restrained track divisions.
-   p.setColor(0x66899a8e);p.setStrokeWidth(1f);
-   for(int i=1;i<20;i++){float tick=left+(right-left)*i/20f;c.drawLine(tick,barY,tick,barY+barH,p);}
-   p.setColor(failed?0xffff9c88:0xffffd18a);
-   c.drawRect(Math.max(left,filled-1f),barY-1f,Math.min(right,filled+1f),barY+barH+1f,p);
-   p.setStyle(Paint.Style.FILL);
-
+  void markFirstFrameReady(){firstFrameReady=true;updateReadyState();}
+  private void updateReadyState(){
    if(progress>=100&&firstFrameReady&&!failed){
-    if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);return;}
-    postInvalidateDelayed(80);
+    waitingLabel.setText("场景加载完成");
+    if(!hideScheduled){
+     hideScheduled=true;
+     postDelayed(()->{if(progress>=100&&firstFrameReady&&!failed)setVisibility(View.GONE);else hideScheduled=false;},550);
+    }
    }else if(progress>=100){
-    label(c,failed?"渲染初始化异常，请检查日志":"正在等待首帧渲染",
-      left,h*.885f,u*.14f,failed?0xffff9c88:0xffffd18a,false);
-    postInvalidateDelayed(250);
-   }
+    waitingLabel.setText(failed?"渲染初始化异常，请检查日志":"正在等待首帧渲染");
+   }else waitingLabel.setText("");
   }
  }
  private final class LegacyGameView extends GLSurfaceView {
