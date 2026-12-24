@@ -51,6 +51,15 @@ final class LobbySceneView extends SurfaceView {
 
     LobbySceneView(Context context) {
         super(context);
+
+        // Register before ModelViewer so app-owned scene resources are released
+        // before ModelViewer's own detach listener destroys the Engine.
+        addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(android.view.View view) {}
+            @Override public void onViewDetachedFromWindow(android.view.View view) {
+                release();
+            }
+        });
         setFocusable(false);
         setClickable(false);
         setZOrderOnTop(false);
