@@ -223,7 +223,7 @@ public final class StartMenuActivity extends Activity {
     }
 
     private void showCrafting() {
-        showWorldEntry("制作台", "配方、材料检查和制作请求由游戏核心处理。进入世界后可在背包面板使用绳索、绷带、急救包和弹药配方。", "进入世界并打开制作");
+        showWorldEntry("制作", "当前制作功能位于游戏内背包的制作操作栏：可提交绳索、绷带、急救包和弹药配方。该入口会打开真实背包，不会伪装成独立制作台。", "进入世界并打开背包");
     }
 
     private void showWorldEntry(String heading, String description, String actionLabel) {
