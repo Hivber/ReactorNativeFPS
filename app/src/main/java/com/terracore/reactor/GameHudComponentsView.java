@@ -67,7 +67,8 @@ final class GameHudComponentsView extends FrameLayout {
             weaponSlots[i]=addLabel(i==0?"AK-47":i==1?"石镐":"石斧",
                     left,.875f,left+.09f,.985f,0x70202a30,12,true);
         }
-        addLabel("＋",.485f,.47f,.515f,.53f,0x0010181b,22,true);\n        weaponName=addLabel("自动步枪",.65f,.825f,.79f,.875f,0x0010181b,12,true);
+        addLabel("＋",.485f,.47f,.515f,.53f,0x0010181b,22,true);
+        weaponName=addLabel("自动步枪",.65f,.825f,.79f,.875f,0x0010181b,12,true);
         ammo=addLabel("30 / 90",.38f,.825f,.48f,.875f,0x0010181b,12,true);
 
         interaction=addLabel("打开",.555f,.52f,.68f,.59f,0x99535b60,12,true);
