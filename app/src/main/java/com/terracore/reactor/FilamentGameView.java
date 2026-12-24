@@ -1265,6 +1265,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     private void loadGameScene() throws Exception {
+        // The unified host no longer creates the legacy GLSurfaceView renderer.
+        // Initialize simulation/save state explicitly before terrain and world setup.
+        activity.initializeNativeGameState();
         MainActivity.filamentPrepareTerrain();
         activity.publishFilamentLoading(3, "正在读取世界模型");
         FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
@@ -1351,7 +1354,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).edit().putLong("seed", seed).apply();
         }
         MainActivity.filamentSetWorldSeed(seed);
-        activity.restoreSavedBuildings();
+        activity.restorePersistentWorldState();
         // The native world currently spawns seven fixed animals (2 chickens, 2 pigeons,
         // 2 coyotes, 1 polar bear). Allocate every FilamentInstance BEFORE the async
         // ResourceLoader finishes: releaseSourceData() makes later createInstance()
@@ -2294,6 +2297,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         lastSimulationPhaseNanos=lastWorldSyncPhaseNanos=lastTreeCullFrameNanos=lastRenderSubmitPhaseNanos=0L;
         long simulationStartNanos=System.nanoTime();
         long audioEventState = MainActivity.filamentSimulationTick(deltaSeconds);
+        activity.savePersistentStateIfDue();
         lastSimulationPhaseNanos=System.nanoTime()-simulationStartNanos;
         activity.pollFilamentAudio(audioEventState);
         long renderSubmitStartNanos=System.nanoTime();

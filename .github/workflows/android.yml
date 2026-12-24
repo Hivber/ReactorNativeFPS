@@ -136,6 +136,26 @@ jobs:
           fi
           echo "Scene-object geometry and no-fog checks passed; terrain generation remains unresolved."
 
+      - name: Verify unified Filament native initialization and save lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          activity=app/src/main/java/com/terracore/reactor/MainActivity.java
+          view=app/src/main/java/com/terracore/reactor/FilamentGameView.java
+          native=app/src/main/cpp/reactor_native.cpp
+          grep -Fq 'nativeInitializeFilamentState' "$activity"
+          grep -Fq 'activity.initializeNativeGameState();' "$view"
+          grep -Fq 'nativeStateInitialized=true;' "$native"
+          grep -Fq 'activity.restorePersistentWorldState();' "$view"
+          grep -Fq 'activity.savePersistentStateIfDue();' "$view"
+          grep -Fq 'restorePersistentState();' "$activity"
+          grep -Fq 'restorePersistentWorldState();' "$activity"
+          if grep -Fq 'new LegacyGameView' "$activity"; then
+            echo "::error::Unified host must not instantiate the retired GLES LegacyGameView."
+            exit 1
+          fi
+          echo "Unified Filament simulation initialization, player/world restore and periodic save hooks verified."
+
       - name: Verify CPU-only tree geometry scan and collider invariants
         shell: bash
         run: |
