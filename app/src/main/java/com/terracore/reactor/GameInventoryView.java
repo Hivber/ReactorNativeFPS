@@ -168,7 +168,7 @@ final class GameInventoryView extends FrameLayout {
             for (int i = 0; i < slotViews.length; i++) {
                 int item = slots[i * 2], count = slots[i * 2 + 1];
                 String value = item > 0 && count > 0
-                        ? InventoryItemCatalog.name(item) + "\\n×" + count : "空";
+                        ? InventoryItemCatalog.name(item) + "\n×" + count : "空";
                 slotViews[i].setText(value);
                 int iconId=item>0?getResources().getIdentifier(
                         InventoryItemCatalog.iconResourceName(item),"drawable",
