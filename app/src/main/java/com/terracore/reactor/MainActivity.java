@@ -45,7 +45,7 @@ import java.security.SecureRandom;
 
 public final class MainActivity extends Activity {
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
- private FilamentGameView game;private HudView hud;private GameSettingsView settingsView;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private float requestedDisplayRefreshRate;
+ private FilamentGameView game;private HudView hud;private GameInventoryView inventoryView;private GameSettingsView settingsView;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private float requestedDisplayRefreshRate;
  private final float[] renderedCameraState=new float[11];private final Object renderedCameraStateLock=new Object();
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -59,6 +59,7 @@ public final class MainActivity extends Activity {
   game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
   cheatOverlay=new CheatOverlayView(this);cheatOverlay.setVisibility(View.GONE);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
+  inventoryView=new GameInventoryView(this,()->{if(hud!=null){hud.inventoryOpen=false;hud.invalidate();}});root.addView(inventoryView,new FrameLayout.LayoutParams(-1,-1));
   performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
   settingsView=new GameSettingsView(this,game);root.addView(settingsView,new FrameLayout.LayoutParams(-1,-1));
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
@@ -100,6 +101,7 @@ public final class MainActivity extends Activity {
   }catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to restore building state",error);}
  }
  void pollAudio(long audioState){int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;long now=System.nanoTime();if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB&&(lastHudRefreshNanos==0L||now-lastHudRefreshNanos>=100_000_000L)){lastHudRefreshNanos=now;hud.refreshIfChanged(shotEvent);}}
+ void setInventoryVisible(boolean visible){if(inventoryView!=null)inventoryView.showInventory(visible);}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
  void publishFilamentTargetProp(float[] state){runOnUiThread(()->{if(hud!=null)hud.setTargetProp(state);});}
@@ -438,7 +440,7 @@ public final class MainActivity extends Activity {
    if(isContainerTarget()&&!inventoryOpen)drawOpenButton(c,w,h);
    if(System.currentTimeMillis()<pickupToastUntilMs){p.setStyle(Paint.Style.FILL);p.setColor(0x99202a30);c.drawRoundRect(w*.40f,h*.79f,w*.60f,h*.84f,h*.012f,h*.012f,p);p.setColor(0xffe8eef0);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);c.drawText(pickupToastText,w*.5f,h*.823f,p);}
    drawMuzzleFlash(c,w,h);drawCombatFeedback(c,w,h);
-   if(inventoryOpen&&!isPlayerDead())drawInventory(c,w,h,health,stone,iron,coal,wood,magazine,reserve,hunger,thirst,food,water);
+   // Inventory is rendered by GameInventoryView using native reusable components.
    if(isPlayerDead()){
     p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0xb9000000);c.drawRect(0,0,w,h,p);
     float panelW=w*.72f,panelH=h*.34f,left=(w-panelW)*.5f,top=(h-panelH)*.5f;
@@ -768,7 +770,7 @@ public final class MainActivity extends Activity {
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
-    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else if(control==13){buildingMode=!buildingMode;selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==14||control==15){selectedBuildType=control==14?0:1;game.setBuildingPreviewType(selectedBuildType);invalidate();}else if(control==16){if(selectedBuildType>=0)game.rotateBuilding();}else if(control==17){if(selectedBuildType>=0)game.placeBuilding(selectedBuildType);}else if(control==18){selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==19){managementOpen=!managementOpen;cheatConsoleOpen=managementOpen;spawnMenuOpen=false;invalidate();}else if(control==30){rocketAmmoCheat=!rocketAmmoCheat;applyCheatFlags();invalidate();}else if(control==31){spawnMenuOpen=true;invalidate();}else if(control==39){spawnMenuOpen=false;invalidate();}else if(control>=40&&control<=48){boolean spawned=MainActivity.filamentSpawnCheatItem(control-40);android.widget.Toast.makeText(getContext(),spawned?"模型物品已生成并掉落到地面":"模型实例池已满或生成失败",android.widget.Toast.LENGTH_SHORT).show();invalidate();}else if(control>=20&&control<=29){switch(control){case 20:freeBuildCheat=!freeBuildCheat;break;case 21:godModeCheat=!godModeCheat;break;case 22:freezeSurvivalCheat=!freezeSurvivalCheat;break;case 23:infiniteAmmoCheat=!infiniteAmmoCheat;break;case 24:noRecoilCheat=!noRecoilCheat;break;case 25:noSpreadCheat=!noSpreadCheat;break;case 26:damageBoostCheat=!damageBoostCheat;break;case 27:rapidFireCheat=!rapidFireCheat;break;case 28:speedBoostCheat=!speedBoostCheat;break;case 29:highJumpCheat=!highJumpCheat;break;}applyCheatFlags();invalidate();}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;setInventoryVisible(inventoryOpen);invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else if(control==13){buildingMode=!buildingMode;selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==14||control==15){selectedBuildType=control==14?0:1;game.setBuildingPreviewType(selectedBuildType);invalidate();}else if(control==16){if(selectedBuildType>=0)game.rotateBuilding();}else if(control==17){if(selectedBuildType>=0)game.placeBuilding(selectedBuildType);}else if(control==18){selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==19){managementOpen=!managementOpen;cheatConsoleOpen=managementOpen;spawnMenuOpen=false;invalidate();}else if(control==30){rocketAmmoCheat=!rocketAmmoCheat;applyCheatFlags();invalidate();}else if(control==31){spawnMenuOpen=true;invalidate();}else if(control==39){spawnMenuOpen=false;invalidate();}else if(control>=40&&control<=48){boolean spawned=MainActivity.filamentSpawnCheatItem(control-40);android.widget.Toast.makeText(getContext(),spawned?"模型物品已生成并掉落到地面":"模型实例池已满或生成失败",android.widget.Toast.LENGTH_SHORT).show();invalidate();}else if(control>=20&&control<=29){switch(control){case 20:freeBuildCheat=!freeBuildCheat;break;case 21:godModeCheat=!godModeCheat;break;case 22:freezeSurvivalCheat=!freezeSurvivalCheat;break;case 23:infiniteAmmoCheat=!infiniteAmmoCheat;break;case 24:noRecoilCheat=!noRecoilCheat;break;case 25:noSpreadCheat=!noSpreadCheat;break;case 26:damageBoostCheat=!damageBoostCheat;break;case 27:rapidFireCheat=!rapidFireCheat;break;case 28:speedBoostCheat=!speedBoostCheat;break;case 29:highJumpCheat=!highJumpCheat;break;}applyCheatFlags();invalidate();}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
     invalidate();requestCheatOverlayRender();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
