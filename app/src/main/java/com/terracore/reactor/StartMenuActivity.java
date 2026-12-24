@@ -22,6 +22,7 @@ import com.terracore.reactor.ui.ReactorUiKit;
 public final class StartMenuActivity extends Activity {
     private FrameLayout root;
     private LinearLayout content;
+    private LobbySceneView lobbyScene;
     private boolean settingsOpen;
 
     @Override public void onCreate(Bundle state) {
@@ -39,6 +40,8 @@ public final class StartMenuActivity extends Activity {
     private void buildScreen() {
         root = new FrameLayout(this);
         root.setBackground(makeBackdrop());
+        lobbyScene = new LobbySceneView(this);
+        root.addView(lobbyScene, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
 
         LinearLayout page = ReactorUiKit.column(this);
@@ -129,8 +132,10 @@ public final class StartMenuActivity extends Activity {
             nav.addView(item, lp);
             item.setOnClickListener(v -> {
                 if (index == 0) showLobby();
-                else if (index == 4) showSettings();
-                else showUnavailable(entries[index]);
+                else if (index == 1) showCharacter();
+                else if (index == 2) showWarehouse();
+                else if (index == 3) showCrafting();
+                else showSettings();
             });
         }
         return nav;
@@ -186,6 +191,65 @@ public final class StartMenuActivity extends Activity {
         content.addView(info, infoParams);
     }
 
+    private void showCharacter() {
+        settingsOpen = false;
+        content.removeAllViews();
+        FrameLayout panel = ReactorUiKit.panel(this, 0xd90c1416,
+                ReactorUiKit.COLOR_STROKE, 0, 1);
+        LinearLayout box = ReactorUiKit.column(this);
+        box.setPadding(ReactorUiKit.dp(this, 22), ReactorUiKit.dp(this, 18),
+                ReactorUiKit.dp(this, 22), ReactorUiKit.dp(this, 18));
+        box.addView(ReactorUiKit.label(this, "角色档案", 25,
+                ReactorUiKit.COLOR_TEXT, true));
+        box.addView(ReactorUiKit.label(this, "战术行动员  /  本地角色模型", 14,
+                ReactorUiKit.COLOR_ACCENT, true));
+        box.addView(ReactorUiKit.label(this,
+                "当前展示为 Filament 实时渲染的 3D 角色模型。装备栏与外观保存系统仍需后续接入。",
+                12, ReactorUiKit.COLOR_MUTED, false));
+        TextView preview = ReactorUiKit.button(this, "打开模型检查器", false);
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(
+                ReactorUiKit.dp(this, 190), ReactorUiKit.dp(this, 44));
+        previewParams.topMargin = ReactorUiKit.dp(this, 14);
+        box.addView(preview, previewParams);
+        preview.setOnClickListener(v -> startActivity(new Intent(this, FilamentPreviewActivity.class)));
+        panel.addView(box);
+        content.addView(panel, new FrameLayout.LayoutParams(
+                ReactorUiKit.dp(this, 360), FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+    }
+
+    private void showWarehouse() {
+        showWorldEntry("物资仓库", "进入本地世界后打开真实背包、装备栏和物品堆叠。当前仓库数据由游戏存档管理，不在启动器中复制一份。", "进入世界并打开背包");
+    }
+
+    private void showCrafting() {
+        showWorldEntry("制作台", "配方、材料检查和制作请求由游戏核心处理。进入世界后可在背包面板使用绳索、绷带、急救包和弹药配方。", "进入世界并打开制作");
+    }
+
+    private void showWorldEntry(String heading, String description, String actionLabel) {
+        settingsOpen = false;
+        content.removeAllViews();
+        FrameLayout panel = ReactorUiKit.panel(this, 0xd90c1416,
+                ReactorUiKit.COLOR_STROKE, 0, 1);
+        LinearLayout box = ReactorUiKit.column(this);
+        box.setPadding(ReactorUiKit.dp(this, 22), ReactorUiKit.dp(this, 18),
+                ReactorUiKit.dp(this, 22), ReactorUiKit.dp(this, 18));
+        box.addView(ReactorUiKit.label(this, heading, 25,
+                ReactorUiKit.COLOR_TEXT, true));
+        box.addView(ReactorUiKit.label(this, description, 13,
+                ReactorUiKit.COLOR_MUTED, false));
+        TextView enter = ReactorUiKit.button(this, actionLabel, true);
+        LinearLayout.LayoutParams enterParams = new LinearLayout.LayoutParams(
+                ReactorUiKit.dp(this, 220), ReactorUiKit.dp(this, 48));
+        enterParams.topMargin = ReactorUiKit.dp(this, 16);
+        box.addView(enter, enterParams);
+        enter.setOnClickListener(v -> enterGame(true));
+        panel.addView(box);
+        content.addView(panel, new FrameLayout.LayoutParams(
+                ReactorUiKit.dp(this, 430), FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+    }
+
     private void showSettings() {
         settingsOpen = true;
         content.removeAllViews();
@@ -232,8 +296,27 @@ public final class StartMenuActivity extends Activity {
                 Gravity.CENTER));
     }
 
-    private void enterGame() {
-        startActivity(new Intent(this, MainActivity.class));
+    private void enterGame() { enterGame(false); }
+
+    private void enterGame(boolean openInventory) {
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.putExtra("open_inventory", openInventory);
+        startActivity(intent);
         finish();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (lobbyScene != null) lobbyScene.onHostResume();
+    }
+
+    @Override protected void onPause() {
+        if (lobbyScene != null) lobbyScene.onHostPause();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (lobbyScene != null) lobbyScene.release();
+        super.onDestroy();
     }
 }
