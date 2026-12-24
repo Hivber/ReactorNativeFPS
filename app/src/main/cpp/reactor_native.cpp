@@ -21,6 +21,7 @@
 #include "cheat_console.h"
 #include "inventory_items.h"
 #include "animal_ai.h"
+#include "animal_behavior_tree.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
 static const char* SKY_VS=R"(#version 300 es
@@ -1760,6 +1761,7 @@ static void turnAnimalToward(AnimalEntity& a,float targetYaw){
   else if(a.yaw< -3.14159265f)a.yaw+=6.2831853f;
 }
 static void updateAnimals(){
+  static reactor::ai::AnimalBehaviorTree behaviorTree;
   constexpr float TAU=6.28318530718f;
   constexpr float PREDATOR_KEEP_DISTANCE=1.95f;
   for(size_t i=0;i<animals.size();++i){
@@ -1769,7 +1771,7 @@ static void updateAnimals(){
    const float territoryRadius=a.species==3?10.f:(a.species==2?14.f:12.f);
    // Perception thresholds and hysteresis live in a pure, independently testable policy.
    const reactor::ai::AnimalAwareness awareness =
-       reactor::ai::evaluateAnimalAwareness(a.species,a.provoked,a.state,dist,homeDist);
+       behaviorTree.evaluate(a.species,a.provoked,a.state,dist,homeDist);
    const bool returning=awareness.returningToHome;
    const bool flee=awareness.fleeing;
    const bool predatorChase=awareness.chasing;
