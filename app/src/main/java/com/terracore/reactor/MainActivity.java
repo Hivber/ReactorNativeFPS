@@ -58,14 +58,14 @@ public final class MainActivity extends Activity {
   audioBridge=new GameRenderer(this);
   game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
-  cheatOverlay=new GameDebugConsoleView(this,new GameDebugConsoleView.Listener(){
-   @Override public boolean isEnabled(int control){return hud!=null&&hud.isCheatEnabled(control);}
-   @Override public void onAction(int control){if(hud!=null)hud.handleDebugAction(control);}
-  });root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   hudComponents=new GameHudComponentsView(this);root.addView(hudComponents,new FrameLayout.LayoutParams(-1,-1));
   inventoryView=new GameInventoryView(this,()->{if(hud!=null){hud.inventoryOpen=false;hud.invalidate();}});root.addView(inventoryView,new FrameLayout.LayoutParams(-1,-1));
   performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
   settingsView=new GameSettingsView(this,game);root.addView(settingsView,new FrameLayout.LayoutParams(-1,-1));
+  cheatOverlay=new GameDebugConsoleView(this,new GameDebugConsoleView.Listener(){
+   @Override public boolean isEnabled(int control){return hud!=null&&hud.isCheatEnabled(control);}
+   @Override public void onAction(int control){if(hud!=null)hud.handleDebugAction(control);}
+  });root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
