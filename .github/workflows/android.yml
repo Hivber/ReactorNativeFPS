@@ -300,8 +300,8 @@ jobs:
           "$RUNNER_TEMP/pngopt-venv/bin/python" -m pip install --disable-pip-version-check --quiet Pillow
           "$RUNNER_TEMP/pngopt-venv/bin/python" tools/optimize_png_lossless.py app/src/main/assets
 
-      - name: Build ARM64 debug APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Build ARM64 debug APK and instrumentation test APK
+        run: gradle --no-daemon :app:assembleDebug :app:assembleAndroidTest
 
       - name: Verify APK and packaged approved models
         shell: bash
