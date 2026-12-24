@@ -43,6 +43,24 @@ jobs:
           git -C third_party/BehaviorTree.CPP checkout --detach 4a4d1ca18c2fba690e950ec2ef0a883c49162346
           test -f third_party/BehaviorTree.CPP/LICENSE
 
+      - name: Prepare an Android-linked BehaviorTree API smoke target
+        run: |
+          cat > "$RUNNER_TEMP/btcpp_android_api_smoke.cpp" <<'EOF'
+          #include <behaviortree_cpp/bt_factory.h>
+          int main() {
+              BT::BehaviorTreeFactory factory;
+              factory.registerSimpleCondition("AlwaysReady", [] { return BT::NodeStatus::SUCCESS; });
+              auto tree = factory.createTreeFromText(
+                  R"(<root BTCPP_format="4"><BehaviorTree ID="MainTree"><AlwaysReady/></BehaviorTree></root>)");
+              return tree.tickOnce() == BT::NodeStatus::SUCCESS ? 0 : 1;
+          }
+          EOF
+          cat >> third_party/BehaviorTree.CPP/CMakeLists.txt <<'EOF'
+
+          add_executable(btcpp_android_api_smoke "$ENV{RUNNER_TEMP}/btcpp_android_api_smoke.cpp")
+          target_link_libraries(btcpp_android_api_smoke PRIVATE BT::behaviortree_cpp)
+          EOF
+
       - name: Configure static Android ARM64 library
         run: |
           cmake -S third_party/BehaviorTree.CPP -B build/btcpp-android-arm64 \
@@ -63,6 +81,9 @@ jobs:
 
       - name: Build static library
         run: cmake --build build/btcpp-android-arm64 --config Release --parallel 2
+
+      - name: Link Android ARM64 API smoke executable
+        run: cmake --build build/btcpp-android-arm64 --config Release --target btcpp_android_api_smoke --parallel 2
 
       - name: Verify ARM64 archive
         run: |
