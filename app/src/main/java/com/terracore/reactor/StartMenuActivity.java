@@ -15,14 +15,17 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.TextView;
 
 /**
- * Lightweight native start flow. The renderer is deliberately not created until
- * the player chooses to enter the world.
+ * ReactorNativeFPS lobby shell.
+ *
+ * The layout follows familiar mobile battle-royale lobby conventions while
+ * keeping all artwork, labels and interaction original to ReactorNativeFPS.
+ * The background is intentionally lightweight 2D artwork; it is not presented
+ * as a live Filament scene.
  */
 public final class StartMenuActivity extends Activity {
-    private MenuSurface surface;
+    private LobbySurface surface;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -33,7 +36,7 @@ public final class StartMenuActivity extends Activity {
             View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        surface = new MenuSurface();
+        surface = new LobbySurface();
         setContentView(surface);
     }
 
@@ -42,132 +45,190 @@ public final class StartMenuActivity extends Activity {
         finish();
     }
 
-    private final class MenuSurface extends View {
+    private final class LobbySurface extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int amber = Color.rgb(218, 166, 91);
-        private int page = 0; // 0 login, 1 home, 2 settings
-        private long startedAt = System.currentTimeMillis();
+        private final int ink = 0xff101719;
+        private final int panel = 0xd91a2425;
+        private final int panelAlt = 0xe6263030;
+        private final int text = 0xffedf0e8;
+        private final int muted = 0xffaab5ad;
+        private final int gold = 0xffe6b65f;
+        private boolean settingsOpen = false;
 
-        MenuSurface() { super(StartMenuActivity.this); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        LobbySurface() {
+            super(StartMenuActivity.this);
+            setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            setFocusable(true);
+        }
 
-        private void text(Canvas c, String s, float x, float y, float size, int color, boolean bold) {
+        private void fill(Canvas c, float l, float t, float r, float b, int color) {
             p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(color);
-            p.setTextSize(size); p.setTypeface(Typeface.create("sans-serif-condensed",
-                bold ? Typeface.BOLD : Typeface.NORMAL)); p.setTextAlign(Paint.Align.LEFT);
-            c.drawText(s, x, y, p);
+            c.drawRect(l, t, r, b, p);
         }
 
-        private void line(Canvas c, float x1, float y1, float x2, float y2, int color, float width) {
+        private void stroke(Canvas c, float l, float t, float r, float b, int color, float width) {
             p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(width);
-            p.setColor(color); c.drawLine(x1, y1, x2, y2, p); p.setStyle(Paint.Style.FILL);
+            p.setColor(color); c.drawRect(l, t, r, b, p); p.setStyle(Paint.Style.FILL);
         }
 
-        private void panel(Canvas c, float l, float t, float r, float b, int fill, int stroke) {
-            p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(fill);
-            c.drawRoundRect(l, t, r, b, 5, 5, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.3f); p.setColor(stroke);
-            c.drawRoundRect(l, t, r, b, 5, 5, p); p.setStyle(Paint.Style.FILL);
+        private void label(Canvas c, String value, float x, float y, float size,
+                           int color, boolean bold) {
+            p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(color);
+            p.setTypeface(Typeface.create("sans-serif-condensed",
+                bold ? Typeface.BOLD : Typeface.NORMAL));
+            p.setTextSize(size); p.setTextAlign(Paint.Align.LEFT);
+            c.drawText(value, x, y, p);
         }
 
-        private void button(Canvas c, String label, float l, float t, float r, float b, boolean primary) {
-            int fill = primary ? 0xffb98545 : 0xc51b292a;
-            int edge = primary ? 0xffffd18a : 0xff64756e;
-            panel(c, l, t, r, b, fill, edge);
-            p.setShader(null); p.setColor(primary ? 0xff171d1b : 0xffe4e8df);
-            p.setTextSize((b-t)*.36f); p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-            p.setTextAlign(Paint.Align.CENTER);
-            c.drawText(label, (l+r)*.5f, (t+b)*.5f+(b-t)*.12f, p);
+        private void centered(Canvas c, String value, float x, float y, float size,
+                              int color, boolean bold) {
+            p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(color);
+            p.setTypeface(Typeface.create("sans-serif-condensed",
+                bold ? Typeface.BOLD : Typeface.NORMAL));
+            p.setTextSize(size); p.setTextAlign(Paint.Align.CENTER);
+            c.drawText(value, x, y, p);
+            p.setTextAlign(Paint.Align.LEFT);
         }
 
-        private void background(Canvas c, float w, float h) {
-            p.setShader(new LinearGradient(0, 0, w, h, new int[]{0xff111e20,0xff263b39,0xff111719},
-                null, Shader.TileMode.CLAMP)); c.drawRect(0,0,w,h,p); p.setShader(null);
-            // Distant ridgelines and an abandoned industrial skyline, drawn as UI backdrop art.
-            Path ridge = new Path(); ridge.moveTo(0,h*.61f); ridge.lineTo(w*.12f,h*.43f);
-            ridge.lineTo(w*.22f,h*.53f); ridge.lineTo(w*.36f,h*.35f); ridge.lineTo(w*.48f,h*.54f);
-            ridge.lineTo(w*.66f,h*.39f); ridge.lineTo(w*.79f,h*.52f); ridge.lineTo(w,h*.37f);
+        private void button(Canvas c, String value, float l, float t, float r, float b,
+                            boolean primary, float unit) {
+            fill(c, l, t, r, b, primary ? 0xffd6a34f : 0xe5222c2c);
+            stroke(c, l, t, r, b, primary ? 0xffffd88d : 0xff65736b, unit * .012f);
+            centered(c, value, (l+r)*.5f, (t+b)*.5f + unit*.065f,
+                unit*.22f, primary ? 0xff17201d : text, true);
+        }
+
+        private void backdrop(Canvas c, float w, float h) {
+            p.setShader(new LinearGradient(0, 0, 0, h,
+                new int[]{0xff263d42,0xff52645b,0xff26362f,0xff101a19},
+                new float[]{0f,.43f,.72f,1f}, Shader.TileMode.CLAMP));
+            c.drawRect(0,0,w,h,p); p.setShader(null);
+
+            // Distant mountain silhouettes.
+            Path ridge = new Path();
+            ridge.moveTo(0,h*.59f); ridge.lineTo(w*.12f,h*.37f);
+            ridge.lineTo(w*.22f,h*.48f); ridge.lineTo(w*.39f,h*.29f);
+            ridge.lineTo(w*.53f,h*.49f); ridge.lineTo(w*.69f,h*.34f);
+            ridge.lineTo(w*.82f,h*.47f); ridge.lineTo(w,h*.31f);
             ridge.lineTo(w,h); ridge.lineTo(0,h); ridge.close();
-            p.setColor(0xff1a2b2b); c.drawPath(ridge,p);
-            p.setColor(0xff10191a); c.drawRect(0,h*.68f,w,h,p);
-            // distant reactor stacks
-            p.setColor(0xff263635);
-            c.drawRect(w*.69f,h*.36f,w*.715f,h*.66f,p);
-            c.drawRect(w*.75f,h*.43f,w*.775f,h*.66f,p);
-            c.drawRect(w*.83f,h*.31f,w*.855f,h*.66f,p);
-            c.drawRect(w*.675f,h*.35f,w*.73f,h*.38f,p);
-            c.drawRect(w*.815f,h*.30f,w*.87f,h*.335f,p);
-            // warm horizon glow
-            p.setShader(new LinearGradient(0,h*.46f,0,h*.79f,0x00d99c56,0x443b251c,Shader.TileMode.CLAMP));
-            c.drawRect(0,h*.42f,w,h*.82f,p); p.setShader(null);
-            // subtle foreground silhouettes
-            p.setColor(0xff0c1415);
-            c.drawRect(w*.02f,h*.70f,w*.16f,h*.91f,p);
-            c.drawRect(w*.12f,h*.76f,w*.24f,h*.94f,p);
-            c.drawRect(w*.88f,h*.73f,w*.98f,h*.98f,p);
-            line(c,0,h*.91f,w,h*.91f,0x665b7067,1.2f);
-            // vignette-like side panels
-            p.setShader(new LinearGradient(0,0,w*.42f,0,0xee0b1214,0x000b1214,Shader.TileMode.CLAMP));
-            c.drawRect(0,0,w*.46f,h,p); p.setShader(null);
+            fill(c,0,h*.3f,w,h,0x00000000);
+            p.setColor(0xff354a43); c.drawPath(ridge,p);
+
+            // Forest line and low-contrast camp structures.
+            p.setColor(0xff1b302b);
+            for(int i=0;i<22;i++) {
+                float x=w*(i/22f), base=h*(.70f+(i%3)*.018f);
+                float tw=w*.018f, th=h*(.10f+(i%4)*.025f);
+                Path tree=new Path(); tree.moveTo(x,base-th);
+                tree.lineTo(x-tw,base); tree.lineTo(x+tw,base); tree.close();
+                c.drawPath(tree,p);
+            }
+            fill(c,w*.48f,h*.61f,w*.66f,h*.78f,0xff24332e);
+            fill(c,w*.50f,h*.55f,w*.64f,h*.62f,0xff35443b);
+            Path roof=new Path(); roof.moveTo(w*.47f,h*.56f);
+            roof.lineTo(w*.57f,h*.48f); roof.lineTo(w*.67f,h*.56f); roof.close();
+            p.setColor(0xff1a2926); c.drawPath(roof,p);
+            fill(c,w*.565f,h*.65f,w*.59f,h*.78f,0xff111a18);
+
+            // Ground haze and edge vignette.
+            p.setShader(new LinearGradient(0,h*.55f,0,h,
+                0x003d5146,0xc90b1211,Shader.TileMode.CLAMP));
+            c.drawRect(0,h*.55f,w,h,p); p.setShader(null);
+            p.setShader(new LinearGradient(0,0,w*.30f,0,0xd90b1214,0x000b1214,
+                Shader.TileMode.CLAMP));
+            c.drawRect(0,0,w*.32f,h,p); p.setShader(null);
+            p.setShader(new LinearGradient(w,0,w*.72f,0,0xd90b1214,0x000b1214,
+                Shader.TileMode.CLAMP));
+            c.drawRect(w*.68f,0,w,h,p); p.setShader(null);
+        }
+
+        private void topBar(Canvas c,float w,float h,float u) {
+            fill(c,0,0,w,h*.145f,0xd90c1416);
+            fill(c,w*.025f,h*.035f,w*.027f,h*.115f,gold);
+            label(c,"REACTOR",w*.045f,h*.082f,u*.36f,text,true);
+            label(c,"NATIVE SURVIVAL",w*.047f,h*.119f,u*.105f,muted,false);
+
+            float x=w*.69f;
+            fill(c,x,h*.035f,w*.84f,h*.115f,0xa51a2525);
+            stroke(c,x,h*.035f,w*.84f,h*.115f,0x886f7c72,1f);
+            label(c,"LOCAL PROFILE",x+u*.12f,h*.071f,u*.115f,text,true);
+            label(c,"OFFLINE  /  GUEST",x+u*.12f,h*.105f,u*.085f,muted,false);
+            fill(c,w*.855f,h*.035f,w*.975f,h*.115f,0xa51a2525);
+            stroke(c,w*.855f,h*.035f,w*.975f,h*.115f,0x886f7c72,1f);
+            centered(c,"SETTINGS",w*.915f,h*.084f,u*.12f,text,true);
+        }
+
+        private void navigation(Canvas c,float w,float h,float u) {
+            String[] items={"大厅","角色","仓库","制作","设置"};
+            float top=h*.235f, left=w*.025f, right=w*.175f, row=h*.092f;
+            for(int i=0;i<items.length;i++) {
+                float y=top+i*row;
+                boolean selected=(i==0&&!settingsOpen)||(i==4&&settingsOpen);
+                fill(c,left,y,right,y+row*.78f,selected?0xe0b7833f:0xb9162222);
+                if(selected) fill(c,left,y,left+u*.035f,y+row*.78f,0xffffd27b);
+                stroke(c,left,y,right,y+row*.78f,0x665f7067,1f);
+                label(c,items[i],left+u*.16f,y+row*.49f,u*.19f,
+                    selected?0xff17201c:text,true);
+            }
+        }
+
+        private void lobby(Canvas c,float w,float h,float u) {
+            // Right-side account and environment information.
+            float l=w*.735f, r=w*.975f;
+            fill(c,l,h*.20f,r,h*.49f,panel);
+            stroke(c,l,h*.20f,r,h*.49f,0x776e7b70,1f);
+            label(c,"生存区域",l+u*.16f,h*.255f,u*.20f,gold,true);
+            label(c,"森林边境",l+u*.16f,h*.315f,u*.30f,text,true);
+            label(c,"开放世界  /  本地单人",l+u*.16f,h*.365f,u*.13f,muted,false);
+            fill(c,l+u*.16f,h*.405f,r-u*.16f,h*.408f,0x886b796f);
+            label(c,"探索 · 采集 · 建造 · 生存",l+u*.16f,h*.455f,u*.13f,text,false);
+
+            // Bottom mode strip and primary action.
+            fill(c,w*.205f,h*.80f,w*.975f,h*.965f,0xe10d1718);
+            stroke(c,w*.205f,h*.80f,w*.975f,h*.965f,0x886f7b70,1f);
+            label(c,"游戏模式",w*.235f,h*.855f,u*.15f,muted,true);
+            fill(c,w*.235f,h*.875f,w*.465f,h*.945f,0xff293735);
+            stroke(c,w*.235f,h*.875f,w*.465f,h*.945f,gold,1.2f);
+            label(c,"单人世界",w*.255f,h*.918f,u*.20f,text,true);
+            label(c,"本地存档",w*.255f,h*.941f,u*.10f,muted,false);
+            button(c,"开始游戏",w*.73f,h*.865f,w*.95f,h*.95f,true,u);
+            label(c,"版本 / DEVELOPMENT BUILD",w*.025f,h*.965f,u*.085f,0xff89968f,false);
+        }
+
+        private void settings(Canvas c,float w,float h,float u) {
+            float l=w*.23f,r=w*.93f;
+            fill(c,l,h*.20f,r,h*.83f,0xe10e1819);
+            stroke(c,l,h*.20f,r,h*.83f,0xff69766d,1f);
+            label(c,"系统设置",l+u*.22f,h*.285f,u*.34f,text,true);
+            label(c,"启动器设置入口已建立；完整图形、音频和灵敏度选项需连接现有设置模块。",l+u*.22f,h*.38f,u*.15f,muted,false);
+            button(c,"返回大厅",l+u*.22f,h*.68f,l+u*1.65f,h*.77f,true,u);
         }
 
         @Override protected void onDraw(Canvas c) {
             super.onDraw(c);
-            float w=getWidth(), h=getHeight(), unit=Math.min(w/16f,h/9f);
-            background(c,w,h);
-            // top identity strip
-            text(c,"REACTOR",w*.055f,h*.105f,unit*.62f,0xfff0eee4,true);
-            text(c,"NATIVE SURVIVAL  /  ANDROID",w*.057f,h*.145f,unit*.16f,0xffa9b7ad,false);
-            line(c,w*.055f,h*.18f,w*.34f,h*.18f,0xffa77d4d,2f);
-            text(c,"隔离区外围  ·  生存行动",w*.055f,h*.84f,unit*.20f,0xffc2c9be,false);
-            text(c,"单人模式   /   本地档案",w*.055f,h*.885f,unit*.15f,0xff81918a,false);
-            if(page==0) drawLogin(c,w,h,unit);
-            else if(page==1) drawHome(c,w,h,unit);
-            else drawSettings(c,w,h,unit);
-        }
-
-        private void drawLogin(Canvas c,float w,float h,float u) {
-            float l=w*.58f, r=w*.91f;
-            text(c,"SURVIVE THE",l,h*.31f,u*.24f,0xffaebbb1,true);
-            text(c,"WASTELAND",l,h*.40f,u*.62f,0xfff0eee4,true);
-            text(c,"在失序世界中建立你的生存据点。",l,h*.47f,u*.19f,0xffb5c0b7,false);
-            panel(c,l,h*.55f,r,h*.78f,0xb9101a1b,0xff53645d);
-            text(c,"玩家档案",l+u*.22f,h*.61f,u*.20f,0xffd5b36b,true);
-            text(c,"本地访客档案 · 无需联网",l+u*.22f,h*.67f,u*.16f,0xffc4cec4,false);
-            button(c,"进入主界面",l+u*.20f,h*.71f,r-u*.20f,h*.77f,true);
-            text(c,"在线账号登录将在服务器认证接入后开放",l,h*.84f,u*.12f,0xff89968f,false);
-            text(c,"版本  /  DEVELOPMENT BUILD",w*.82f,h*.95f,u*.12f,0xff74827a,false);
-        }
-
-        private void drawHome(Canvas c,float w,float h,float u) {
-            float l=w*.58f, r=w*.91f;
-            text(c,"隔离区",l,h*.31f,u*.66f,0xfff0eee4,true);
-            text(c,"开放世界生存行动",l,h*.37f,u*.22f,0xffd3ad70,true);
-            text(c,"搜集物资 · 建造据点 · 探索未知区域",l,h*.43f,u*.17f,0xffb5c0b7,false);
-            button(c,"开始游戏",l,h*.51f,r,h*.60f,true);
-            button(c,"玩家档案",l,h*.63f,r,h*.70f,false);
-            button(c,"系统设置",l,h*.73f,r,h*.80f,false);
-            text(c,"本地单人  /  在线联机功能后续开放",l,h*.88f,u*.14f,0xff89968f,false);
-        }
-
-        private void drawSettings(Canvas c,float w,float h,float u) {
-            float l=w*.58f, r=w*.91f;
-            text(c,"系统设置",l,h*.32f,u*.55f,0xfff0eee4,true);
-            text(c,"显示与输入设置将在游戏内设置页统一管理。",l,h*.42f,u*.17f,0xffb5c0b7,false);
-            text(c,"当前启动页：横屏沉浸模式",l,h*.50f,u*.16f,0xffd3ad70,false);
-            button(c,"返回主界面",l,h*.64f,r,h*.73f,true);
+            float w=getWidth(),h=getHeight(),u=Math.min(w/16f,h/9f);
+            backdrop(c,w,h);
+            topBar(c,w,h,u);
+            navigation(c,w,h,u);
+            if(settingsOpen) settings(c,w,h,u); else lobby(c,w,h,u);
         }
 
         @Override public boolean onTouchEvent(MotionEvent e) {
             if(e.getAction()!=MotionEvent.ACTION_UP) return true;
-            float x=e.getX(), y=e.getY(), w=getWidth(), h=getHeight();
-            if(page==0) {
-                if(x>w*.56f && y>h*.68f && y<h*.82f) page=1;
-            } else if(page==1) {
-                if(x>w*.56f && y>h*.49f && y<h*.62f) { enterGame(); return true; }
-                if(x>w*.56f && y>h*.62f && y<h*.72f) page=0;
-                else if(x>w*.56f && y>h*.72f && y<h*.83f) page=2;
-            } else if(page==2) page=1;
-            invalidate(); return true;
+            float x=e.getX(),y=e.getY(),w=getWidth(),h=getHeight();
+            if(settingsOpen) {
+                settingsOpen=false;
+            } else if(y<h*.15f && x>w*.85f) {
+                settingsOpen=true;
+            } else if(x<w*.19f && y>h*.235f && y<h*.235f+h*.092f*5f) {
+                int item=(int)((y-h*.235f)/(h*.092f));
+                if(item==4) settingsOpen=true;
+            } else if(x>w*.70f && y>h*.85f) {
+                enterGame();
+                return true;
+            }
+            invalidate();
+            return true;
         }
     }
 }
