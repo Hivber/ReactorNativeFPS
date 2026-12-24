@@ -233,6 +233,7 @@ final class GameInventoryView extends FrameLayout {
     private boolean handleSlotTouch(int slot, View sourceView, MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            MainActivity.filamentInventorySlotsInto(slots);
             dragSource = slot;
             dragTarget = -1;
             dragPointerId = event.getPointerId(0);
@@ -294,7 +295,13 @@ final class GameInventoryView extends FrameLayout {
             return true;
         }
 
-        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_UP) {
+        if (action == MotionEvent.ACTION_CANCEL) {
+            clearDragState();
+            refresh();
+            return true;
+        }
+        if (action == MotionEvent.ACTION_POINTER_UP
+                && event.getPointerId(event.getActionIndex()) == dragPointerId) {
             clearDragState();
             refresh();
             return true;
