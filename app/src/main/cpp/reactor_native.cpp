@@ -20,6 +20,7 @@
 #include "building_system.h"
 #include "cheat_console.h"
 #include "inventory_items.h"
+#include "animal_ai.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,"ReactorFPS",__VA_ARGS__)
 static GLuint skyProgram=0;static GLint skyPitchLoc=-1,skyYawLoc=-1,skyAspectLoc=-1,skyFovLoc=-1,skyHdriLoc=-1,skyUseHdriLoc=-1;
 static const char* SKY_VS=R"(#version 300 es
@@ -1765,19 +1766,13 @@ static void updateAnimals(){
    AnimalEntity& a=animals[i];if(a.attackCooldown>0)--a.attackCooldown;
    const float dx=px-a.x,dz=pz-a.z,dist=sqrtf(dx*dx+dz*dz);
    const float homeDx=a.homeX-a.x,homeDz=a.homeZ-a.z,homeDist=sqrtf(homeDx*homeDx+homeDz*homeDz);
-   const bool passive=a.species<=1;
    const float territoryRadius=a.species==3?10.f:(a.species==2?14.f:12.f);
-   const bool returning=homeDist>territoryRadius;
-   // Hysteresis keeps an animal from rapidly switching between calm and alert
-   // when the player stands exactly on a perception boundary.
-   const bool wasFleeing=a.state==1;
-   const bool wasChasing=a.state==2;
-   const float fleeEnter=a.provoked?18.f:10.f;
-   const float fleeExit=a.provoked?21.f:12.f;
-   const bool flee=!returning&&passive&&(dist<(wasFleeing?fleeExit:fleeEnter));
-   const float chaseEnter=a.species==2?8.f:6.f;
-   const float chaseExit=chaseEnter+2.f;
-   const bool predatorChase=!returning&&!passive&&(dist<(wasChasing?chaseExit:chaseEnter));
+   // Perception thresholds and hysteresis live in a pure, independently testable policy.
+   const reactor::ai::AnimalAwareness awareness =
+       reactor::ai::evaluateAnimalAwareness(a.species,a.provoked,a.state,dist,homeDist);
+   const bool returning=awareness.returningToHome;
+   const bool flee=awareness.fleeing;
+   const bool predatorChase=awareness.chasing;
    float moveX=0.f,moveZ=0.f;
    if(returning){
     a.state=0;a.animationSpeed=1.0f;
