@@ -42,8 +42,10 @@ import android.media.SoundPool;
 import java.security.SecureRandom;
 
 public final class MainActivity extends Activity {
+ private enum GameState { LOBBY, LOADING, GAMEPLAY }
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
  private FilamentGameView game;private HudView hud;private GameSettingsView settingsView;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private float requestedDisplayRefreshRate;
+ private FrameLayout root;private StartMenuView startMenu;private GameState gameState=GameState.LOBBY;
  private final float[] renderedCameraState=new float[11];private final Object renderedCameraStateLock=new Object();
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -52,17 +54,39 @@ public final class MainActivity extends Activity {
   WindowManager.LayoutParams frameRateParams=getWindow().getAttributes();frameRateParams.preferredRefreshRate=0.0f;getWindow().setAttributes(frameRateParams);
   setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
-  FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
+  root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
+  startMenu=new StartMenuView(this,this::startGameplay);
+  root.addView(startMenu,new FrameLayout.LayoutParams(-1,-1));
+  setContentView(root);
+ }
+ private void startGameplay(){
+  if(gameState!=GameState.LOBBY||root==null||isFinishing())return;
+  gameState=GameState.LOADING;
+  final StartMenuView menu=startMenu;
   audioBridge=new GameRenderer(this);
   game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
   cheatOverlay=new CheatOverlayView(this);cheatOverlay.setVisibility(View.GONE);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
   performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
   settingsView=new GameSettingsView(this,game);root.addView(settingsView,new FrameLayout.LayoutParams(-1,-1));
-  loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
-  setContentView(root);
+  loading=new LoadingView(()->{
+   if(gameState==GameState.LOADING){
+    gameState=GameState.GAMEPLAY;
+    Log.i("ReactorLifecycle","Internal state transition: LOADING -> GAMEPLAY");
+   }
+  });
+  loading.setAlpha(0f);
+  root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
+  if(menu!=null)menu.animate().alpha(0f).setDuration(180L).withEndAction(()->{
+   root.removeView(menu);
+   if(startMenu==menu)startMenu=null;
+  }).start();
+  loading.animate().alpha(1f).setDuration(180L).start();
+  if(cheatOverlay!=null)cheatOverlay.onResume();
+  if(game!=null)game.onResume();
+  Log.i("ReactorLifecycle","Internal state transition: LOBBY -> LOADING");
  }
- @Override protected void onPause(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
+ @Override protected void onPause/(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
  @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
  @Override protected void onDestroy(){PerformanceMonitor.stopBackgroundSampler();if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
  private void applyPreferredDisplayRefreshRate(){
@@ -195,11 +219,12 @@ public final class MainActivity extends Activity {
  }
  private final class LoadingView extends View {
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+  private Runnable onComplete;
   private int progress=0;
   private String message="正在初始化渲染器";
   private long finishAt=0;
   private boolean firstFrameReady=false,failed=false;
-  LoadingView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
+  LoadingView(Runnable onComplete){super(MainActivity.this);this.onComplete=onComplete;setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
   void setProgress(int value,String text){
    progress=Math.max(0,Math.min(100,value));
    message=text==null||text.trim().isEmpty()?"正在初始化渲染器":text;
@@ -263,7 +288,7 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.FILL);
 
    if(progress>=100&&firstFrameReady&&!failed){
-    if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);return;}
+    if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);if(onComplete!=null){Runnable callback=onComplete;onComplete=null;callback.run();}return;}
     postInvalidateDelayed(80);
    }else if(progress>=100){
     label(c,failed?"渲染初始化异常，请检查日志":"正在等待首帧渲染",

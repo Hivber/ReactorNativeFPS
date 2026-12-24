@@ -1,7 +1,6 @@
 package com.terracore.reactor;
 
-import android.app.Activity;
-import android.content.Intent;
+import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -9,46 +8,18 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.os.Bundle;
-import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.WindowManager;
-import android.widget.FrameLayout;
-import android.widget.TextView;
 
-/**
- * Lightweight native start flow. The renderer is deliberately not created until
- * the player chooses to enter the world.
- */
-public final class StartMenuActivity extends Activity {
-    private MenuSurface surface;
-
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(Color.BLACK);
-        getWindow().setNavigationBarColor(Color.BLACK);
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
-            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        surface = new MenuSurface();
-        setContentView(surface);
-    }
-
-    private void enterGame() {
-        startActivity(new Intent(this, MainActivity.class));
-        finish();
-    }
-
-    private final class MenuSurface extends View {
+/** Lobby surface hosted by MainActivity; it never owns an Android Activity or renderer. */
+final class StartMenuView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Runnable onStartGame;
         private final int amber = Color.rgb(218, 166, 91);
         private int page = 0; // 0 login, 1 home, 2 settings
         private long startedAt = System.currentTimeMillis();
 
-        MenuSurface() { super(StartMenuActivity.this); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        StartMenuView(Context context, Runnable onStartGame) { super(context); this.onStartGame = onStartGame; setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
 
         private void text(Canvas c, String s, float x, float y, float size, int color, boolean bold) {
             p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(color);
@@ -64,9 +35,9 @@ public final class StartMenuActivity extends Activity {
 
         private void panel(Canvas c, float l, float t, float r, float b, int fill, int stroke) {
             p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(fill);
-            c.drawRoundRect(l, t, r, b, 5, 5, p);
+            c.drawRect(l, t, r, b, p);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.3f); p.setColor(stroke);
-            c.drawRoundRect(l, t, r, b, 5, 5, p); p.setStyle(Paint.Style.FILL);
+            c.drawRect(l, t, r, b, p); p.setStyle(Paint.Style.FILL);
         }
 
         private void button(Canvas c, String label, float l, float t, float r, float b, boolean primary) {
@@ -128,7 +99,7 @@ public final class StartMenuActivity extends Activity {
         private void drawLogin(Canvas c,float w,float h,float u) {
             float l=w*.58f, r=w*.91f;
             text(c,"SURVIVE THE",l,h*.31f,u*.24f,0xffaebbb1,true);
-            text(c,"WASTELAND",l,h*.40f,u*.62f,0xfff0eee4,true);
+            text(c,"FRONTIER",l,h*.40f,u*.62f,0xfff0eee4,true);
             text(c,"在失序世界中建立你的生存据点。",l,h*.47f,u*.19f,0xffb5c0b7,false);
             panel(c,l,h*.55f,r,h*.78f,0xb9101a1b,0xff53645d);
             text(c,"玩家档案",l+u*.22f,h*.61f,u*.20f,0xffd5b36b,true);
@@ -163,11 +134,10 @@ public final class StartMenuActivity extends Activity {
             if(page==0) {
                 if(x>w*.56f && y>h*.68f && y<h*.82f) page=1;
             } else if(page==1) {
-                if(x>w*.56f && y>h*.49f && y<h*.62f) { enterGame(); return true; }
+                if(x>w*.56f && y>h*.49f && y<h*.62f) { onStartGame.run(); return true; }
                 if(x>w*.56f && y>h*.62f && y<h*.72f) page=0;
                 else if(x>w*.56f && y>h*.72f && y<h*.83f) page=2;
             } else if(page==2) page=1;
             invalidate(); return true;
         }
     }
-}
