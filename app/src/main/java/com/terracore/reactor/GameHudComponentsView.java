@@ -164,7 +164,7 @@ final class GameHudComponentsView extends FrameLayout {
     void update(int[] stats,float heading,boolean building,boolean managementOpen,
                 boolean thirdPerson,boolean dead,boolean target,boolean container,
                 int targetModel,float targetHealth,float targetMax,String pickupText,
-                boolean reloading,int selectedTool) {
+                boolean reloading,int selectedTool,float stickX,float stickY,boolean stickActive) {
         if(stats==null||stats.length<14)return;
         int health=clamp(stats[3]),hunger=clamp(stats[8]),thirst=clamp(stats[9]);
         status.setText("生命  "+health+"%\n饥饿  "+hunger+"%\n口渴  "+thirst+"%");
@@ -191,6 +191,9 @@ final class GameHudComponentsView extends FrameLayout {
             durabilityText.setText(String.format(Locale.US,"耐久 %.0f / %.0f",targetHealth,targetMax));
             durability.setProgress(targetMax>0?clamp(Math.round(targetHealth*100f/targetMax)):0);
         }
+        float sx=stickActive?stickX/Math.max(1f,getWidth()):.15f;
+        float sy=stickActive?stickY/Math.max(1f,getHeight()):.77f;
+        placeNow(joystickKnob,sx-.045f,sy-.045f,sx+.045f,sy+.045f);
         interaction.setVisibility(container&&!dead?VISIBLE:GONE);
         interaction.setText(targetModel==20?"拾取":"打开");
         pickup.setText(pickupText==null?"":pickupText);
@@ -198,6 +201,12 @@ final class GameHudComponentsView extends FrameLayout {
         deathShade.setVisibility(dead?VISIBLE:GONE);
         deathTitle.setVisibility(dead?VISIBLE:GONE);
         deathSubtitle.setVisibility(dead?VISIBLE:GONE);
+    }
+
+    private void placeNow(View view,float l,float t,float r,float b){
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)view.getLayoutParams();
+        lp.width=Math.max(1,Math.round(getWidth()*(r-l)));lp.height=Math.max(1,Math.round(getHeight()*(b-t)));
+        lp.leftMargin=Math.round(getWidth()*l);lp.topMargin=Math.round(getHeight()*t);view.setLayoutParams(lp);
     }
 
     private int clamp(int v){return Math.max(0,Math.min(100,v));}
