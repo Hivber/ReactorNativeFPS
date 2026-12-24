@@ -23,6 +23,7 @@ final class GameInventoryView extends FrameLayout {
     private final TextView[] slotViews = new TextView[24];
     private final TextView selectedLabel;
     private final TextView statsLabel;
+    private final TextView useSelectedButton;
     private int selectedSlot = -1;
 
     GameInventoryView(Context context, Runnable onClose) {
@@ -122,15 +123,22 @@ final class GameInventoryView extends FrameLayout {
             slotViews[i] = cell;
             cell.setOnClickListener(v -> selectSlot(slot));
         }
+        LinearLayout selectionActions = ReactorUiKit.row(context, Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams selectionParams = new LinearLayout.LayoutParams(-1,
+                ReactorUiKit.dp(context, 34));
+        inventory.addView(selectionActions, selectionParams);
         selectedLabel = ReactorUiKit.label(context,
-                "选择物品后再次点击目标格，可移动或合并", 12,
+                "选择物品后点击目标格移动；可用物品可单独使用", 12,
                 ReactorUiKit.COLOR_MUTED, false);
-        LinearLayout.LayoutParams selectedParams = new LinearLayout.LayoutParams(-1,
-                ReactorUiKit.dp(context, 28));
-        inventory.addView(selectedLabel, selectedParams);
+        selectionActions.addView(selectedLabel, new LinearLayout.LayoutParams(0, -1, 1f));
+        useSelectedButton = ReactorUiKit.button(context, "使用", true);
+        useSelectedButton.setVisibility(GONE);
+        selectionActions.addView(useSelectedButton, new LinearLayout.LayoutParams(
+                ReactorUiKit.dp(context, 92), -1));
+        useSelectedButton.setOnClickListener(v -> useSelected());
 
         TextView footer = ReactorUiKit.label(context,
-                "快捷栏与装备栏数据仍由游戏核心管理", 11,
+                "快捷栏与装备栏数据仍由游戏核心管理；装备槽目前为信息展示", 11,
                 ReactorUiKit.COLOR_MUTED, false);
         page.addView(footer, new LinearLayout.LayoutParams(-1,
                 ReactorUiKit.dp(context, 22)));
@@ -186,6 +194,11 @@ final class GameInventoryView extends FrameLayout {
             int item = slots[selectedSlot * 2], count = slots[selectedSlot * 2 + 1];
             selectedLabel.setText(item > 0 ? InventoryItemCatalog.name(item) + " ×" + count
                     : "当前格为空");
+            useSelectedButton.setVisibility(
+                    item > 0 && InventoryItemCatalog.isUsable(item) ? VISIBLE : GONE);
+        } else {
+            selectedLabel.setText("选择物品后点击目标格移动；可用物品可单独使用");
+            useSelectedButton.setVisibility(GONE);
         }
     }
 
@@ -196,13 +209,27 @@ final class GameInventoryView extends FrameLayout {
             boolean moved = MainActivity.filamentQueueInventoryMove(selectedSlot, slot);
             toast(moved ? "物品移动请求已提交" : "物品移动请求失败");
             selectedSlot = -1;
-        } else if (item > 0 && InventoryItemCatalog.isUsable(item)) {
-            boolean used = MainActivity.filamentUseItem(item);
-            toast(used ? "已使用物品" : "当前无法使用");
-            if (used) selectedSlot = -1;
+        } else if (selectedSlot == slot) {
+            selectedSlot = -1;
         } else {
-            selectedSlot = selectedSlot == slot ? -1 : slot;
+            selectedSlot = item > 0 ? slot : -1;
         }
+        refresh();
+    }
+
+    private void useSelected() {
+        if (selectedSlot < 0) return;
+        MainActivity.filamentInventorySlotsInto(slots);
+        int item = slots[selectedSlot * 2];
+        if (item <= 0 || !InventoryItemCatalog.isUsable(item)) {
+            toast("当前物品不能直接使用");
+            selectedSlot = -1;
+            refresh();
+            return;
+        }
+        boolean used = MainActivity.filamentUseItem(item);
+        toast(used ? "已使用物品" : "当前无法使用");
+        if (used) selectedSlot = -1;
         refresh();
     }
 
