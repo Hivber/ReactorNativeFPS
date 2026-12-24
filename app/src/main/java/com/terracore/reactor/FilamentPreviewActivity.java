@@ -423,4 +423,5 @@ public final class FilamentPreviewActivity extends Activity {
             }
         }
         super.onDestroy();
-    }}
+    }
+}
