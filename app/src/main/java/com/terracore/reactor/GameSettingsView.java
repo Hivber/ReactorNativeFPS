@@ -40,9 +40,9 @@ final class GameSettingsView extends FrameLayout {
 
         TextView gear = ReactorUiKit.button(context, "⚙", false);
         FrameLayout.LayoutParams gearParams = new FrameLayout.LayoutParams(
-                ReactorUiKit.dp(context, 48), ReactorUiKit.dp(context, 30),
+                ReactorUiKit.dp(context, 42), ReactorUiKit.dp(context, 24),
                 Gravity.TOP | Gravity.RIGHT);
-        gearParams.topMargin = ReactorUiKit.dp(context, 2);
+        gearParams.topMargin = ReactorUiKit.dp(context, 0);
         gearParams.rightMargin = ReactorUiKit.dp(context, 8);
         addView(gear, gearParams);
 
