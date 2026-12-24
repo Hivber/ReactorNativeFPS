@@ -99,6 +99,12 @@ jobs:
           echo "Jolt Physics 5.7.0 source integration and MIT license verified."
           echo "No client-packaged model credits manifest is required."
 
+      - name: Verify external glTF buffer and texture references
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/validate_gltf_assets.py app/src/main/assets
+
       - name: Verify downloaded Kenney VFX assets and CC0 license
         shell: bash
         run: |
