@@ -45,7 +45,7 @@ import java.security.SecureRandom;
 
 public final class MainActivity extends Activity {
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
- private FilamentGameView game;private HudView hud;private GameInventoryView inventoryView;private GameSettingsView settingsView;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private float requestedDisplayRefreshRate;
+ private FilamentGameView game;private HudView hud;private GameHudComponentsView hudComponents;private GameInventoryView inventoryView;private GameSettingsView settingsView;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private float requestedDisplayRefreshRate;
  private final float[] renderedCameraState=new float[11];private final Object renderedCameraStateLock=new Object();
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -59,6 +59,7 @@ public final class MainActivity extends Activity {
   game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
   cheatOverlay=new CheatOverlayView(this);cheatOverlay.setVisibility(View.GONE);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
+  hudComponents=new GameHudComponentsView(this);root.addView(hudComponents,new FrameLayout.LayoutParams(-1,-1));
   inventoryView=new GameInventoryView(this,()->{if(hud!=null){hud.inventoryOpen=false;hud.invalidate();}});root.addView(inventoryView,new FrameLayout.LayoutParams(-1,-1));
   performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
   settingsView=new GameSettingsView(this,game);root.addView(settingsView,new FrameLayout.LayoutParams(-1,-1));
@@ -101,6 +102,19 @@ public final class MainActivity extends Activity {
   }catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to restore building state",error);}
  }
  void pollAudio(long audioState){int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;long now=System.nanoTime();if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB&&(lastHudRefreshNanos==0L||now-lastHudRefreshNanos>=100_000_000L)){lastHudRefreshNanos=now;hud.refreshIfChanged(shotEvent);}}
+ void refreshHudComponents(){
+  if(hudComponents==null||hud==null)return;
+  int[] stats=new int[14];
+  synchronized(hud.currentHudStats){System.arraycopy(hud.currentHudStats,0,stats,0,Math.min(stats.length,hud.currentHudStats.length));}
+  float heading=hud.compassSmoothedHeading;
+  int model=Math.round(hud.targetPropState[0]);
+  boolean target=hud.hasTargetProp;
+  boolean container=hud.isContainerTarget();
+  String toast=System.currentTimeMillis()<hud.pickupToastUntilMs?hud.pickupToastText:"";
+  hudComponents.update(stats,heading,hud.buildingMode,hud.managementOpen,hud.thirdPersonMode,
+   hud.isPlayerDead(),target,container,model,hud.targetPropState[9],hud.targetPropState[10],
+   toast,stats[4]>0,stats[13]);
+ }
  void setInventoryVisible(boolean visible){if(inventoryView!=null)inventoryView.showInventory(visible);}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
@@ -307,8 +321,8 @@ public final class MainActivity extends Activity {
   private static final class CombatText{float x,y;int damage;long born;boolean kill;CombatText(float x,float y,int damage,long born,boolean kill){this.x=x;this.y=y;this.damage=damage;this.born=born;this.kill=kill;}}
   HudView(){super(MainActivity.this);initNativeCheatFontAtlas();muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
   private void initNativeCheatFontAtlas(){Bitmap atlas=Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(atlas);Paint font=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);font.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));font.setTextSize(31f);font.setColor(0xffffd27a);canvas.drawText("单机调试控制台",8,43,font);String[] labels={"关闭建造限制","无敌模式","停止饥饿与口渴","无限弹药","无后坐力","无散布","伤害倍率 ×5","快速射击","移动速度增强","跳跃高度增强","火箭弹模式"};font.setTextSize(27f);font.setColor(0xffe8eee8);for(int i=0;i<labels.length;i++)canvas.drawText(labels[i],8,64+i*40+30,font);font.setTextSize(27f);font.setColor(0xff79c99a);canvas.drawText("开启",560,40,font);font.setColor(0xffc0c9c1);canvas.drawText("关闭",560,104,font);font.setColor(0xffe8eee8);canvas.drawText("刷出物品",560,168,font);font.setColor(0xffffd27a);canvas.drawText("模型物品刷出",8,543,font);String[] spawnNames={"油桶","弹药箱","宝箱","苹果","鸡","郊狼","鸽子","北极熊","AK-47"};font.setTextSize(27f);font.setColor(0xffe8eee8);for(int i=0;i<spawnNames.length;i++)canvas.drawText(spawnNames[i],8,560+i*40+30,font);canvas.drawText("返回",700,168,font);MainActivity.filamentSetCheatConsoleFontAtlas(atlas);atlas.recycle();}
-  void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18||model==20||model==21||model==22)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
-  void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){if(lastObservedPickupEvent>=0){pickupToastText="物资已收入背包";pickupToastUntilMs=System.currentTimeMillis()+1800;}lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
+  void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18||model==20||model==21||model==22)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed){postInvalidate();refreshHudComponents();}}
+  void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){if(lastObservedPickupEvent>=0){pickupToastText="物资已收入背包";pickupToastUntilMs=System.currentTimeMillis()+1800;}lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();refreshHudComponents();}}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private boolean isPlayerDead(){
@@ -368,88 +382,14 @@ public final class MainActivity extends Activity {
    icon(c,x,y,r*.78f,type);p.setStyle(Paint.Style.FILL);p.setShader(null);
   }
   @Override protected void onDraw(Canvas c){
-   super.onDraw(c);float w=getWidth(),h=getHeight(),r=radius();consumeCombatEvents(w,h);
-   int magazine,reserve,kills,health,stone,iron,coal,hunger,thirst,food,water,wood,selectedTool;boolean reloading;
-   synchronized(currentHudStats){magazine=currentHudStats[0];reserve=currentHudStats[1];kills=currentHudStats[2];health=currentHudStats[3];reloading=currentHudStats[4]>0;stone=currentHudStats[5];iron=currentHudStats[6];coal=currentHudStats[7];hunger=currentHudStats[8];thirst=currentHudStats[9];food=currentHudStats[10];water=currentHudStats[11];wood=currentHudStats[12];selectedTool=currentHudStats[13];}
-   p.setShader(null);p.setStyle(Paint.Style.FILL);
-   // Compact survival panel: translucent glass-like plate, quiet labels and readable bars.
-   p.setColor(0x70202a30);c.drawRoundRect(w*.022f,h*.025f,w*.245f,h*.205f,h*.014f,h*.014f,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,h*.0016f));p.setColor(0x668f9da3);c.drawRoundRect(w*.022f,h*.025f,w*.245f,h*.205f,h*.014f,h*.014f,p);
-   final float statusL=w*.038f,statusR=w*.228f;
-   final float rowY[]={h*.071f,h*.126f,h*.181f};
-   final int vals[]={health,hunger,thirst};final String labels[]={"生命","饥饿","口渴"};
-   final int fills[]={0xff80cba0,0xffd9b36a,0xff78bed3};
-   for(int i=0;i<3;i++){
-    float value=Math.max(0,Math.min(100,vals[i]));
-    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(h*.017f);p.setColor(0xffe8eef0);c.drawText(labels[i],statusL,rowY[i],p);
-    p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(i==0&&value<=25?0xffff786b:0xffe8eef0);c.drawText(String.format(java.util.Locale.US,"%d%%",Math.round(value)),statusR,rowY[i],p);
-    float by=rowY[i]+h*.012f,bh=Math.max(3f,h*.006f);p.setColor(0x663c484e);c.drawRoundRect(statusL,by,statusR,by+bh,bh,bh,p);
-    p.setColor(i==0&&value<=25?0xffe76e62:fills[i]);if(value>0)c.drawRoundRect(statusL,by,statusL+(statusR-statusL)*value/100f,by+bh,bh,bh,p);
-   }
-   // Compass remains camera-driven and centered along the top edge.
-   drawCompass(c,w,h);
-   // Top utility controls use the same restrained capsule treatment.
-   hudPill(c,w*.405f,h*.095f,w*.535f,h*.165f,buildingMode?0xffe2b76d:0xffe7edf0,buildingMode?"退出建造":"建造");
-   hudPill(c,w*.555f,h*.095f,w*.695f,h*.165f,managementOpen?0xffe2b76d:0xffe7edf0,managementOpen?"关闭管理":"单机管理");
-   hudPill(c,w*.815f,h*.075f,w*.985f,h*.165f,0xffe7edf0,thirdPersonMode?"第三人称":"第一人称");
-   if(buildingMode){
-    hudPill(c,w*.35f,h*.185f,w*.47f,h*.255f,selectedBuildType==0?0xffffd27a:0xffe7edf0,"石地基");
-    hudPill(c,w*.48f,h*.185f,w*.60f,h*.255f,selectedBuildType==1?0xffffd27a:0xffe7edf0,"石墙");
-    hudPill(c,w*.61f,h*.185f,w*.72f,h*.255f,0xffe7edf0,"旋转");
-    if(selectedBuildType>=0){hudPill(c,w*.405f,h*.265f,w*.50f,h*.325f,0xffffd27a,"确认放置");hudPill(c,w*.505f,h*.265f,w*.60f,h*.325f,0xffe7edf0,"取消选择");}
-   }
-   // Left movement stick and independent left fire control.
-   p.setStyle(Paint.Style.FILL);p.setColor(0x30000000);c.drawCircle(w*.15f,h*.77f,r*2.12f,p);
-   p.setColor(0x75202b33);c.drawCircle(w*.15f,h*.77f,r*1.96f,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.3f,r*.045f));p.setColor(0x88e0e8ec);c.drawCircle(w*.15f,h*.77f,r*1.96f,p);
-   p.setStyle(Paint.Style.FILL);p.setColor(0x665b747d);float sx=stickPointer>=0?stickX:w*.15f,sy=stickPointer>=0?stickY:h*.77f;c.drawCircle(sx,sy,r*.80f,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,r*.035f));p.setColor(0x667d929a);c.drawCircle(sx,sy,r*.80f,p);p.setStyle(Paint.Style.FILL);
-   button(c,w*.085f,h*.56f,r*.78f,1,false);
-   // Right combat cluster: fire, aim, jump, crouch, prone, reload and interaction.
-   button(c,w*.90f,h*.70f,r*1.30f,1,true);
-   button(c,w*.78f,h*.69f,r,2,false);
-   button(c,w*.91f,h*.855f,r*.98f,3,false);
-   button(c,w*.81f,h*.90f,r*.94f,4,false);
-   button(c,w*.70f,h*.90f,r*.94f,5,false);
-   button(c,w*.52f,h*.77f,r*.88f,8,false);
-   button(c,w*.29f,h*.075f,r*.62f,9,false);
-   // Weapon/equipment strip: centered, compact and highlighted with the signature amber selection.
-   String[] weaponSlots={"AK-47","石镐","石斧"};int[] slotTools={2,0,1};
-   for(int slot=0;slot<3;slot++){
-    float cx=w*(.40f+slot*.10f),left=cx-w*.045f,top=h*.875f,right=cx+w*.045f,bottom=h*.985f;
-    boolean selected=selectedTool==slotTools[slot];
-    p.setStyle(Paint.Style.FILL);p.setColor(selected?0x9b75552b:0x70202a30);c.drawRoundRect(left,top,right,bottom,h*.010f,h*.010f,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,h*.0018f));p.setColor(selected?0xffe5bd70:0x7795a2a7);c.drawRoundRect(left,top,right,bottom,h*.010f,h*.010f,p);
-    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(Math.max(10,h*.021f));p.setColor(0xfff0f3f3);c.drawText(weaponSlots[slot],cx,top+h*.039f,p);
-    if(slot==0){p.setTextSize(Math.max(9,h*.018f));p.setColor(magazine<=5?0xffff8277:0xffe3c27d);c.drawText(magazine+" / "+reserve,cx,top+h*.077f,p);if(reloading){p.setTextSize(h*.012f);p.setColor(0xffffd27a);c.drawText("换弹中",cx,bottom-h*.006f,p);}}
-   }
-   // Contextual selected tool label stays close to the equipment strip, not floating on the screen edge.
-   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.018f);p.setColor(0xffe8eef0);
-   c.drawText(selectedTool==2?"自动步枪":selectedTool==1?"石斧":"石镐",w*.72f,h*.855f,p);
-   if(selectedTool==2&&magazine==0&&!reloading){p.setTextSize(h*.014f);p.setColor(0xffff786b);c.drawText("弹匣为空",w*.72f,h*.875f,p);}
-   // Minimal center reticle and interaction feedback.
-   long reticleNow=System.currentTimeMillis();float shotPulse=reticleNow<flashUntilMs?1f-(flashUntilMs-reticleNow)/105f:0f;float reticleGap=h*(.004f+shotPulse*.004f),reticleArm=h*(.012f+shotPulse*.004f);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,h*.0018f));p.setColor(reticleNow<hitMarkerUntilMs?0xffffe8b0:reticleNow<flashUntilMs?0xffffd27a:0x99e7eef0);
-   c.drawLine(w*.5f-reticleArm,h*.5f,w*.5f-reticleGap,h*.5f,p);c.drawLine(w*.5f+reticleGap,h*.5f,w*.5f+reticleArm,h*.5f,p);c.drawLine(w*.5f,h*.5f-reticleArm,w*.5f,h*.5f-reticleGap,p);c.drawLine(w*.5f,h*.5f+reticleGap,w*.5f,h*.5f+reticleArm,p);
-   if(hasTargetProp&&(Math.round(targetPropState[0])==21||Math.round(targetPropState[0])==22)&&!inventoryOpen){
-    float ratio=Math.max(0f,Math.min(1f,targetPropState[9]/Math.max(1f,targetPropState[10]))),bw=w*.105f,bh=Math.max(4f,h*.008f),cx=w*.5f,by=h*.5f+h*.062f;
-    if(Math.round(targetPropState[0])==22){p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.017f);p.setColor(0xffe7d2a8);c.drawText(String.format(java.util.Locale.US,"耐久 %.0f / %.0f",targetPropState[9],targetPropState[10]),cx,by-h*.010f,p);}
-    p.setStyle(Paint.Style.FILL);p.setColor(0x99070b0d);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);p.setColor(Math.round(targetPropState[0])==22?0xffd6ad62:0xffd95f52);if(ratio>0)c.drawRoundRect(cx-bw*.5f,by,cx-bw*.5f+bw*ratio,by+bh,bh,bh,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(0x99e5e9e4);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);
-   }
-   if(isContainerTarget()&&!inventoryOpen)drawOpenButton(c,w,h);
-   if(System.currentTimeMillis()<pickupToastUntilMs){p.setStyle(Paint.Style.FILL);p.setColor(0x99202a30);c.drawRoundRect(w*.40f,h*.79f,w*.60f,h*.84f,h*.012f,h*.012f,p);p.setColor(0xffe8eef0);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);c.drawText(pickupToastText,w*.5f,h*.823f,p);}
-   drawMuzzleFlash(c,w,h);drawCombatFeedback(c,w,h);
-   // Inventory is rendered by GameInventoryView using native reusable components.
-   if(isPlayerDead()){
-    p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0xb9000000);c.drawRect(0,0,w,h,p);
-    float panelW=w*.72f,panelH=h*.34f,left=(w-panelW)*.5f,top=(h-panelH)*.5f;
-    p.setColor(0xe20d1416);c.drawRoundRect(left,top,left+panelW,top+panelH,h*.018f,h*.018f,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,h*.0025f));p.setColor(0xffa85b52);c.drawRoundRect(left,top,left+panelW,top+panelH,h*.018f,h*.018f,p);
-    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.060f);p.setColor(0xfff0e8e2);c.drawText("你已死亡",w*.5f,top+panelH*.43f,p);
-    p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(h*.023f);p.setColor(0xffc0aaa4);c.drawText("生命值已归零，本次生存结束",w*.5f,top+panelH*.66f,p);
-   }
-   postInvalidateOnAnimation();
+   super.onDraw(c);
+   float w=getWidth(),h=getHeight();
+   // Canvas is retained only for transient high-frequency combat feedback.
+   // All persistent HUD controls, status panels, inventory and navigation are
+   // rendered by GameHudComponentsView / GameInventoryView.
+   consumeCombatEvents(w,h);
+   drawMuzzleFlash(c,w,h);
+   drawCombatFeedback(c,w,h);
   }
   private void hudPill(Canvas c,float l,float t,float r,float b,int color,String label){
    float viewHeight=getHeight();float radius=Math.min(b-t,viewHeight*.018f);
