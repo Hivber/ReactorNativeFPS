@@ -37,8 +37,8 @@ import java.util.Locale;
  */
 public final class FilamentPreviewActivity extends Activity {
     private static final String TAG = "FilamentPreview";
-    private static final String[] MODEL_IDS = {"m1911", "barrel"};
-    private static final String[] MODEL_FILES = {"m1911.glb", "barrel.glb"};
+    private static final String[] MODEL_IDS = {"tactical_operator", "m1911", "barrel"};
+    private static final String[] MODEL_FILES = {"tactical_operator.glb", "m1911.glb", "barrel.glb"};
     private static final int REQUEST_IMPORT_MODEL = 4107;
     private static final int REQUEST_IMPORT_VRMA = 4108;
     private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
@@ -102,14 +102,19 @@ public final class FilamentPreviewActivity extends Activity {
         panel.setPadding(12, 8, 12, 8);
         panel.setBackgroundColor(0xCC10191D);
 
+        Button operator = new Button(this);
+        operator.setText("战术行动员");
+        operator.setOnClickListener(v -> loadModel(0));
+        panel.addView(operator);
+
         Button pistol = new Button(this);
         pistol.setText("M1911");
-        pistol.setOnClickListener(v -> loadModel(0));
+        pistol.setOnClickListener(v -> loadModel(1));
         panel.addView(pistol);
 
         Button barrel = new Button(this);
         barrel.setText("油桶");
-        barrel.setOnClickListener(v -> loadModel(1));
+        barrel.setOnClickListener(v -> loadModel(2));
         panel.addView(barrel);
 
         Button importModel = new Button(this);
