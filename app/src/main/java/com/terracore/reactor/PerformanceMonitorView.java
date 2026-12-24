@@ -50,7 +50,7 @@ final class PerformanceMonitorView extends FrameLayout {
                 ReactorUiKit.dp(context, 18), ReactorUiKit.dp(context, 14));
         panel.setVisibility(GONE);
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                ReactorUiKit.dp(context, 560), ReactorUiKit.dp(context, 390), Gravity.CENTER);
+                ReactorUiKit.dp(context, 560), ReactorUiKit.dp(context, 330), Gravity.CENTER);
         addView(panel, panelParams);
 
         LinearLayout header = ReactorUiKit.row(context, Gravity.CENTER_VERTICAL);
