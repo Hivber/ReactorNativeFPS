@@ -13,10 +13,10 @@ Branch: `ui/pubg-mobile-inspired-overhaul`
 
 - Lobby: `StartMenuActivity` uses native components and embeds `LobbySceneView`, a Filament stage loading the repository's `tactical_operator.glb`.
 - Character page: shows the live lobby model and links to the Filament model inspector. The inspector includes the operator, M1911, and barrel models.
-- Warehouse and crafting navigation: routes into the running game and opens the actual inventory/crafting panel backed by native simulation APIs. These are entry points, not separate persistent storage or crafting workbenches.
+- Warehouse and crafting navigation: routes into the running game and opens the actual inventory. Crafting requests are exposed in the inventory action row; there is no separate crafting workbench screen yet.
 - Shared UI primitives: `ui/ReactorUiKit.java`.
 - Gameplay HUD: `GameHudComponentsView` renders status, compass, control affordances, weapon strip, building controls, contextual interaction, and death state.
-- Inventory: `GameInventoryView` renders equipment labels, 24 inventory slots, catalog vector icons, use/move/split, and crafting actions using existing simulation APIs.
+- Inventory: `GameInventoryView` renders 24 inventory slots, catalog icons, selection, explicit item use, move/split, and crafting actions using existing simulation APIs. Selecting a consumable no longer immediately consumes it; use is a separate action.
 - Container interaction: opening a targeted container invokes the existing native loot transfer and opens the inventory view so collected items can be inspected. There is not yet a separate two-column container/player loot interface.
 - Graphics settings: `GameSettingsView` uses native components and retains SharedPreferences plus Filament settings application. The lobby settings route opens this live panel.
 - Loading: `MainActivity.LoadingView` uses native labels and ProgressBar; progress still comes from renderer callbacks.
@@ -26,8 +26,8 @@ Branch: `ui/pubg-mobile-inspired-overhaul`
 ## Remaining verification and polish
 
 1. Verify the 3D lobby composition, operator scale, lighting, shadow quality, and animation on a real Android device. The scene plays the first embedded animation when the GLB contains one; no animation clip is assumed.
-2. Build a dedicated persistent character equipment/loadout system; the current character page is a model presentation page.
-3. Decide whether a separate container/player two-column loot panel is needed beyond the current native loot-transfer-to-inventory flow.
+2. Implement a real character equipment/loadout data model and equip/unequip commands; the current character page is model presentation only and the equipment labels in inventory are not interactive slots.
+3. Implement a native container/player two-column loot interface. The current native interaction transfers available loot directly into the player inventory and has no separate container inventory state exposed to Java.
 4. Review building-mode panel layout, landscape safe areas, multi-touch input routing, and accessibility on device.
 5. Complete Android CI and device-level regression tests before treating this branch as release-ready.
 
