@@ -2,185 +2,220 @@ package com.terracore.reactor;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Typeface;
-import android.view.MotionEvent;
+import android.graphics.Color;
+import android.graphics.Gravity;
+import android.graphics.drawable.GradientDrawable;
 import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
-/** Lightweight in-game settings overlay. The overlay stays idle when closed. */
-final class GameSettingsView extends View {
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+import com.terracore.reactor.ui.ReactorUiKit;
+
+/** Component-based in-game graphics settings overlay. */
+final class GameSettingsView extends FrameLayout {
     private final FilamentGameView game;
     private final SharedPreferences preferences;
-    private boolean open;
+    private final LinearLayout panel;
+    private final TextView[] presetButtons = new TextView[4];
+    private final TextView[] effectButtons = new TextView[4];
+    private final TextView[] fpsButtons = new TextView[4];
     private int qualityPreset;
     private boolean shadows, ambientOcclusion, bloom, fxaa;
     private int targetFps;
-    private float downX, downY;
 
     GameSettingsView(Context context, FilamentGameView game) {
         super(context);
         this.game = game;
-        preferences = context.getSharedPreferences("reactor_graphics_settings", Context.MODE_PRIVATE);
+        preferences = context.getSharedPreferences(
+                "reactor_graphics_settings", Context.MODE_PRIVATE);
         qualityPreset = preferences.getInt("quality_preset", 3);
         shadows = preferences.getBoolean("shadows", true);
         ambientOcclusion = preferences.getBoolean("ambient_occlusion", true);
         bloom = preferences.getBoolean("bloom", true);
         fxaa = preferences.getBoolean("fxaa", true);
         targetFps = preferences.getInt("target_fps", 0);
+        setClipChildren(false);
+        setClipToPadding(false);
+
+        TextView gear = ReactorUiKit.button(context, "设置", false);
+        FrameLayout.LayoutParams gearParams = new FrameLayout.LayoutParams(
+                ReactorUiKit.dp(context, 84), ReactorUiKit.dp(context, 42),
+                Gravity.TOP | Gravity.RIGHT);
+        gearParams.topMargin = ReactorUiKit.dp(context, 12);
+        gearParams.rightMargin = ReactorUiKit.dp(context, 16);
+        addView(gear, gearParams);
+
+        View dim = new View(context);
+        dim.setBackgroundColor(0xa9000000);
+        dim.setVisibility(GONE);
+        addView(dim, new FrameLayout.LayoutParams(-1, -1));
+
+        panel = ReactorUiKit.column(context);
+        panel.setBackground(background(0xf00d1516, 0xff8b9b91));
+        panel.setPadding(ReactorUiKit.dp(context, 22), ReactorUiKit.dp(context, 16),
+                ReactorUiKit.dp(context, 22), ReactorUiKit.dp(context, 16));
+        panel.setVisibility(GONE);
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
+                ReactorUiKit.dp(context, 620), LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        addView(panel, panelParams);
+        buildPanel(context);
+        gear.setOnClickListener(v -> setOpen(panel.getVisibility() != VISIBLE, dim));
+        dim.setOnClickListener(v -> setOpen(false, dim));
         apply();
-        setClickable(true);
+    }
+
+    private GradientDrawable background(int fill, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(0f);
+        d.setStroke(ReactorUiKit.dp(getContext(), 1), stroke);
+        return d;
+    }
+
+    private void setOpen(boolean open, View dim) {
+        dim.setVisibility(open ? VISIBLE : GONE);
+        panel.setVisibility(open ? VISIBLE : GONE);
+        if (open) panel.bringToFront();
+        invalidate();
+    }
+
+    private TextView section(String value) {
+        TextView label = ReactorUiKit.label(getContext(), value, 14,
+                ReactorUiKit.COLOR_ACCENT, true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(getContext(), 28));
+        lp.topMargin = ReactorUiKit.dp(getContext(), 8);
+        panel.addView(label, lp);
+        return label;
+    }
+
+    private LinearLayout buttonRow() {
+        LinearLayout row = ReactorUiKit.row(getContext(), Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(getContext(), 42));
+        lp.topMargin = ReactorUiKit.dp(getContext(), 4);
+        panel.addView(row, lp);
+        return row;
+    }
+
+    private TextView addChoice(LinearLayout row, String title, Runnable action) {
+        TextView button = ReactorUiKit.button(getContext(), title, false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                LayoutParams.MATCH_PARENT, 1f);
+        lp.rightMargin = ReactorUiKit.dp(getContext(), 6);
+        row.addView(button, lp);
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
+
+    private void buildPanel(Context context) {
+        LinearLayout header = ReactorUiKit.row(context, Gravity.CENTER_VERTICAL);
+        panel.addView(header, new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(context, 38)));
+        TextView title = ReactorUiKit.label(context, "图形设置", 22,
+                ReactorUiKit.COLOR_TEXT, true);
+        header.addView(title, new LinearLayout.LayoutParams(0,
+                LayoutParams.MATCH_PARENT, 1f));
+        TextView close = ReactorUiKit.button(context, "关闭 ×", false);
+        header.addView(close, new LinearLayout.LayoutParams(
+                ReactorUiKit.dp(context, 92), LayoutParams.MATCH_PARENT));
+        close.setOnClickListener(v -> setOpen(false, findDim()));
+
+        section("画质预设");
+        LinearLayout presets = buttonRow();
+        String[] presetNames = {"流畅", "均衡", "高清", "极致"};
+        for (int i = 0; i < presetNames.length; i++) {
+            final int index = i;
+            presetButtons[i] = addChoice(presets, presetNames[i], () -> {
+                qualityPreset = index;
+                shadows = index >= 1;
+                ambientOcclusion = index >= 2;
+                bloom = index >= 3;
+                fxaa = index >= 1;
+                apply();
+            });
+        }
+
+        section("画面效果");
+        String[] names = {"动态阴影", "环境光遮蔽", "泛光效果", "抗锯齿"};
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            LinearLayout row = buttonRow();
+            TextView label = ReactorUiKit.label(context, names[i], 14,
+                    ReactorUiKit.COLOR_TEXT, false);
+            row.addView(label, new LinearLayout.LayoutParams(0,
+                    LayoutParams.MATCH_PARENT, 1f));
+            effectButtons[i] = addChoice(row, "开启", () -> {
+                if (index == 0) shadows = !shadows;
+                else if (index == 1) ambientOcclusion = !ambientOcclusion;
+                else if (index == 2) bloom = !bloom;
+                else fxaa = !fxaa;
+                qualityPreset = -1;
+                apply();
+            });
+        }
+
+        section("帧率上限");
+        LinearLayout fps = buttonRow();
+        String[] rates = {"跟随屏幕", "60 FPS", "90 FPS", "120 FPS"};
+        int[] values = {0, 60, 90, 120};
+        for (int i = 0; i < rates.length; i++) {
+            final int value = values[i];
+            fpsButtons[i] = addChoice(fps, rates[i], () -> {
+                targetFps = value;
+                apply();
+            });
+        }
+
+        TextView note = ReactorUiKit.label(context,
+                "渲染分辨率固定为 100% · 设置自动保存", 11,
+                ReactorUiKit.COLOR_MUTED, false);
+        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(context, 26));
+        noteParams.topMargin = ReactorUiKit.dp(context, 8);
+        panel.addView(note, noteParams);
+    }
+
+    private View findDim() {
+        return getChildAt(1);
     }
 
     private void apply() {
         preferences.edit().putInt("quality_preset", qualityPreset)
-                .putBoolean("shadows", shadows).putBoolean("ambient_occlusion", ambientOcclusion)
+                .putBoolean("shadows", shadows)
+                .putBoolean("ambient_occlusion", ambientOcclusion)
                 .putBoolean("bloom", bloom).putBoolean("fxaa", fxaa)
                 .putInt("target_fps", targetFps).apply();
         game.applyGraphicsSettings(shadows, ambientOcclusion, bloom, fxaa, targetFps);
+        updateChoices();
     }
 
-    private void text(Canvas canvas, String value, float x, float y, float size, int color, boolean bold) {
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(color);
-        paint.setTextSize(size);
-        paint.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
-        paint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(value, x, y, paint);
-    }
-
-    private void rect(Canvas canvas, float l, float t, float r, float b, int color, boolean stroke) {
-        paint.setStyle(stroke ? Paint.Style.STROKE : Paint.Style.FILL);
-        paint.setStrokeWidth(Math.max(1.5f, getHeight() * 0.0022f));
-        paint.setColor(color);
-        canvas.drawRect(l, t, r, b, paint);
-        paint.setStyle(Paint.Style.FILL);
-    }
-
-    private void button(Canvas canvas, float l, float t, float r, float b, String label, boolean selected) {
-        rect(canvas, l, t, r, b, selected ? 0xff66502e : 0xff202c2a, false);
-        rect(canvas, l, t, r, b, selected ? 0xffe2b66c : 0xff64756d, true);
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        paint.setTextSize(getHeight() * 0.021f);
-        paint.setColor(selected ? 0xffffd58d : 0xffdce5df);
-        canvas.drawText(label, (l + r) * 0.5f, (t + b) * 0.5f + getHeight() * 0.007f, paint);
-        paint.setTextAlign(Paint.Align.LEFT);
-    }
-
-    @Override protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);
-        float w = getWidth(), h = getHeight();
-        float gx = w * 0.965f, gy = h * 0.052f, gr = Math.min(w, h) * 0.030f;
-        rect(canvas, gx - gr * 1.25f, gy - gr * 1.25f, gx + gr * 1.25f,
-                gy + gr * 1.25f, 0x99202a30, false);
-        rect(canvas, gx - gr * 1.25f, gy - gr * 1.25f, gx + gr * 1.25f,
-                gy + gr * 1.25f, 0x99a8b6ad, true);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(2.2f, gr * 0.15f));
-        paint.setColor(0xffe7ece8);
-        for (int i = 0; i < 8; i++) {
-            double a = Math.PI * i / 4.0;
-            float x1 = gx + (float) Math.cos(a) * gr * 0.55f;
-            float y1 = gy + (float) Math.sin(a) * gr * 0.55f;
-            float x2 = gx + (float) Math.cos(a) * gr * 0.92f;
-            float y2 = gy + (float) Math.sin(a) * gr * 0.92f;
-            canvas.drawLine(x1, y1, x2, y2, paint);
-        }
-        canvas.drawCircle(gx, gy, gr * 0.43f, paint);
-        paint.setStyle(Paint.Style.FILL);
-        if (!open) return;
-
-        rect(canvas, 0, 0, w, h, 0xa9000000, false);
-        float l = w * 0.205f, t = h * 0.105f, r = w * 0.795f, b = h * 0.895f;
-        rect(canvas, l, t, r, b, 0xf00d1516, false);
-        rect(canvas, l, t, r, b, 0xff8b9b91, true);
-        rect(canvas, l, t, r, t + h * 0.105f, 0xff202c29, false);
-        text(canvas, "游戏设置", l + w * 0.025f, t + h * 0.070f, h * 0.040f, 0xfff0f2ed, true);
-        button(canvas, r - w * 0.105f, t + h * 0.025f, r - w * 0.020f,
-                t + h * 0.090f, "关闭  ×", false);
-
-        text(canvas, "画质预设", l + w * 0.030f, t + h * 0.165f, h * 0.025f, 0xffc5d0c8, true);
-        String[] presets = {"流畅", "均衡", "高清", "极致"};
-        float gap = w * 0.012f, left = l + w * 0.030f, width = (r - l - w * 0.060f - gap * 3) / 4f;
-        for (int i = 0; i < presets.length; i++) {
-            float x = left + i * (width + gap);
-            button(canvas, x, t + h * 0.190f, x + width, t + h * 0.285f, presets[i], qualityPreset == i);
-        }
-
-        text(canvas, "画面效果", l + w * 0.030f, t + h * 0.350f, h * 0.025f, 0xffc5d0c8, true);
-        String[] names = {"动态阴影", "环境光遮蔽", "泛光效果", "抗锯齿"};
-        boolean[] enabled = {shadows, ambientOcclusion, bloom, fxaa};
-        for (int i = 0; i < names.length; i++) {
-            float y = t + h * (0.390f + i * 0.095f);
-            text(canvas, names[i], l + w * 0.035f, y + h * 0.038f, h * 0.024f, 0xffe1e8e2, false);
-            button(canvas, r - w * 0.145f, y, r - w * 0.035f, y + h * 0.065f,
-                    enabled[i] ? "开启" : "关闭", enabled[i]);
-        }
-
-        text(canvas, "帧率上限", l + w * 0.030f, t + h * 0.690f, h * 0.024f, 0xffc5d0c8, true);
-        String[] rates = {"跟随屏幕", "60", "90", "120"};
-        int[] values = {0, 60, 90, 120};
-        for (int i = 0; i < rates.length; i++) {
-            float x = l + w * (0.030f + i * 0.135f);
-            button(canvas, x, t + h * 0.720f, x + w * 0.120f, t + h * 0.795f,
-                    rates[i], targetFps == values[i]);
-        }
-        text(canvas, "渲染分辨率固定为 100%    设置自动保存", l + w * 0.360f,
-                b - h * 0.035f, h * 0.017f, 0xff8e9d94, false);
-    }
-
-    private boolean inside(float x, float y, float l, float t, float r, float b) {
-        return x >= l && x <= r && y >= t && y <= b;
-    }
-
-    @Override public boolean onTouchEvent(MotionEvent event) {
-        float w = getWidth(), h = getHeight();
-        float gx = w * 0.965f, gy = h * 0.052f, gr = Math.min(w, h) * 0.040f;
-        int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) {
-            downX = event.getX(); downY = event.getY();
-            if (open || inside(downX, downY, gx - gr, gy - gr, gx + gr, gy + gr)) return true;
-            return false;
-        }
-        if (action != MotionEvent.ACTION_UP) return open;
-        float x = event.getX(), y = event.getY();
-        if (!open) {
-            if (inside(x, y, gx - gr, gy - gr, gx + gr, gy + gr)) {
-                open = true; invalidate(); return true;
+    private void updateChoices() {
+        for (int i = 0; i < presetButtons.length; i++) {
+            if (presetButtons[i] != null) {
+                presetButtons[i].setBackground(background(
+                        qualityPreset == i ? 0xff66502e : 0xff202c2a,
+                        qualityPreset == i ? 0xffe2b66c : 0xff64756d));
             }
-            return false;
         }
-        float l = w * 0.205f, t = h * 0.105f, r = w * 0.795f;
-        if (inside(x, y, r - w * 0.115f, t + h * 0.015f, r, t + h * 0.100f)
-                || !inside(x, y, l, t, r, h * 0.895f)) {
-            open = false; invalidate(); return true;
+        boolean[] enabled = {shadows, ambientOcclusion, bloom, fxaa};
+        for (int i = 0; i < effectButtons.length; i++) {
+            if (effectButtons[i] != null) {
+                effectButtons[i].setText(enabled[i] ? "开启" : "关闭");
+                effectButtons[i].setBackground(background(
+                        enabled[i] ? 0xff66502e : 0xff202c2a,
+                        enabled[i] ? 0xffe2b66c : 0xff64756d));
+            }
         }
-        if (inside(x, y, l + w * 0.020f, t + h * 0.175f, r - w * 0.020f, t + h * 0.300f)) {
-            float start = l + w * 0.030f, gap = w * 0.012f;
-            float width = (r - l - w * 0.060f - gap * 3) / 4f;
-            int index = Math.max(0, Math.min(3, (int) ((x - start) / (width + gap))));
-            qualityPreset = index;
-            shadows = index >= 1;
-            ambientOcclusion = index >= 2;
-            bloom = index >= 3;
-            fxaa = index >= 1;
-        } else if (inside(x, y, l + w * 0.020f, t + h * 0.375f, r - w * 0.020f, t + h * 0.770f)) {
-            int index = Math.max(0, Math.min(3, (int) ((y - (t + h * 0.390f)) / (h * 0.095f))));
-            if (index == 0) shadows = !shadows;
-            else if (index == 1) ambientOcclusion = !ambientOcclusion;
-            else if (index == 2) bloom = !bloom;
-            else fxaa = !fxaa;
-            qualityPreset = -1;
-        } else if (inside(x, y, l + w * 0.020f, t + h * 0.700f, r - w * 0.020f, t + h * 0.805f)) {
-            int index = Math.max(0, Math.min(3, (int) ((x - (l + w * 0.030f)) / (w * 0.135f))));
-            targetFps = new int[]{0, 60, 90, 120}[index];
-        } else {
-            return true;
+        int[] values = {0, 60, 90, 120};
+        for (int i = 0; i < fpsButtons.length; i++) {
+            if (fpsButtons[i] != null) {
+                boolean selected = targetFps == values[i];
+                fpsButtons[i].setBackground(background(
+                        selected ? 0xff66502e : 0xff202c2a,
+                        selected ? 0xffe2b66c : 0xff64756d));
+            }
         }
-        apply();
-        invalidate();
-        return true;
     }
 }
