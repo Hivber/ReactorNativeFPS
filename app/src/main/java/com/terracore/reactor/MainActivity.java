@@ -45,7 +45,7 @@ import java.security.SecureRandom;
 
 public final class MainActivity extends Activity {
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
- private FilamentGameView game;private HudView hud;private GameHudComponentsView hudComponents;private GameInventoryView inventoryView;private GameSettingsView settingsView;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private float requestedDisplayRefreshRate;
+ private FilamentGameView game;private HudView hud;private GameHudComponentsView hudComponents;private GameInventoryView inventoryView;private GameSettingsView settingsView;private LoadingView loading;private GameDebugConsoleView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private float requestedDisplayRefreshRate;
  private final float[] renderedCameraState=new float[11];private final Object renderedCameraStateLock=new Object();
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -57,8 +57,11 @@ public final class MainActivity extends Activity {
   FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
   audioBridge=new GameRenderer(this);
   game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
-  cheatOverlay=new CheatOverlayView(this);cheatOverlay.setVisibility(View.GONE);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
+  cheatOverlay=new GameDebugConsoleView(this,new GameDebugConsoleView.Listener(){
+   @Override public boolean isEnabled(int control){return hud!=null&&hud.isCheatEnabled(control);}
+   @Override public void onAction(int control){if(hud!=null)hud.handleDebugAction(control);}
+  });root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   hudComponents=new GameHudComponentsView(this);root.addView(hudComponents,new FrameLayout.LayoutParams(-1,-1));
   inventoryView=new GameInventoryView(this,()->{if(hud!=null){hud.inventoryOpen=false;hud.invalidate();}});root.addView(inventoryView,new FrameLayout.LayoutParams(-1,-1));
   performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
@@ -66,8 +69,8 @@ public final class MainActivity extends Activity {
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
  }
- @Override protected void onPause(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
- @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
+ @Override protected void onPause(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
+ @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(cheatOverlay!=null)requestCheatOverlayRender();}
  @Override protected void onDestroy(){PerformanceMonitor.stopBackgroundSampler();if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();super.onDestroy();}
  private void applyPreferredDisplayRefreshRate(){
   Display display=getWindowManager().getDefaultDisplay();
@@ -185,36 +188,15 @@ public final class MainActivity extends Activity {
  static boolean filamentSpawnCheatItem(int model){return GameRenderer.nativeSpawnCheatItem(model)>0;}
  static void filamentSetCheatConsoleFontAtlas(Bitmap atlas){GameRenderer.nativeSetCheatConsoleFontAtlas(atlas);}
  static int filamentHitCheatConsole(float x,float y,int w,int h,boolean spawnPage){return GameRenderer.nativeHitCheatConsole(x,y,w,h,spawnPage);}
- void requestCheatOverlayRender(){if(cheatOverlay==null)return;boolean visible=cheatConsoleOpen||(hud!=null&&hud.spawnMenuOpen);int visibility=visible?View.VISIBLE:View.GONE;if(cheatOverlay.getVisibility()!=visibility)cheatOverlay.setVisibility(visibility);if(visible)cheatOverlay.requestRender();}
+ void requestCheatOverlayRender(){
+  if(cheatOverlay==null)return;
+  boolean visible=cheatConsoleOpen||(hud!=null&&hud.spawnMenuOpen);
+  cheatOverlay.setDebugState(visible,hud!=null&&hud.spawnMenuOpen);
+ }
  boolean isManagementOpen(){return cheatConsoleOpen;}
  boolean isCheatSpawnMenuOpen(){return hud!=null&&hud.spawnMenuOpen;}
  static void filamentReleaseTouches(){GameRenderer.nativeReleaseTouches();}
 
- private final class CheatOverlayView extends GLSurfaceView {
-  CheatOverlayView(Context context){
-   super(context);
-   setEGLContextClientVersion(3);
-   setEGLConfigChooser(8,8,8,8,16,0);
-   getHolder().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
-   setZOrderMediaOverlay(true);
-   setPreserveEGLContextOnPause(true);
-   setRenderer(new GLSurfaceView.Renderer(){
-    @Override public void onSurfaceCreated(GL10 gl,EGLConfig config){
-     android.opengl.GLES20.glClearColor(0f,0f,0f,0f);
-     android.opengl.GLES20.glDisable(android.opengl.GLES20.GL_DEPTH_TEST);
-     android.opengl.GLES20.glDisable(android.opengl.GLES20.GL_CULL_FACE);
-    }
-    @Override public void onSurfaceChanged(GL10 gl,int width,int height){
-     android.opengl.GLES20.glViewport(0,0,width,height);
-    }
-    @Override public void onDrawFrame(GL10 gl){
-     android.opengl.GLES20.glClear(android.opengl.GLES20.GL_COLOR_BUFFER_BIT|android.opengl.GLES20.GL_DEPTH_BUFFER_BIT);
-     MainActivity.filamentDrawCheatConsoleOverlay(getWidth(),getHeight(),isManagementOpen(),isCheatSpawnMenuOpen());
-    }
-   });
-   setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
-  }
- }
  private final class LoadingView extends FrameLayout {
   private final android.widget.ProgressBar progressBar;
   private final TextView stageLabel,percentLabel,waitingLabel;
@@ -323,8 +305,7 @@ public final class MainActivity extends Activity {
   private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private final ArrayList<CombatText> combatTexts=new ArrayList<>();private long hitMarkerUntilMs=0,damageVignetteUntilMs=0;private boolean lastHitWasKill=false;private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false,buildingMode=false,managementOpen=false,freeBuildCheat=false,godModeCheat=false,freezeSurvivalCheat=false,infiniteAmmoCheat=false,noRecoilCheat=false,noSpreadCheat=false,damageBoostCheat=false,rapidFireCheat=false,speedBoostCheat=false,highJumpCheat=false,rocketAmmoCheat=false;
   private volatile boolean spawnMenuOpen=false;private int selectedBuildType=-1;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
   private static final class CombatText{float x,y;int damage;long born;boolean kill;CombatText(float x,float y,int damage,long born,boolean kill){this.x=x;this.y=y;this.damage=damage;this.born=born;this.kill=kill;}}
-  HudView(){super(MainActivity.this);initNativeCheatFontAtlas();muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
-  private void initNativeCheatFontAtlas(){Bitmap atlas=Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(atlas);Paint font=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);font.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));font.setTextSize(31f);font.setColor(0xffffd27a);canvas.drawText("单机调试控制台",8,43,font);String[] labels={"关闭建造限制","无敌模式","停止饥饿与口渴","无限弹药","无后坐力","无散布","伤害倍率 ×5","快速射击","移动速度增强","跳跃高度增强","火箭弹模式"};font.setTextSize(27f);font.setColor(0xffe8eee8);for(int i=0;i<labels.length;i++)canvas.drawText(labels[i],8,64+i*40+30,font);font.setTextSize(27f);font.setColor(0xff79c99a);canvas.drawText("开启",560,40,font);font.setColor(0xffc0c9c1);canvas.drawText("关闭",560,104,font);font.setColor(0xffe8eee8);canvas.drawText("刷出物品",560,168,font);font.setColor(0xffffd27a);canvas.drawText("模型物品刷出",8,543,font);String[] spawnNames={"油桶","弹药箱","宝箱","苹果","鸡","郊狼","鸽子","北极熊","AK-47"};font.setTextSize(27f);font.setColor(0xffe8eee8);for(int i=0;i<spawnNames.length;i++)canvas.drawText(spawnNames[i],8,560+i*40+30,font);canvas.drawText("返回",700,168,font);MainActivity.filamentSetCheatConsoleFontAtlas(atlas);atlas.recycle();}
+  HudView(){super(MainActivity.this);muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
   void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18||model==20||model==21||model==22)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed){postInvalidate();refreshHudComponents();}}
   void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){if(lastObservedPickupEvent>=0){pickupToastText="物资已收入背包";pickupToastUntilMs=System.currentTimeMillis()+1800;}lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}refreshHudComponents();}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
@@ -353,7 +334,7 @@ public final class MainActivity extends Activity {
    if(isPlayerDead())return 12;
    float w=getWidth(),h=getHeight(),r=radius();
    if(inventoryOpen){if(x>w*.80f&&y<h*.20f||x<w*.105f||x>w*.895f||y<h*.105f||y>h*.895f)return 9;return 10;}
-   if(managementOpen){int nativeControl=MainActivity.filamentHitCheatConsole(x,y,(int)w,(int)h,spawnMenuOpen);if(nativeControl!=0)return nativeControl;}
+   // The native component debug console receives its own touches above this input surface.
    if(rectHit(x,y,w*.405f,h*.095f,w*.535f,h*.165f))return 13;
    if(rectHit(x,y,w*.555f,h*.095f,w*.695f,h*.165f))return 19;
    if(rectHit(x,y,w*.815f,h*.075f,w*.985f,h*.165f))return 7;
@@ -374,6 +355,40 @@ public final class MainActivity extends Activity {
    if(circleHit(x,y,w*.52f,h*.77f,r*.92f))return 8;
    if(isContainerTarget()){float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;if(x>=left&&x<=right&&y>=top&&y<=bottom)return 11;}
    return 0;
+  }
+  boolean isCheatEnabled(int control){
+   switch(control){
+    case 20:return freeBuildCheat;case 21:return godModeCheat;case 22:return freezeSurvivalCheat;
+    case 23:return infiniteAmmoCheat;case 24:return noRecoilCheat;case 25:return noSpreadCheat;
+    case 26:return damageBoostCheat;case 27:return rapidFireCheat;case 28:return speedBoostCheat;
+    case 29:return highJumpCheat;case 30:return rocketAmmoCheat;default:return false;
+   }
+  }
+  void handleDebugAction(int control){
+   if(control==-1){managementOpen=false;cheatConsoleOpen=false;spawnMenuOpen=false;}
+   else if(control==31){spawnMenuOpen=true;}
+   else if(control==39){spawnMenuOpen=false;}
+   else if(control>=40&&control<=48){
+    boolean spawned=MainActivity.filamentSpawnCheatItem(control-40);
+    android.widget.Toast.makeText(getContext(),spawned?"模型物品已生成并掉落到地面":"模型实例池已满或生成失败",android.widget.Toast.LENGTH_SHORT).show();
+   }else{
+    switch(control){
+     case 20:freeBuildCheat=!freeBuildCheat;break;
+     case 21:godModeCheat=!godModeCheat;break;
+     case 22:freezeSurvivalCheat=!freezeSurvivalCheat;break;
+     case 23:infiniteAmmoCheat=!infiniteAmmoCheat;break;
+     case 24:noRecoilCheat=!noRecoilCheat;break;
+     case 25:noSpreadCheat=!noSpreadCheat;break;
+     case 26:damageBoostCheat=!damageBoostCheat;break;
+     case 27:rapidFireCheat=!rapidFireCheat;break;
+     case 28:speedBoostCheat=!speedBoostCheat;break;
+     case 29:highJumpCheat=!highJumpCheat;break;
+     case 30:rocketAmmoCheat=!rocketAmmoCheat;break;
+     default:return;
+    }
+    applyCheatFlags();
+   }
+   invalidate();requestCheatOverlayRender();refreshHudComponents();
   }
   private void applyCheatFlags(){MainActivity.filamentSetCheatFlags((freeBuildCheat?1:0)|(godModeCheat?2:0)|(freezeSurvivalCheat?4:0)|(infiniteAmmoCheat?8:0)|(noRecoilCheat?16:0)|(noSpreadCheat?32:0)|(damageBoostCheat?64:0)|(rapidFireCheat?128:0)|(speedBoostCheat?256:0)|(highJumpCheat?512:0)|(rocketAmmoCheat?1024:0));}
   private boolean rectHit(float x,float y,float l,float t,float r,float b){return x>=l&&x<=r&&y>=t&&y<=b;}
