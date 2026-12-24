@@ -51,16 +51,16 @@ final class GameHudComponentsView extends FrameLayout {
         place = addLabel("确认放置",.405f,.265f,.50f,.325f,0xb9775930,11,true);
         cancel = addLabel("取消选择",.505f,.265f,.60f,.325f,0xb9222c2c,11,true);
 
-        joystick = addShape(.052f,.675f,.248f,.965f,0x63202b33,true);
-        joystickKnob = addShape(.105f,.73f,.195f,.82f,0x805b747d,true);
-        leftFire = addLabel("开火",.035f,.49f,.135f,.63f,0x80202a31,13,true);
-        fire = addLabel("开火",.84f,.61f,.96f,.79f,0x9b202a31,15,true);
-        aim = addLabel("瞄准",.73f,.62f,.83f,.76f,0x80202a31,12,true);
-        jump = addLabel("跳跃",.86f,.80f,.96f,.91f,0x80202a31,11,true);
-        crouch = addLabel("蹲下",.77f,.85f,.86f,.95f,0x80202a31,11,true);
-        prone = addLabel("卧倒",.66f,.85f,.76f,.95f,0x80202a31,11,true);
-        reload = addLabel("换弹",.48f,.72f,.56f,.82f,0x80202a31,11,true);
-        inventory = addLabel("背包",.25f,.025f,.33f,.115f,0x80202a31,11,true);
+        joystick = addShape(.093f,.668f,.207f,.872f,0x63202b33,true);
+        joystickKnob = addShape(.126f,.728f,.174f,.812f,0x805b747d,true);
+        leftFire = addLabel("开火",.062f,.519f,.108f,.601f,0x80202a31,13,true);
+        fire = addLabel("开火",.862f,.632f,.938f,.768f,0x9b202a31,15,true);
+        aim = addLabel("瞄准",.751f,.638f,.809f,.742f,0x80202a31,12,true);
+        jump = addLabel("跳跃",.881f,.804f,.939f,.906f,0x80202a31,11,true);
+        crouch = addLabel("蹲下",.781f,.849f,.839f,.951f,0x80202a31,11,true);
+        prone = addLabel("卧倒",.671f,.849f,.729f,.951f,0x80202a31,11,true);
+        reload = addLabel("换弹",.474f,.724f,.566f,.816f,0x80202a31,11,true);
+        inventory = addLabel("背包",.272f,.043f,.308f,.107f,0x80202a31,11,true);
 
         for (int i=0;i<3;i++) {
             float left=.355f+i*.10f;
