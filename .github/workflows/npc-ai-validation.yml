@@ -9,6 +9,7 @@ on:
       - app/src/main/cpp/animal_ai.*
       - app/src/main/cpp/animal_behavior_tree.*
       - app/src/test/cpp/animal_behavior_tree_test.cpp
+      - app/src/main/assets/licenses/BehaviorTree.CPP-MIT.txt
       - tools/npc-ai-tests/CMakeLists.txt
       - app/src/test/cpp/animal_ai_test.cpp
       - app/src/main/cpp/reactor_native.cpp
