@@ -1,0 +1,72 @@
+name: BehaviorTree.CPP Android ARM64 smoke build
+
+on:
+  push:
+    branches:
+      - ai/behavior-tree-android-smoke-test
+    paths:
+      - .github/workflows/behavior-tree-android-smoke.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-arm64:
+    name: Build BehaviorTree.CPP for Android arm64-v8a
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout isolated test branch
+        uses: actions/checkout@v4
+
+      - name: Set up Java for Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android NDK and CMake
+        run: |
+          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Fetch pinned BehaviorTree.CPP source
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/BehaviorTree/BehaviorTree.CPP.git third_party/BehaviorTree.CPP
+          git -C third_party/BehaviorTree.CPP fetch --depth 1 origin 4a4d1ca18c2fba690e950ec2ef0a883c49162346
+          git -C third_party/BehaviorTree.CPP checkout --detach 4a4d1ca18c2fba690e950ec2ef0a883c49162346
+          test -f third_party/BehaviorTree.CPP/LICENSE
+
+      - name: Configure static Android ARM64 library
+        run: |
+          cmake -S third_party/BehaviorTree.CPP -B build/btcpp-android-arm64 \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_STANDARD=17 \
+            -DBTCPP_SHARED_LIBS=OFF \
+            -DBTCPP_BUILD_TOOLS=OFF \
+            -DBTCPP_EXAMPLES=OFF \
+            -DBUILD_TESTING=OFF \
+            -DBTCPP_GROOT_INTERFACE=OFF \
+            -DBTCPP_SQLITE_LOGGING=OFF \
+            -DUSE_VENDORED_MINICORO=ON \
+            -DUSE_VENDORED_MINITRACE=ON \
+            -DUSE_VENDORED_TINYXML2=ON \
+            -DUSE_VENDORED_FLATBUFFERS=ON \
+            -DUSE_VENDORED_JSON=ON \
+            -DUSE_VENDORED_MAGIC_ENUM=ON
+
+      - name: Build static library
+        run: cmake --build build/btcpp-android-arm64 --config Release --parallel 2
+
+      - name: Verify ARM64 archive
+        run: |
+          find build/btcpp-android-arm64 -type f -name 'libbehaviortree_cpp.a' -print -quit | grep .
+          file "$(find build/btcpp-android-arm64 -type f -name 'libbehaviortree_cpp.a' -print -quit)"
+          echo "This is an isolated dependency build only; it is not linked into the game APK."
