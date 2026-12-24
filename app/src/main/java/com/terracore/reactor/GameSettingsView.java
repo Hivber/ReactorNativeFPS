@@ -84,7 +84,7 @@ final class GameSettingsView extends FrameLayout {
         TextView label = ReactorUiKit.label(getContext(), value, 14,
                 ReactorUiKit.COLOR_ACCENT, true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(getContext(), 28));
+                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(getContext(), 22));
         lp.topMargin = ReactorUiKit.dp(getContext(), 8);
         panel.addView(label, lp);
         return label;
@@ -93,7 +93,7 @@ final class GameSettingsView extends FrameLayout {
     private LinearLayout buttonRow() {
         LinearLayout row = ReactorUiKit.row(getContext(), Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(getContext(), 42));
+                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(getContext(), 32));
         lp.topMargin = ReactorUiKit.dp(getContext(), 4);
         panel.addView(row, lp);
         return row;
@@ -112,7 +112,7 @@ final class GameSettingsView extends FrameLayout {
     private void buildPanel(Context context) {
         LinearLayout header = ReactorUiKit.row(context, Gravity.CENTER_VERTICAL);
         panel.addView(header, new LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(context, 38)));
+                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(context, 34)));
         TextView title = ReactorUiKit.label(context, "图形设置", 22,
                 ReactorUiKit.COLOR_TEXT, true);
         header.addView(title, new LinearLayout.LayoutParams(0,
@@ -172,7 +172,7 @@ final class GameSettingsView extends FrameLayout {
                 "渲染分辨率固定为 100% · 设置自动保存", 11,
                 ReactorUiKit.COLOR_MUTED, false);
         LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(context, 26));
+                LayoutParams.MATCH_PARENT, ReactorUiKit.dp(context, 20));
         noteParams.topMargin = ReactorUiKit.dp(context, 8);
         panel.addView(note, noteParams);
     }
