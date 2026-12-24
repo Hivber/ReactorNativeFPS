@@ -1,0 +1,222 @@
+package com.terracore.reactor;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.GridLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.terracore.reactor.ui.ReactorUiKit;
+
+/** Native component-based inventory overlay backed by the existing simulation inventory API. */
+final class GameInventoryView extends FrameLayout {
+    private final Runnable onClose;
+    private final int[] slots = new int[48];
+    private final TextView[] slotViews = new TextView[24];
+    private final TextView selectedLabel;
+    private final TextView statsLabel;
+    private int selectedSlot = -1;
+
+    GameInventoryView(Context context, Runnable onClose) {
+        super(context);
+        this.onClose = onClose;
+        setVisibility(GONE);
+        setClickable(true);
+        setBackgroundColor(0xb9000000);
+
+        FrameLayout panel = ReactorUiKit.panel(context, 0xf00e1718,
+                ReactorUiKit.COLOR_STROKE, 0, 1);
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER);
+        panelParams.setMargins(ReactorUiKit.dp(context, 18), ReactorUiKit.dp(context, 14),
+                ReactorUiKit.dp(context, 18), ReactorUiKit.dp(context, 14));
+        addView(panel, panelParams);
+
+        LinearLayout page = ReactorUiKit.column(context);
+        page.setPadding(ReactorUiKit.dp(context, 16), ReactorUiKit.dp(context, 12),
+                ReactorUiKit.dp(context, 16), ReactorUiKit.dp(context, 12));
+        panel.addView(page, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout header = ReactorUiKit.row(context, Gravity.CENTER_VERTICAL);
+        page.addView(header, new LinearLayout.LayoutParams(-1,
+                ReactorUiKit.dp(context, 42)));
+        TextView title = ReactorUiKit.label(context, "物资与装备", 22,
+                ReactorUiKit.COLOR_TEXT, true);
+        header.addView(title, new LinearLayout.LayoutParams(0, -1, 1f));
+        TextView close = ReactorUiKit.button(context, "关闭 ×", false);
+        header.addView(close, new LinearLayout.LayoutParams(
+                ReactorUiKit.dp(context, 92), -1));
+        close.setOnClickListener(v -> close());
+
+        LinearLayout actions = ReactorUiKit.row(context, Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1,
+                ReactorUiKit.dp(context, 42));
+        actionParams.topMargin = ReactorUiKit.dp(context, 6);
+        page.addView(actions, actionParams);
+        addAction(actions, "制作绳索", () -> craft(3, "2布料 → 1绳索"));
+        addAction(actions, "制作绷带", () -> craft(1, "3布料 + 1绳索 → 2绷带"));
+        addAction(actions, "制作急救包", () -> craft(2, "4布料 + 2废金属 + 1机械零件 → 1急救包"));
+        addAction(actions, "制作弹药", () -> {
+            boolean ok = MainActivity.filamentCraftAmmo();
+            toast(ok ? "弹药制作请求已提交" : "材料不足或制作队列繁忙");
+            refresh();
+        });
+        addAction(actions, "拆分堆叠", this::splitSelected);
+
+        LinearLayout body = ReactorUiKit.row(context, Gravity.TOP);
+        LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        bodyParams.topMargin = ReactorUiKit.dp(context, 10);
+        page.addView(body, bodyParams);
+
+        LinearLayout equipment = ReactorUiKit.column(context);
+        equipment.setBackgroundColor(0x44303c39);
+        equipment.setPadding(ReactorUiKit.dp(context, 10), ReactorUiKit.dp(context, 8),
+                ReactorUiKit.dp(context, 10), ReactorUiKit.dp(context, 8));
+        body.addView(equipment, new LinearLayout.LayoutParams(0, -1, .30f));
+        equipment.addView(ReactorUiKit.label(context, "装备", 16,
+                ReactorUiKit.COLOR_TEXT, true));
+        equipment.addView(ReactorUiKit.label(context,
+                "头部装备\n身体装备\n腿部装备\n工具槽\n武器槽", 13,
+                ReactorUiKit.COLOR_MUTED, false), new LinearLayout.LayoutParams(-1, 0, 1f));
+        statsLabel = ReactorUiKit.label(context, "生命状态", 12,
+                ReactorUiKit.COLOR_TEXT, false);
+        equipment.addView(statsLabel);
+
+        LinearLayout inventory = ReactorUiKit.column(context);
+        LinearLayout.LayoutParams inventoryParams = new LinearLayout.LayoutParams(0, -1, .70f);
+        inventoryParams.leftMargin = ReactorUiKit.dp(context, 12);
+        body.addView(inventory, inventoryParams);
+        LinearLayout inventoryHeader = ReactorUiKit.row(context, Gravity.CENTER_VERTICAL);
+        inventory.addView(inventoryHeader, new LinearLayout.LayoutParams(-1,
+                ReactorUiKit.dp(context, 30)));
+        inventoryHeader.addView(ReactorUiKit.label(context, "背包物品", 16,
+                ReactorUiKit.COLOR_TEXT, true), new LinearLayout.LayoutParams(0, -1, 1f));
+        inventoryHeader.addView(ReactorUiKit.label(context, "24 格", 11,
+                ReactorUiKit.COLOR_MUTED, false));
+
+        GridLayout grid = new GridLayout(context);
+        grid.setColumnCount(6);
+        grid.setRowCount(4);
+        inventory.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+        for (int i = 0; i < 24; i++) {
+            final int slot = i;
+            TextView cell = ReactorUiKit.button(context, "空", false);
+            cell.setTextSize(11);
+            cell.setGravity(Gravity.CENTER);
+            GridLayout.LayoutParams cellParams = new GridLayout.LayoutParams();
+            cellParams.width = 0;
+            cellParams.height = 0;
+            cellParams.columnSpec = GridLayout.spec(i % 6, 1f);
+            cellParams.rowSpec = GridLayout.spec(i / 6, 1f);
+            cellParams.setMargins(ReactorUiKit.dp(context, 3), ReactorUiKit.dp(context, 3),
+                    ReactorUiKit.dp(context, 3), ReactorUiKit.dp(context, 3));
+            grid.addView(cell, cellParams);
+            slotViews[i] = cell;
+            cell.setOnClickListener(v -> selectSlot(slot));
+        }
+        selectedLabel = ReactorUiKit.label(context,
+                "选择物品后再次点击目标格，可移动或合并", 12,
+                ReactorUiKit.COLOR_MUTED, false);
+        LinearLayout.LayoutParams selectedParams = new LinearLayout.LayoutParams(-1,
+                ReactorUiKit.dp(context, 28));
+        inventory.addView(selectedLabel, selectedParams);
+
+        TextView footer = ReactorUiKit.label(context,
+                "快捷栏与装备栏数据仍由游戏核心管理", 11,
+                ReactorUiKit.COLOR_MUTED, false);
+        page.addView(footer, new LinearLayout.LayoutParams(-1,
+                ReactorUiKit.dp(context, 22)));
+    }
+
+    private void addAction(LinearLayout row, String title, Runnable action) {
+        TextView button = ReactorUiKit.button(getContext(), title, false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
+        lp.rightMargin = ReactorUiKit.dp(getContext(), 5);
+        row.addView(button, lp);
+        button.setTextSize(11);
+        button.setOnClickListener(v -> action.run());
+    }
+
+    private void close() {
+        selectedSlot = -1;
+        setVisibility(GONE);
+        onClose.run();
+    }
+
+    void showInventory(boolean show) {
+        setVisibility(show ? VISIBLE : GONE);
+        if (show) refresh();
+    }
+
+    void refresh() {
+        MainActivity.filamentInventorySlotsInto(slots);
+        int[] stats = MainActivity.filamentHudStats();
+        int health = stats != null && stats.length > 3 ? stats[3] : 0;
+        int hunger = stats != null && stats.length > 8 ? stats[8] : 0;
+        int thirst = stats != null && stats.length > 9 ? stats[9] : 0;
+        statsLabel.setText("生命 " + health + "%\n饥饿 " + hunger + "%  口渴 " + thirst + "%");
+        for (int i = 0; i < slotViews.length; i++) {
+            int item = slots[i * 2], count = slots[i * 2 + 1];
+            String value = item > 0 && count > 0
+                    ? InventoryItemCatalog.name(item) + "\n×" + count : "空";
+            slotViews[i].setText(value);
+            slotViews[i].setBackgroundColor(i == selectedSlot
+                    ? 0xff66502e : 0x443f4944);
+        }
+        if (selectedSlot >= 0) {
+            int item = slots[selectedSlot * 2], count = slots[selectedSlot * 2 + 1];
+            selectedLabel.setText(item > 0 ? InventoryItemCatalog.name(item) + " ×" + count
+                    : "当前格为空");
+        }
+    }
+
+    private void selectSlot(int slot) {
+        MainActivity.filamentInventorySlotsInto(slots);
+        int item = slots[slot * 2];
+        if (selectedSlot >= 0 && selectedSlot != slot) {
+            boolean moved = MainActivity.filamentQueueInventoryMove(selectedSlot, slot);
+            toast(moved ? "物品移动请求已提交" : "物品移动请求失败");
+            selectedSlot = -1;
+        } else if (item > 0 && InventoryItemCatalog.isUsable(item)) {
+            boolean used = MainActivity.filamentUseItem(item);
+            toast(used ? "已使用物品" : "当前无法使用");
+            if (used) selectedSlot = -1;
+        } else {
+            selectedSlot = selectedSlot == slot ? -1 : slot;
+        }
+        refresh();
+    }
+
+    private void splitSelected() {
+        if (selectedSlot < 0) {
+            toast("请先选择物品堆叠");
+            return;
+        }
+        MainActivity.filamentInventorySlotsInto(slots);
+        int count = slots[selectedSlot * 2 + 1];
+        int empty = -1;
+        for (int i = 0; i < 24; i++) {
+            if (slots[i * 2] == 0) { empty = i; break; }
+        }
+        boolean ok = count >= 2 && empty >= 0
+                && MainActivity.filamentQueueInventorySplit(selectedSlot, empty, count / 2);
+        toast(ok ? "已提交拆分一半堆叠" : "数量不足或背包已满");
+        selectedSlot = -1;
+        refresh();
+    }
+
+    private void craft(int recipe, String description) {
+        boolean ok = MainActivity.filamentCraftRecipe(recipe);
+        toast(ok ? "已提交制作：" + description : "材料不足或制作队列繁忙");
+        refresh();
+    }
+
+    private void toast(String message) {
+        Toast.makeText(getContext(), message, Toast.LENGTH_SHORT).show();
+    }
+}
