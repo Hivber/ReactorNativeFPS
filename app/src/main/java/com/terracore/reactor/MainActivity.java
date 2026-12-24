@@ -68,6 +68,11 @@ public final class MainActivity extends Activity {
   });root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
   loading=new LoadingView();root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
+  if(getIntent().getBooleanExtra("open_inventory",false))root.post(()->{
+   if(hud!=null&&inventoryView!=null&&!isFinishing()){
+    hud.inventoryOpen=true;setInventoryVisible(true);hud.invalidate();
+   }
+  });
  }
  @Override protected void onPause(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();super.onPause();if(game!=null)game.onPause();if(audioBridge!=null)audioBridge.savePersistentState(true);}
  @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(cheatOverlay!=null)requestCheatOverlayRender();}
@@ -509,7 +514,9 @@ public final class MainActivity extends Activity {
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
     if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));
     else if(control==9){inventoryOpen=!inventoryOpen;setInventoryVisible(inventoryOpen);invalidate();}
-    else if(control==11){if(isContainerTarget())game.control(8,true);}
+    else if(control==11){if(isContainerTarget()){
+     game.control(8,true);inventoryOpen=true;setInventoryVisible(true);
+    }}
     else if(control==13){buildingMode=!buildingMode;selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}
     else if(control==14||control==15){selectedBuildType=control==14?0:1;game.setBuildingPreviewType(selectedBuildType);invalidate();}
     else if(control==16){if(selectedBuildType>=0)game.rotateBuilding();}
