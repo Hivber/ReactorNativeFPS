@@ -113,7 +113,7 @@ public final class MainActivity extends Activity {
   String toast=System.currentTimeMillis()<hud.pickupToastUntilMs?hud.pickupToastText:"";
   hudComponents.update(stats,heading,hud.buildingMode,hud.managementOpen,hud.thirdPersonMode,
    hud.isPlayerDead(),target,container,model,hud.targetPropState[9],hud.targetPropState[10],
-   toast,stats[4]>0,stats[13]);
+   toast,stats[4]>0,stats[13],hud.stickX,hud.stickY,hud.stickPointer>=0);
  }
  void setInventoryVisible(boolean visible){if(inventoryView!=null)inventoryView.showInventory(visible);}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
@@ -731,7 +731,7 @@ public final class MainActivity extends Activity {
     invalidate();refreshHudComponents();requestCheatOverlayRender();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
-    for(int i=0;i<e.getPointerCount();i++){int id=e.getPointerId(i),at=active.indexOfKey(id);if(at>=0&&(active.valueAt(at)==0||active.valueAt(at)==1)){game.touchExternal(id,1,e.getX(i),e.getY(i));if(active.valueAt(at)==0&&id==stickPointer){float dx=e.getX(i)-getWidth()*.15f,dy=e.getY(i)-getHeight()*.77f,max=radius()*1.2f,len=(float)Math.sqrt(dx*dx+dy*dy);if(len>max){dx*=max/len;dy*=max/len;}stickX=getWidth()*.15f+dx;stickY=getHeight()*.77f+dy;}}}invalidate();return true;
+    for(int i=0;i<e.getPointerCount();i++){int id=e.getPointerId(i),at=active.indexOfKey(id);if(at>=0&&(active.valueAt(at)==0||active.valueAt(at)==1)){game.touchExternal(id,1,e.getX(i),e.getY(i));if(active.valueAt(at)==0&&id==stickPointer){float dx=e.getX(i)-getWidth()*.15f,dy=e.getY(i)-getHeight()*.77f,max=radius()*1.2f,len=(float)Math.sqrt(dx*dx+dy*dy);if(len>max){dx*=max/len;dy*=max/len;}stickX=getWidth()*.15f+dx;stickY=getHeight()*.77f+dy;}}}invalidate();refreshHudComponents();return true;
    }
    if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
     int id=e.getPointerId(idx),at=active.indexOfKey(id);
