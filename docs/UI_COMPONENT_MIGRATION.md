@@ -24,9 +24,8 @@ Branch: `ui/pubg-mobile-inspired-overhaul`
 
 1. Replace the temporary 2D lobby backdrop with a dedicated Filament 3D lobby scene and an animated character/weapon presentation.
 2. Implement actual character, storage, and crafting pages; current lobby navigation deliberately reports unimplemented pages rather than simulating functionality.
-3. Replace the legacy GLES cheat/management overlay with native reusable components, preserving all debug actions and touch behavior.
-4. Review container loot presentation and building-mode interaction panels for full component-based presentation.
-5. Run Android compilation, static checks, and device-level multi-touch/UI regression tests before enabling the UI branch CI trigger again.
+3. Review container loot presentation and building-mode interaction panels against the final component layout.
+4. Run Android compilation, static checks, and device-level multi-touch/UI regression tests before enabling the UI branch CI trigger again.
 
 ## CI policy
 
