@@ -144,4 +144,5 @@ final class LobbySceneView extends SurfaceView {
         // Do not call viewer.destroy() here: the listener performs the sole
         // ModelViewer destruction when the Activity window detaches.
         viewer = null;
-    }}
+    }
+}
