@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - ai/npc-behavior-module
+      - ai/npc-behavior-tree-integration
     paths:
       - app/src/main/cpp/animal_ai.*
       - app/src/test/cpp/animal_ai_test.cpp
@@ -22,15 +23,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Run animal AI policy regression tests
+      - name: Run NPC AI and behavior tree regression tests
         shell: bash
         run: |
           set -euo pipefail
-          c++ -std=c++17 -Wall -Wextra -Werror -I app/src/main/cpp \
-            app/src/main/cpp/animal_ai.cpp \
-            app/src/test/cpp/animal_ai_test.cpp \
-            -o "$RUNNER_TEMP/animal_ai_test"
-          "$RUNNER_TEMP/animal_ai_test"
+          cmake -S tools/npc-ai-tests -B "$RUNNER_TEMP/npc-ai-tests" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/npc-ai-tests" --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/npc-ai-tests" --output-on-failure
 
       - uses: actions/setup-java@v4
         with:
