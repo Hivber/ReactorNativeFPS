@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics, core-gameplay-foundation, fix-black-screen-circular-hud-vfx, perf/tree-culling-math, perf/tree-leaf-culling, stable/reactor-nativefps-baseline, ui/pubg-mobile-inspired-overhaul]
+    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics, core-gameplay-foundation, fix-black-screen-circular-hud-vfx, perf/tree-culling-math, perf/tree-leaf-culling, stable/reactor-nativefps-baseline, ui/pubg-mobile-inspired-overhaul, ai/npc-behavior-module]
   workflow_dispatch:
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -14,6 +14,17 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+
+      - name: Run native animal AI policy regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            app/src/main/cpp/animal_ai.cpp \
+            app/src/test/cpp/animal_ai_test.cpp \
+            -o /tmp/animal_ai_test
+          /tmp/animal_ai_test
+          echo "Animal awareness regression tests passed."
 
       - name: Verify committed game assets and approved model candidates
 
