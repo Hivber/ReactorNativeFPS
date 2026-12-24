@@ -132,6 +132,11 @@ public final class MainActivity extends Activity {
   });
  }
  void setInventoryVisible(boolean visible){if(inventoryView!=null)inventoryView.showInventory(visible);}
+ boolean isInventoryVisibleForTest(){return inventoryView!=null&&inventoryView.getVisibility()==View.VISIBLE;}
+ boolean isSettingsVisibleForTest(){return settingsView!=null&&settingsView.isOpenForTest();}
+ int activeHudPointerCountForTest(){return hud==null?0:hud.active.size();}
+ boolean dispatchHudTouchForTest(MotionEvent event){return hud!=null&&hud.onTouchEvent(event);}
+
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){runOnUiThread(()->{if(loading!=null)loading.markFirstFrameReady();});}
  void publishFilamentTargetProp(float[] state){runOnUiThread(()->{if(hud!=null)hud.setTargetProp(state);});}
