@@ -74,6 +74,7 @@ final class GameSettingsView extends FrameLayout {
     }
 
     void showSettings(boolean open) { setOpen(open, getChildAt(1)); }
+    boolean isOpenForTest() { return panel.getVisibility() == VISIBLE; }
 
     private void setOpen(boolean open, View dim) {
         dim.setVisibility(open ? VISIBLE : GONE);
