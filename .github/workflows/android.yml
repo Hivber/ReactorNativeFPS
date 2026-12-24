@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics, core-gameplay-foundation, fix-black-screen-circular-hud-vfx, perf/tree-culling-math, perf/tree-leaf-culling, stable/reactor-nativefps-baseline, ui/pubg-mobile-inspired-overhaul]
+    branches: [main, integrate-approved-world-models, fix-glb-foliage-materials, integrate-kloofendal-hdri, integrate-jolt-filament-physics, core-gameplay-foundation, fix-black-screen-circular-hud-vfx, perf/tree-culling-math, perf/tree-leaf-culling, stable/reactor-nativefps-baseline, ui/pubg-mobile-inspired-overhaul, ai/behavior-tree-android-smoke-test]
   workflow_dispatch:
 concurrency:
   group: android-apk-${{ github.ref }}
