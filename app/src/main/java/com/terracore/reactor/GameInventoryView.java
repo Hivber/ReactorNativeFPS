@@ -37,6 +37,7 @@ final class GameInventoryView extends FrameLayout {
     private final TextView selectedLabel;
     private final TextView statsLabel;
     private final TextView useSelectedButton;
+    private final TextView dropZone;
     private int selectedSlot = -1;
 
     GameInventoryView(Context context, Runnable onClose) {
@@ -52,8 +53,19 @@ final class GameInventoryView extends FrameLayout {
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER);
         panelParams.setMargins(ReactorUiKit.dp(context, 18), ReactorUiKit.dp(context, 14),
-                ReactorUiKit.dp(context, 18), ReactorUiKit.dp(context, 14));
+                ReactorUiKit.dp(context, 18), ReactorUiKit.dp(context, 82));
         addView(panel, panelParams);
+
+        dropZone = ReactorUiKit.button(context, "拖到此处丢弃物品", false);
+        dropZone.setTextColor(0xffffb8ae);
+        dropZone.setBackground(ReactorUiKit.panel(context, 0xee401d1b, 0xffff6658, 0, 2).getBackground());
+        dropZone.setVisibility(GONE);
+        dropZone.setAlpha(.82f);
+        FrameLayout.LayoutParams dropParams = new FrameLayout.LayoutParams(-1,
+                ReactorUiKit.dp(context, 54), Gravity.BOTTOM);
+        dropParams.setMargins(ReactorUiKit.dp(context, 18), 0, ReactorUiKit.dp(context, 18),
+                ReactorUiKit.dp(context, 14));
+        addView(dropZone, dropParams);
 
         LinearLayout page = ReactorUiKit.column(context);
         page.setPadding(ReactorUiKit.dp(context, 16), ReactorUiKit.dp(context, 12),
@@ -268,7 +280,13 @@ final class GameInventoryView extends FrameLayout {
                 }
             }
             if (dragging) {
-                dragTarget = findSlotAt(dragSourceScreenX + x, dragSourceScreenY + y);
+                float screenX = dragSourceScreenX + x;
+                float screenY = dragSourceScreenY + y;
+                dragTarget = findSlotAt(screenX, screenY);
+                dropZone.setVisibility(VISIBLE);
+                boolean overDropZone = isOverDropZone(screenX, screenY);
+                dropZone.setText(overDropZone ? "松开以丢弃物品" : "拖到此处丢弃物品");
+                dropZone.setAlpha(overDropZone ? 1f : .72f);
                 refresh();
             }
             return true;
@@ -276,16 +294,22 @@ final class GameInventoryView extends FrameLayout {
 
         if (action == MotionEvent.ACTION_UP) {
             if (dragging) {
-                int target = findSlotAt(dragSourceScreenX + event.getX(pointerIndex),
-                        dragSourceScreenY + event.getY(pointerIndex));
+                float screenX = dragSourceScreenX + event.getX(pointerIndex);
+                float screenY = dragSourceScreenY + event.getY(pointerIndex);
+                int target = findSlotAt(screenX, screenY);
+                boolean drop = isOverDropZone(screenX, screenY);
                 int source = dragSource;
                 clearDragState();
                 if (target >= 0 && target != source) {
                     boolean moved = MainActivity.filamentQueueInventoryMove(source, target);
                     toast(moved ? "物品已提交至目标格" : "无法移动：目标格或堆叠状态不允许");
+                } else if (drop) {
+                    boolean queued = MainActivity.filamentQueueInventoryDrop(source);
+                    toast(queued ? "丢弃请求已提交" : "丢弃失败，物品保持原位");
                 } else {
-                    toast("未放入有效物品格，物品保持原位");
+                    toast("未放入有效目标，物品保持原位");
                 }
+                dropZone.setVisibility(GONE);
                 refresh();
             } else {
                 int source = dragSource;
@@ -309,6 +333,14 @@ final class GameInventoryView extends FrameLayout {
         return true;
     }
 
+    private boolean isOverDropZone(float screenX, float screenY) {
+        if (dropZone.getVisibility() != VISIBLE) return false;
+        int[] location = new int[2];
+        dropZone.getLocationOnScreen(location);
+        return screenX >= location[0] && screenX < location[0] + dropZone.getWidth()
+                && screenY >= location[1] && screenY < location[1] + dropZone.getHeight();
+    }
+
     private int findSlotAt(float screenX, float screenY) {
         int[] location = new int[2];
         for (int i = 0; i < slotViews.length; i++) {
@@ -327,6 +359,8 @@ final class GameInventoryView extends FrameLayout {
         dragTarget = -1;
         dragPointerId = -1;
         dragging = false;
+        dropZone.setVisibility(GONE);
+        dropZone.setAlpha(.82f);
     }
 
     private void selectSlot(int slot) {
