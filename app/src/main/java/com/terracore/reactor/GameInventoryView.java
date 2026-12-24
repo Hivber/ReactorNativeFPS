@@ -9,14 +9,14 @@ import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
+import android.widget.Toast;\nimport java.util.Arrays;
 
 import com.terracore.reactor.ui.ReactorUiKit;
 
 /** Native component-based inventory overlay backed by the existing simulation inventory API. */
 final class GameInventoryView extends FrameLayout {
     private final Runnable onClose;
-    private final int[] slots = new int[48];
+    private final int[] slots = new int[48];\n    private final int[] renderedSlots = new int[48];\n    private int renderedSelection = -2;
     private final TextView[] slotViews = new TextView[24];
     private final TextView selectedLabel;
     private final TextView statsLabel;
@@ -160,17 +160,24 @@ final class GameInventoryView extends FrameLayout {
         int hunger = stats != null && stats.length > 8 ? stats[8] : 0;
         int thirst = stats != null && stats.length > 9 ? stats[9] : 0;
         statsLabel.setText("生命 " + health + "%\n饥饿 " + hunger + "%  口渴 " + thirst + "%");
-        for (int i = 0; i < slotViews.length; i++) {
-            int item = slots[i * 2], count = slots[i * 2 + 1];
-            String value = item > 0 && count > 0
-                    ? InventoryItemCatalog.name(item) + "\n×" + count : "空";
-            slotViews[i].setText(value);
-            int iconId=item>0?getResources().getIdentifier(InventoryItemCatalog.iconResourceName(item),"drawable",getContext().getPackageName()):0;
-            android.graphics.drawable.Drawable icon=iconId==0?null:getResources().getDrawable(iconId,getContext().getTheme());
-            slotViews[i].setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);
-            slotViews[i].setCompoundDrawablePadding(ReactorUiKit.dp(getContext(),3));
-            slotViews[i].setBackgroundColor(i == selectedSlot
-                    ? 0xff66502e : 0x443f4944);
+        boolean slotsChanged=!Arrays.equals(slots,renderedSlots)||renderedSelection!=selectedSlot;
+        if(slotsChanged){
+            for (int i = 0; i < slotViews.length; i++) {
+                int item = slots[i * 2], count = slots[i * 2 + 1];
+                String value = item > 0 && count > 0
+                        ? InventoryItemCatalog.name(item) + "\\n×" + count : "空";
+                slotViews[i].setText(value);
+                int iconId=item>0?getResources().getIdentifier(
+                        InventoryItemCatalog.iconResourceName(item),"drawable",
+                        getContext().getPackageName()):0;
+                android.graphics.drawable.Drawable icon=iconId==0?null:
+                        getResources().getDrawable(iconId,getContext().getTheme());
+                slotViews[i].setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);
+                slotViews[i].setCompoundDrawablePadding(ReactorUiKit.dp(getContext(),3));
+                slotViews[i].setBackgroundColor(i == selectedSlot ? 0xff66502e : 0x443f4944);
+            }
+            System.arraycopy(slots,0,renderedSlots,0,slots.length);
+            renderedSelection=selectedSlot;
         }
         if (selectedSlot >= 0) {
             int item = slots[selectedSlot * 2], count = slots[selectedSlot * 2 + 1];
