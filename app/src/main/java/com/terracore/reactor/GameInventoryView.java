@@ -165,6 +165,10 @@ final class GameInventoryView extends FrameLayout {
             String value = item > 0 && count > 0
                     ? InventoryItemCatalog.name(item) + "\n×" + count : "空";
             slotViews[i].setText(value);
+            int iconId=item>0?getResources().getIdentifier(InventoryItemCatalog.iconResourceName(item),"drawable",getContext().getPackageName()):0;
+            android.graphics.drawable.Drawable icon=iconId==0?null:getResources().getDrawable(iconId,getContext().getTheme());
+            slotViews[i].setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);
+            slotViews[i].setCompoundDrawablePadding(ReactorUiKit.dp(getContext(),3));
             slotViews[i].setBackgroundColor(i == selectedSlot
                     ? 0xff66502e : 0x443f4944);
         }
