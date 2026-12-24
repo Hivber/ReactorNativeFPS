@@ -38,12 +38,12 @@ final class GameSettingsView extends FrameLayout {
         setClipChildren(false);
         setClipToPadding(false);
 
-        TextView gear = ReactorUiKit.button(context, "设置", false);
+        TextView gear = ReactorUiKit.button(context, "⚙", false);
         FrameLayout.LayoutParams gearParams = new FrameLayout.LayoutParams(
-                ReactorUiKit.dp(context, 84), ReactorUiKit.dp(context, 42),
+                ReactorUiKit.dp(context, 48), ReactorUiKit.dp(context, 30),
                 Gravity.TOP | Gravity.RIGHT);
-        gearParams.topMargin = ReactorUiKit.dp(context, 12);
-        gearParams.rightMargin = ReactorUiKit.dp(context, 16);
+        gearParams.topMargin = ReactorUiKit.dp(context, 2);
+        gearParams.rightMargin = ReactorUiKit.dp(context, 8);
         addView(gear, gearParams);
 
         View dim = new View(context);
