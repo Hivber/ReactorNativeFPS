@@ -11,8 +11,8 @@ set(BTCPP_SQLITE_LOGGING OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     BehaviorTreeCPP
     GIT_REPOSITORY https://github.com/BehaviorTree/BehaviorTree.CPP.git
-    GIT_TAG 4.11.2
-    GIT_SHALLOW TRUE
+    GIT_TAG 4a4d1ca18c2fba690e950ec2ef0a883c49162346
+    GIT_SHALLOW FALSE
 )
 FetchContent_MakeAvailable(BehaviorTreeCPP)
 
