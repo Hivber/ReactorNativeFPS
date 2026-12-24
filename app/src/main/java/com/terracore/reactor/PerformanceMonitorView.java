@@ -17,7 +17,8 @@ import java.util.Locale;
 /** Native component-based optional performance diagnostics overlay. */
 final class PerformanceMonitorView extends FrameLayout {
     private final LinearLayout panel;
-    private final TextView metrics;\n    private final TextView toggleButton;
+    private final TextView metrics;
+    private final TextView toggleButton;
     private boolean open;
     private final Runnable refreshTask = new Runnable() {
         @Override public void run() {
