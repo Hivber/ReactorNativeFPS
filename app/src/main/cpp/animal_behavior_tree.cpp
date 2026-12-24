@@ -11,6 +11,7 @@ struct AnimalBehaviorTree::Impl {
     BT::BehaviorTreeFactory factory;
     BT::Blackboard::Ptr blackboard = BT::Blackboard::create();
     BT::Tree tree;
+    bool ready = false;
 
     Impl() {
         factory.registerSimpleCondition(
@@ -52,7 +53,12 @@ struct AnimalBehaviorTree::Impl {
                 </ReactiveFallback>
               </BehaviorTree>
             </root>)";
-        tree = factory.createTreeFromText(kTreeXml, blackboard);
+        try {
+            tree = factory.createTreeFromText(kTreeXml, blackboard);
+            ready = true;
+        } catch (...) {
+            ready = false;
+        }
     }
 };
 
@@ -69,15 +75,22 @@ AnimalAwareness AnimalBehaviorTree::evaluate(
     float homeDistance) {
     const AnimalAwareness perception = evaluateAnimalAwareness(
         species, provoked, currentState, playerDistance, homeDistance);
+    if (!impl_->ready) return perception;
 
     impl_->blackboard->set("returning", perception.returningToHome);
     impl_->blackboard->set("fleeing", perception.fleeing);
     impl_->blackboard->set("chasing", perception.chasing);
     impl_->blackboard->set("mode", 0);
 
-    const BT::NodeStatus status = impl_->tree.tickOnce();
-    const int mode = impl_->blackboard->get<int>("mode");
-    impl_->tree.haltTree();
+    BT::NodeStatus status = BT::NodeStatus::FAILURE;
+    int mode = 0;
+    try {
+        status = impl_->tree.tickOnce();
+        mode = impl_->blackboard->get<int>("mode");
+        impl_->tree.haltTree();
+    } catch (...) {
+        return perception;
+    }
 
     if (status != BT::NodeStatus::SUCCESS) {
         return perception;
