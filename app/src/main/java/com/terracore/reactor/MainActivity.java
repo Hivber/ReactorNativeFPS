@@ -121,7 +121,7 @@ public final class MainActivity extends Activity {
  }
  void setInventoryVisible(boolean visible){if(inventoryView!=null)inventoryView.showInventory(visible);}
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
- void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
+ void publishFilamentFirstFrame(){runOnUiThread(()->{if(loading!=null)loading.markFirstFrameReady();});}
  void publishFilamentTargetProp(float[] state){runOnUiThread(()->{if(hud!=null)hud.setTargetProp(state);});}
  void publishRenderedCameraState(float[] state){
   if(state==null||state.length<8)return;
