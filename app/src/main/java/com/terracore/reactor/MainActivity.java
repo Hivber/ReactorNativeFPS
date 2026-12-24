@@ -719,7 +719,7 @@ public final class MainActivity extends Activity {
    if(smokeRemaining>0&&smokeVfx!=null){float fade=Math.min(1f,smokeRemaining/310f),rise=(1f-fade)*unit*.045f,size=unit*.16f;p.setAlpha((int)(150*fade));c.drawBitmap(smokeVfx,null,new android.graphics.RectF(cx-size*.65f,cy-size*.72f-rise,cx+size*.65f,cy+size*.58f-rise),p);}
    p.setAlpha(255);p.setShader(null);p.setStyle(Paint.Style.FILL);if(remaining>0||smokeRemaining>0)postInvalidateDelayed(16);
   }
-  void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();stickPointer=-1;invalidate();}
+  void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();stickPointer=-1;invalidate();refreshHudComponents();}
   @Override public boolean onTouchEvent(MotionEvent e){
    int a=e.getActionMasked(),idx=e.getActionIndex();
    if(isPlayerDead()){
