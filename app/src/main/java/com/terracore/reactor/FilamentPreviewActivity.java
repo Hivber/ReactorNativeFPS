@@ -50,6 +50,7 @@ public final class FilamentPreviewActivity extends Activity {
     private TextView status;
     private int selectedModel = 0;
     private boolean resumed = false;
+    private boolean destroyed = false;
     private int[] previewLights = new int[0];
     private com.google.android.filament.Skybox previewSkybox;
     private long animationStartNanos = 0L;
@@ -60,7 +61,7 @@ public final class FilamentPreviewActivity extends Activity {
 
     private final Choreographer.FrameCallback frameCallback = new Choreographer.FrameCallback() {
         @Override public void doFrame(long frameTimeNanos) {
-            if (!resumed || viewer == null) return;
+            if (destroyed || !resumed || viewer == null) return;
             try {
                 if (animationStartNanos == 0L) animationStartNanos = frameTimeNanos;
                 float seconds = (frameTimeNanos - animationStartNanos) / 1_000_000_000f;
@@ -158,7 +159,7 @@ public final class FilamentPreviewActivity extends Activity {
             viewer.setAutoPlayAnimations(false);
             configurePreviewStudioLights(engine);
             surfaceView.setOnTouchListener((view, event) -> {
-                if (viewer != null) viewer.onTouchEvent(event);
+                if (!destroyed && viewer != null) viewer.onTouchEvent(event);
                 return true;
             });
             loadModel(selectedModel);
@@ -319,7 +320,7 @@ public final class FilamentPreviewActivity extends Activity {
     }
 
     private void loadModel(int index) {
-        if (viewer == null) return;
+        if (destroyed || viewer == null) return;
         selectedModel = Math.max(0, Math.min(MODEL_FILES.length - 1, index));
         try (InputStream input = getAssets().open("models/" + MODEL_FILES[selectedModel]);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
@@ -344,6 +345,7 @@ public final class FilamentPreviewActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (destroyed) return;
         resumed = true;
         animationStartNanos = 0L;
         lastSpringFrameNanos = 0L;
@@ -355,7 +357,7 @@ public final class FilamentPreviewActivity extends Activity {
     @Override protected void onPause() {
         resumed = false;
         Choreographer.getInstance().removeFrameCallback(frameCallback);
-        if (viewer != null) {
+        if (!destroyed && viewer != null) {
             try { viewer.getEngine().flushAndWait(); }
             catch (Throwable error) { Log.w(TAG, "GPU drain failed", error); }
         }
@@ -363,28 +365,56 @@ public final class FilamentPreviewActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        resumed = false;
-        Choreographer.getInstance().removeFrameCallback(frameCallback);
-        if (vrmaRuntime != null) { try { vrmaRuntime.destroy(); } catch (Throwable ignored) {} vrmaRuntime = null; }
-        springBoneRuntime = null;
-        importedVrmBytes = null;
-        if (viewer != null) {
-            try {
+        if (!destroyed) {
+            destroyed = true;
+            resumed = false;
+            Choreographer.getInstance().removeFrameCallback(frameCallback);
+
+            if (viewer != null) {
                 Engine engine = viewer.getEngine();
-                for (int entity : previewLights) {
-                    engine.destroyEntity(entity);
-                    EntityManager.get().destroy(entity);
+                try {
+                    engine.flushAndWait();
+                } catch (Throwable error) {
+                    Log.w(TAG, "GPU drain failed during destroy", error);
                 }
-                previewLights = new int[0];
-                if (previewSkybox != null) {
-                    engine.destroySkybox(previewSkybox);
-                    previewSkybox = null;
+
+                if (vrmaRuntime != null) {
+                    try { vrmaRuntime.destroy(); }
+                    catch (Throwable error) { Log.w(TAG, "VRMA cleanup failed", error); }
+                    vrmaRuntime = null;
                 }
-                viewer.destroy();
-            } catch (Throwable error) {
-                Log.w(TAG, "Filament cleanup failed", error);
+                springBoneRuntime = null;
+                importedVrmBytes = null;
+
+                try {
+                    for (int entity : previewLights) {
+                        viewer.getScene().removeEntity(entity);
+                        engine.destroyEntity(entity);
+                        EntityManager.get().destroy(entity);
+                    }
+                    previewLights = new int[0];
+
+                    if (previewSkybox != null) {
+                        viewer.getScene().setSkybox(null);
+                        engine.destroySkybox(previewSkybox);
+                        previewSkybox = null;
+                    }
+                } catch (Throwable error) {
+                    Log.w(TAG, "Filament app-owned resource cleanup failed", error);
+                }
+
+                // ModelViewer's SurfaceView detach listener is the sole owner
+                // responsible for destroying the viewer and its Engine.
+                viewer = null;
+            } else {
+                if (vrmaRuntime != null) {
+                    try { vrmaRuntime.destroy(); }
+                    catch (Throwable error) { Log.w(TAG, "VRMA cleanup failed", error); }
+                    vrmaRuntime = null;
+                }
+                springBoneRuntime = null;
+                importedVrmBytes = null;
             }
-            viewer = null;
         }
         super.onDestroy();
     }
