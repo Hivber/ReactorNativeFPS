@@ -56,9 +56,6 @@ jobs:
             -DUSE_VENDORED_MINICORO=ON \
             -DUSE_VENDORED_MINITRACE=ON \
             -DUSE_VENDORED_TINYXML2=ON \
-            -DUSE_VENDORED_FLATBUFFERS=ON \
-            -DUSE_VENDORED_JSON=ON \
-            -DUSE_VENDORED_MAGIC_ENUM=ON
 
       - name: Build static library
         run: cmake --build build/btcpp-android-arm64 --config Release --parallel 2
