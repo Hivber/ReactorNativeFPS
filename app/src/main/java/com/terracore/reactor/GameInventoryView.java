@@ -2,7 +2,10 @@ package com.terracore.reactor;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
@@ -20,7 +23,17 @@ final class GameInventoryView extends FrameLayout {
     private final int[] slots = new int[48];
     private final int[] renderedSlots = new int[48];
     private int renderedSelection = -2;
+    private int renderedDragTarget = -2;
     private final TextView[] slotViews = new TextView[24];
+    private int dragSource = -1;
+    private int dragTarget = -1;
+    private int dragPointerId = -1;
+    private float dragDownX;
+    private float dragDownY;
+    private int dragSourceScreenX;
+    private int dragSourceScreenY;
+    private boolean dragging;
+    private final int touchSlop;
     private final TextView selectedLabel;
     private final TextView statsLabel;
     private final TextView useSelectedButton;
@@ -29,6 +42,7 @@ final class GameInventoryView extends FrameLayout {
     GameInventoryView(Context context, Runnable onClose) {
         super(context);
         this.onClose = onClose;
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         setVisibility(GONE);
         setClickable(true);
         setBackgroundColor(0xb9000000);
@@ -121,7 +135,7 @@ final class GameInventoryView extends FrameLayout {
                     ReactorUiKit.dp(context, 3), ReactorUiKit.dp(context, 3));
             grid.addView(cell, cellParams);
             slotViews[i] = cell;
-            cell.setOnClickListener(v -> selectSlot(slot));
+            cell.setOnTouchListener((v, event) -> handleSlotTouch(slot, v, event));
         }
         LinearLayout selectionActions = ReactorUiKit.row(context, Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams selectionParams = new LinearLayout.LayoutParams(-1,
@@ -171,7 +185,8 @@ final class GameInventoryView extends FrameLayout {
         int hunger = stats != null && stats.length > 8 ? stats[8] : 0;
         int thirst = stats != null && stats.length > 9 ? stats[9] : 0;
         statsLabel.setText("生命 " + health + "%\n饥饿 " + hunger + "%  口渴 " + thirst + "%");
-        boolean slotsChanged=!Arrays.equals(slots,renderedSlots)||renderedSelection!=selectedSlot;
+        boolean slotsChanged=!Arrays.equals(slots,renderedSlots)||renderedSelection!=selectedSlot
+                ||renderedDragTarget!=dragTarget;
         if(slotsChanged){
             for (int i = 0; i < slotViews.length; i++) {
                 int item = slots[i * 2], count = slots[i * 2 + 1];
@@ -185,10 +200,22 @@ final class GameInventoryView extends FrameLayout {
                         getResources().getDrawable(iconId,getContext().getTheme());
                 slotViews[i].setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);
                 slotViews[i].setCompoundDrawablePadding(ReactorUiKit.dp(getContext(),3));
-                slotViews[i].setBackgroundColor(i == selectedSlot ? 0xff66502e : 0x443f4944);
+                int fill = i == selectedSlot ? 0xff66502e : 0x443f4944;
+                GradientDrawable cellBackground = new GradientDrawable();
+                cellBackground.setColor(fill);
+                cellBackground.setCornerRadius(0f);
+                if (i == dragTarget && dragging) {
+                    cellBackground.setStroke(ReactorUiKit.dp(getContext(), 2), Color.WHITE);
+                } else if (i == selectedSlot) {
+                    cellBackground.setStroke(ReactorUiKit.dp(getContext(), 1), 0xffffc45c);
+                } else {
+                    cellBackground.setStroke(ReactorUiKit.dp(getContext(), 1), 0x665f7069);
+                }
+                slotViews[i].setBackground(cellBackground);
             }
             System.arraycopy(slots,0,renderedSlots,0,slots.length);
             renderedSelection=selectedSlot;
+            renderedDragTarget=dragTarget;
         }
         if (selectedSlot >= 0) {
             int item = slots[selectedSlot * 2], count = slots[selectedSlot * 2 + 1];
@@ -200,6 +227,99 @@ final class GameInventoryView extends FrameLayout {
             selectedLabel.setText("选择物品后点击目标格移动；可用物品可单独使用");
             useSelectedButton.setVisibility(GONE);
         }
+    }
+
+
+    private boolean handleSlotTouch(int slot, View sourceView, MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            dragSource = slot;
+            dragTarget = -1;
+            dragPointerId = event.getPointerId(0);
+            dragDownX = event.getX(0);
+            dragDownY = event.getY(0);
+            int[] location = new int[2];
+            sourceView.getLocationOnScreen(location);
+            dragSourceScreenX = location[0];
+            dragSourceScreenY = location[1];
+            dragging = false;
+            return true;
+        }
+        if (dragSource != slot || dragPointerId < 0) return true;
+
+        int pointerIndex = event.findPointerIndex(dragPointerId);
+        if (pointerIndex < 0) {
+            clearDragState();
+            refresh();
+            return true;
+        }
+
+        if (action == MotionEvent.ACTION_MOVE) {
+            float x = event.getX(pointerIndex);
+            float y = event.getY(pointerIndex);
+            if (!dragging) {
+                float dx = x - dragDownX;
+                float dy = y - dragDownY;
+                if (dx * dx + dy * dy >= touchSlop * touchSlop
+                        && slots[dragSource * 2] > 0) {
+                    dragging = true;
+                    selectedSlot = -1;
+                }
+            }
+            if (dragging) {
+                dragTarget = findSlotAt(dragSourceScreenX + x, dragSourceScreenY + y);
+                refresh();
+            }
+            return true;
+        }
+
+        if (action == MotionEvent.ACTION_UP) {
+            if (dragging) {
+                int target = findSlotAt(dragSourceScreenX + event.getX(pointerIndex),
+                        dragSourceScreenY + event.getY(pointerIndex));
+                int source = dragSource;
+                clearDragState();
+                if (target >= 0 && target != source) {
+                    boolean moved = MainActivity.filamentQueueInventoryMove(source, target);
+                    toast(moved ? "物品已提交至目标格" : "无法移动：目标格或堆叠状态不允许");
+                } else {
+                    toast("未放入有效物品格，物品保持原位");
+                }
+                refresh();
+            } else {
+                int source = dragSource;
+                clearDragState();
+                selectSlot(source);
+            }
+            return true;
+        }
+
+        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_POINTER_UP) {
+            clearDragState();
+            refresh();
+            return true;
+        }
+        return true;
+    }
+
+    private int findSlotAt(float screenX, float screenY) {
+        int[] location = new int[2];
+        for (int i = 0; i < slotViews.length; i++) {
+            View cell = slotViews[i];
+            cell.getLocationOnScreen(location);
+            if (screenX >= location[0] && screenX < location[0] + cell.getWidth()
+                    && screenY >= location[1] && screenY < location[1] + cell.getHeight()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private void clearDragState() {
+        dragSource = -1;
+        dragTarget = -1;
+        dragPointerId = -1;
+        dragging = false;
     }
 
     private void selectSlot(int slot) {
