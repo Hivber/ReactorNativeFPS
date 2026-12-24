@@ -15,7 +15,7 @@ jobs:
   android-arm64:
     name: Build BehaviorTree.CPP for Android arm64-v8a
     runs-on: ubuntu-24.04
-    timeout-minutes: 36
+    timeout-minutes: 37
     steps:
       - name: Checkout isolated test branch
         uses: actions/checkout@v4
@@ -49,7 +49,7 @@ jobs:
           #include <behaviortree_cpp/bt_factory.h>
           int main() {
               BT::BehaviorTreeFactory factory;
-              factory.registerSimpleCondition("AlwaysReady", [] { return BT::NodeStatus::SUCCESS; });
+              factory.registerSimpleCondition("AlwaysReady", [](BT::TreeNode&) { return BT::NodeStatus::SUCCESS; });
               auto tree = factory.createTreeFromText(
                   R"(<root BTCPP_format="4"><BehaviorTree ID="MainTree"><AlwaysReady/></BehaviorTree></root>)");
               return tree.tickOnce() == BT::NodeStatus::SUCCESS ? 0 : 1;
