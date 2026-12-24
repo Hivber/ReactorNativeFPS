@@ -1,0 +1,70 @@
+name: NPC AI module validation
+
+on:
+  push:
+    branches:
+      - ai/npc-behavior-module
+    paths:
+      - app/src/main/cpp/animal_ai.*
+      - app/src/test/cpp/animal_ai_test.cpp
+      - app/src/main/cpp/reactor_native.cpp
+      - app/src/main/cpp/CMakeLists.txt
+      - .github/workflows/npc-ai-validation.yml
+      - docs/NPC_AI_COMPONENT_AUDIT.md
+
+permissions:
+  contents: read
+
+jobs:
+  native-tests-and-android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run animal AI policy regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          c++ -std=c++17 -Wall -Wextra -Werror \
+            app/src/main/cpp/animal_ai.cpp \
+            app/src/test/cpp/animal_ai_test.cpp \
+            -o "$RUNNER_TEMP/animal_ai_test"
+          "$RUNNER_TEMP/animal_ai_test"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install Android SDK components
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"; then
+              exit 0
+            fi
+            rm -rf "$ANDROID_HOME/.temp" "$ANDROID_HOME/temp"
+            sleep 5
+          done
+          exit 1
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build game APK and instrumentation APK
+        run: gradle --no-daemon :app:assembleDebug :app:assembleAndroidTest
+
+      - name: Verify ARM64 native libraries are packaged
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -Z1 "$APK" | grep -E '^lib/arm64-v8a/.*\.so$'
