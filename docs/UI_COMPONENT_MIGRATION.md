@@ -18,7 +18,8 @@ Branch: `ui/pubg-mobile-inspired-overhaul`
 - Inventory: `GameInventoryView` renders equipment, 24 inventory slots, catalog vector icons, use/move/split, and crafting actions using existing simulation APIs.
 - Graphics settings: `GameSettingsView` uses native components and retains SharedPreferences plus Filament settings application.
 - Loading: `MainActivity.LoadingView` uses native labels and ProgressBar; progress still comes from renderer callbacks.
-- Performance diagnostics: `PerformanceMonitorView` uses native components and retains CSV export.\n- Single-player debug console: `GameDebugConsoleView` replaces the custom GLES overlay with native buttons while preserving the existing cheat and model-spawn actions.
+- Performance diagnostics: `PerformanceMonitorView` uses native components and retains CSV export.
+- Single-player debug console: `GameDebugConsoleView` replaces the custom GLES overlay with native buttons while preserving the existing cheat and model-spawn actions.
 
 ## Remaining work before calling the UI migration complete
 
