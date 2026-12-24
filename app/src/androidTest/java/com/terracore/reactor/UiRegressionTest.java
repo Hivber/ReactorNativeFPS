@@ -114,6 +114,16 @@ public final class UiRegressionTest {
                 new int[]{41}, new float[]{width * .18f}, new float[]{height * .75f}));
         assertEquals("ACTION_CANCEL must release every held control", 0,
                 game.activeHudPointerCountForTest());
+
+        dispatch(game, pointerEvent(downTime, MotionEvent.ACTION_DOWN,
+                new int[]{43}, new float[]{width * .29f}, new float[]{height * .075f}));
+        assertTrue("HUD backpack control did not open inventory",
+                game.isInventoryVisibleForTest());
+        dispatch(game, pointerEvent(downTime, MotionEvent.ACTION_UP,
+                new int[]{43}, new float[]{width * .29f}, new float[]{height * .075f}));
+        clickText(game, "关闭 ×");
+        assertFalse("Closing inventory left the overlay visible",
+                game.isInventoryVisibleForTest());
         game.finish();
     }
 
