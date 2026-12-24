@@ -30,13 +30,13 @@ final class PerformanceMonitorView extends FrameLayout {
     PerformanceMonitorView(Context context) {
         super(context);
         setClipChildren(false);
-        TextView toggle = ReactorUiKit.button(context, "性能", false);
+        toggleButton = ReactorUiKit.button(context, "性能", false);
         FrameLayout.LayoutParams toggleParams = new FrameLayout.LayoutParams(
                 ReactorUiKit.dp(context, 76), ReactorUiKit.dp(context, 38),
                 Gravity.TOP | Gravity.RIGHT);
         toggleParams.topMargin = ReactorUiKit.dp(context, 52);
         toggleParams.rightMargin = ReactorUiKit.dp(context, 16);
-        addView(toggle, toggleParams);
+        addView(toggleButton, toggleParams);
 
         View dim = new View(context);
         dim.setBackgroundColor(0x99000000);
