@@ -335,7 +335,6 @@ public final class MainActivity extends Activity {
   private int hit(float x,float y){
    if(isPlayerDead())return 12;
    float w=getWidth(),h=getHeight(),r=radius();
-   if(inventoryOpen){if(x>w*.80f&&y<h*.20f||x<w*.105f||x>w*.895f||y<h*.105f||y>h*.895f)return 9;return 10;}
    // The native component debug console receives its own touches above this input surface.
    if(rectHit(x,y,w*.405f,h*.095f,w*.535f,h*.165f))return 13;
    if(rectHit(x,y,w*.555f,h*.095f,w*.695f,h*.165f))return 19;
@@ -395,30 +394,6 @@ public final class MainActivity extends Activity {
   private void applyCheatFlags(){MainActivity.filamentSetCheatFlags((freeBuildCheat?1:0)|(godModeCheat?2:0)|(freezeSurvivalCheat?4:0)|(infiniteAmmoCheat?8:0)|(noRecoilCheat?16:0)|(noSpreadCheat?32:0)|(damageBoostCheat?64:0)|(rapidFireCheat?128:0)|(speedBoostCheat?256:0)|(highJumpCheat?512:0)|(rocketAmmoCheat?1024:0));}
   private boolean rectHit(float x,float y,float l,float t,float r,float b){return x>=l&&x<=r&&y>=t&&y<=b;}
   private boolean circleHit(float x,float y,float cx,float cy,float radius){float dx=x-cx,dy=y-cy;return dx*dx+dy*dy<=radius*radius;}
-  private float dist(float x,float y,float cx,float cy){float dx=x-cx,dy=y-cy;return (float)Math.sqrt(dx*dx+dy*dy);}
-  private void icon(Canvas c,float x,float y,float r,int type){
-   p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2.4f,r*.105f));p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
-   float u=r*.48f;
-   if(type==1){c.save();c.rotate(-42,x,y);android.graphics.RectF bullet=new android.graphics.RectF(x-u*.22f,y-u*.72f,x+u*.22f,y+u*.50f);c.drawRoundRect(bullet,u*.12f,u*.12f,p);c.drawArc(new android.graphics.RectF(x-u*.22f,y-u*.88f,x+u*.22f,y-u*.38f),180,180,false,p);c.drawLine(x-u*.22f,y+u*.18f,x+u*.22f,y+u*.18f,p);c.drawLine(x-u*.22f,y+u*.38f,x+u*.22f,y+u*.38f,p);c.restore();}
-   else if(type==2){c.drawCircle(x,y,u*.68f,p);c.drawLine(x-u,y,x-u*.3f,y,p);c.drawLine(x+u*.3f,y,x+u,y,p);c.drawLine(x,y-u,x,y-u*.3f,p);c.drawLine(x,y+u*.3f,x,y+u,p);c.drawCircle(x,y,u*.16f,p);}
-   else if(type==3){c.drawLine(x,y+u*.9f,x,y-u*.35f,p);c.drawLine(x,y-u*.35f,x-u*.38f,y+u*.05f,p);c.drawLine(x,y-u*.35f,x+u*.38f,y+u*.05f,p);c.drawCircle(x,y+u*.55f,u*.15f,p);}
-   else if(type==4){c.drawCircle(x-u*.2f,y-u*.48f,u*.17f,p);c.drawLine(x-u*.1f,y-u*.25f,x+u*.25f,y+u*.12f,p);c.drawLine(x+u*.25f,y+u*.12f,x+u*.68f,y+u*.12f,p);c.drawLine(x+u*.05f,y-u*.02f,x-u*.45f,y+u*.48f,p);c.drawLine(x+u*.25f,y+u*.12f,x+u*.5f,y+u*.55f,p);}
-   else if(type==5){android.graphics.RectF a=new android.graphics.RectF(x-u,y-u,x+u,y+u);c.drawArc(a,35,285,false,p);c.drawLine(x+u*.83f,y-u*.1f,x+u*.35f,y-u*.12f,p);c.drawLine(x+u*.83f,y-u*.1f,x+u*.72f,y-u*.58f,p);}
-   else if(type==6){c.drawLine(x-u,y-u*.35f,x+u*.75f,y-u*.35f,p);c.drawLine(x+u*.75f,y-u*.35f,x+u*.4f,y-u*.68f,p);c.drawLine(x+u*.75f,y-u*.35f,x+u*.4f,y-u*.02f,p);c.drawLine(x+u,y+u*.35f,x-u*.75f,y+u*.35f,p);c.drawLine(x-u*.75f,y+u*.35f,x-u*.4f,y+u*.02f,p);c.drawLine(x-u*.75f,y+u*.35f,x-u*.4f,y+u*.68f,p);}
-   else if(type==8){android.graphics.Path hand=new android.graphics.Path();hand.moveTo(x-u*.62f,y+u*.08f);hand.lineTo(x-u*.62f,y-u*.30f);hand.quadTo(x-u*.62f,y-u*.48f,x-u*.45f,y-u*.48f);hand.quadTo(x-u*.30f,y-u*.48f,x-u*.30f,y-u*.20f);hand.lineTo(x-u*.30f,y-u*.62f);hand.quadTo(x-u*.30f,y-u*.80f,x-u*.13f,y-u*.80f);hand.quadTo(x+u*.03f,y-u*.80f,x+u*.03f,y-u*.60f);hand.lineTo(x+u*.03f,y-u*.20f);hand.lineTo(x+u*.17f,y-u*.50f);hand.quadTo(x+u*.26f,y-u*.68f,x+u*.40f,y-u*.59f);hand.quadTo(x+u*.52f,y-u*.51f,x+u*.43f,y-u*.31f);hand.lineTo(x+u*.22f,y+u*.34f);hand.quadTo(x+u*.10f,y+u*.62f,x-u*.18f,y+u*.62f);hand.quadTo(x-u*.43f,y+u*.60f,x-u*.62f,y+u*.08f);c.drawPath(hand,p);}
-   else if(type==9){c.drawRect(x-u*.68f,y-u*.38f,x+u*.68f,y+u*.68f,p);c.drawLine(x-u*.42f,y-u*.38f,x-u*.32f,y-u*.76f,p);c.drawLine(x-u*.32f,y-u*.76f,x+u*.32f,y-u*.76f,p);c.drawLine(x+u*.32f,y-u*.76f,x+u*.42f,y-u*.38f,p);c.drawLine(x-u*.68f,y-u*.05f,x+u*.68f,y-u*.05f,p);}
-  }
-  private boolean isPressed(int type){for(int i=0;i<active.size();i++)if(active.valueAt(i)==type)return true;return false;}
-  private void button(Canvas c,float x,float y,float r,int type,boolean large){
-   boolean down=isPressed(type);float br=r*(large?1.22f:1.06f);
-   p.setShader(null);p.setStyle(Paint.Style.FILL);
-   p.setColor(0x30000000);c.drawCircle(x,y+Math.max(1.5f,r*.10f),br*1.08f,p);
-   p.setColor(down?0xb34c5146:0x80202a31);c.drawCircle(x,y,br,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,r*.045f));
-   p.setColor(down?0xffe7bd70:0x99e1e9ed);c.drawCircle(x,y,br,p);
-   p.setStrokeWidth(Math.max(1f,r*.018f));p.setColor(0x557f9098);c.drawCircle(x,y,br*.84f,p);
-   icon(c,x,y,r*.78f,type);p.setStyle(Paint.Style.FILL);p.setShader(null);
-  }
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);
    float w=getWidth(),h=getHeight();
@@ -428,177 +403,6 @@ public final class MainActivity extends Activity {
    consumeCombatEvents(w,h);
    drawMuzzleFlash(c,w,h);
    drawCombatFeedback(c,w,h);
-  }
-  private void hudPill(Canvas c,float l,float t,float r,float b,int color,String label){
-   float viewHeight=getHeight();float radius=Math.min(b-t,viewHeight*.018f);
-   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x70202a30);c.drawRoundRect(l,t,r,b,radius,radius,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,getHeight()*.0016f));p.setColor(0x7796a4aa);c.drawRoundRect(l,t,r,b,radius,radius,p);
-   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(Math.max(11f,(b-t)*.31f));p.setColor(color);c.drawText(label,(l+r)*.5f,(t+b)*.5f+(b-t)*.11f,p);
-  }
-    private void panel(Canvas c,float l,float t,float r,float b,boolean accent){
-   p.setStyle(Paint.Style.FILL);p.setColor(0xe00b1113);c.drawRect(l,t,r,b,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent?0xffc49a55:0xff65756f);c.drawRect(l,t,r,b,p);
-   p.setStyle(Paint.Style.FILL);
-  }
-  private int selectedInventorySlot=-1;private final int[] inventoryItemTypes=new int[7];
-  private final int[] inventorySlotData=new int[48];
-  private int inventoryVisibleCount=24;
-  private void rounded(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
-   p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);p.setStrokeWidth(stroke?Math.max(1.5f,getHeight()*.0022f):1f);p.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,p);p.setStyle(Paint.Style.FILL);
-  }
-  private void inventoryBox(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
-   p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);
-   p.setStrokeWidth(stroke?Math.max(1.2f,getHeight()*.0018f):1f);
-   p.setColor(color);c.drawRect(l,t,r,b,p);p.setStyle(Paint.Style.FILL);
-  }
-  private void inventoryText(Canvas c,String value,float x,float y,float size,int color,boolean bold,Paint.Align align){
-   p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextAlign(align);p.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));p.setTextSize(size);c.drawText(value,x,y,p);
-  }
-  private void drawItemGlyph(Canvas c,float cx,float cy,float size,int itemId){
-   final String resourceName=InventoryItemCatalog.iconResourceName(itemId);
-   final int resourceId=getResources().getIdentifier(resourceName,"drawable",getContext().getPackageName());
-   if(resourceId!=0){
-    android.graphics.drawable.Drawable icon=getContext().getDrawable(resourceId);
-    if(icon!=null){int half=Math.round(size*.48f);icon.setBounds(Math.round(cx)-half,Math.round(cy)-half,Math.round(cx)+half,Math.round(cy)+half);icon.draw(c);return;}
-   }
-   p.setStyle(Paint.Style.FILL);p.setColor(0xff89958f);
-   c.drawRoundRect(cx-size*.34f,cy-size*.34f,cx+size*.34f,cy+size*.34f,size*.08f,size*.08f,p);
-  }
-  private void drawInventory(Canvas c,float w,float h,int health,int stone,int iron,int coal,int wood,int mag,int reserve,int hunger,int thirst,int food,int water){
-   p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(0x68030a0d);c.drawRect(0,0,w,h,p);
-   float l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f,rad=h*.018f;
-   inventoryBox(c,l,t,r,b,rad,0x8f1a2020,false);inventoryBox(c,l,t,r,b,rad,0x99a8b6ad,true);
-   inventoryText(c,"物资与装备",l+w*.022f,t+h*.052f,h*.034f,0xffedf2ed,true,Paint.Align.LEFT);
-   inventoryText(c,"生存装备  /  背包",l+w*.022f,t+h*.082f,h*.018f,0xff9eaea5,false,Paint.Align.LEFT);
-   float closeL=r-w*.095f,closeT=t+h*.018f,closeR=r-w*.018f,closeB=t+h*.078f;
-   inventoryBox(c,closeL,closeT,closeR,closeB,h*.012f,0x553b4945,false);
-   inventoryText(c,"关闭  ×",(closeL+closeR)*.5f,closeT+h*.041f,h*.021f,0xffe4eae5,true,Paint.Align.CENTER);
-   float ropeL=r-w*.645f,ropeR=r-w*.552f;
-   inventoryBox(c,ropeL,closeT,ropeR,closeB,h*.012f,0x66516b5c,false);
-   inventoryBox(c,ropeL,closeT,ropeR,closeB,h*.012f,0xff8ca996,true);
-   inventoryText(c,"制作绳索",(ropeL+ropeR)*.5f,closeT+h*.041f,h*.018f,0xffe4eee6,true,Paint.Align.CENTER);
-   float bandageL=r-w*.535f,bandageR=r-w*.442f;
-   inventoryBox(c,bandageL,closeT,bandageR,closeB,h*.012f,0x66516b5c,false);
-   inventoryBox(c,bandageL,closeT,bandageR,closeB,h*.012f,0xff8ca996,true);
-   inventoryText(c,"制作绷带",(bandageL+bandageR)*.5f,closeT+h*.041f,h*.018f,0xffe4eee6,true,Paint.Align.CENTER);
-   float medkitL=r-w*.425f,medkitR=r-w*.332f;
-   inventoryBox(c,medkitL,closeT,medkitR,closeB,h*.012f,0x66516b5c,false);
-   inventoryBox(c,medkitL,closeT,medkitR,closeB,h*.012f,0xff8ca996,true);
-   inventoryText(c,"制作急救包",(medkitL+medkitR)*.5f,closeT+h*.041f,h*.017f,0xffe4eee6,true,Paint.Align.CENTER);
-   float craftL=r-w*.205f,craftR=r-w*.112f;
-   inventoryBox(c,craftL,closeT,craftR,closeB,h*.012f,0x66516b5c,false);
-   inventoryBox(c,craftL,closeT,craftR,closeB,h*.012f,0xff8ca996,true);
-   inventoryText(c,"制作弹药",(craftL+craftR)*.5f,closeT+h*.041f,h*.019f,0xffe4eee6,true,Paint.Align.CENTER);
-   float splitL=r-w*.315f,splitR=r-w*.222f;
-   inventoryBox(c,splitL,closeT,splitR,closeB,h*.012f,0x66516b5c,false);
-   inventoryBox(c,splitL,closeT,splitR,closeB,h*.012f,0xff8ca996,true);
-   inventoryText(c,"拆分堆叠",(splitL+splitR)*.5f,closeT+h*.041f,h*.019f,0xffe4eee6,true,Paint.Align.CENTER);
-   p.setColor(0x557d9187);p.setStrokeWidth(1.4f);c.drawLine(l+w*.018f,t+h*.105f,r-w*.018f,t+h*.105f,p);
-   float bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
-   float charL=l+w*.018f,charR=l+w*.405f,invL=l+w*.425f,invR=r-w*.018f;
-   inventoryBox(c,charL,bodyTop,charR,bodyBottom,h*.012f,0x33394340,false);
-   inventoryText(c,"装备",charL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
-   inventoryText(c,"空槽位可用于后续装备",charL+w*.014f,bodyTop+h*.069f,h*.016f,0xffaebbb3,false,Paint.Align.LEFT);
-   String[] gear={"头部","胸部","腿部","石镐","石斧","背包"};
-   for(int i=0;i<gear.length;i++){
-    int col=i%2,row=i/2;
-    float gx=charL+w*(.014f+col*.188f),gy=bodyTop+h*(.18f+row*.14f);
-    float gw=w*.176f,gh=h*.095f;
-    inventoryBox(c,gx,gy,gx+gw,gy+gh,h*.009f,0x443f4944,false);
-    inventoryBox(c,gx,gy,gx+gw,gy+gh,h*.009f,0x667f9187,true);
-    inventoryText(c,gear[i],gx+gw*.5f,gy+gh*.60f,h*.018f,0xffd4ddd7,false,Paint.Align.CENTER);
-   }
-   int safeHealth=Math.max(0,Math.min(100,health));
-   inventoryText(c,"生命状态",charL+w*.014f,bodyBottom-h*.072f,h*.017f,0xff9eaea5,false,Paint.Align.LEFT);
-   inventoryText(c,"饥饿 "+hunger+"%   口渴 "+thirst+"%",charL+w*.014f,bodyBottom-h*.095f,h*.017f,0xffd7e2da,false,Paint.Align.LEFT);
-   inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charR-w*.014f,bodyBottom-h*.040f,h*.006f,0xff34443e,false);
-   float healthWidth=(charR-charL-w*.028f)*(safeHealth/100f);
-   if(healthWidth>0)inventoryBox(c,charL+w*.014f,bodyBottom-h*.056f,charL+w*.014f+healthWidth,bodyBottom-h*.040f,h*.006f,0xff79b98d,false);
-   inventoryText(c,safeHealth+"%",charR-w*.014f,bodyBottom-h*.064f,h*.017f,0xffd7e2da,true,Paint.Align.RIGHT);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,w*.0017f));p.setColor(0x997ea98b);
-   c.drawLine(charL+w*.392f,bodyTop+h*.02f,charL+w*.392f,bodyBottom-h*.02f,p);p.setStyle(Paint.Style.FILL);
-   inventoryBox(c,invL,bodyTop,invR,bodyBottom,h*.012f,0x55303c39,false);
-   inventoryText(c,"背包物品",invL+w*.014f,bodyTop+h*.042f,h*.024f,0xffe1e9e3,true,Paint.Align.LEFT);
-   inventoryText(c,"弹匣 "+mag+"  /  备用 "+reserve,invR-w*.014f,bodyTop+h*.040f,h*.016f,0xff91a39a,false,Paint.Align.RIGHT);
-   float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f;
-   float gap=w*.006f,cellW=(gridR-gridL-gap*5)/6f,cellH=(bodyBottom-gridTop-h*.018f-gap*3)/4f;
-   MainActivity.filamentInventorySlotsInto(inventorySlotData);
-   inventoryVisibleCount=24;
-   for(int i=0;i<24;i++){
-    int row=i/6,col=i%6;float x=gridL+col*(cellW+gap),y=gridTop+row*(cellH+gap);
-    boolean selected=i==selectedInventorySlot;
-    inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,selected?0x99536c60:0x443f4944,false);
-    inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,selected?0xffb4d0b9:0x667d8b82,true);
-    int item=inventorySlotData[i*2],count=inventorySlotData[i*2+1];
-    if(item>0&&count>0){
-     String itemName=InventoryItemCatalog.name(item);
-     drawItemGlyph(c,x+cellW*.5f,y+cellH*.43f,Math.min(cellW,cellH)*.48f,item);
-     inventoryText(c,itemName,x+cellW*.5f,y+cellH*.79f,h*.0155f,0xffd5dfd8,false,Paint.Align.CENTER);
-     inventoryText(c,String.valueOf(count),x+cellW*.91f,y+cellH*.94f,h*.016f,0xfff0d49b,true,Paint.Align.RIGHT);
-    }
-   }
-   float qy=b-h*.125f,qx=charL;
-   inventoryText(c,"快捷栏",qx,qy-h*.018f,h*.018f,0xffc9d8cd,true,Paint.Align.LEFT);
-   float qw=w*.047f,qgap=w*.009f,qh=h*.075f;
-   for(int i=0;i<6;i++){
-    float x=qx+i*(qw+qgap);
-    inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,0x443b4640,false);
-    inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,0x66849388,true);
-    inventoryText(c,String.valueOf(i+1),x+qw*.5f,qy+qh*.76f,h*.018f,0xffdce6df,true,Paint.Align.CENTER);
-   }
-   int selectedItem=selectedInventorySlot>=0?inventorySlotData[selectedInventorySlot*2]:0;
-   int selectedCount=selectedInventorySlot>=0?inventorySlotData[selectedInventorySlot*2+1]:0;
-   String selectedName=InventoryItemCatalog.name(selectedItem);
-   inventoryText(c,selectedInventorySlot>=0?selectedName+"  ×"+selectedCount:"点击选择物品，再点击目标格移动或合并",invL,b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
-  }
-  private void handleInventoryTap(float x,float y){
-   float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
-   if(x>r-w*.105f&&y<t+h*.09f){inventoryOpen=false;selectedInventorySlot=-1;invalidate();return;}
-   if(x>r-w*.315f&&x<r-w*.222f&&y>t+h*.018f&&y<t+h*.078f){
-    if(selectedInventorySlot<0){android.widget.Toast.makeText(getContext(),"先选择一个物品堆叠",android.widget.Toast.LENGTH_SHORT).show();return;}
-    MainActivity.filamentInventorySlotsInto(inventorySlotData);
-    int item=inventorySlotData[selectedInventorySlot*2],count=inventorySlotData[selectedInventorySlot*2+1],empty=-1;
-    for(int i=0;i<24;i++)if(inventorySlotData[i*2]==0){empty=i;break;}
-    if(item>0&&count>=2&&empty>=0){boolean queued=MainActivity.filamentQueueInventorySplit(selectedInventorySlot,empty,count/2);android.widget.Toast.makeText(getContext(),queued?"已提交拆分一半堆叠":"拆分请求失败",android.widget.Toast.LENGTH_SHORT).show();}
-    else android.widget.Toast.makeText(getContext(),"堆叠数量不足或背包已满",android.widget.Toast.LENGTH_SHORT).show();
-    selectedInventorySlot=-1;invalidate();return;
-   }
-
-   if(y>t+h*.018f&&y<t+h*.078f&&x>r-w*.645f&&x<r-w*.552f){
-    boolean queued=MainActivity.filamentCraftRecipe(3);
-    android.widget.Toast.makeText(getContext(),queued?"已提交制作：2布料 → 1绳索":"制作队列繁忙或角色状态无效",android.widget.Toast.LENGTH_SHORT).show();invalidate();return;
-   }
-   if(y>t+h*.018f&&y<t+h*.078f&&x>r-w*.535f&&x<r-w*.442f){
-    boolean queued=MainActivity.filamentCraftRecipe(1);
-    android.widget.Toast.makeText(getContext(),queued?"已提交制作：3布料 + 1绳索 → 2绷带":"制作队列繁忙或角色状态无效",android.widget.Toast.LENGTH_SHORT).show();invalidate();return;
-   }
-   if(y>t+h*.018f&&y<t+h*.078f&&x>r-w*.425f&&x<r-w*.332f){
-    boolean queued=MainActivity.filamentCraftRecipe(2);
-    android.widget.Toast.makeText(getContext(),queued?"已提交制作：4布料 + 2废金属 + 1机械零件 → 1急救包":"制作队列繁忙或角色状态无效",android.widget.Toast.LENGTH_SHORT).show();invalidate();return;
-   }
-   if(x>r-w*.205f&&x<r-w*.112f&&y>t+h*.018f&&y<t+h*.078f){
-    boolean queued=MainActivity.filamentCraftAmmo();
-    android.widget.Toast.makeText(getContext(),queued?"制作请求已提交：2铁矿 + 1煤炭 → 10发弹药":"材料不足、弹药储备已满或制作队列繁忙",android.widget.Toast.LENGTH_SHORT).show();
-    invalidate();return;
-   }
-   float invL=l+w*.425f,invR=r-w*.018f,bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
-   float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f,gap=w*.006f;
-   float cellW=(gridR-gridL-gap*5)/6f,cellH=(bodyBottom-gridTop-h*.018f-gap*3)/4f;
-   if(x>=gridL&&x<=gridR&&y>=gridTop&&y<=bodyBottom){
-    int col=Math.max(0,Math.min(5,(int)((x-gridL)/(cellW+gap))));
-    int row=Math.max(0,Math.min(3,(int)((y-gridTop)/(cellH+gap))));
-    int slot=row*6+col;
-    int item=inventorySlotData[slot*2];
-    if(selectedInventorySlot>=0&&selectedInventorySlot!=slot){
-     boolean queued=MainActivity.filamentQueueInventoryMove(selectedInventorySlot,slot);
-     if(queued)android.widget.Toast.makeText(getContext(),"物品移动请求已提交",android.widget.Toast.LENGTH_SHORT).show();
-     selectedInventorySlot=-1;
-    }else if(InventoryItemCatalog.isUsable(item)){
-     boolean used=MainActivity.filamentUseItem(item);
-     if(used)selectedInventorySlot=-1;
-    }else selectedInventorySlot=selectedInventorySlot==slot?-1:slot;
-    invalidate();
-   }
   }
   private boolean projectMuzzleToScreen(float w,float h,float[] out){
    if(w<=0||h<=0||thirdPersonMode)return false;
@@ -674,52 +478,7 @@ public final class MainActivity extends Activity {
    }
    if(now<damageVignetteUntilMs||now<hitMarkerUntilMs||!combatTexts.isEmpty())postInvalidateDelayed(16);
   }
-  private void drawCompass(Canvas c,float w,float h){
-   MainActivity.filamentCameraStateInto(muzzleCameraState);
-   float dx=muzzleCameraState[3]-muzzleCameraState[0];
-   float dz=muzzleCameraState[5]-muzzleCameraState[2];
-   float rawHeading=(float)Math.toDegrees(Math.atan2(-dx,-dz));
-   if(rawHeading<0)rawHeading+=360f;
-   long now=System.nanoTime();
-   if(!compassHeadingInitialized){compassSmoothedHeading=rawHeading;compassHeadingInitialized=true;}
-   else{
-    float delta=((rawHeading-compassSmoothedHeading+540f)%360f)-180f;
-    float dt=compassLastFrameNanos==0L?1f/60f:Math.min(.05f,(now-compassLastFrameNanos)*1.0e-9f);
-    float alpha=1f-(float)Math.exp(-dt*24f);
-    compassSmoothedHeading=(compassSmoothedHeading+delta*alpha+360f)%360f;
-   }
-   compassLastFrameNanos=now;
-   float heading=compassSmoothedHeading,center=w*.5f,half=w*.18f,scale=half/90f;
-   p.setShader(null);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,h*.002f));p.setColor(0xbfdce8e2);
-   c.drawLine(center,h*.018f,center,h*.032f,p);
-   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
-   for(int bearing=0;bearing<360;bearing+=15){
-    float relative=((bearing-heading+540f)%360f)-180f;
-    if(Math.abs(relative)>90f)continue;
-    float x=center+relative*scale;boolean major=bearing%45==0;
-    p.setColor(Math.abs(relative)<7.5f?0xffffd27a:0xffdce8e2);p.setStrokeWidth(major?2.2f:1.2f);p.setStyle(Paint.Style.STROKE);
-    c.drawLine(x,h*.035f,x,h*(major?.052f:.044f),p);
-    if(major){
-     String label;
-     switch((bearing/45)%8){case 0:label="N";break;case 1:label="NE";break;case 2:label="E";break;case 3:label="SE";break;case 4:label="S";break;case 5:label="SW";break;case 6:label="W";break;default:label="NW";break;}
-     p.setStyle(Paint.Style.FILL);p.setColor(Math.abs(relative)<22.5f?0xffffd27a:0xffdce8e2);p.setTextSize(h*.019f);c.drawText(label,x,h*.078f,p);
-    }
-   }
-   p.setStyle(Paint.Style.FILL);p.setTextSize(h*.014f);p.setColor(0xffffd27a);
-   c.drawText(String.format(java.util.Locale.US,"%03.0f°",heading),center,h*.03f,p);
-  }
   private boolean isContainerTarget(){if(!hasTargetProp)return false;int model=Math.round(targetPropState[0]);return model==1||model==2||model==6||model==7||model==17||model==18||model==20;}
-  private void drawOpenButton(Canvas c,float w,float h){
-   float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;
-   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x99535b60);c.drawRect(left,top,right,bottom,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,unit*.0022f));p.setColor(0x99d8dddf);c.drawRect(left,top,right,bottom,p);
-   float corner=unit*.012f;p.setStrokeWidth(Math.max(1.4f,unit*.0028f));p.setColor(0xbfe4e8e9);
-   c.drawLine(left,top,left+corner,top,p);c.drawLine(left,top,left,top+corner,p);
-   c.drawLine(right-corner,bottom,right,bottom,p);c.drawLine(right,bottom-corner,right,bottom,p);
-   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(Math.max(11f,unit*.031f));p.setColor(0xe8f0f1f1);
-   p.setTextSize(Math.max(11f,unit*.031f));
-   c.drawText(Math.round(targetPropState[0])==20?"拾取":"打开",(left+right)*.5f,(top+bottom)*.5f-(p.ascent()+p.descent())*.5f,p);
-  }
   private void drawMuzzleFlash(Canvas c,float w,float h){
    int shot=MainActivity.filamentShotEventCount();
    if(shot!=lastShotFlashEvent){lastShotFlashEvent=shot;flashUntilMs=System.currentTimeMillis()+105;smokeUntilMs=System.currentTimeMillis()+310;}
@@ -748,7 +507,7 @@ public final class MainActivity extends Activity {
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
-    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;setInventoryVisible(inventoryOpen);invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else if(control==13){buildingMode=!buildingMode;selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==14||control==15){selectedBuildType=control==14?0:1;game.setBuildingPreviewType(selectedBuildType);invalidate();}else if(control==16){if(selectedBuildType>=0)game.rotateBuilding();}else if(control==17){if(selectedBuildType>=0)game.placeBuilding(selectedBuildType);}else if(control==18){selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==19){managementOpen=!managementOpen;cheatConsoleOpen=managementOpen;spawnMenuOpen=false;invalidate();}else if(control==30){rocketAmmoCheat=!rocketAmmoCheat;applyCheatFlags();invalidate();}else if(control==31){spawnMenuOpen=true;invalidate();}else if(control==39){spawnMenuOpen=false;invalidate();}else if(control>=40&&control<=48){boolean spawned=MainActivity.filamentSpawnCheatItem(control-40);android.widget.Toast.makeText(getContext(),spawned?"模型物品已生成并掉落到地面":"模型实例池已满或生成失败",android.widget.Toast.LENGTH_SHORT).show();invalidate();}else if(control>=20&&control<=29){switch(control){case 20:freeBuildCheat=!freeBuildCheat;break;case 21:godModeCheat=!godModeCheat;break;case 22:freezeSurvivalCheat=!freezeSurvivalCheat;break;case 23:infiniteAmmoCheat=!infiniteAmmoCheat;break;case 24:noRecoilCheat=!noRecoilCheat;break;case 25:noSpreadCheat=!noSpreadCheat;break;case 26:damageBoostCheat=!damageBoostCheat;break;case 27:rapidFireCheat=!rapidFireCheat;break;case 28:speedBoostCheat=!speedBoostCheat;break;case 29:highJumpCheat=!highJumpCheat;break;}applyCheatFlags();invalidate();}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;setInventoryVisible(inventoryOpen);invalidate();}else if(control==11){if(isContainerTarget())game.control(8,true);}else if(control==13){buildingMode=!buildingMode;selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==14||control==15){selectedBuildType=control==14?0:1;game.setBuildingPreviewType(selectedBuildType);invalidate();}else if(control==16){if(selectedBuildType>=0)game.rotateBuilding();}else if(control==17){if(selectedBuildType>=0)game.placeBuilding(selectedBuildType);}else if(control==18){selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==19){managementOpen=!managementOpen;cheatConsoleOpen=managementOpen;spawnMenuOpen=false;invalidate();}else if(control==30){rocketAmmoCheat=!rocketAmmoCheat;applyCheatFlags();invalidate();}else if(control==31){spawnMenuOpen=true;invalidate();}else if(control==39){spawnMenuOpen=false;invalidate();}else if(control>=40&&control<=48){boolean spawned=MainActivity.filamentSpawnCheatItem(control-40);android.widget.Toast.makeText(getContext(),spawned?"模型物品已生成并掉落到地面":"模型实例池已满或生成失败",android.widget.Toast.LENGTH_SHORT).show();invalidate();}else if(control>=20&&control<=29){switch(control){case 20:freeBuildCheat=!freeBuildCheat;break;case 21:godModeCheat=!godModeCheat;break;case 22:freezeSurvivalCheat=!freezeSurvivalCheat;break;case 23:infiniteAmmoCheat=!infiniteAmmoCheat;break;case 24:noRecoilCheat=!noRecoilCheat;break;case 25:noSpreadCheat=!noSpreadCheat;break;case 26:damageBoostCheat=!damageBoostCheat;break;case 27:rapidFireCheat=!rapidFireCheat;break;case 28:speedBoostCheat=!speedBoostCheat;break;case 29:highJumpCheat=!highJumpCheat;break;}applyCheatFlags();invalidate();}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
     invalidate();refreshHudComponents();requestCheatOverlayRender();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
