@@ -1,0 +1,25 @@
+#pragma once
+
+#include <cstdint>
+
+// Global-coordinate procedural terrain sampler.
+//
+// The same seed and absolute world coordinates always address the same
+// mathematical terrain field, independent of chunk generation order.
+// This is the seam-free height source for the future streamed chunk system;
+// it does not allocate chunks or replace the current renderer by itself.
+class WorldTerrainGenerator {
+public:
+    explicit WorldTerrainGenerator(std::uint64_t worldSeed);
+
+    // Returns terrain elevation in metres for an absolute world-space X/Z.
+    // Returns NaN for non-finite coordinates.
+    double sampleHeight(double worldX, double worldZ) const;
+
+    std::uint64_t seed() const noexcept { return worldSeed_; }
+
+private:
+    std::uint64_t worldSeed_;
+    class NoiseSet;
+    NoiseSet* noise_;
+};
