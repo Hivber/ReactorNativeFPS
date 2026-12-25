@@ -477,6 +477,9 @@ public final class MainActivity extends Activity {
    p.setStyle(Paint.Style.FILL);
   }
   private int selectedInventorySlot=-1;private final int[] inventoryItemTypes=new int[7];
+  private int inventoryPointerId=-1,inventoryDragSource=-1,inventoryDragTarget=-1;
+  private float inventoryPointerX,inventoryPointerY,inventoryDownX,inventoryDownY;
+  private boolean inventoryDragging=false;
   private final int[] inventorySlotData=new int[48];
   private int inventoryVisibleCount=24;
   private void rounded(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
@@ -563,8 +566,11 @@ public final class MainActivity extends Activity {
    for(int i=0;i<24;i++){
     int row=i/6,col=i%6;float x=gridL+col*(cellW+gap),y=gridTop+row*(cellH+gap);
     boolean selected=i==selectedInventorySlot;
-    inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,selected?0x99536c60:0x443f4944,false);
-    inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,selected?0xffb4d0b9:0x667d8b82,true);
+    boolean dragTarget=inventoryDragging&&i==inventoryDragTarget&&i!=inventoryDragSource;
+    int fill=dragTarget?0x995b8067:(selected?0x99536c60:0x443f4944);
+    int outline=dragTarget?0xfff0f4ef:(selected?0xffb4d0b9:0x667d8b82);
+    inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,fill,false);
+    inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,outline,true);
     int item=inventorySlotData[i*2],count=inventorySlotData[i*2+1];
     if(item>0&&count>0){
      String itemName=InventoryItemCatalog.name(item);
@@ -582,10 +588,73 @@ public final class MainActivity extends Activity {
     inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,0x66849388,true);
     inventoryText(c,String.valueOf(i+1),x+qw*.5f,qy+qh*.76f,h*.018f,0xffdce6df,true,Paint.Align.CENTER);
    }
+   if(inventoryDragging&&inventoryDragSource>=0){
+    int dragItem=inventorySlotData[inventoryDragSource*2],dragCount=inventorySlotData[inventoryDragSource*2+1];
+    if(dragItem>0&&dragCount>0){
+     float half=Math.min(cellW,cellH)*.48f;
+     inventoryBox(c,inventoryPointerX-half,inventoryPointerY-half,inventoryPointerX+half,inventoryPointerY+half,h*.006f,0xdd17221d,false);
+     inventoryBox(c,inventoryPointerX-half,inventoryPointerY-half,inventoryPointerX+half,inventoryPointerY+half,h*.006f,0xfff0f4ef,true);
+     drawItemGlyph(c,inventoryPointerX,inventoryPointerY,Math.min(cellW,cellH)*.48f,dragItem);
+     inventoryText(c,String.valueOf(dragCount),inventoryPointerX+half*.82f,inventoryPointerY+half*.9f,h*.016f,0xfff0d49b,true,Paint.Align.RIGHT);
+     postInvalidateOnAnimation();
+    }
+   }
    int selectedItem=selectedInventorySlot>=0?inventorySlotData[selectedInventorySlot*2]:0;
    int selectedCount=selectedInventorySlot>=0?inventorySlotData[selectedInventorySlot*2+1]:0;
    String selectedName=InventoryItemCatalog.name(selectedItem);
    inventoryText(c,selectedInventorySlot>=0?selectedName+"  ×"+selectedCount:"点击选择物品，再点击目标格移动或合并",invL,b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
+  }
+  private int inventorySlotAt(float x,float y){
+   float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
+   float invL=l+w*.425f,invR=r-w*.018f,bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
+   float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f,gap=w*.006f;
+   float cellW=(gridR-gridL-gap*5)/6f,cellH=(bodyBottom-gridTop-h*.018f-gap*3)/4f;
+   if(x<gridL||x>gridR||y<gridTop||y>gridTop+4*cellH+3*gap)return -1;
+   int col=(int)((x-gridL)/(cellW+gap)),row=(int)((y-gridTop)/(cellH+gap));
+   if(col<0||col>=6||row<0||row>=4)return -1;
+   float localX=x-(gridL+col*(cellW+gap)),localY=y-(gridTop+row*(cellH+gap));
+   if(localX>cellW||localY>cellH)return -1;
+   return row*6+col;
+  }
+  private boolean inventoryPanelContains(float x,float y){
+   float w=getWidth(),h=getHeight();
+   return x>=w*.035f&&x<=w*.965f&&y>=h*.045f&&y<=h*.955f;
+  }
+  private void beginInventoryPointer(int pointerId,float x,float y){
+   inventoryPointerId=pointerId;inventoryPointerX=x;inventoryPointerY=y;
+   inventoryDownX=x;inventoryDownY=y;inventoryDragTarget=-1;inventoryDragging=false;
+   inventoryDragSource=inventorySlotAt(x,y);
+   if(inventoryDragSource>=0){
+    MainActivity.filamentInventorySlotsInto(inventorySlotData);
+    if(inventorySlotData[inventoryDragSource*2]<=0)inventoryDragSource=-1;
+   }
+  }
+  private void updateInventoryPointer(float x,float y){
+   if(inventoryPointerId<0)return;
+   inventoryPointerX=x;inventoryPointerY=y;
+   float dx=x-inventoryDownX,dy=y-inventoryDownY;
+   float threshold=Math.max(10f,getResources().getDisplayMetrics().density*7f);
+   if(!inventoryDragging&&inventoryDragSource>=0&&dx*dx+dy*dy>=threshold*threshold)inventoryDragging=true;
+   inventoryDragTarget=inventoryDragging?inventorySlotAt(x,y):-1;
+   if(inventoryDragging)invalidate();
+  }
+  private void finishInventoryPointer(float x,float y){
+   if(inventoryPointerId<0)return;
+   updateInventoryPointer(x,y);
+   if(inventoryDragging){
+    int target=inventorySlotAt(x,y);
+    if(target>=0&&target!=inventoryDragSource){
+     boolean queued=MainActivity.filamentQueueInventoryMove(inventoryDragSource,target);
+     if(!queued)android.widget.Toast.makeText(getContext(),"物品移动失败，请重试",android.widget.Toast.LENGTH_SHORT).show();
+    }else if(!inventoryPanelContains(x,y)){
+     android.widget.Toast.makeText(getContext(),"已取消拖动；世界掉落功能尚未接入",android.widget.Toast.LENGTH_SHORT).show();
+    }
+   }else handleInventoryTap(x,y);
+   clearInventoryPointer();
+   invalidate();
+  }
+  private void clearInventoryPointer(){
+   inventoryPointerId=-1;inventoryDragSource=-1;inventoryDragTarget=-1;inventoryDragging=false;
   }
   private void handleInventoryTap(float x,float y){
    float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
@@ -621,9 +690,8 @@ public final class MainActivity extends Activity {
    float gridL=invL+w*.014f,gridR=invR-w*.014f,gridTop=bodyTop+h*.075f,gap=w*.006f;
    float cellW=(gridR-gridL-gap*5)/6f,cellH=(bodyBottom-gridTop-h*.018f-gap*3)/4f;
    if(x>=gridL&&x<=gridR&&y>=gridTop&&y<=bodyBottom){
-    int col=Math.max(0,Math.min(5,(int)((x-gridL)/(cellW+gap))));
-    int row=Math.max(0,Math.min(3,(int)((y-gridTop)/(cellH+gap))));
-    int slot=row*6+col;
+    int slot=inventorySlotAt(x,y);
+    if(slot<0)return;
     int item=inventorySlotData[slot*2];
     if(selectedInventorySlot>=0&&selectedInventorySlot!=slot){
      boolean queued=MainActivity.filamentQueueInventoryMove(selectedInventorySlot,slot);
@@ -784,18 +852,26 @@ public final class MainActivity extends Activity {
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
-    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;invalidate();}else if(control==10){handleInventoryTap(e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else if(control==13){buildingMode=!buildingMode;selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==14||control==15){selectedBuildType=control==14?0:1;game.setBuildingPreviewType(selectedBuildType);invalidate();}else if(control==16){if(selectedBuildType>=0)game.rotateBuilding();}else if(control==17){if(selectedBuildType>=0)game.placeBuilding(selectedBuildType);}else if(control==18){selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==19){managementOpen=!managementOpen;cheatConsoleOpen=managementOpen;spawnMenuOpen=false;invalidate();}else if(control==30){rocketAmmoCheat=!rocketAmmoCheat;applyCheatFlags();invalidate();}else if(control==31){spawnMenuOpen=true;invalidate();}else if(control==39){spawnMenuOpen=false;invalidate();}else if(control>=40&&control<=48){boolean spawned=MainActivity.filamentSpawnCheatItem(control-40);android.widget.Toast.makeText(getContext(),spawned?"模型物品已生成并掉落到地面":"模型实例池已满或生成失败",android.widget.Toast.LENGTH_SHORT).show();invalidate();}else if(control>=20&&control<=29){switch(control){case 20:freeBuildCheat=!freeBuildCheat;break;case 21:godModeCheat=!godModeCheat;break;case 22:freezeSurvivalCheat=!freezeSurvivalCheat;break;case 23:infiniteAmmoCheat=!infiniteAmmoCheat;break;case 24:noRecoilCheat=!noRecoilCheat;break;case 25:noSpreadCheat=!noSpreadCheat;break;case 26:damageBoostCheat=!damageBoostCheat;break;case 27:rapidFireCheat=!rapidFireCheat;break;case 28:speedBoostCheat=!speedBoostCheat;break;case 29:highJumpCheat=!highJumpCheat;break;}applyCheatFlags();invalidate();}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
+    if(control==0)game.touchExternal(id,0,e.getX(idx),e.getY(idx));else if(control==9){inventoryOpen=!inventoryOpen;selectedInventorySlot=-1;clearInventoryPointer();invalidate();}else if(control==10){beginInventoryPointer(id,e.getX(idx),e.getY(idx));}else if(control==11){if(isContainerTarget())game.control(8,true);}else if(control==13){buildingMode=!buildingMode;selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==14||control==15){selectedBuildType=control==14?0:1;game.setBuildingPreviewType(selectedBuildType);invalidate();}else if(control==16){if(selectedBuildType>=0)game.rotateBuilding();}else if(control==17){if(selectedBuildType>=0)game.placeBuilding(selectedBuildType);}else if(control==18){selectedBuildType=-1;game.setBuildingPreviewType(-1);invalidate();}else if(control==19){managementOpen=!managementOpen;cheatConsoleOpen=managementOpen;spawnMenuOpen=false;invalidate();}else if(control==30){rocketAmmoCheat=!rocketAmmoCheat;applyCheatFlags();invalidate();}else if(control==31){spawnMenuOpen=true;invalidate();}else if(control==39){spawnMenuOpen=false;invalidate();}else if(control>=40&&control<=48){boolean spawned=MainActivity.filamentSpawnCheatItem(control-40);android.widget.Toast.makeText(getContext(),spawned?"模型物品已生成并掉落到地面":"模型实例池已满或生成失败",android.widget.Toast.LENGTH_SHORT).show();invalidate();}else if(control>=20&&control<=29){switch(control){case 20:freeBuildCheat=!freeBuildCheat;break;case 21:godModeCheat=!godModeCheat;break;case 22:freezeSurvivalCheat=!freezeSurvivalCheat;break;case 23:infiniteAmmoCheat=!infiniteAmmoCheat;break;case 24:noRecoilCheat=!noRecoilCheat;break;case 25:noSpreadCheat=!noSpreadCheat;break;case 26:damageBoostCheat=!damageBoostCheat;break;case 27:rapidFireCheat=!rapidFireCheat;break;case 28:speedBoostCheat=!speedBoostCheat;break;case 29:highJumpCheat=!highJumpCheat;break;}applyCheatFlags();invalidate();}else{game.control(control,true);if(control==7){thirdPersonMode=!thirdPersonMode;invalidate();}if(control==1)game.touchExternal(id,0,e.getX(idx),e.getY(idx));}
     invalidate();requestCheatOverlayRender();return true;
    }
    if(a==MotionEvent.ACTION_MOVE){
-    for(int i=0;i<e.getPointerCount();i++){int id=e.getPointerId(i),at=active.indexOfKey(id);if(at>=0&&(active.valueAt(at)==0||active.valueAt(at)==1)){game.touchExternal(id,1,e.getX(i),e.getY(i));if(active.valueAt(at)==0&&id==stickPointer){float dx=e.getX(i)-getWidth()*.15f,dy=e.getY(i)-getHeight()*.77f,max=radius()*1.2f,len=(float)Math.sqrt(dx*dx+dy*dy);if(len>max){dx*=max/len;dy*=max/len;}stickX=getWidth()*.15f+dx;stickY=getHeight()*.77f+dy;}}}invalidate();return true;
+    for(int i=0;i<e.getPointerCount();i++){
+     int id=e.getPointerId(i),at=active.indexOfKey(id);
+     if(id==inventoryPointerId)updateInventoryPointer(e.getX(i),e.getY(i));
+     if(at>=0&&(active.valueAt(at)==0||active.valueAt(at)==1)){
+      game.touchExternal(id,1,e.getX(i),e.getY(i));
+      if(active.valueAt(at)==0&&id==stickPointer){float dx=e.getX(i)-getWidth()*.15f,dy=e.getY(i)-getHeight()*.77f,max=radius()*1.2f,len=(float)Math.sqrt(dx*dx+dy*dy);if(len>max){dx*=max/len;dy*=max/len;}stickX=getWidth()*.15f+dx;stickY=getHeight()*.77f+dy;}
+     }
+    }
+    invalidate();return true;
    }
    if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
     int id=e.getPointerId(idx),at=active.indexOfKey(id);
-    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else if(control==11){game.control(8,false);}else if(control!=9&&control!=10&&control!=13&&control!=14&&control!=15&&control!=16&&control!=17&&control!=18&&control!=19&&control!=31&&control!=39&&(control<20||control>30)&&(control<40||control>48)){if(control==1)game.touchExternal(id,2,e.getX(idx),e.getY(idx));game.control(control,false);}if(id==stickPointer)stickPointer=-1;invalidate();requestCheatOverlayRender();}
+    if(at>=0){int control=active.valueAt(at);active.removeAt(at);if(id==inventoryPointerId&&control==10)finishInventoryPointer(e.getX(idx),e.getY(idx));else if(control==0)game.touchExternal(id,2,e.getX(idx),e.getY(idx));else if(control==11){game.control(8,false);}else if(control!=9&&control!=10&&control!=13&&control!=14&&control!=15&&control!=16&&control!=17&&control!=18&&control!=19&&control!=31&&control!=39&&(control<20||control>30)&&(control<40||control>48)){if(control==1)game.touchExternal(id,2,e.getX(idx),e.getY(idx));game.control(control,false);}if(id==stickPointer)stickPointer=-1;invalidate();requestCheatOverlayRender();}
     return true;
    }
-   if(a==MotionEvent.ACTION_CANCEL){releaseControls();requestCheatOverlayRender();return true;}
+   if(a==MotionEvent.ACTION_CANCEL){clearInventoryPointer();releaseControls();requestCheatOverlayRender();return true;}
    return true;
   }
  }
