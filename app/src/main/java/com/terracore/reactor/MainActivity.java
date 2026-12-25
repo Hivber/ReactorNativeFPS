@@ -331,7 +331,7 @@ public final class MainActivity extends Activity {
   private int hit(float x,float y){
    if(isPlayerDead())return 12;
    float w=getWidth(),h=getHeight(),r=radius();
-   if(inventoryOpen){if(x>w*.80f&&y<h*.20f||x<w*.105f||x>w*.895f||y<h*.105f||y>h*.895f)return 9;return 10;}
+   if(inventoryOpen){if(x>w*.86f&&y<h*.14f)return 9;return 10;}
    if(managementOpen){int nativeControl=MainActivity.filamentHitCheatConsole(x,y,(int)w,(int)h,spawnMenuOpen);if(nativeControl!=0)return nativeControl;}
    if(rectHit(x,y,w*.405f,h*.095f,w*.535f,h*.165f))return 13;
    if(rectHit(x,y,w*.555f,h*.095f,w*.695f,h*.165f))return 19;
@@ -572,7 +572,7 @@ public final class MainActivity extends Activity {
     inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,fill,false);
     inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,outline,true);
     int item=inventorySlotData[i*2],count=inventorySlotData[i*2+1];
-    if(item>0&&count>0){
+    if(item>0&&count>0&&!(inventoryDragging&&i==inventoryDragSource)){
      String itemName=InventoryItemCatalog.name(item);
      drawItemGlyph(c,x+cellW*.5f,y+cellH*.43f,Math.min(cellW,cellH)*.48f,item);
      inventoryText(c,itemName,x+cellW*.5f,y+cellH*.79f,h*.0155f,0xffd5dfd8,false,Paint.Align.CENTER);
@@ -602,7 +602,7 @@ public final class MainActivity extends Activity {
    int selectedItem=selectedInventorySlot>=0?inventorySlotData[selectedInventorySlot*2]:0;
    int selectedCount=selectedInventorySlot>=0?inventorySlotData[selectedInventorySlot*2+1]:0;
    String selectedName=InventoryItemCatalog.name(selectedItem);
-   inventoryText(c,selectedInventorySlot>=0?selectedName+"  ×"+selectedCount:"点击选择物品，再点击目标格移动或合并",invL,b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
+   inventoryText(c,selectedInventorySlot>=0?selectedName+"  ×"+selectedCount:"长按物品并拖动至目标格，可移动、合并或交换",invL,b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
   }
   private int inventorySlotAt(float x,float y){
    float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
