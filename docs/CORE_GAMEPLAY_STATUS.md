@@ -89,3 +89,20 @@
 ## 状态声明
 
 本审计为 GitHub 当前源码与 CI 配置的静态审查。没有在本轮安装 APK、启动游戏或执行真机测试；也没有修改游戏源码。
+
+
+---
+
+## 最新核验补充（2026-12-25，KTX2 CI #1362）
+
+本补充更新原审计的 CI/交付状态，不改变原有玩法源码审计结论。
+
+- 当前目标分支 HEAD：`116e33bd6699fe9b55de4df0b32cd9a63bc7fc5f`（本次交接文档更新后；游戏源码基准仍为 `0a5f6738e10330eb49e37004708b533cd9bc0829`）。
+- 与源码基准比较，后续 6 个提交只改动 CI workflow、KTX2 验证脚本和审计/交接文档；没有修改游戏 Java/C++ 源码或游戏资产。
+- Android APK workflow #1362（run ID `51777489199`）对应提交 `bacd79785d319ebd3a4d4efac23cbb9f650b11f6`，结果 `completed / success`。
+- 本次 CI 的 KTX-Software v4.4.2 步骤实际通过：UASTC KTX2 编码、mipmap 生成、`ktx validate --gltf-basisu` 和 `ktx info` 均完成。生成的 4,877,970-byte 测试 KTX2 只存在于 CI 临时目录，没有进入 APK。
+- CI 成功构建并发布 ARM64 Debug APK，原始 APK 大小 207,852,177 bytes，SHA-256：`405094ba7023ccb313fb7af9772d681b965f61b70c3379895628329918fcb9a7`。
+- 原始 APK 下载链接：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk
+- 本次 CI 验证了构建、资源检查、自动化源码/单元测试和 APK 签名/完整性；不包含设备端安装、游戏运行、视觉效果、触控体验或性能测试。
+- KTX2 生产资产迁移仍未完成；当前 GLB/地形纹理仍未实际替换为 KTX2。
+- 原审计列出的玩法缺口仍有效：背包拖拽、容器双向库存、完整装备/战斗闭环、敌对 NPC、完整建筑玩法、无限地形 chunk streaming、完整植被 LOD、多人联机及真机性能验收。
