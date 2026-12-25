@@ -874,6 +874,7 @@ static void tryHarvestTarget(){
   return;
  }
  const int item=model==3?ITEM_STONE:(model==4?ITEM_IRON_ORE:(model==5?ITEM_COAL:ITEM_WOOD));
+ const float harvestX=prop.x,harvestZ=prop.z;
  const int amount=addInventoryItem(item,resourceRandom(1,2));
  if(amount<=0){LOGI("harvest rejected: inventory full model=%d",model);return;}
  ++prop.harvestHits;
@@ -904,6 +905,7 @@ static void tryHarvestTarget(){
   // a recovery-only full rebuild; the normal harvest path removes one body.
   if(colliderRemovalFailed)rebuildJoltWorld();
  }
+ pushCombatEvent(3,amount+bonus,harvestX,landscapeHeight(harvestX,harvestZ)+.25f,harvestZ,item);
  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
  LOGI("resource harvest: model=%d hit=%d/%d amount=%d bonus=%d distance=%.2f",model,hits,required,amount,bonus,hitDistance);
 }
