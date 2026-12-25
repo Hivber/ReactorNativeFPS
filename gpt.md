@@ -444,7 +444,7 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 - 已提交：KTX-Software 离线工具链验证流程和项目文档。
 - 已具备：Filament 1.75.0 gltfio 内置 KTX2/BasisU runtime provider（这是原有依赖能力，本次没有重复实现）。
 - 尚未完成：将实际游戏模型/地形贴图转换为 KTX2、写入 glTF KHR_texture_basisu、在 APK 中使用 KTX2 资产、真机画质/显存/加载耗时/P95/P99 验收。
-- KTX2 编码验证脚本尚需由新 CI 实际运行确认；提交代码不等于 CI 已成功。
+- KTX2 编码验证已由 Android CI #1362（run ID `51777489199`）实际运行并成功；日志确认 KTX-Software 4.4.2 完成 UASTC KTX2 编码、`ktx validate --gltf-basisu` 和 `ktx info`。
 - 纹理验收必须按语义区分色彩空间：Base Color/Emissive 为 sRGB；Normal/ORM/Roughness/Metallic/AO/Mask 为线性。不可把所有贴图统一标记 sRGB。
 - UASTC/ETC1S 的选择必须通过真实画面对比、GPU 最终转码格式和内存测试，不以文件大小作为唯一标准。
 
@@ -455,3 +455,44 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 - `2d906e579d385e8bd19e383c4b2dc2a88d75deb7` — Add KTX2 validation to Android CI.
 
 后续对话必须重新核对当前分支 HEAD、KTX2 CI 步骤实际结果和 APK；不得声称纹理资产已经迁移。
+
+
+## 18. 2026-12-25 最新项目核验（KTX2 CI #1362）
+
+### 分支与源码范围
+- 已重新读取本文件，并核实目标分支 `stable/reactor-nativefps-baseline`。
+- 当前 HEAD：`bacd79785d319ebd3a4d4efac23cbb9f650b11f6`（Record KTX-Software texture pipeline integration）。
+- 与源码审计基准 `0a5f6738e10330eb49e37004708b533cd9bc0829` 比较：目标分支 ahead 6 commits、behind 0；差异仅涉及 `.github/workflows/android.yml`、`docs/CORE_GAMEPLAY_STATUS.md`、`docs/GRAPHICS_TEXTURE_PIPELINE.md`、`gpt.md` 和 `tools/texture_pipeline/validate_ktx2.sh`。没有游戏 Java/C++ 源码或游戏资产变更，因此原核心玩法静态审计结论仍适用于当前源码基线。
+- 本次是仓库/源码与 CI 静态核验；没有安装 APK、启动游戏或执行 Android 真机测试。
+
+### KTX2 CI 实际结果
+- Android APK workflow #1362，run ID `51777489199`，commit `bacd79785d319ebd3a4d4efac23cbb9f650b11f6`：`completed / success`。
+- 所有 24 个主要构建步骤成功，包括资产/GLB 引用检查、KTX2 验证、源码约束与单元测试、ARM64 Debug APK 构建、APK 内容与签名检查、Release 上传。
+- KTX 日志确认 Khronos KTX-Software 4.4.2：UASTC KTX2 编码成功，`ktx validate --gltf-basisu` 通过，`ktx info` 已输出元数据；临时生成测试纹理 4,877,970 bytes，未打入 APK。
+- 这只证明离线 KTX2 工具链在 CI 可用，不代表游戏 GLB/地形贴图已经迁移到 KTX2，也不代表设备端显存/画质/加载性能已验收。
+
+### 最新 APK
+- Release tag：`android-latest`，已由 run #1362 更新到当前 HEAD。
+- 原始 APK：`ReactorNativeFPS-Android-ARM64-Debug.apk`。
+- 下载：`https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk`
+- 文件大小：207,852,177 bytes。
+- SHA-256：`405094ba7023ccb313fb7af9772d681b965f61b70c3379895628329918fcb9a7`。
+- 同时发布 `.apk.sha256` 校验文件；Release 未使用 ZIP 包装。
+- APK 已由 CI 验证签名并通过 zip 内容完整性检查；用户设备安装/运行状态未知。
+
+### 当前优先未完成项（代码状态未因本轮文档/管线工作改变）
+1. 背包仍为点击源格/目标格，不是真正拖拽；没有目标格悬停描边与 UI 外释放掉落。
+2. 容器仍是固定战利品自动发放，没有独立容器库存与双向转移。
+3. 装备槽、快捷栏、武器拾取/装备/卸下及持久化闭环未完成。
+4. 战斗闭环、敌对人类 NPC、复杂 AI/导航未完成。
+5. 建筑运行时仍以地基/墙为主；完整建筑件、材料消耗、维修/升级/领地权限流程未完成。
+6. 世界仍是约 200m × 200m、129 × 129 采样的有限单块地形；没有 chunk streaming/LOD/跨区块碰撞/差分存档。
+7. 当前地形网格/纹理仍有程序化生成路径；独立 WorldTerrainGenerator 尚未接管。
+8. 树木主要是空间剔除，缺少完整 LOD/billboard/遮挡剔除和植被批处理。
+9. 没有多人同步、服务器权威、合作世界或自定义服务器。
+10. 没有当前设备 P95/P99、GPU 帧时间、持续温控、大规模建筑/植被压力测试；120 FPS 仍是目标而非实测结果。
+
+### 下一步
+- 先完成用户明确提出的背包拖拽与 UI 外释放掉落，再做真实容器库存和双向转移。
+- KTX2 选择一个小型 GLB 样本，转换纹理并更新 `KHR_texture_basisu`，使用 Filament 1.75.0 在 Android ARM64 真机验证色彩空间、法线、透明度、mipmap、加载峰值、GPU 内存和 P95/P99；通过后才批量迁移。
+- 不因本次 CI 成功宣称游戏玩法、KTX2 生产资产或真机性能已完成。
