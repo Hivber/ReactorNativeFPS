@@ -1033,3 +1033,14 @@ CI：
 
 ### 验证状态
 - 本节记录的是代码修复意图；只有推送后新 CI 的实际日志才能确认修复通过。仍需验证 ARM64 APK、GLB 扫描和打包树种白名单。
+
+ 
+---
+
+## 25.2 CI #1393 运行监控与重试记录（2026-12-26）
+
+- 代码基准：`aa1fe761f09fff2c574d517edcd19d3fd8f8b77d`，修复樱花树资源重复打包。
+- GitHub Actions run #1393 / ID `51813819962` 已通过资源检查、外部 glTF 引用检查、KTX2 检查，以及 Filament 初始化、树木几何/碰撞、存档、工具挥动、建造系统和 Sakura/Quiver/Coconut CPU 几何扫描测试。
+- API 后续仍长时间报告 run 为 `in_progress`，停留在 mesh optimization microbenchmark；不能将其当作 CI 成功。
+- 需要新 push 触发一次完整工作流，确认 ARM64 APK 构建、APK 资源/签名校验和 raw APK release 上传。
+- 四树种白名单：Sakura、Peach、Quiver、Coconut Palm。Peach 当前仍只有保留槽位，尚无真实 GLB，不得宣称已渲染或生成。
