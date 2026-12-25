@@ -834,3 +834,12 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 - 本次动作是项目文档汇总，不代表游戏源码/UI 已修改。
 - 本节将此前分散在对话记忆、历史审计、用户明确决策、代码读取和 CI 历史中的事实合并记录；若某项为旧审计或历史状态，已注明时间和验证边界。
 - 提交本文件后应记录完整 commit SHA，并重新读取文件尾部核实本节确实写入目标分支。
+
+
+### 22.14 本次写入结果与提交校验（2026-12-25）
+
+- 已将第 22 节完整追加到仓库根目录 `gpt.md`，目标分支明确指定为 `stable/reactor-nativefps-baseline`。
+- 文档提交：`a4a920bf468d38523783ac24d0b4a3ba8632c856`（`Expand complete ReactorNativeFPS project memory handoff`）。
+- 提交后的 `gpt.md` blob SHA：`60bd4a0361fa05890d579d7abe9c0e8c8373f6b3`；重新从目标分支读取后确认文件长度 44,593 characters，存在第 22 节及第 22.13 节末尾内容。
+- 对该文档提交查询 push event workflow runs 时，GitHub 返回空数组；这不是 CI 成功，也不代表 Android APK workflow 已运行。后续仍须检查目标分支最新 workflow。
+- 本次只提交文档，没有修改游戏源码、资源、Gradle/CMake 或玩法；未产生新 APK，未进行设备安装/运行测试。
