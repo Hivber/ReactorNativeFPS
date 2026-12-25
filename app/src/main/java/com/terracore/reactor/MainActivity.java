@@ -760,7 +760,7 @@ public final class MainActivity extends Activity {
    for(int i=pickupNotices.size()-1;i>=0;i--)if(now>=pickupNotices.get(i).expiresAtMs)pickupNotices.remove(i);
    if(pickupNotices.isEmpty())return;
    float unit=Math.min(w,h),cardW=Math.min(w*.34f,unit*.46f),cardH=unit*.060f,gap=unit*.008f;
-   float left=(w-cardW)*.5f,top=h*.62f;
+   float left=(w-cardW)*.5f,top=h*.54f;
    for(int i=0;i<pickupNotices.size();i++){
     PickupNotice notice=pickupNotices.get(i);float y=top+i*(cardH+gap);
     float remaining=notice.expiresAtMs-now;int alpha=(int)(255f*Math.min(1f,remaining/350f));
