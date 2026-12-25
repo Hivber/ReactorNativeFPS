@@ -59,6 +59,7 @@ jobs:
 
           candidate_models=(
             box.glb
+            sakura_tree_01_-_low_poly_model.glb
           )
           for name in "${candidate_models[@]}"; do
             file="assets/model-candidates/$name"
@@ -82,7 +83,7 @@ jobs:
           while IFS= read -r asset; do
             asset_name="$(basename "$asset")"
             case "$asset_name" in
-              quiver_tree_02_1k.gltf|coconut_palm.glb|peach_tree.glb)
+              sakura_tree_01_-_low_poly_model.glb|quiver_tree_02_1k.gltf|coconut_palm.glb|peach_tree.glb)
                 echo "Verified retained tree species asset: $asset"
                 ;;
               *)
@@ -278,7 +279,7 @@ jobs:
             -o /tmp/building_world_test
           /tmp/building_world_test
 
-      - name: Test CPU-only scanner against retained Quiver and Coconut tree assets
+      - name: Test CPU-only scanner against retained Sakura, Quiver and Coconut tree assets
         shell: bash
         run: |
           set -euo pipefail
@@ -303,6 +304,7 @@ jobs:
             app/src/main/cpp/glb_geometry_scan_test.cpp \
             -o /tmp/glb_geometry_scan_test
           /tmp/glb_geometry_scan_test \
+            app/src/main/assets/models/sakura_tree_01_-_low_poly_model.glb \
             /tmp/quiver_tree_geometry.glb \
             app/src/main/assets/models/vegetation/coconut_palm/coconut_palm.glb
 
@@ -394,7 +396,7 @@ jobs:
             case "$asset_name" in
               *tree*.glb|*forest*.glb|*tree*.gltf|*palm*.glb)
                 case "$asset_name" in
-                  quiver_tree_02_1k.gltf|coconut_palm.glb|peach_tree.glb)
+                  sakura_tree_01_-_low_poly_model.glb|quiver_tree_02_1k.gltf|coconut_palm.glb|peach_tree.glb)
                     echo "Verified retained tree model: $asset"
                     ;;
                   *)

@@ -77,7 +77,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
             "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass",
-            "reserved_legacy_11", "reserved_legacy_12", "reserved_legacy_13", "removed_monument_building", "box",
+            "reserved_legacy_11", "reserved_legacy_12", "sakura_tree", "removed_monument_building", "box",
             "bazooka_rocket_launcher_low_poly", "cc0_free_low_poly_military_crate",
             "openable_crate__loot_box___chest", "quiver_tree", "coconut_palm", "peach_tree"
     };
@@ -86,7 +86,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             "models/stone.glb", "models/iron_ore_free.glb", "models/coal_burlap.glb",
             "models/wooden_box.glb", "models/wooden_storage_box.glb", "models/lowpoly_bonfire.glb",
             "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb",
-            null, null, null, null, "models/box.glb",
+            null, null, "models/sakura_tree_01_-_low_poly_model.glb", null, "models/box.glb",
             "models/bazooka_rocket_launcher_low_poly.glb",
             "models/cc0_free_low_poly_military_crate.glb",
             "models/openable_crate__loot_box___chest.glb",
@@ -94,7 +94,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             "models/vegetation/coconut_palm/coconut_palm.glb", null
     };
     private static boolean isTreePropIndex(int index) {
-        return index == 19 || index == 20 || index == 21;
+        return index == 13 || index == 19 || index == 20 || index == 21;
     }
     private static final String[] ANIMAL_NAMES = {"chicken","pigeon","coyote","polarbear"};
     private static final String[] ANIMAL_FILES = {

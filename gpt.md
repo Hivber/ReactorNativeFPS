@@ -990,3 +990,26 @@ CI：
 
 ### 24.6 Workflow shell escaping correction
 - 检查首次 CI 同步提交的 workflow 文本时，发现新加的 shell 行续接、find 括号和 Python BIN padding 转义需要规范为单个反斜杠；已修正，避免 shell 语法与 GLB padding 错误。
+
+---
+
+## 25. 恢复樱花树并确立四树种白名单（2026-12-26）
+
+### 用户最终确认
+只保留樱花树（sakura_tree）、桃树（peach_tree）、箭袋树（quiver_tree）、椰子树（coconut_palm）。樱花树明确属于保留项；其他树种继续清除。此前 Section 24 将樱花树列入删除范围的决定已被用户更正，本节为后续执行依据。
+
+### 跨分支核查
+- 检查 stable/reactor-nativefps-baseline 及仓库其他分支后，发现 ai/behavior-tree-android-smoke-test、ai/npc-behavior-module、ai/npc-behavior-tree-integration、fix/thread-safe-gameplay-and-m1911、ui/pubg-mobile-inspired-overhaul、work/building-v2-integration 保留了相同的樱花树候选 GLB（blob SHA: 1ab6866a54867614de4056ca9ab65c548a789190）。
+- 使用该候选 GLB 恢复资源；不从这些分支整体合并源码，避免引入无关分支变更。
+
+### 本次恢复内容
+- 恢复 assets/model-candidates/sakura_tree_01_-_low_poly_model.glb。
+- 将同一 GLB 放入 app/src/main/assets/models/sakura_tree_01_-_low_poly_model.glb，使运行时路径真实存在。
+- C++ native 模型注册恢复 sakura_tree，继续使用历史 modelIndex 13；旧索引 11、12 仍为 inert legacy slots，14–21 不重排。
+- 恢复樱花树的树种分类、GLB 地面锚点/碰撞几何扫描判定和自然生成区域。
+- Java PROP_NAMES / PROP_FILES 恢复 index 13 的樱花树映射。
+- CI 候选模型校验、树种白名单和 CPU-only 几何扫描扩展为樱花树、箭袋树、椰子树三种已有真实模型。桃树仍为 index 21 的待接入槽位，未找到桃树模型时不得声称已显示或生成。
+
+### 验证边界
+- 该提交需要 CI 验证 GLB 格式、几何扫描、Android ARM64 构建和 APK 资源打包。
+- CI 通过后仍需 Android 16 真机检查樱花树生成位置、地面贴合、碰撞与旧存档兼容。

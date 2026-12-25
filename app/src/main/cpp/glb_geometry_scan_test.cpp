@@ -10,12 +10,12 @@
 #include <vector>
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
-        std::cerr << "Expected exactly two retained tree GLB paths.\n";
+    if (argc != 4) {
+        std::cerr << "Expected exactly three retained tree GLB paths.\n";
         return 2;
     }
-    const char* names[2] = {"quiver_tree", "coconut_palm"};
-    for (int i = 0; i < 2; ++i) {
+    const char* names[3] = {"sakura_tree", "quiver_tree", "coconut_palm"};
+    for (int i = 0; i < 3; ++i) {
         std::ifstream input(argv[i + 1], std::ios::binary);
         if (!input) {
             std::cerr << "Cannot open tree asset: " << argv[i + 1] << "\n";

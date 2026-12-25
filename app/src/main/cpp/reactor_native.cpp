@@ -318,7 +318,7 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"dry_grass",.462f,0,0,0,1,0,0,0,false},
  {"reserved_legacy_11",0.0f,0,0,0,1,0,0,0,false},
  {"reserved_legacy_12",0.0f,0,0,0,1,0,0,0,false},
- {"reserved_legacy_13",0.0f,0,0,0,1,0,0,0,false},
+ {"sakura_tree",32.0f,0,0,0,1,0,0,0,false},
  {"removed_monument_building",5.6f,0,0,0,1,0,0,0,false},
  {"box",.55f,0,0,0,1,0,0,0,false},
  {"bazooka_rocket_launcher_low_poly",.22f,0,0,0,1,0,0,0,false},
@@ -328,7 +328,7 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"coconut_palm",6.0f,0,0,0,1,0,0,0,false},
  {"peach_tree",4.0f,0,0,0,1,0,0,0,false},
 };
-static inline bool isTreeModelIndex(int modelIndex){return modelIndex==19||modelIndex==20||modelIndex==21;}
+static inline bool isTreeModelIndex(int modelIndex){return modelIndex==13||modelIndex==19||modelIndex==20||modelIndex==21;}
 static std::vector<WorldProp> worldProps;
 struct BuiltPiece {
  uint32_t id=0; int type=0; int materialTier=2; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; float health=500.f,maxHealth=500.f; uint32_t collider=0; uint32_t networkId=0;
@@ -1008,7 +1008,7 @@ static void preparePropModels(){
   const float height=maxY-minY;
   if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("ERROR invalid world prop geometry bounds: %s",info.name);continue;}
   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
-  const bool tree=strcmp(info.name,"quiver_tree")==0||strcmp(info.name,"coconut_palm")==0||strcmp(info.name,"peach_tree")==0;
+  const bool tree=strcmp(info.name,"sakura_tree")==0||strcmp(info.name,"quiver_tree")==0||strcmp(info.name,"coconut_palm")==0||strcmp(info.name,"peach_tree")==0;
   float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;
   const bool hasGroundAnchor=glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ);
   if(tree&&!hasGroundAnchor){info.ready=false;info.baseCenterReady=false;LOGI("ERROR tree CPU geometry scan has no valid base support anchor: %s",info.name);continue;}
@@ -1088,6 +1088,8 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,17,1,70.f,86.f,-35.f,-10.f);
  addPropRegion(rng,7,2,70.f,86.f,-35.f,-10.f);
  // Only the retained tree species are allowed in world generation.
+ // Sakura keeps its legacy model index 13 so saved world prop IDs remain stable.
+ addPropRegion(rng,13,6,-30.f,30.f,-54.f,-42.f);
  // Peach is enabled only after its GLB asset is supplied and registered.
  addPropRegion(rng,19,7,-96.f,-84.f,-48.f,48.f);
  addPropRegion(rng,20,5,84.f,96.f,-48.f,48.f);
@@ -1620,7 +1622,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
    LOGI("ERROR Filament supplied invalid model bounds: %s",name);
    break;
   }
-  const bool tree=strcmp(name,"quiver_tree")==0||strcmp(name,"coconut_palm")==0||strcmp(name,"peach_tree")==0;
+  const bool tree=strcmp(name,"sakura_tree")==0||strcmp(name,"quiver_tree")==0||strcmp(name,"coconut_palm")==0||strcmp(name,"peach_tree")==0;
   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
   if(tree){
    float groundX=0.f,groundY=0.f,groundZ=0.f;
