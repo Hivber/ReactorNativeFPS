@@ -1,72 +1,91 @@
-# Core Gameplay Status
+# 核心玩法进度审计
 
-This document tracks implemented behavior, not planned features.
+审计基准：`stable/reactor-nativefps-baseline`  
+源码 HEAD：`0a5f6738e10330eb49e37004708b533cd9bc0829`  
+审计日期：2026-12-25
 
-## Current runtime facts
+本文按当前源码静态检查记录实际实现。**“源码已实现”不等于真机验收通过；CI 成功也不等于玩法体验和性能已验证。**
 
-- The live game path is `MainActivity` + `FilamentGameView`, which owns the primary Android surface and renders the world with Filament.
-- `FilamentGameView.renderFrame()` calls `nativeSimulationTick(deltaSeconds)` before reading camera state; the legacy `nativeFrame()` JNI renderer is not the active primary render path.
-- Jolt Physics 5.7.0 is integrated on the `integrate-jolt-filament-physics` branch. The gameplay foundation branch is layered on that branch and must not be merged into `main` directly.
-- The current world uses the existing terrain and user-approved GLB assets. No new models or procedural scene-object geometry are introduced by this work.
-- VRM/VRMA remains out of the active gameplay scope.
+## 当前运行架构
 
-## Verified gaps from source inspection
+- 主 Activity：`MainActivity`；主场景：`FilamentGameView`；没有从大厅跳转到另一个 Activity。
+- 大厅、加载、游戏使用同一 Activity / 根视图，状态为 `LOBBY → LOADING → GAMEPLAY`。
+- Filament 是当前主场景渲染路径；`reactor_native.cpp` 仍包含旧 GLES 绘制代码和 JNI 游戏模拟逻辑。不能将旧 GLES 代码误认为当前主场景渲染器。
+- 加载进度来自模型/材质异步上传流程；加载界面等到资源完成并成功提交首帧后才关闭。
+- Java + C++17 + JNI；Filament 1.75.0、Jolt 5.7.0。CMake 还编译 FastNoiseLite、meshoptimizer、Recast/Detour、两个建筑域模块和 GLB 几何扫描模块。
 
-| System | Current code evidence | Status |
+## 已有代码实现
+
+| 系统 | 当前实现 | 状态边界 |
 |---|---|---|
-| World prop rendering | `FilamentGameView.loadGameScene` created prop instances but did not queue their assets or entity sets for asynchronous upload / scene attachment | Fixed in this branch: approved prop instances now enter the resource upload queue and scene entity queue. |
-| Player movement | `updateGameSimulation`, Jolt `CharacterVirtual` | Basic movement/jump path exists; device feel and collision quality are not verified. |
-| Simulation timing | Active `FilamentGameView` already passed measured frame delta to `nativeSimulationTick`, which used the 60 Hz fixed-step accumulator. The legacy `nativeFrame` path called simulation once per frame. | Active path already fixed-step; this branch aligns the unused legacy fallback. No active-path timing improvement is claimed. |
-| Terrain collision | Jolt heightfield built from the existing terrain height sampler | Implemented in code; device validation pending. |
-| Solid prop collision | Static oriented boxes derived from approved GLB bounds | Approximate bounds only; not per-triangle collision. |
-| Vegetation collision | Tree trunk colliders use CPU-scanned base anchors; shrubs/grass remain non-solid | Tree collision exists; harvesting now removes the tree collider on depletion. |
-| Weapon firing | Fire control is routed to repeated tool swings while the new-game loadout has only stone tools | Firearms are not currently equipped at spawn; world weapon pickup/equipment is still pending. |
-| Enemies / AI | No gameplay enemy entity or AI update path found in the inspected runtime | Not implemented. |
-| Inventory / pickup | 24-slot item inventory, stable item IDs, per-item stack limits, slot move/split, harvesting, container loot, animal drops and consumable use | Implemented in source; equipment slots, manual world drop, broad item catalog registration and phone validation remain incomplete. |
-| Survival | Health, hunger, thirst, food/water consumption, bandages/medkits, starvation/dehydration damage and conditional health regeneration | Basic loop implemented. Current tuning: hunger -1 per 5 minutes, thirst -1 per 3 minutes, survival damage -1 health per 30 seconds at zero hunger or thirst. Stamina, radiation, temperature and environmental effects are not implemented. |
-| Crafting | One native ammo recipe: 2 iron ore + 1 coal produces 10 reserve rounds | Only this recipe is implemented; there is no general recipe registry, queue or workbench progression. |
-| Building | Native foundation/wall placement, terrain and support validation, foundation sockets, Jolt colliders, damage/health and save serialization | Basic two-piece construction loop implemented; broader piece catalog, material-cost economy, doors/roofs and interaction progression remain incomplete. |
-| Save / load | Player health/needs/ammo/24 inventory slots; world props, opened containers, harvest progress, animals and meat drops; player transform; separate building state | Persistent state paths and restore validation exist in source. Device restart/upgrade migration still needs phone validation. |
+| 大厅/加载/游戏切换 | 单 Activity、内部状态机、同一根视图、异步资源加载、首帧确认 | 源码已实现；设备转场观感待实测 |
+| 主场景渲染 | Filament + gltfio、HDRI/IBL、天空盒、太阳方向光、2048 阴影贴图、2 级级联、后处理 | 参数已接入；不同 GPU 的画面和性能待实测 |
+| 资源加载 | GLB 解析、资源上传队列、模型实例池、源数据释放管理 | 源码已实现；大场景内存/加载峰值待测 |
+| 玩家移动 | Jolt CharacterVirtual、地形高度场碰撞、跳跃、蹲伏、第一/第三人称路径 | 源码已实现；碰撞手感、边缘情况待真机验证 |
+| 触控 | 多指输入、移动与视角输入分离、HUD 操作按钮 | 基本路径存在；复杂多指组合和不同屏幕适配待测 |
+| 武器 | 当前代码包含枪械开火/弹药/换弹/后坐力/枪口反馈及武器槽逻辑 | 尚非完整枪械系统；武器拾取、完整装备状态、动画与弹道体验仍需验收 |
+| 近战采集 | 石镐/石斧按挥动冷却触发；石头/矿石/煤炭/树木多次命中；普通命中 1–2，耗尽额外 3–6 | 源码已实现；工具耐久和完整资源经济未实现 |
+| 资源节点 | 耗尽后从世界物件列表移除，正常路径单独移除 Jolt 碰撞体 | 源码已实现；真机碰撞同步待验证 |
+| 背包 | 24 格、物品 ID、堆叠上限、物品移动/合并、拆分、可用物品 | 基本背包逻辑已实现；当前 UI 是“点选源格，再点目标格”，不是拖拽 |
+| 容器搜刮 | 对准容器并交互，按容器类型一次性发放战利品并标记已开启 | 不是可存取物品的独立箱子 UI；容器格子、转移/存入/取出尚未实现 |
+| 制作 | 绳索、绷带、急救包三种配方；另有铁矿+煤炭制作弹药 | 固定按钮/固定配方；无通用配方注册、制作队列、工作台和进度系统 |
+| 生存 | 生命、饥饿、口渴、食物/水消耗、绷带/急救包、饥渴归零伤害、条件回血 | 基础循环已实现；辐射、温度、体力、环境影响未实现 |
+| 动物 | 鸡、鸽子、郊狼、北极熊；游荡、回家、被动逃跑、掠食者追击/攻击、近战伤害、肉类掉落；Filament 动画播放 | 简单规则 AI；没有敌对人类 NPC、复杂感知、寻路和导航网格行为 |
+| 建筑放置 | 当前游戏 JNI 路径使用 `building_system`：地基/墙、socket、地形坡度/高差、重叠检测、支撑检查、碰撞体和异步放置任务 | 仅两类可放置件；门窗、楼梯、屋顶、完整升级/维修经济和领地权限未形成游戏流程 |
+| 建筑域模块 | `building_world` 提供更广泛 piece 类型、支撑图、伤害/升级/维修、序列化；独立测试存在 | 已编译并单测，但当前 JNI 游戏放置路径仍使用 `building_system`；不能把域模块 API 误认为已接入完整玩法 |
+| 存档 | 玩家生命/饥饿/口渴/弹药/24 格背包；世界物件、采集进度、容器开启状态、动物、肉类掉落、玩家位置/视角；建筑有单独保存/恢复路径 | 有本地持久化代码；多世界存档槽、完整版本迁移覆盖、损坏恢复和长期压力测试仍待完善 |
+| 性能监控 | 600 帧滚动采样、FPS/平均/P95/P99、CPU 阶段耗时、渲染提交、内存采样、CSV 导出 | 工具已接入；尚无当前设备实测日志作为性能结论 |
+| 植被可见性 | 树木空间分区剔除；世界模型当前约 100m 可见距离 | 没有真正的树木 LOD 级别切换、远景 billboard 或遮挡剔除 |
+| 设置 | 画质/控制相关设置界面存在 | 每个设置项的实际生效范围和持久化仍需逐项验收 |
 
-## Survival pacing and save migration
+## 明确未完成 / 关键缺口
 
-- Hunger now decreases by 1 point every 5 minutes of fixed-step simulation; thirst decreases by 1 point every 3 minutes.
-- At zero hunger or thirst, health decreases by 1 point every 30 seconds. Health regeneration remains conditional on both needs being at least 60.
-- Player-save format v2 stores the expanded tick ranges. Version-1 saves are accepted and their partially elapsed hunger, thirst and survival-damage timers are migrated proportionally, avoiding an abrupt timer reset.
-- These are source changes; no new CI run or physical-device validation has been recorded for this commit.
+1. **背包拖放**：目前不是长按拖动；没有拖动物品时白色目标格反馈，也没有拖到 UI 外松手后掉落世界的逻辑。
+2. **容器库存**：目前是自动发放固定战利品；没有独立容器库存、玩家与箱子双向转移。
+3. **装备系统**：装备槽和快捷栏仍有占位 UI；没有完整的物品装备、卸下、武器拾取和装备状态存档。
+4. **武器战斗闭环**：枪械动画、弹道/命中、伤害、敌人受击/死亡、掉落和 AI 战斗尚未构成完整闭环。
+5. **敌对 NPC**：没有人类敌人实体、巡逻、视线/听觉感知、掩体或寻路系统。Recast/Detour 已在构建依赖中，但这不代表游戏 AI 已使用它。
+6. **制作/建造**：没有通用配方数据库、制作队列/工作台、完整建筑件目录、建造材料消耗、领地管理与权限流程。
+7. **世界**：当前仍为约 200m × 200m、129 × 129 采样的有限单块高度场；没有 chunk streaming、地形 LOD、跨区块碰撞生命周期、世界差分存档或生物群系系统。
+8. **地形资产规范**：当前仍由 `landscape.cpp` 生成高度网格与纹理数据；这与仓库的 asset-only geometry policy 冲突，是未解决问题。独立 `WorldTerrainGenerator` 尚未接管当前地形。
+9. **自然环境**：树木有空间剔除，但无运行时 LOD；草地/灌木密度、植被批处理、风动画和自然环境多样性尚未形成完整系统。
+10. **多人**：没有联机同步、服务器权威、合作世界、断线恢复或自定义服务器。
+11. **性能验收**：没有当前分支的真机 P95/P99、持续运行温控、GPU 帧时间、建筑数量压力和大规模植被压力报告；120 FPS 仍是目标而非验证结果。
 
-## Basic loot interaction added
+## 背包交互的源码现状（特别说明）
 
-- The camera ray selects the exact world prop; the HUD distinguishes container opening, resource harvesting and the required tool.
-- The player starts with a stone pickaxe and stone axe. The pickaxe is selected by default; the tool-switch control selects the axe. The M1911 is no longer the starting view model.
-- Stone, iron ore and coal require the pickaxe; the three tree species require the axe. Each valid hit grants 1–2 matching resources. Resource nodes require multiple hits (rocks/ore/coal: 4–6; trees: 5–7), then grant an additional 3–6 matching resources.
-- A depleted node is removed from the native world-prop list. The Filament renderer removes its entities on the next ID synchronization, and the Jolt static world is rebuilt without its collider.
-- HUD displays stone, wood, iron and coal counts. This is a resource-harvesting foundation, not a finished persistent inventory, crafting, or weapon-equipment system.
+`MainActivity.HudView.handleInventoryTap()` 通过点击选中源格，再点击目标格调用 `filamentQueueInventoryMove()`；拆分按钮调用 `filamentQueueInventorySplit()`。未发现拖拽状态机、拖拽坐标跟随、目标格 hover/outline 或 UI 外释放生成世界掉落物的实现。因此相关拖放需求应继续标记为未完成。
 
-## First gameplay-foundation correction
+## 当前地形的实际边界
 
-The legacy `nativeFrame()` path now measures elapsed wall-clock time with `std::chrono::steady_clock` and advances gameplay through the same 60 Hz fixed-step accumulator used by `nativeSimulationTick()`. The active Filament renderer already called `nativeSimulationTick(deltaSeconds)` before this branch, so this change only aligns the fallback path; it does not newly fix refresh-rate dependence in the active renderer.
+- `landscape.cpp` 使用 `GRID=129`，世界宽度 200m，范围约 -100m 至 +100m。
+- Jolt 使用 HeightFieldShape 与相同高度采样。
+- `world_terrain_generator.cpp` 只是基于 seed 和绝对坐标的独立高度采样器；没有替换 `landscapeHeight()`，也没有 chunk manager。
+- 玩家世界坐标仍受到旧地形范围约束；世界存档校验也将玩家坐标限制在约 ±96m。
 
-The simulation step remains capped at six updates per rendered frame and elapsed time is clamped to 100 ms to avoid an unbounded catch-up spiral after stalls.
+## CI 与测试覆盖
 
-## Startup rendering and touch HUD correction
+最近一次目标分支 CI：Android APK workflow #1356，run ID `51775280443`，对应源码 HEAD `0a5f6738e10330eb49e37004708b533cd9bc0829`，结果 `completed / success`。
 
-- The loading overlay now waits for both resource completion and a successful Filament `beginFrame` / `render` / `endFrame` cycle before dismissing. A scene initialization or frame exception stays visible as an error instead of being hidden after a fixed timeout.
-- The active render loop uses Choreographer vsync callbacks directly; FramePacer rejection heuristics no longer gate frames, avoiding a possible first-frame starvation path on devices where the pacing status repeatedly rejects presentation.
-- All action buttons are translucent circles again; the movement joystick remains circular and the backpack/panel layout remains rectangular.
-- This is a source-level correction. Device-specific black-screen reproduction and visual quality still require phone testing.
+该次 CI 包含：
+- 资源文件/GLB/外部 buffer 与纹理引用检查；
+- 资产几何策略、Filament 初始化/存档生命周期、树木几何扫描和碰撞约束的源码检查；
+- 玩家背包/生存、工具挥动/容器交互源码检查；
+- `building_system_test`、`building_world_test`、`glb_geometry_scan_test`；
+- meshoptimizer 微基准；
+- ARM64 Debug APK 构建、APK 内容检查、签名验证，并发布原始 APK。
 
-## Validation boundary
+这些测试不包含 Android UI 自动化、完整玩法端到端测试、真机画面/触控/物理/温控测试，也不证明无限世界或 120 FPS 已实现。
 
-- CI can validate Android ARM64 compilation and APK packaging.
-- CI success does not validate movement feel, collision behavior, weapon hit detection, or frame pacing on a phone.
-- Device testing is still required before marking prop visibility, pickup behavior, collision rebuilding and frame pacing as gameplay-verified.
+## 推荐下一阶段优先级
 
-## UI visual direction
+1. 先修正文档与真实代码状态的一致性；将背包拖放、容器库存、装备槽明确列为未完成。
+2. 完成背包拖拽交互：长按/拖动、目标格高亮、合并/交换/拆分、UI 外释放掉落；加入独立输入状态测试。
+3. 实现真正的容器库存和双向物品转移，并纳入存档。
+4. 完成单机基础循环的闭环：武器拾取/装备、动物与敌人战斗、制作材料经济、建筑材料消耗。
+5. 再推进无限地形 chunk 系统；先做生成器单测与 Android ARM64 基准，不要直接替换旧地形。
+6. 建立真机性能基线，使用现有监控采集 P95/P99、CPU/GPU、内存与温度数据，再决定优化点。
 
-- The HUD and backpack overlay use a consistent Rust-inspired survival-game visual language: dark translucent rectangular panels, square corners, thin desaturated green-gray borders, muted text and restrained amber highlights.
-- Action buttons are translucent circular controls with simple white line icons; the movement joystick remains circular because it is an analog input surface.
-- Loading overlay dismissal is gated on both resource completion and a successfully presented first Filament frame. Render initialization/frame exceptions remain visible instead of being hidden as a completed load.
-- Choreographer already supplies display-vsync callbacks; FramePacer heuristics no longer gate rendering because repeated frame rejection could leave the primary SurfaceView black on some devices.
-- The backpack overlay includes a 6-column item grid, equipment-slot layout and bottom quickbar. Current resource/ammunition counts are displayed; equipment slots and quickbar are visual placeholders and are not yet connected to item drag/drop or equipment logic.
-- Loading progress and the model-preview entry use the same square, subdued treatment.
+## 状态声明
+
+本审计为 GitHub 当前源码与 CI 配置的静态审查。没有在本轮安装 APK、启动游戏或执行真机测试；也没有修改游戏源码。
