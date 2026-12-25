@@ -527,3 +527,34 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 3. 将普通物品掉落纳入世界存档，并兼容旧版世界存档格式。
 4. 增加 native 单元测试/源码约束和 CI 编译，之后再进行 Android 真机手势验收。
 5. 完成世界掉落后，再继续真实容器库存和双向转移。
+
+
+## 20. 背包拖出 UI 的世界掉落第二阶段（2026-12-25）
+
+### 本轮源码变更
+- `MainActivity.HudView`：拖拽物品在背包面板外松手时，调用新的 `filamentQueueInventoryDrop(slot)`；不再显示“世界掉落尚未接入”的取消提示。请求被接受时提示“已提交世界掉落”，最终结果由原生模拟队列处理。
+- `reactor_native.cpp`：新增 `nativeQueueInventoryDrop` JNI 命令；通过现有 `inventoryMoveCommands` 队列传递，避免 UI 线程直接修改背包和世界物件。队列记录源物品 ID，模拟线程处理时再次校验来源格未变。
+- 处理掉落命令时，先验证物品 ID、数量、背包格状态、世界物件上限和地形范围，再创建世界物件并清空源格；世界物件使用现有 `WorldProp` modelIndex 15（`box.glb`）作为通用占位模型，物品 ID/数量保存在现有持久化字段 `harvestHits` / `harvestHitsRequired`。
+- modelIndex 15 已加入可交互目标。对准后使用现有交互键拾取；原生侧校验物品 ID、堆叠上限和背包容量，容量不足时保留世界物件。拾取成功后移除该世界物件并更新拾取反馈。
+- 复用现有 WorldProp 存档字段和 v1 序列化格式，没有改变旧存档 header / record 长度；旧存档仍按原格式读取。新掉落物将随世界物件一并保存。
+
+### 当前状态边界
+- 已完成源码接线：背包外释放 → 原生队列 → box.glb 世界物件 → 交互拾取 → 现有世界物件存档。
+- 尚未完成 Android 真机拖拽、物品落点、拾取距离、满背包回退、退出重进存档、快速连续操作和多线程压力测试。
+- 目前属于实现后待 CI 验证状态；不得宣称设备端功能已验收，也不得声称已发布包含该功能的 APK。
+- 复用 WorldProp 的既有存档字段降低了迁移风险，但后续仍需增加专门的 native 测试，覆盖有效/无效 item ID、数量边界、满背包、源格变化、掉落上限和旧存档兼容。
+
+### 提交链
+- `5be47b146a84f7b39a13856c847e5fd1508e6f00` — Implement persistent world drops for inventory stacks。
+- `714249a88d60cf11cdcb820712f0ba195d4c3a80` — Connect inventory drag release to world item drops。
+- `1be8c6780de37005860bc9c77fb9cb0ade31cec4` — Guard queued world drops against changed source stacks。
+
+### CI
+- 上一轮 CI #1367（run ID `51784206128`）失败根因是 Maven Central 返回 HTTP 429，发生在 Gradle 配置依赖下载阶段；不是 C++/Java 编译诊断。资源检查、KTX2 检查、源码约束和单测步骤均通过，APK build 未成功启动。
+- 已对该失败 job 发起单 job 重跑；本轮三个源码提交会触发新的分支 CI。需要重新查询最新 run 的最终状态，不把旧 run 或正在运行的 run 标记为成功。
+
+### 下一步
+1. 核对最新 CI 是否成功；如果仍遇到 Maven 429，再考虑给 Gradle 仓库依赖解析增加有界重试/镜像策略，而不是改游戏依赖版本。
+2. 增加 dropped inventory item 专项 native 单测与静态检查，验证数量/ID/容量/旧存档。
+3. 真机测试拖出背包、落地可见、瞄准交互拾取、满背包拒绝、存档重载。
+4. 再开始独立容器库存和双向物品转移。
