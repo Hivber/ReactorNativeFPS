@@ -303,3 +303,51 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 - **KayKit Forest Nature Pack / Quaternius Stylized Nature MegaKit** — 有大量 GLTF/GLB、CC0 和移动端优化说明，但明显是 stylized/low-poly 风格，与本项目当前追求的写实自然环境不匹配，不作为主美术方向。
 
 结论：当前尚未找到同时满足“非程序化生成模型、写实美术质量、低内存、GLB、可用于商业游戏、移动端多级 LOD”的完整免费 GitHub 资产包。下一轮应以逐个挑选经过美术制作的模型为主，不要批量导入整包；先验证单个树/岩石样本，再决定资产来源和优化成本。本轮仅更新研究记录，未修改源码、下载模型、接入资产或运行 CI。
+
+
+## 14. GitHub 游戏专用树木模型检索（2026-12-25）
+
+用户本次要求在 GitHub 搜索适合游戏使用的 tree 模型。筛选继续遵循第 13 节：优先人工美术制作、写实风格、带游戏 LOD/远景 billboard 的真实模型；不把程序化生成器作为主要模型来源。
+
+### 首要候选：Vestige 的真实树木游戏资产
+
+- 仓库：https://github.com/milnet01/Vestige
+- 资产目录：https://github.com/milnet01/Vestige/tree/main/assets/models/nature/gameready
+- 许可证清单：https://github.com/milnet01/Vestige/blob/main/ASSET_LICENSES.md
+- 已直接检查 GitHub 仓库目录，确认 pine/fir/maple 子目录内确实有可下载的 glTF + .bin + PNG 贴图，不只是 README 宣传。
+- Pine、Fir、Maple 目录提供艺术家制作的 LOD0、LOD2 和 Billboard 模型；可用于近景/中景/远景分级。具体 glTF 模型文件与 .bin 数据是分离的，需要完整保留相对路径或重新打包成 GLB。
+- Pine 示例 pine_pine_large_1_lod0.bin 约 514,812 bytes，LOD2 bin 约 132,276 bytes；pine_pine_big_1_lod0.bin 约 196,940 bytes，LOD2 约 57,856 bytes。另有小/中/大型 pine 以及 billboard 模型。
+- Pine 贴图包含 Bark 与 Clusters 两组 baseColor / metallicRoughness / normal；每张贴图约 0.7–1.6 MB，另有 billboard 贴图。单模型完整运行时内存还需计算 GPU 解压纹理和 mipmaps，不能只看 .bin。
+- Fir 目录也提供 LOD0、LOD2、billboard；其贴图同样有多张 MB 级 PNG。
+- 许可证清单明确写明这些写实树来自 Sketchfab 作者 LOLIPOP，采用 **CC-BY 4.0**，必须保留署名：3D tree models by LOLIPOP (sketchfab.com/lolipop_1707), licensed under CC BY 4.0. 这不是 CC0；商业使用前应随资源保留完整署名和许可证，并检查源模型页面的具体条款。
+- 该仓库的引擎本身是 MIT，但不能把引擎 MIT 误认为树木资产也是 MIT。树木资产按其独立 CC-BY 4.0 处理。
+- 结论：这是当前最符合“写实、非本项目程序化生成、游戏专用 LOD”的 GitHub 树木候选，优先评估 Pine/Fir；但尚未在 Filament 导入或 Android 真机验证，也未下载/接入 ReactorNativeFPS。
+
+### 次级候选：GodotMark 的 Poly Haven 自然模型集合
+
+- 仓库：https://github.com/Joshkaki00/godotmark
+- 资产清单：https://github.com/Joshkaki00/godotmark/blob/main/art/ASSET_INVENTORY.md
+- 已检查清单和 GitHub 目录。清单记录 87 个 Poly Haven glTF 自然模型、CC0；但当前目录将部分模型合并为分组 GLB，例如 Tree.glb、Dead Trees.glb、Bushes.glb、Grass.glb。
+- 已确认 GitHub 目录中 Tree.glb 约 5.4 KB，Dead Trees.glb 约 2.47 MB，Bushes.glb 约 0.47 MB；这些大小只能作为仓库文件大小，不能推断视觉质量、单株面数或模型是否适合近景。
+- 优点是 Poly Haven CC0 来源和可直接下载的 GLB；风险是树种/LOD 组织方式不如 Vestige 清晰，Tree.glb 极小，必须先查看实际模型预览和 GLB 内部结构。
+- 结论：适合用作 CC0 样本和中远景/枯树/灌木候选；尚未通过近景写实质量验证。
+
+### 不作为首选的结果
+
+- MikeFernandez-Pro/just-a-simple-tree、julien-riel/lsystem-tree、3merillon/turbotwig、FrogCosmonaut/cosmo_tree_gen 等是程序化树木生成器；虽然可导出 GLB/LOD，但与用户对 Midori 的实际反馈冲突，不作为主要美术资产来源。
+- milnet01/Vestige 中 Kenney Nature Kit 的 22 个 CC0 自然模型是低多边形/顶点着色风格，与写实树木目标不同；不要和同仓库 gameready 写实树木混为一谈。
+- realistic_forest 展示了多种树木/灌木/花卉的 LOD0–3 GLB 资产组织方式，但其整体项目使用 Bevy/wgpu，不能引入其渲染栈；还需单独审查资产许可与资产可再分发状态。
+
+### 当前建议与验证顺序
+
+1. 首先取 Vestige 的一棵 Pine（LOD0 + LOD2 + billboard）和一棵 Fir 作为样本；完整下载 glTF、bin、纹理和 CC-BY 署名信息。
+2. 先用 GLB/glTF viewer 检查真实外观、叶片 alpha、法线、材质和模型朝向；统计每级 LOD 的顶点/三角形、材质数、纹理分辨率及总字节数。
+3. 检查 glTF 扩展与 Filament 1.75.0 的兼容性，必要时离线转换成 GLB，纹理按视觉质量测试压缩/ASTC；保留原始来源和许可证。
+4. 在 Android ARM64 上实测单株加载内存、GPU 纹理内存、透明叶片 overdraw、阴影开销和不同树木数量下的 P95/P99 frame time。
+5. 只有单株通过后才扩展树种；不一次性导入整包，不把 Godot/Bevy/Three.js 作为运行时依赖。
+
+### 本次状态边界
+
+- 已完成 GitHub 仓库和资产目录检索，并核实 Vestige 与 GodotMark 中实际存在的模型文件和许可证说明。
+- 未下载模型到 ReactorNativeFPS、未修改游戏源码或资产、未接入 Filament、未运行 CI、未做真机性能测试。
+- 目标分支在本次文档更新前核实 HEAD 为 741dae8f4ede667288f01412d40c3b7c5a71315f；本次只更新项目交接文档。
