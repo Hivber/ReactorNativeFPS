@@ -979,3 +979,10 @@ CI：
 - 本次保留既有模型索引，避免旧存档模型编号重排；仍需提交后复查注册表长度/顺序、旧树种残留、生成调用和资源文件树。
 - CI 成功也不替代 Android 16 真机世界生成、碰撞和旧存档恢复验证。
 - 桃树目前为 reserved/inactive，等待模型资产，不能算已完成。
+
+
+### 24.5 CI 测试同步
+- 原 Android workflow 仍强制要求 leaf/pine/sakura 三个旧候选 GLB，并将它们列为 APK 允许打包的树木；删除资源后会导致 CI 失败。
+- 已同步调整 workflow：候选资产清单不再要求旧树；树木输入/打包校验只允许 Quiver、Coconut Palm，以及未来 Peach Tree；APK 校验明确检查椰子树 GLB 和箭袋树 glTF、bin、三张 PBR 贴图。
+- CPU 几何扫描测试改为对现存的箭袋树与椰子树执行；workflow 会在临时目录把箭袋树 glTF + bin 封装为 geometry-only GLB，避免将贴图加载与 CPU 几何扫描混淆。
+- scanner 测试从 3 个旧树种改为 2 个当前实际存在的保留模型。桃树资产未提供，故不参与模型扫描测试。

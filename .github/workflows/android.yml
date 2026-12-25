@@ -59,9 +59,6 @@ jobs:
 
           candidate_models=(
             box.glb
-            leaf_tree_-_ps1_low_poly.glb
-            pine_tree_-_ps1_low_poly.glb
-            sakura_tree_01_-_low_poly_model.glb
           )
           for name in "${candidate_models[@]}"; do
             file="assets/model-candidates/$name"
@@ -82,10 +79,19 @@ jobs:
             test "$magic" = "glTF" || { echo "::error::Invalid batch-2 GLB header: $file"; exit 1; }
             echo "Verified approved batch-2 model $name ($(wc -c < "$file") bytes)"
           done
-          if find app/src/main/assets assets/model-pack -type f -iname '*tree*.glb' -print -quit | grep -q . || find app/src/main/assets assets/model-pack -type f -iname '*forest*.glb' -print -quit | grep -q .; then
-            echo "::error::Tree model files must be removed from the build inputs."
-            exit 1
-          fi
+          while IFS= read -r asset; do
+            case "${asset##*/}" in
+              quiver_tree_02_1k.gltf|coconut_palm.glb|peach_tree.glb)
+                echo "Verified retained tree species asset: $asset"
+                ;;
+              *)
+                echo "::error::Unapproved tree asset in build inputs: $asset"
+                exit 1
+                ;;
+            esac
+          done < <(find app/src/main/assets -type f \\( -iname '*tree*.glb' -o -iname '*tree*.gltf' -o -iname '*palm*.glb' \\) -print)
+          echo "Only retained tree species are present in build inputs."
+          
           test -s app/src/main/cpp/third_party/vrm/VRMC/VRM.h
           test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
           test -s app/src/main/cpp/vrm_loader.cpp
@@ -271,18 +277,33 @@ jobs:
             -o /tmp/building_world_test
           /tmp/building_world_test
 
-      - name: Test CPU-only scanner against all three source tree GLBs
+      - name: Test CPU-only scanner against retained Quiver and Coconut tree assets
         shell: bash
         run: |
           set -euo pipefail
-          g++ -std=c++17 -O2 -Wall -Wextra -I app/src/main/cpp \
-            app/src/main/cpp/glb_geometry_scan.cpp \
-            app/src/main/cpp/glb_geometry_scan_test.cpp \
+          python3 - <<'PY'
+          import json, pathlib, struct
+          root = pathlib.Path("app/src/main/assets/models/vegetation/quiver_tree")
+          gltf = json.loads((root / "quiver_tree_02_1k.gltf").read_text())
+          binary = (root / "quiver_tree_02.bin").read_bytes()
+          gltf["buffers"][0].pop("uri", None)
+          gltf["buffers"][0]["byteLength"] = len(binary)
+          json_chunk = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+          json_chunk += b" " * ((-len(json_chunk)) % 4)
+          bin_chunk = binary + b"\\0" * ((-len(binary)) % 4)
+          total = 12 + 8 + len(json_chunk) + 8 + len(bin_chunk)
+          glb = (struct.pack("<4sII", b"glTF", 2, total)
+                 + struct.pack("<II", len(json_chunk), 0x4E4F534A) + json_chunk
+                 + struct.pack("<II", len(bin_chunk), 0x004E4942) + bin_chunk)
+          pathlib.Path("/tmp/quiver_tree_geometry.glb").write_bytes(glb)
+          PY
+          g++ -std=c++17 -O2 -Wall -Wextra -I app/src/main/cpp \\
+            app/src/main/cpp/glb_geometry_scan.cpp \\
+            app/src/main/cpp/glb_geometry_scan_test.cpp \\
             -o /tmp/glb_geometry_scan_test
-          /tmp/glb_geometry_scan_test \
-            assets/model-candidates/leaf_tree_-_ps1_low_poly.glb \
-            assets/model-candidates/pine_tree_-_ps1_low_poly.glb \
-            assets/model-candidates/sakura_tree_01_-_low_poly_model.glb
+          /tmp/glb_geometry_scan_test \\
+            /tmp/quiver_tree_geometry.glb \\
+            app/src/main/assets/models/vegetation/coconut_palm/coconut_palm.glb
 
       - name: Run mesh optimization microbenchmark
         shell: bash
@@ -350,21 +371,30 @@ jobs:
           unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
           unzip -l "$APK" | grep -F "assets/licenses/Jolt-MIT.txt"
-          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box stone_pickaxe stone_axe lowpoly_bonfire cliff_shrub_for_terrain dry_grass box leaf_tree_-_ps1_low_poly pine_tree_-_ps1_low_poly sakura_tree_01_-_low_poly_model bazooka_rocket_launcher_low_poly cc0_free_low_poly_military_crate openable_crate__loot_box___chest ; do
+          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box stone_pickaxe stone_axe lowpoly_bonfire cliff_shrub_for_terrain dry_grass box bazooka_rocket_launcher_low_poly cc0_free_low_poly_military_crate openable_crate__loot_box___chest ; do
             unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
             verify_model="$RUNNER_TEMP/verify_${model}.glb"
             unzip -p "$APK" "assets/models/${model}.glb" > "$verify_model"
             head -c 4 "$verify_model" | grep -q 'glTF'
             rm -f "$verify_model"
           done
+          for asset in \\
+            models/vegetation/quiver_tree/quiver_tree_02_1k.gltf \\
+            models/vegetation/quiver_tree/quiver_tree_02.bin \\
+            models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg \\
+            models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg \\
+            models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg \\
+            models/vegetation/coconut_palm/coconut_palm.glb; do
+            unzip -Z1 "$APK" | grep -Fxq "assets/$asset" || { echo "::error::Missing retained tree asset: $asset"; exit 1; }
+          done
           unexpected_tree_assets=()
           while IFS= read -r asset; do
             asset_name="${asset##*/}"
             case "$asset_name" in
-              *tree*.glb|*forest*.glb)
+              *tree*.glb|*forest*.glb|*tree*.gltf|*palm*.glb)
                 case "$asset_name" in
-                  leaf_tree_-_ps1_low_poly.glb|pine_tree_-_ps1_low_poly.glb|sakura_tree_01_-_low_poly_model.glb)
-                    echo "Verified approved tree model: $asset"
+                  quiver_tree_02_1k.gltf|coconut_palm.glb|peach_tree.glb)
+                    echo "Verified retained tree model: $asset"
                     ;;
                   *)
                     unexpected_tree_assets+=("$asset")
@@ -378,7 +408,8 @@ jobs:
             printf '%s\\n' "${unexpected_tree_assets[@]}"
             exit 1
           fi
-          echo "All packaged tree models match the three approved source assets."
+          echo "Packaged tree models are restricted to Quiver, Coconut Palm, and the future Peach Tree asset."
+          
           unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
