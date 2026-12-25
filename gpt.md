@@ -351,3 +351,29 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 - 已完成 GitHub 仓库和资产目录检索，并核实 Vestige 与 GodotMark 中实际存在的模型文件和许可证说明。
 - 未下载模型到 ReactorNativeFPS、未修改游戏源码或资产、未接入 Filament、未运行 CI、未做真机性能测试。
 - 目标分支在本次文档更新前核实 HEAD 为 741dae8f4ede667288f01412d40c3b7c5a71315f；本次只更新项目交接文档。
+
+
+## 15. 橡树 LOD 测试资产评估与许可阻塞（2026-12-25）
+
+用户上传 `橡树.zip`，批准将该橡树用于独立测试场景。已检查实际 ZIP、manifest.json 和 GLB 内部数据：
+
+- 文件：`橡树.glb`（3,782,644 bytes）、`textures/oak/bark.png`（3,454,322 bytes）、`textures/oak/leaves.png`（1,948,570 bytes）、`manifest.json`。
+- manifest 标明 `format=folimesh.export/1`、preset `oak`、seed 1、FoliMesh core/modules 版本；因此它是 FoliMesh 程序化生成的树，不是人工雕刻/扫描树。按用户第 13 节偏好，只作兼容性/LOD 测试样本，不据此确定为最终自然场景主美术资产。
+- GLB 2.0，场景根节点包含四个 LOD 子节点：LOD0 29,996 tris（树皮 17,868 + 树叶 12,128）；LOD1 11,982（2,166 + 9,816）；LOD2 4,188（304 + 3,884）；LOD3 1,028（32 + 996）。节点 extras 距离为 0、23.6213m、94.4851m、314.9504m。
+- 两种材质：bark 与 leaves；leaves 为 MASK + doubleSided。顶点含 COLOR_0、TEXCOORD_1、_WIND 自定义属性；根节点 extras 有 8 组碰撞 hull 和 wind 属性；GLB animations 数组为空。manifest 标记 wind=true 不等于已有 Filament 可播放动画，需自建顶点风 shader/属性适配。
+- 四个 LOD 节点当前同时在一个 scene 中；直接加载可能将四个级别重叠绘制。需先拆成每级独立 asset 或实现可验证的节点可见性切换，再按摄像机距离切换。不要将 24/105/378m 当成准确值；文件真实记录约 23.62/94.49/314.95m。
+- 当前 FilamentGameView 已有 PROP_FILES、树木几何扫描、world-prop spatial culling、异步资源加载管线；现有树木索引为 11–13、19、20。还未实现这棵橡树的独立测试场景或 LOD 运行时切换。
+
+### 许可阻塞（必须先解决）
+
+FoliMesh 当前官方许可（2026-10-20 生效）区分免费与付费下载：免费套餐资产只允许非商业用途，且不允许将未加保护的原始资产放进公开下载或开源仓库；付费套餐/资源包资产可用于商业游戏，并允许在公开开源仓库中以可提取形式分发。参考：https://folimesh.com/zh/license 。
+
+因此在用户确认这份橡树是付费套餐/商业许可下载，或提供适用的明确授权前，不得把 GLB/贴图上传到公开 ReactorNativeFPS 仓库，也不得将它打包进公开 APK。用户已批准“测试接入”，但该批准不等于确认 FoliMesh 资产许可等级。
+
+### 本次状态边界
+
+- 已完成 ZIP/GLB/manifest 结构审计和当前 Filament 加载代码路径初查。
+- 已确认目标分支 `stable/reactor-nativefps-baseline`，本次检查 HEAD 为 `599f100d705a9738a5695607e15d2267853feec3`。
+- 对该 HEAD 的 Actions run #1354（ID `51771678421`）状态为 completed/success；这是既有提交的 Android APK workflow，不是橡树接入构建，也不代表橡树已通过测试。
+- 本次未修改游戏源码、未上传橡树资产、未实现测试场景、未运行橡树接入 CI、未真机验证。
+- 下一步先向用户确认该导出是否来自 FoliMesh 付费套餐/购买资源包（具备商业许可）。确认后才将测试资产放入仓库并实现独立 LOD 测试场景；若是免费套餐，则只能在不公开分发资产的本地原型方式测试，不能提交原始资产或放入公开 APK。
