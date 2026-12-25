@@ -105,6 +105,12 @@ jobs:
           set -euo pipefail
           python3 tools/validate_gltf_assets.py app/src/main/assets
 
+      - name: Validate KTX2 texture pipeline with Khronos KTX-Software
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/texture_pipeline/validate_ktx2.sh
+
       - name: Verify downloaded Kenney VFX assets and CC0 license
         shell: bash
         run: |
