@@ -263,3 +263,28 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 - 更新前已确认仓库默认分支是 `main`，但本项目实际工作分支仍按用户指定使用 `stable/reactor-nativefps-baseline`。后续所有文件更新必须显式指定该分支。
 - 本次文档提交会再次触发 GitHub Actions；提交后应重新查询最新 run，不能把更新前 #1350 的状态当作最终状态。
 - 下次项目对话应先读取本文件，再核实最新 HEAD、Actions 结果和 APK 发布状态。无限地形仍按第 7 节所列阶段推进，不能宣称已完成无限区块流式加载。
+
+
+## 12. GitHub 自然场景模型与植被系统候选（2026-12-25）
+
+本次检索目标：寻找适用于 Android + C++17 + Filament 的游戏自然环境资源/生成系统。只做研究，不接入代码或资产。
+
+### 优先候选
+
+- **Midori** — https://github.com/splatterfacegames/midori 。程序化自然资产生成器，当前重点是树木，同时覆盖自然地表 patch、草地密度、苔藓/湿润/裂缝 mask、地被原型、密集多层植被 stand；可导出 GLB/glTF；支持 LOD0/1/2、叶片 billboard/cross-billboard、预算限制、确定性 seed、世界空间无缝 tile 和碰撞胶囊数据。README 列出 oak/pine/palm/jacaranda 等 GLB 示例。仓库显示 Apache-2.0、MIT licenses found，属于混合许可证信号；接入前必须逐个核对具体代码、预设、样例模型和贴图的许可证。Rust CLI 生成资产，不适合直接作为 Android runtime dependency；优先评估为离线资产生成管线。注意 Pivot Painter 2.0 风数据面向 UE5，Filament 需自建风 shader/顶点属性适配。
+- **yomotsu/vegetation** — https://github.com/yomotsu/vegetation 。MIT。程序化树、竹、岩石、卵石、草和花；seed 确定性生成，LOD0–LOD3 mesh + LOD4 billboard；部分资产含 collider；有异步 Worker API。它依赖 Three.js/JavaScript，不能直接塞进当前 C++/Filament runtime，但可研究几何生成、LOD 分级和资产导出思路；需要确认是否存在可直接复用的导出路径。
+- **tevy** — https://github.com/iruizsalinas/tevy 。仓库说明模型为 CC0 1.0，GLB，提供多个 LOD，覆盖树木、岩石等；但模型文件不直接存放在 Git 仓库，而由网站目录下载脚本获取。适合作为可直接导入的自然模型候选，下载后仍需核验具体模型、贴图、LOD、材质和体积。
+
+### 架构参考（不直接集成）
+
+- **caphindsight/Foliage3D** — https://github.com/caphindsight/Foliage3D 。Godot 4 GDExtension，面向大型开放世界植被，quad-tree chunks、LOD mesh/impostor、MultiMesh draw-call batching；其引擎接口依赖 Godot/Terrain3D，不能直接移植到 Filament。可参考分块/LOD/批处理设计。仓库有 License 文件，接入前需核实具体许可证。
+- **AntonBertelsen/ProceduralGrass** — https://github.com/AntonBertelsen/ProceduralGrass 。C++/OpenGL 无限地形草地研究项目，GPU compute 生成地形、GPU instancing、frustum culling、LOD；更适合作为 GPU 草地渲染架构参考，不能直接复用其 OpenGL 渲染代码替代 Filament。
+- **AssemblyJohn/Critias-FoliageSystem** — https://github.com/AssemblyJohn/Critias-FoliageSystem 。Unity 植被系统，宣称支持大量树木、草、风、碰撞和 LOD；Unity 绑定强，适合作为功能/设计参考，不作为当前引擎依赖。
+
+### 初步建议
+
+1. 先深度评估 Midori：离线生成多种树种和自然 stand/patch，导出 GLB + scatter/instance 数据；不要把 Rust 工具作为 Android 运行时依赖。
+2. 资产库补充优先评估 tevy 的 CC0 多 LOD GLB，先挑少量树/岩石样本做 Filament 兼容性、材质、尺寸、面数和内存测试。
+3. 研究 Foliage3D / ProceduralGrass 的 chunk + LOD + instancing 设计，但在现有 Filament 中实现原生批处理，不引入 Godot、Unity、Three.js 或 OpenGL 第二套引擎。
+4. 不要一次性导入大量模型。先建立统一资产验收表：授权、GLB 结构、PBR 贴图、LOD、顶点/三角形预算、透明叶片 overdraw、碰撞简化、Android 内存和帧时间。
+5. 本次未修改游戏源码、未下载或接入模型、未运行 CI；以上为候选检索结果，不代表已通过项目兼容性验证。
