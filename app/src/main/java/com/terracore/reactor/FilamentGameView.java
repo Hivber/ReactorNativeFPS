@@ -77,26 +77,24 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private static final String[] PROP_NAMES = {
             "barrel", "ammo_box", "treasure_chest", "stone", "iron_ore", "coal_burlap",
             "wooden_box", "wooden_storage_box", "bonfire", "cliff_shrub", "dry_grass",
-            "leaf_tree", "pine_tree", "sakura_tree", "removed_monument_building", "box",
+            "reserved_legacy_11", "reserved_legacy_12", "reserved_legacy_13", "removed_monument_building", "box",
             "bazooka_rocket_launcher_low_poly", "cc0_free_low_poly_military_crate",
-            "openable_crate__loot_box___chest", "quiver_tree", "coconut_palm"
+            "openable_crate__loot_box___chest", "quiver_tree", "coconut_palm", "peach_tree"
     };
     private static final String[] PROP_FILES = {
             "models/barrel.glb", "models/ammo_box.glb", "models/treasure_chest.glb",
             "models/stone.glb", "models/iron_ore_free.glb", "models/coal_burlap.glb",
             "models/wooden_box.glb", "models/wooden_storage_box.glb", "models/lowpoly_bonfire.glb",
             "models/cliff_shrub_for_terrain.glb", "models/dry_grass.glb",
-            "models/leaf_tree_-_ps1_low_poly.glb", "models/pine_tree_-_ps1_low_poly.glb",
-            "models/sakura_tree_01_-_low_poly_model.glb",
-            null, "models/box.glb",
+            null, null, null, null, "models/box.glb",
             "models/bazooka_rocket_launcher_low_poly.glb",
             "models/cc0_free_low_poly_military_crate.glb",
             "models/openable_crate__loot_box___chest.glb",
             "models/vegetation/quiver_tree/quiver_tree_02_1k.gltf",
-            "models/vegetation/coconut_palm/coconut_palm.glb"
+            "models/vegetation/coconut_palm/coconut_palm.glb", null
     };
     private static boolean isTreePropIndex(int index) {
-        return (index >= 11 && index <= 13) || index == 19 || index == 20;
+        return index == 19 || index == 20 || index == 21;
     }
     private static final String[] ANIMAL_NAMES = {"chicken","pigeon","coyote","polarbear"};
     private static final String[] ANIMAL_FILES = {
@@ -1272,7 +1270,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         activity.publishFilamentLoading(3, "正在读取世界模型");
         FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
         for (int i = 0; i < PROP_FILES.length; i++) {
-            if (PROP_FILES[i] == null) continue; // Reserved legacy model index; monument building removed.
+            if (PROP_FILES[i] == null) continue; // Retired legacy slots and pending peach-tree asset are intentionally not loaded.
             byte[] bytes = readAsset(PROP_FILES[i]);
             byte[] quiverGeometryBuffer = null;
             byte[] geometryScanBytes = bytes;

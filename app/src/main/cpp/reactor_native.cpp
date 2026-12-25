@@ -303,7 +303,7 @@ struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,ba
 static constexpr float TREE_TRUNK_COLLIDER_RADIUS=0.36f;
 static constexpr float TREE_GROUND_SINK=0.12f;
 static constexpr float TREE_COLLIDER_HEIGHT_RATIO=0.72f;
-static constexpr int PROP_MODEL_COUNT=21;
+static constexpr int PROP_MODEL_COUNT=22;
 static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"barrel",1.25f,0,0,0,1,0,0,0,false},
  {"ammo_box",.62f,0,0,0,1,0,0,0,false},
@@ -316,9 +316,9 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"bonfire",.58f,0,0,0,1,0,0,0,false},
  {"cliff_shrub",3.075f,0,0,0,1,0,0,0,false},
  {"dry_grass",.462f,0,0,0,1,0,0,0,false},
- {"leaf_tree",32.0f,0,0,0,1,0,0,0,false},
- {"pine_tree",32.0f,0,0,0,1,0,0,0,false},
- {"sakura_tree",32.0f,0,0,0,1,0,0,0,false},
+ {"reserved_legacy_11",0.0f,0,0,0,1,0,0,0,false},
+ {"reserved_legacy_12",0.0f,0,0,0,1,0,0,0,false},
+ {"reserved_legacy_13",0.0f,0,0,0,1,0,0,0,false},
  {"removed_monument_building",5.6f,0,0,0,1,0,0,0,false},
  {"box",.55f,0,0,0,1,0,0,0,false},
  {"bazooka_rocket_launcher_low_poly",.22f,0,0,0,1,0,0,0,false},
@@ -326,8 +326,9 @@ static PropModelInfo propModelInfo[PROP_MODEL_COUNT]={
  {"openable_crate__loot_box___chest",.92f,0,0,0,1,0,0,0,false},
  {"quiver_tree",2.5f,0,0,0,1,0,0,0,false},
  {"coconut_palm",6.0f,0,0,0,1,0,0,0,false},
+ {"peach_tree",4.0f,0,0,0,1,0,0,0,false},
 };
-static inline bool isTreeModelIndex(int modelIndex){return (modelIndex>=11&&modelIndex<=13)||modelIndex==19||modelIndex==20;}
+static inline bool isTreeModelIndex(int modelIndex){return modelIndex==19||modelIndex==20||modelIndex==21;}
 static std::vector<WorldProp> worldProps;
 struct BuiltPiece {
  uint32_t id=0; int type=0; int materialTier=2; float x=0.f,z=0.f,yaw=0.f,baseY=0.f; float health=500.f,maxHealth=500.f; uint32_t collider=0; uint32_t networkId=0;
@@ -1007,7 +1008,7 @@ static void preparePropModels(){
   const float height=maxY-minY;
   if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("ERROR invalid world prop geometry bounds: %s",info.name);continue;}
   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
-  const bool tree=strcmp(info.name,"leaf_tree")==0||strcmp(info.name,"pine_tree")==0||strcmp(info.name,"sakura_tree")==0||strcmp(info.name,"quiver_tree")==0||strcmp(info.name,"coconut_palm")==0;
+  const bool tree=strcmp(info.name,"quiver_tree")==0||strcmp(info.name,"coconut_palm")==0||strcmp(info.name,"peach_tree")==0;
   float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;
   const bool hasGroundAnchor=glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ);
   if(tree&&!hasGroundAnchor){info.ready=false;info.baseCenterReady=false;LOGI("ERROR tree CPU geometry scan has no valid base support anchor: %s",info.name);continue;}
@@ -1086,18 +1087,11 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,1,1,70.f,86.f,-35.f,-10.f);
  addPropRegion(rng,17,1,70.f,86.f,-35.f,-10.f);
  addPropRegion(rng,7,2,70.f,86.f,-35.f,-10.f);
- // Authored low-poly tree assets form four woodland belts around the clear central service area.
- // Use narrow trunk collision, never the canopy bounds.
- addPropRegion(rng,11,7,-48.f,-34.f,-8.f,46.f);
- addPropRegion(rng,12,7,34.f,48.f,-8.f,46.f);
- addPropRegion(rng,13,6,-30.f,30.f,-54.f,-42.f);
- addPropRegion(rng,11,6,-90.f,-62.f,-72.f,72.f);
- addPropRegion(rng,12,6,62.f,90.f,-72.f,72.f);
- addPropRegion(rng,13,6,-58.f,58.f,-90.f,-64.f);
- addPropRegion(rng,11,6,-58.f,58.f,64.f,90.f);
- // Additional authored vegetation, placed beyond the central service clearing.
+ // Only the retained tree species are allowed in world generation.
+ // Peach is enabled only after its GLB asset is supplied and registered.
  addPropRegion(rng,19,7,-96.f,-84.f,-48.f,48.f);
  addPropRegion(rng,20,5,84.f,96.f,-48.f,48.f);
+ if(propModelInfo[21].ready)addPropRegion(rng,21,6,-58.f,58.f,-90.f,-64.f);
  // Resource outcrops are distributed in separate peripheral clusters rather than around spawn.
  addPropRegion(rng,3,5,-88.f,-66.f,42.f,72.f);
  addPropRegion(rng,3,5,66.f,88.f,-78.f,-48.f);
@@ -1626,7 +1620,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
    LOGI("ERROR Filament supplied invalid model bounds: %s",name);
    break;
   }
-  const bool tree=strcmp(name,"leaf_tree")==0||strcmp(name,"pine_tree")==0||strcmp(name,"sakura_tree")==0||strcmp(name,"quiver_tree")==0||strcmp(name,"coconut_palm")==0;
+  const bool tree=strcmp(name,"quiver_tree")==0||strcmp(name,"coconut_palm")==0||strcmp(name,"peach_tree")==0;
   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
   if(tree){
    float groundX=0.f,groundY=0.f,groundZ=0.f;

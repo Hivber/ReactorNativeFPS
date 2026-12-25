@@ -950,3 +950,32 @@ CI：
 8. 验证建造依旧只有蓝/红预览，不出现成功/失败通知。
 9. CI 成功后再核对 workflow 对应 commit、release tag 和 raw APK 资产；记录 SHA256、文件大小和直链。
 10. 最后在 Android 16 ARM64 设备进行真实操作测试；CI 编译成功不替代设备交互验收。
+
+
+---
+
+## 24. 树木种类收敛与旧树资产清理（2026-12-25）
+
+### 用户决定
+只保留椰子树（coconut_palm）、桃树（peach_tree）、箭袋树（quiver_tree）；其他树种必须从资源、加载注册、树木分类和自然生成入口中移除。灌木、干草等非树木植被不在删除范围。
+
+### 核查结果
+- 目标分支：`stable/reactor-nativefps-baseline`。
+- 修改前 HEAD：`307adfd83a4cfa12ee6667e01209b84792ef4af7`。
+- 运行时资源中存在椰子树 GLB 和箭袋树 glTF、bin、ARM/Diffuse/Normal 贴图。
+- 仓库递归文件树中未找到桃树模型/贴图（peach/prunus/fruit-tree 路径均不存在）。因此本次仅登记桃树待接入槽位，不能声称桃树已能显示或生成；需要提供桃树模型及许可信息后接入。
+- 发现并移除 leaf_tree、pine_tree、sakura_tree 的注册/生成/候选模型；并移除 MainActivity 中对不存在的 tree_animate.glb 的陈旧加载项。
+- 为兼容持久化世界道具 modelIndex，旧索引 11–13 保留为无模型、无生成、非树种的 inert legacy slots；原 14–20 索引含义不变。旧存档中 11–13 的树实例因模型未 ready 而不会恢复；椰子树/箭袋树索引保持稳定。
+- Peach tree 预留 index 21；只有真实模型注册并通过几何/地面锚点检查后才会进入树木生成。当前文件路径为空，处于未接入状态。
+
+### 本次修改
+- `app/src/main/cpp/reactor_native.cpp`：删除旧树种注册和生成；树木分类仅保留 quiver/coconut/peach；保留旧存档索引槽并新增桃树待接入索引。
+- `app/src/main/java/com/terracore/reactor/FilamentGameView.java`：模型名/文件数组与 native 保持 22 项一致；旧树路径置空；树种索引仅保留 19/20/21；桃树路径待补。
+- `app/src/main/java/com/terracore/reactor/MainActivity.java`：移除不存在的 tree_animate.glb 加载项。
+- 删除候选资产：`assets/model-candidates/leaf_tree_-_ps1_low_poly.glb`、`pine_tree_-_ps1_low_poly.glb`、`sakura_tree_01_-_low_poly_model.glb`。
+- 保留 coconut_palm、quiver_tree、apple 果实模型、cliff_shrub、dry_grass。
+
+### 验证边界
+- 本次保留既有模型索引，避免旧存档模型编号重排；仍需提交后复查注册表长度/顺序、旧树种残留、生成调用和资源文件树。
+- CI 成功也不替代 Android 16 真机世界生成、碰撞和旧存档恢复验证。
+- 桃树目前为 reserved/inactive，等待模型资产，不能算已完成。
