@@ -905,8 +905,12 @@ static void tryHarvestTarget(){
   // a recovery-only full rebuild; the normal harvest path removes one body.
   if(colliderRemovalFailed)rebuildJoltWorld();
  }
- pushCombatEvent(3,amount+bonus,harvestX,landscapeHeight(harvestX,harvestZ)+.25f,harvestZ,item);
- pickupEventCount.fetch_add(1,std::memory_order_relaxed);
+ if(depleted){
+  // Ordinary tool strikes provide only impact/audio/node feedback. Emit an
+  // item-acquired notice once the resource node is fully depleted.
+  pushCombatEvent(3,amount+bonus,harvestX,landscapeHeight(harvestX,harvestZ)+.25f,harvestZ,item);
+  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
+ }
  LOGI("resource harvest: model=%d hit=%d/%d amount=%d bonus=%d distance=%.2f",model,hits,required,amount,bonus,hitDistance);
 }
 static bool findTargetDrop(size_t& best,float& bestDistance){
