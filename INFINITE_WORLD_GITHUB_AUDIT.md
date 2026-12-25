@@ -23,7 +23,7 @@
 | [realistic_forest](https://github.com/danemadsen/realistic_forest) | README 展示 Rust 2024、Bevy 0.19、wgpu 29；根 LICENSE 未找到 | 无世界边界的全局坐标采样、Geometry Clipmap、重叠 GPU 水力侵蚀 tile、河流/海洋/creek、biome | **只作架构参考**；不复制代码/资源，不引入 Bevy/wgpu |
 | [symbios-ground](https://github.com/TheJanusStream/symbios-ground) | MIT；Rust 2024；依赖 libm/rand/rand_pcg/serde | 水力/热侵蚀、湖泊/三角洲、四通道 splat map、tile 缓存与驱逐 | **算法参考**；tile.rs 明确警告独立 tile seed 会产生可见接缝。只考虑移植算法，不引入 Rust 运行时 |
 | [InfiniteWasteland](https://github.com/alexc96161/InfiniteWasteland) | C++17/OpenGL；根 LICENSE 未找到 | chunk paging、生成/卸载、4 级 LOD、相邻 LOD skirt、按 chunk 限制对象碰撞 | **只作架构参考**；不复制代码/资源，不替换 Filament；其 README 的 M3 120 FPS 不能代表 Android 性能 |
-| [Bycob/world](https://github.com/Bycob/world) | MIT；C++14 | 模块化 world API 的组织方式 | **不直接接入**；CMake 默认打开 Vulkan/World3D/Peace 模块，World3D 查找 Irrlicht，结构和依赖均不够轻量 |
+| [Bycob/world](https://github.com/Bycob/world) | MIT；C++14 | `HeightmapGround`、`TileSystem`、LOD tile 迭代、worker pipeline、tile cache/reducer、Biome worker | **最有价值的 C++ 区块管理参考之一**；不整库接入，评估独立移植坐标/调度思想。其 Perlin tile 边界连续性仍需单独测试 |
 
 ### 许可证判断
 
@@ -40,6 +40,7 @@
 - 支持 double 参数采样，但不能据此承诺不同 CPU/编译器/版本之间逐 bit 一致。需要固定生成器版本、坐标规则和浮点策略；若未来要求跨设备联机完全一致，应增加量化/同步验证。
 
 ### 其他候选
+- Bycob/world 的 `HeightmapGround` 是 C++ 侧很重要的额外参考：`TileSystem` 将全局坐标映射为整数 tile 坐标和 LOD；`HeightmapGround::collect` 只生成当前视域需要的 tile，缓存层可回收旧 tile；`ITerrainWorker` 将高度、地貌修饰、纹理和生物群系拆成可组合处理步骤。它的 Perlin worker 使用 tile 坐标偏移，但不能仅凭实现推断边缘无缝，必须做相邻 tile 边缘测试。
 - realistic_forest 需要 Rust 2024、Bevy/wgpu/Vulkan/Metal/D3D12 工作流；与现有 Filament/OpenGL ES 运行时不兼容，直接引入会造成第二套渲染栈。
 - symbios-ground 是 Rust crate，当前 Android CMake 没有 Cargo/UniFFI/Rust FFI 接入层；算法可以移植，crate 不应直接嵌入现有 JNI 核心。
 - InfiniteWasteland 需要 GLFW/GLAD/GLM 和桌面 OpenGL 上下文，不能将其 renderer 直接用于 Android Filament。
@@ -121,7 +122,7 @@
 - **InfiniteWasteland**：参考 chunk paging、LOD、seam skirt、对象按区块生命周期管理；不复制代码或资源。
 
 ### 不接入
-- **Bycob/world**：整体依赖和模块与当前项目不匹配，不接入完整库。
+- **Bycob/world**：不接入完整库；保留其 TileSystem、HeightmapGround、worker/cache 设计作为 C++ 架构参考，只有在拆清依赖并通过边缘测试后才考虑移植小模块。
 
 ### 本次完成状态
 - [x] 候选仓库源码/README/CMake/关键模块检查
