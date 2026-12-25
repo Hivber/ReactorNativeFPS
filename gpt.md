@@ -288,3 +288,18 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 3. 研究 Foliage3D / ProceduralGrass 的 chunk + LOD + instancing 设计，但在现有 Filament 中实现原生批处理，不引入 Godot、Unity、Three.js 或 OpenGL 第二套引擎。
 4. 不要一次性导入大量模型。先建立统一资产验收表：授权、GLB 结构、PBR 贴图、LOD、顶点/三角形预算、透明叶片 overdraw、碰撞简化、Android 内存和帧时间。
 5. 本次未修改游戏源码、未下载或接入模型、未运行 CI；以上为候选检索结果，不代表已通过项目兼容性验证。
+
+
+## 13. 自然场景资产筛选标准调整（2026-12-25）
+
+用户实际检查 Midori 后反馈：其模型全部由程序化方式生成，视觉效果不理想且内存占用大。因此撤销此前“Midori 最优先作为自然模型来源”的建议。Midori 仅可在未来需要程序化散布/数据生成时作为技术参考，不作为本项目主要美术资产来源，也不接入其生成模型。
+
+新的筛选方向：优先人工建模/摄影测量/美术制作的真实自然资产；不接受仅凭“游戏就绪”或“支持 LOD”标签判断。需要先查看真实预览、网格和贴图尺寸、LOD 实际层级、单模型与整包体积、材质数量、透明叶片 overdraw，并在 Android/Filament 实测。
+
+本轮外部候选补充：
+- **Poly Haven Trees** — https://polyhaven.com/models/nature/trees ，CC0，树木目录包含 13 项并标出部分 LOD。资产由艺术家建模/摄影处理，但高质量源模型可能极大：Fir Tree 01 页面显示 8M tris、下载包约 956.57 MB；Pine Tree 01 显示 17M tris、下载约 1.31 GB。不能原样导入移动端；仅考虑选择具体 LOD/降面、纹理降采样和 atlas 后再验证。树木页面：https://polyhaven.com/a/fir_tree_01 、https://polyhaven.com/a/pine_tree_01 。
+- **GodotMark nature benchmark** — https://github.com/Joshkaki00/godotmark/blob/main/art/ASSET_INVENTORY.md 。项目资产清单记录 87 个来自 Poly Haven 的 glTF 自然模型（树、植物、岩石等），整个自然模型集合估算约 50 MB，声称针对 ARM SBC 做优化；另有约 150 MB 全部未压缩资产。值得检查其真实文件和许可证/来源清单，但不能仅凭 README 数字认定适配 ReactorNativeFPS。
+- **FoliMesh realistic tree packs** — 示例：https://folimesh.itch.io/realistic-oak-trees-17-game-ready-3d-models 。视觉方向更写实，GLB、LOD、风数据、碰撞信息；但其树形几何仍由自有程序化树工具生成（不是用户要求的非程序化美术模型），且近景可达约 60k tris、付费，因此不列为首选。仅记录为备选观察。
+- **KayKit Forest Nature Pack / Quaternius Stylized Nature MegaKit** — 有大量 GLTF/GLB、CC0 和移动端优化说明，但明显是 stylized/low-poly 风格，与本项目当前追求的写实自然环境不匹配，不作为主美术方向。
+
+结论：当前尚未找到同时满足“非程序化生成模型、写实美术质量、低内存、GLB、可用于商业游戏、移动端多级 LOD”的完整免费 GitHub 资产包。下一轮应以逐个挑选经过美术制作的模型为主，不要批量导入整包；先验证单个树/岩石样本，再决定资产来源和优化成本。本轮仅更新研究记录，未修改源码、下载模型、接入资产或运行 CI。
