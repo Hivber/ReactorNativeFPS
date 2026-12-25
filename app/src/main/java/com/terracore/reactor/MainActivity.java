@@ -602,7 +602,7 @@ public final class MainActivity extends Activity {
    int selectedItem=selectedInventorySlot>=0?inventorySlotData[selectedInventorySlot*2]:0;
    int selectedCount=selectedInventorySlot>=0?inventorySlotData[selectedInventorySlot*2+1]:0;
    String selectedName=InventoryItemCatalog.name(selectedItem);
-   inventoryText(c,selectedInventorySlot>=0?selectedName+"  ×"+selectedCount:"长按物品并拖动至目标格，可移动、合并或交换",invL,b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
+   inventoryText(c,selectedInventorySlot>=0?selectedName+"  ×"+selectedCount:"按住物品并拖动至目标格，可移动、合并或交换",invL,b-h*.055f,h*.018f,0xffb7c5bc,false,Paint.Align.LEFT);
   }
   private int inventorySlotAt(float x,float y){
    float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
@@ -649,7 +649,7 @@ public final class MainActivity extends Activity {
     }else if(!inventoryPanelContains(x,y)){
      android.widget.Toast.makeText(getContext(),"已取消拖动；世界掉落功能尚未接入",android.widget.Toast.LENGTH_SHORT).show();
     }
-   }else handleInventoryTap(x,y);
+   }else handleInventoryTap(inventoryDownX,inventoryDownY);
    clearInventoryPointer();
    invalidate();
   }
