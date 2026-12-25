@@ -399,7 +399,7 @@ static void rebuildBuildingNetworkIds(){
  const auto ids=buildNetworkComponentIds(nodes.data(),nodes.size());
  for(std::size_t i=0;i<builtPieces.size()&&i<ids.size();++i)builtPieces[i].networkId=ids[i];
 }
-static void pushCombatEvent(int kind,int damage,float x,float y,float z);
+static void pushCombatEvent(int kind,int damage,float x,float y,float z,int itemId=0);
 static void pruneUnsupportedWalls();
 static std::mutex buildingMutex;
 static bool raycastBuiltPiece(const BuiltPiece& p,const V3& o,const V3& d,float maxD,float* distance,V3* point){
@@ -797,15 +797,15 @@ static std::vector<PendingCheatDrop> pendingCheatSpawns;
 static std::mutex cheatDropsMutex;
 static uint32_t nextCheatDropId=1;
 static uint32_t nextAnimalId=1,nextAnimalDropId=1;
-struct CombatEvent{int kind=0,damage=0;float x=0.f,y=0.f,z=0.f;};
+struct CombatEvent{int kind=0,damage=0,itemId=0;float x=0.f,y=0.f,z=0.f;};
 static std::vector<AnimalEntity> animals;
 static std::vector<AnimalDrop> animalDrops;
 static std::mutex combatEventsMutex;
 static std::vector<CombatEvent> combatEvents;
-static void pushCombatEvent(int kind,int damage,float x,float y,float z){
+static void pushCombatEvent(int kind,int damage,float x,float y,float z,int itemId){
  std::lock_guard<std::mutex> lock(combatEventsMutex);
  if(combatEvents.size()>=24)combatEvents.erase(combatEvents.begin());
- combatEvents.push_back({kind,damage,x,y,z});
+ combatEvents.push_back({kind,damage,itemId,x,y,z});
 }
 static uint32_t nextWorldPropId=1;
 static std::atomic<int> pickupEventCount{0};
@@ -931,7 +931,7 @@ static void tryInteractTarget(){
   const AnimalDrop drop=animalDrops[dropIndex];
   const int accepted=addInventoryItem(ITEM_FOOD,drop.amount);
   if(accepted<=0){LOGI("animal meat pickup rejected: inventory full id=%u",drop.id);return;}
-  pushCombatEvent(3,accepted,drop.x,landscapeHeight(drop.x,drop.z)+.3f,drop.z);
+  pushCombatEvent(3,accepted,drop.x,landscapeHeight(drop.x,drop.z)+.3f,drop.z,ITEM_FOOD);
   animalDrops.erase(animalDrops.begin()+static_cast<std::ptrdiff_t>(dropIndex));
   pickupEventCount.fetch_add(1,std::memory_order_relaxed);
   LOGI("animal meat pickup confirmed: amount=%d distance=%.2f food=%d",accepted,dropDistance,foodSupplies);
@@ -948,7 +948,7 @@ static void tryInteractTarget(){
   const uint32_t pickedId=prop.id;
   const float pickedX=prop.x,pickedZ=prop.z;
   worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
-  pushCombatEvent(3,amount,pickedX,landscapeHeight(pickedX,pickedZ)+.2f,pickedZ);
+  pushCombatEvent(3,amount,pickedX,landscapeHeight(pickedX,pickedZ)+.2f,pickedZ,item);
   pickupEventCount.fetch_add(1,std::memory_order_relaxed);
   LOGI("world inventory item pickup confirmed: id=%u item=%d amount=%d distance=%.2f",pickedId,item,amount,hitDistance);
   return;
@@ -2534,10 +2534,10 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity
 }
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetCombatEvents(JNIEnv* env,jclass){
  std::lock_guard<std::mutex> lock(combatEventsMutex);const jsize count=static_cast<jsize>(combatEvents.size());
- jfloatArray out=env->NewFloatArray(count*5);if(!out||count<=0)return out;
- std::vector<jfloat> values(static_cast<size_t>(count)*5);
- for(jsize i=0;i<count;i++){const auto& e=combatEvents[static_cast<size_t>(i)];const size_t at=static_cast<size_t>(i)*5;values[at]=(jfloat)e.kind;values[at+1]=(jfloat)e.damage;values[at+2]=e.x;values[at+3]=e.y;values[at+4]=e.z;}
- env->SetFloatArrayRegion(out,0,count*5,values.data());combatEvents.clear();return out;
+ jfloatArray out=env->NewFloatArray(count*6);if(!out||count<=0)return out;
+ std::vector<jfloat> values(static_cast<size_t>(count)*6);
+ for(jsize i=0;i<count;i++){const auto& e=combatEvents[static_cast<size_t>(i)];const size_t at=static_cast<size_t>(i)*6;values[at]=(jfloat)e.kind;values[at+1]=(jfloat)e.damage;values[at+2]=(jfloat)e.itemId;values[at+3]=e.x;values[at+4]=e.y;values[at+5]=e.z;}
+ env->SetFloatArrayRegion(out,0,count*6,values.data());combatEvents.clear();return out;
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStats(JNIEnv* env,jclass){jint values[14]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load(),hudSelectedTool.load()};jintArray out=env->NewIntArray(14);if(out)env->SetIntArrayRegion(out,0,14,values);return out;}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetHudStatsInto(JNIEnv* env,jclass,jintArray out){if(!out||env->GetArrayLength(out)<14)return;jint values[14]={hudAmmo.load(),hudReserve.load(),hudKills.load(),hudHealth.load(),hudReloadTicks.load(),hudStone.load(),hudIronOre.load(),hudCoal.load(),hudHunger.load(),hudThirst.load(),hudFood.load(),hudWater.load(),hudWood.load(),hudSelectedTool.load()};env->SetIntArrayRegion(out,0,14,values);}
