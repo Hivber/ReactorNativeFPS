@@ -317,9 +317,10 @@ public final class MainActivity extends Activity {
   private float compassSmoothedHeading=0f;
   private boolean compassHeadingInitialized=false;
   private long compassLastFrameNanos=0L;
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private final ArrayList<CombatText> combatTexts=new ArrayList<>();private long hitMarkerUntilMs=0,damageVignetteUntilMs=0;private boolean lastHitWasKill=false;private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private int pickupItemId=0,pickupItemAmount=0;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false,buildingMode=false,managementOpen=false,freeBuildCheat=false,godModeCheat=false,freezeSurvivalCheat=false,infiniteAmmoCheat=false,noRecoilCheat=false,noSpreadCheat=false,damageBoostCheat=false,rapidFireCheat=false,speedBoostCheat=false,highJumpCheat=false,rocketAmmoCheat=false;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private final ArrayList<CombatText> combatTexts=new ArrayList<>();private final ArrayList<PickupNotice> pickupNotices=new ArrayList<>();private long hitMarkerUntilMs=0,damageVignetteUntilMs=0;private boolean lastHitWasKill=false;private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false,buildingMode=false,managementOpen=false,freeBuildCheat=false,godModeCheat=false,freezeSurvivalCheat=false,infiniteAmmoCheat=false,noRecoilCheat=false,noSpreadCheat=false,damageBoostCheat=false,rapidFireCheat=false,speedBoostCheat=false,highJumpCheat=false,rocketAmmoCheat=false;
   private volatile boolean spawnMenuOpen=false;private int selectedBuildType=-1;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
   private static final class CombatText{float x,y;int damage;long born;boolean kill;CombatText(float x,float y,int damage,long born,boolean kill){this.x=x;this.y=y;this.damage=damage;this.born=born;this.kill=kill;}}
+  private static final class PickupNotice{int itemId,amount,inventoryTotal;long expiresAtMs;PickupNotice(int itemId,int amount,int inventoryTotal,long expiresAtMs){this.itemId=itemId;this.amount=amount;this.inventoryTotal=inventoryTotal;this.expiresAtMs=expiresAtMs;}}
   HudView(){super(MainActivity.this);initNativeCheatFontAtlas();muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
   private void initNativeCheatFontAtlas(){Bitmap atlas=Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(atlas);Paint font=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);font.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));font.setTextSize(31f);font.setColor(0xffffd27a);canvas.drawText("单机调试控制台",8,43,font);String[] labels={"关闭建造限制","无敌模式","停止饥饿与口渴","无限弹药","无后坐力","无散布","伤害倍率 ×5","快速射击","移动速度增强","跳跃高度增强","火箭弹模式"};font.setTextSize(27f);font.setColor(0xffe8eee8);for(int i=0;i<labels.length;i++)canvas.drawText(labels[i],8,64+i*40+30,font);font.setTextSize(27f);font.setColor(0xff79c99a);canvas.drawText("开启",560,40,font);font.setColor(0xffc0c9c1);canvas.drawText("关闭",560,104,font);font.setColor(0xffe8eee8);canvas.drawText("刷出物品",560,168,font);font.setColor(0xffffd27a);canvas.drawText("模型物品刷出",8,543,font);String[] spawnNames={"油桶","弹药箱","宝箱","苹果","鸡","郊狼","鸽子","北极熊","AK-47"};font.setTextSize(27f);font.setColor(0xffe8eee8);for(int i=0;i<spawnNames.length;i++)canvas.drawText(spawnNames[i],8,560+i*40+30,font);canvas.drawText("返回",700,168,font);MainActivity.filamentSetCheatConsoleFontAtlas(atlas);atlas.recycle();}
   void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18||model==20||model==21||model==22)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
@@ -453,7 +454,7 @@ public final class MainActivity extends Activity {
     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(0x99e5e9e4);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);
    }
    if(isContainerTarget()&&!inventoryOpen)drawOpenButton(c,w,h);
-   if(System.currentTimeMillis()<pickupToastUntilMs&&pickupItemId>0&&pickupItemAmount>0){float unit=Math.min(w,h),left=w*.5f-unit*.105f,top=h*.775f,right=w*.5f+unit*.105f,bottom=top+unit*.052f;p.setStyle(Paint.Style.FILL);p.setColor(0xb51a2424);c.drawRect(left,top,right,bottom,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,unit*.0018f));p.setColor(0x99a9b7ad);c.drawRect(left,top,right,bottom,p);p.setStyle(Paint.Style.FILL);drawItemGlyph(c,left+unit*.027f,(top+bottom)*.5f,unit*.038f,pickupItemId);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(unit*.019f);p.setColor(0xffedf2ed);c.drawText(InventoryItemCatalog.name(pickupItemId),left+unit*.052f,top+unit*.022f,p);p.setTextSize(unit*.017f);p.setColor(0xffffd27a);c.drawText("×"+pickupItemAmount,left+unit*.052f,top+unit*.043f,p);}
+   drawPickupNotices(c,w,h);
    drawMuzzleFlash(c,w,h);drawCombatFeedback(c,w,h);
    if(inventoryOpen&&!isPlayerDead())drawInventory(c,w,h,health,stone,iron,coal,wood,magazine,reserve,hunger,thirst,food,water);
    if(isPlayerDead()){
@@ -660,30 +661,25 @@ public final class MainActivity extends Activity {
    float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
    if(x>r-w*.105f&&y<t+h*.09f){inventoryOpen=false;selectedInventorySlot=-1;invalidate();return;}
    if(x>r-w*.315f&&x<r-w*.222f&&y>t+h*.018f&&y<t+h*.078f){
-    if(selectedInventorySlot<0){android.widget.Toast.makeText(getContext(),"先选择一个物品堆叠",android.widget.Toast.LENGTH_SHORT).show();return;}
+    if(selectedInventorySlot<0){invalidate();return;}
     MainActivity.filamentInventorySlotsInto(inventorySlotData);
     int item=inventorySlotData[selectedInventorySlot*2],count=inventorySlotData[selectedInventorySlot*2+1],empty=-1;
     for(int i=0;i<24;i++)if(inventorySlotData[i*2]==0){empty=i;break;}
-    if(item>0&&count>=2&&empty>=0){boolean queued=MainActivity.filamentQueueInventorySplit(selectedInventorySlot,empty,count/2);android.widget.Toast.makeText(getContext(),queued?"已提交拆分一半堆叠":"拆分请求失败",android.widget.Toast.LENGTH_SHORT).show();}
-    else android.widget.Toast.makeText(getContext(),"堆叠数量不足或背包已满",android.widget.Toast.LENGTH_SHORT).show();
+    if(item>0&&count>=2&&empty>=0)MainActivity.filamentQueueInventorySplit(selectedInventorySlot,empty,count/2);
     selectedInventorySlot=-1;invalidate();return;
    }
 
    if(y>t+h*.018f&&y<t+h*.078f&&x>r-w*.645f&&x<r-w*.552f){
-    boolean queued=MainActivity.filamentCraftRecipe(3);
-    android.widget.Toast.makeText(getContext(),queued?"已提交制作：2布料 → 1绳索":"制作队列繁忙或角色状态无效",android.widget.Toast.LENGTH_SHORT).show();invalidate();return;
+    MainActivity.filamentCraftRecipe(3);invalidate();return;
    }
    if(y>t+h*.018f&&y<t+h*.078f&&x>r-w*.535f&&x<r-w*.442f){
-    boolean queued=MainActivity.filamentCraftRecipe(1);
-    android.widget.Toast.makeText(getContext(),queued?"已提交制作：3布料 + 1绳索 → 2绷带":"制作队列繁忙或角色状态无效",android.widget.Toast.LENGTH_SHORT).show();invalidate();return;
+    MainActivity.filamentCraftRecipe(1);invalidate();return;
    }
    if(y>t+h*.018f&&y<t+h*.078f&&x>r-w*.425f&&x<r-w*.332f){
-    boolean queued=MainActivity.filamentCraftRecipe(2);
-    android.widget.Toast.makeText(getContext(),queued?"已提交制作：4布料 + 2废金属 + 1机械零件 → 1急救包":"制作队列繁忙或角色状态无效",android.widget.Toast.LENGTH_SHORT).show();invalidate();return;
+    MainActivity.filamentCraftRecipe(2);invalidate();return;
    }
    if(x>r-w*.205f&&x<r-w*.112f&&y>t+h*.018f&&y<t+h*.078f){
-    boolean queued=MainActivity.filamentCraftAmmo();
-    android.widget.Toast.makeText(getContext(),queued?"制作请求已提交：2铁矿 + 1煤炭 → 10发弹药":"材料不足、弹药储备已满或制作队列繁忙",android.widget.Toast.LENGTH_SHORT).show();
+    MainActivity.filamentCraftAmmo();
     invalidate();return;
    }
    float invL=l+w*.425f,invR=r-w*.018f,bodyTop=t+h*.125f,bodyBottom=b-h*.145f;
@@ -694,8 +690,7 @@ public final class MainActivity extends Activity {
     if(slot<0)return;
     int item=inventorySlotData[slot*2];
     if(selectedInventorySlot>=0&&selectedInventorySlot!=slot){
-     boolean queued=MainActivity.filamentQueueInventoryMove(selectedInventorySlot,slot);
-     if(queued)android.widget.Toast.makeText(getContext(),"物品移动请求已提交",android.widget.Toast.LENGTH_SHORT).show();
+     MainActivity.filamentQueueInventoryMove(selectedInventorySlot,slot);
      selectedInventorySlot=-1;
     }else if(InventoryItemCatalog.isUsable(item)){
      boolean used=MainActivity.filamentUseItem(item);
@@ -741,15 +736,44 @@ public final class MainActivity extends Activity {
   }
   private void consumeCombatEvents(float w,float h){
    float[] events=MainActivity.filamentCombatEvents();if(events==null)return;long now=System.currentTimeMillis();
-   for(int i=0;i+5<events.length;i+=6){
+   for(int i=0;i+6<events.length;i+=7){
     int kind=Math.round(events[i]),damage=Math.round(events[i+1]),itemId=Math.round(events[i+2]);
     if(kind==2){damageVignetteUntilMs=now+520;continue;}
-    if(kind==3){pickupItemId=itemId;pickupItemAmount=damage;pickupToastUntilMs=now+1800;continue;}
+    if(kind==3){addPickupNotice(itemId,damage,Math.round(events[i+6]),now);continue;}
     boolean kill=kind==1;hitMarkerUntilMs=now+220;lastHitWasKill=kill;
     float[] screen=new float[2];if(projectWorldPoint(events[i+3],events[i+4],events[i+5],w,h,screen))
      combatTexts.add(new CombatText(screen[0],screen[1],damage,now,kill));
    }
    while(combatTexts.size()>12)combatTexts.remove(0);
+  }
+  private void addPickupNotice(int itemId,int amount,int inventoryTotal,long now){
+   if(itemId<=0||amount<=0)return;
+   for(PickupNotice notice:pickupNotices)if(notice.itemId==itemId){
+    notice.amount+=amount;notice.inventoryTotal=inventoryTotal;notice.expiresAtMs=now+1800L;return;
+   }
+   if(pickupNotices.size()>=5)pickupNotices.remove(0);
+   pickupNotices.add(new PickupNotice(itemId,amount,inventoryTotal,now+1800L));
+  }
+  private void drawPickupNotices(Canvas c,float w,float h){
+   if(pickupNotices.isEmpty())return;
+   long now=System.currentTimeMillis();
+   for(int i=pickupNotices.size()-1;i>=0;i--)if(now>=pickupNotices.get(i).expiresAtMs)pickupNotices.remove(i);
+   if(pickupNotices.isEmpty())return;
+   float unit=Math.min(w,h),cardW=Math.min(w*.34f,unit*.46f),cardH=unit*.060f,gap=unit*.008f;
+   float left=(w-cardW)*.5f,top=h*.62f;
+   for(int i=0;i<pickupNotices.size();i++){
+    PickupNotice notice=pickupNotices.get(i);float y=top+i*(cardH+gap);
+    float remaining=notice.expiresAtMs-now;int alpha=(int)(255f*Math.min(1f,remaining/350f));
+    int layer=c.saveLayerAlpha(left,y,left+cardW,y+cardH,Math.max(0,Math.min(255,alpha)));
+    p.setStyle(Paint.Style.FILL);p.setColor(0xe51a2424);c.drawRect(left,y,left+cardW,y+cardH,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,unit*.0018f));p.setColor(0xff87978d);c.drawRect(left,y,left+cardW,y+cardH,p);
+    p.setStyle(Paint.Style.FILL);drawItemGlyph(c,left+unit*.030f,y+cardH*.5f,unit*.040f,notice.itemId);
+    p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);p.setTextSize(unit*.020f);p.setColor(0xffedf2ed);
+    c.drawText(InventoryItemCatalog.name(notice.itemId),left+unit*.060f,y+cardH*.39f,p);
+    p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(unit*.020f);p.setColor(0xffffd27a);c.drawText("+"+notice.amount,left+cardW-unit*.012f,y+cardH*.39f,p);
+    p.setTextAlign(Paint.Align.LEFT);p.setTextSize(unit*.016f);p.setColor(0xffc3cec5);c.drawText("背包累计  "+notice.inventoryTotal,left+unit*.060f,y+cardH*.79f,p);
+    c.restoreToCount(layer);
+   }
   }
   private void drawCombatFeedback(Canvas c,float w,float h){
    long now=System.currentTimeMillis();
