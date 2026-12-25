@@ -80,7 +80,8 @@ jobs:
             echo "Verified approved batch-2 model $name ($(wc -c < "$file") bytes)"
           done
           while IFS= read -r asset; do
-            case "${asset##*/}" in
+            asset_name="$(basename "$asset")"
+            case "$asset_name" in
               quiver_tree_02_1k.gltf|coconut_palm.glb|peach_tree.glb)
                 echo "Verified retained tree species asset: $asset"
                 ;;
@@ -89,9 +90,9 @@ jobs:
                 exit 1
                 ;;
             esac
-          done < <(find app/src/main/assets -type f \\( -iname '*tree*.glb' -o -iname '*tree*.gltf' -o -iname '*palm*.glb' \\) -print)
+          done < <(find app/src/main/assets -type f \( -iname '*tree*.glb' -o -iname '*tree*.gltf' -o -iname '*palm*.glb' \) -print)
           echo "Only retained tree species are present in build inputs."
-          
+
           test -s app/src/main/cpp/third_party/vrm/VRMC/VRM.h
           test -s app/src/main/cpp/third_party/vrm/nlohmann/json.hpp
           test -s app/src/main/cpp/vrm_loader.cpp
@@ -290,19 +291,19 @@ jobs:
           gltf["buffers"][0]["byteLength"] = len(binary)
           json_chunk = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
           json_chunk += b" " * ((-len(json_chunk)) % 4)
-          bin_chunk = binary + b"\\0" * ((-len(binary)) % 4)
+          bin_chunk = binary + b"\0" * ((-len(binary)) % 4)
           total = 12 + 8 + len(json_chunk) + 8 + len(bin_chunk)
           glb = (struct.pack("<4sII", b"glTF", 2, total)
                  + struct.pack("<II", len(json_chunk), 0x4E4F534A) + json_chunk
                  + struct.pack("<II", len(bin_chunk), 0x004E4942) + bin_chunk)
           pathlib.Path("/tmp/quiver_tree_geometry.glb").write_bytes(glb)
           PY
-          g++ -std=c++17 -O2 -Wall -Wextra -I app/src/main/cpp \\
-            app/src/main/cpp/glb_geometry_scan.cpp \\
-            app/src/main/cpp/glb_geometry_scan_test.cpp \\
+          g++ -std=c++17 -O2 -Wall -Wextra -I app/src/main/cpp \
+            app/src/main/cpp/glb_geometry_scan.cpp \
+            app/src/main/cpp/glb_geometry_scan_test.cpp \
             -o /tmp/glb_geometry_scan_test
-          /tmp/glb_geometry_scan_test \\
-            /tmp/quiver_tree_geometry.glb \\
+          /tmp/glb_geometry_scan_test \
+            /tmp/quiver_tree_geometry.glb \
             app/src/main/assets/models/vegetation/coconut_palm/coconut_palm.glb
 
       - name: Run mesh optimization microbenchmark
@@ -378,12 +379,12 @@ jobs:
             head -c 4 "$verify_model" | grep -q 'glTF'
             rm -f "$verify_model"
           done
-          for asset in \\
-            models/vegetation/quiver_tree/quiver_tree_02_1k.gltf \\
-            models/vegetation/quiver_tree/quiver_tree_02.bin \\
-            models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg \\
-            models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg \\
-            models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg \\
+          for asset in \
+            models/vegetation/quiver_tree/quiver_tree_02_1k.gltf \
+            models/vegetation/quiver_tree/quiver_tree_02.bin \
+            models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg \
+            models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg \
+            models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg \
             models/vegetation/coconut_palm/coconut_palm.glb; do
             unzip -Z1 "$APK" | grep -Fxq "assets/$asset" || { echo "::error::Missing retained tree asset: $asset"; exit 1; }
           done

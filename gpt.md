@@ -986,3 +986,7 @@ CI：
 - 已同步调整 workflow：候选资产清单不再要求旧树；树木输入/打包校验只允许 Quiver、Coconut Palm，以及未来 Peach Tree；APK 校验明确检查椰子树 GLB 和箭袋树 glTF、bin、三张 PBR 贴图。
 - CPU 几何扫描测试改为对现存的箭袋树与椰子树执行；workflow 会在临时目录把箭袋树 glTF + bin 封装为 geometry-only GLB，避免将贴图加载与 CPU 几何扫描混淆。
 - scanner 测试从 3 个旧树种改为 2 个当前实际存在的保留模型。桃树资产未提供，故不参与模型扫描测试。
+
+
+### 24.6 Workflow shell escaping correction
+- 检查首次 CI 同步提交的 workflow 文本时，发现新加的 shell 行续接、find 括号和 Python BIN padding 转义需要规范为单个反斜杠；已修正，避免 shell 语法与 GLB padding 错误。
