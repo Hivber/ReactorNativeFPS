@@ -241,3 +241,25 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 - 启动流程采用单 Activity/单窗口/内部状态机。
 - 无限地形目前只完成候选审计和 FastNoiseLite/独立高度生成器底座；旧有限地形尚未替换。
 - 每次对话开始先读本文件，结束前更新本文件。
+
+
+---
+
+## 11. 交接记录更新（2026-12-25，gpt.md 同步）
+
+### 本次核对结果
+
+- 已重新读取本文件，并核实目标分支：`stable/reactor-nativefps-baseline`。
+- 更新前分支 HEAD：`f81dc419525e14e884414527714da8a03ddc23de`，提交信息：`Add persistent GPT project handoff and memory rules`。
+- 更新前最近源码提交：`679ac8d770411e4758e25dd48d582eb973b16e83`（`Version the procedural terrain generator`）。本次没有修改游戏源码。
+- 最近提交序列还包括：`d549c62086ba23ecefc288058068c46637148b73`（更新地形审计）、`485096520c0d33838d83877861d28b3cb258f99a`（更新无限世界审计）、`fd4bbcd14d10e50369638062fa384ca82f4b9e05`（生成器噪声状态所有权修正）。
+- 更新前最新 Actions run #1350，run ID `51769450405`，对应 HEAD `f81dc419525e14e884414527714da8a03ddc23de`，检查时状态为 `in_progress`；尚无结论，不能视为 CI 成功。链接：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51769450405
+- 其前的 run #1349（`51769040259`）、#1348（`51769014355`）、#1347（`51768920716`）和 #1346（`51768841124`）均为 cancelled。此前无限地形代码尚无成功 Android CI 证据。
+- 当前仍无经本次地形生成器变更构建并验证的 APK；未进行真机安装/测试。
+
+### 本次动作与状态边界
+
+- 本次用户要求仅为更新根目录 `gpt.md`；未修改游戏源码、CMake、资源或玩法。
+- 更新前已确认仓库默认分支是 `main`，但本项目实际工作分支仍按用户指定使用 `stable/reactor-nativefps-baseline`。后续所有文件更新必须显式指定该分支。
+- 本次文档提交会再次触发 GitHub Actions；提交后应重新查询最新 run，不能把更新前 #1350 的状态当作最终状态。
+- 下次项目对话应先读取本文件，再核实最新 HEAD、Actions 结果和 APK 发布状态。无限地形仍按第 7 节所列阶段推进，不能宣称已完成无限区块流式加载。
