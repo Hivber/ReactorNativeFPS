@@ -1044,3 +1044,25 @@ CI：
 - API 后续仍长时间报告 run 为 `in_progress`，停留在 mesh optimization microbenchmark；不能将其当作 CI 成功。
 - 需要新 push 触发一次完整工作流，确认 ARM64 APK 构建、APK 资源/签名校验和 raw APK release 上传。
 - 四树种白名单：Sakura、Peach、Quiver、Coconut Palm。Peach 当前仍只有保留槽位，尚无真实 GLB，不得宣称已渲染或生成。
+
+
+## 25.3 最新 CI 与树种审计（2026-12-26）
+
+### CI #1396 最终结果
+- 目标分支 HEAD：`cb8da2403eda49b2bc622b8afbd81fc7ae82b92d`（`Prevent Android CI runs from cancelling each other`）。
+- GitHub Actions run #1396 / ID `51814480225`：最终状态 `completed / success`。
+- 所有步骤通过：资源/外部 glTF/KTX2 校验、Filament 初始化与存档检查、树木几何与碰撞不变量、建筑系统测试、Sakura/Quiver/Coconut CPU 几何扫描、ARM64 Debug APK 构建、APK 资源校验、签名与 ZIP 完整性检查、Release 上传。
+- #1393（ID `51813819962`）最终结论仍为 failure，失败步骤是 raw APK Release 发布（日志为 `Resource not accessible by integration`）；此前任何将 #1393 描述为完整成功的记录均应以此处为准。#1396 已通过 Release 上传验证。
+- Release `android-latest` 已有两个原始资产：`ReactorNativeFPS-Android-ARM64-Debug.apk`（207,718,044 bytes）和对应 `.sha256` 文件。APK 下载地址：`https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk`。不是 ZIP 包装的 Actions artifact。
+
+### 四树种接入核查
+- 最终白名单仍为樱花树（Sakura）、桃树（Peach）、箭袋树（Quiver）、椰子树（Coconut Palm）；其他树种不得接入。
+- 当前真实运行时资源和模型加载/几何扫描：樱花树 index 13、箭袋树 index 19、椰子树 index 20。
+- 桃树 index 21 在 Java/C++ 名称表和自然生成逻辑中有保留槽位，但 Java `PROP_FILES[21]` 为 null；仓库目标分支没有 Peach GLB，因此尚未加载、扫描、渲染或生成。CI 中 peach_tree.glb 仅是未来白名单预留，不代表已存在。
+- 已检查当前仓库 23 个分支的递归 Git tree，未找到 peach/prunus/fruit-tree 模型路径。不能凭空宣称从其他分支恢复了桃树模型。
+- 目标分支当前资产树中仅检出 Sakura、Quiver、Coconut 三种树模型资源。仍需获得具有可用许可证的真实桃树模型，完成导入、Filament 加载、CPU 几何/地面锚点扫描、碰撞和自然生成后，才可称四树种全部接入。
+- 注意：当前 CI 的树木资源扫描通过的是 Sakura、Quiver、Coconut 三种；它不能证明 Peach 已完成。
+
+### 后续阻塞项
+- 桃树真实模型资源与许可证尚缺；在此之前四树种“全部接入”目标未完成。
+- 仍需 Android 16 真机验证树木实际显示、自然生成分布、地面贴合和碰撞；CI 仅证明自动化构建与静态/CPU 测试通过。
