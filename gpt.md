@@ -1,0 +1,243 @@
+# GPT.md — ReactorNativeFPS 对话交接与项目事实记录
+
+> **本文件是 ReactorNativeFPS 项目的长期交接记录。**
+> 对话上下文可能因长度限制而丢失；每次围绕本项目开展工作时，开始前应优先读取本文件，结束前应将本次新增的有效信息更新到本文件并提交到项目仓库。
+> 不要只依赖 ChatGPT Memory 或当前对话。仓库中的本文件用于让后续对话能够恢复项目状态、约束、决策和下一步工作。
+
+最后更新：2026-12-25  
+主仓库：`Hivber/ReactorNativeFPS`  
+工作分支：`stable/reactor-nativefps-baseline`
+
+---
+
+## 0. 强制对话交接规则
+
+每次处理 ReactorNativeFPS 项目，都必须遵循：
+
+1. **开始工作前**：先读取目标分支根目录的 `gpt.md`，以仓库当前内容为项目状态基准；再核实分支 HEAD、相关源码和最新 CI。不能仅凭旧对话摘要认定代码状态。
+2. **工作过程中**：记录重要的用户决策、需求变更、技术方案、源代码位置、依赖、问题根因、修复内容、测试结果和待办事项。
+3. **结束对话前**：更新并提交 `gpt.md`。即使本次只完成调查，也要记录调查结论；如果没有产生有价值的新信息，不必为了形式制造无意义提交。
+4. **每次更新应完整但避免堆积重复内容**：维护“当前事实/状态/下一步”，旧决策如已被新决策取代，应标明已废弃或更新，不要让互相矛盾的旧记录继续作为当前要求。
+5. **严格区分状态**：已调查、已修改、已提交、CI 运行中、CI 成功、APK 已发布、设备已安装/实测是不同状态。没有证据不得声称完成。
+6. **提交前后核对**：确认提交目标是 `stable/reactor-nativefps-baseline`；提交后记录 commit SHA 和文件路径。不要误写其他分支。
+7. **CI/APK 记录**：记录 workflow run ID、结果、APK 直链、SHA256、文件大小和发布 tag；没有成功构建或无法验证时明确写“未验证/无 APK”。
+8. **下次对话恢复**：优先读取本文件，再检查最新提交和 CI；不要要求用户重复已经记录的项目约束和决策。
+9. **本文件是交接记录，不是代码规范的替代品**：具体实现仍须检查当前源码和测试，不能因文档记录而假定实现仍然存在。
+
+---
+
+## 1. 用户工作环境与交付方式
+
+- 用户主要通过 Android 手机、Termux 和 ChatGPT 客户端工作，没有常规桌面电脑环境。
+- 优先通过 GitHub 仓库提交代码，再使用 GitHub Actions 构建 Android APK。
+- 不要把必须在 PC 上完成的操作作为默认前提。
+- 用户需要可直接下载的 **原始 APK**，不要把 APK 包装进 ZIP。此前 ZIP 内 APK 出现过安装错误：`ZipException: invalid stored block lengths (app-debug.apk)`。
+- 必须提供真实可验证的链接；没有实际生成的文件不能伪造下载链接。
+- 用户希望直接完成有明确授权的工作，不要只给理论建议；但不能谎称已修改、构建、测试或发布。
+- 汇报时清晰区分：调查结论、代码变更、commit、CI 结果、APK 发布、设备测试。
+
+## 2. 项目总体定位
+
+ReactorNativeFPS 是 Android 开放世界生存射击游戏，方向参考生存建造玩法与移动端战术射击游戏的交互范式，但必须保持原创实现、原创资源和原创视觉细节。
+
+### 核心技术栈（保持现有引擎）
+
+- Android Java Activity / UI。
+- C++17 核心模拟与 JNI。
+- Filament 1.75.0 渲染。
+- Jolt Physics 5.7.0 物理碰撞。
+- Recast / Detour 导航。
+- meshoptimizer 网格优化。
+- GLB / glTF 2.0 是主要模型与动画资源格式；VRM/VRMA 仅作为未来可选扩展，不应优先替代 GLB。
+- 不整体替换引擎，不移植整套 Unity、Godot、O3DE 或 Bevy 渲染栈。
+
+### 世界与游戏模式方向
+
+- 首先完成单人本地世界和本地存档。
+- 后续支持合作联机：房主关闭游戏后世界暂停。
+- 后续支持自定义服务器和服务器运营配置。
+- 玩家离线时不应因离线时间而受到基地损坏/衰减惩罚。
+- 用户不希望加入世界 seed 输入 UI；世界 seed 可以在存档内部固定和持久化。
+- 不要在游戏 UI/标题使用 “Wasteland”。
+
+## 3. UI / 操作规范
+
+- UI 采用中文。
+- 整体布局参考 PUBG Mobile / 和平精英移动射击游戏的信息层级和操作组织，但不复制其专有图标、美术、文案或逐像素界面。
+- 所有普通 UI 面板、按钮、卡片和边框统一采用直角/方角；避免圆角卡片和圆角按钮。
+- 功能性虚拟摇杆、圆形触控区域可以保持圆形。
+- 视觉方向为半透明、紧凑、军事工业风格；白色线性图标、琥珀色选中态。
+- HUD 需要支持多点触控：移动、视角、连续射击、压枪等操作可同时发生。
+- HUD 主要布局：左侧移动摇杆与独立开火；右侧瞄准、射击、跳跃、蹲伏、卧倒、换弹、交互；底部武器槽/弹药/射击模式；顶部罗盘和状态信息。
+- 没有真实地图数据时，不要伪造小地图。
+- 不要为了改善帧率擅自降低用户要求保持 100% 的渲染分辨率；优先优化 CPU/GPU 工作量和资源管理。
+
+## 4. 视觉、资源和许可要求
+
+- 目标是高质量、真实感的军事/生存游戏视觉，不接受随意的卡通化低质量替代。
+- 用户要求新增模型/资源前先确认；不得未经同意直接塞入新模型。
+- 优先 GLB/glTF；检查模型尺寸、朝向、材质、动画、碰撞体和 Android 性能。
+- 第三方资产必须核实许可证与来源。Poly Haven CC0 可作为优先来源。
+- 不得使用从商业游戏提取的模型、贴图或其他未授权资源。
+- 需要将许可证文件与第三方资源一起保存。
+- 纹理优化优先无损；不能以明显画质损失换取 APK 体积。
+- 树木等高频场景资产需控制面数、材质数量和绘制调用，避免高面数 GLB 导致卡顿。
+
+## 5. 已知玩法方向与约束
+
+- 初始工具：石镐、石斧；不需要不合适的默认 FPS 手臂模型。
+- 资源采集按挥动冷却触发；普通命中产出 1–2，最终采集额外产出 3–6（具体值以当前源码和最新需求为准）。
+- 资源耗尽后移除相应碰撞体。
+- 饥饿、口渴、生命值、容器战利品、掉落物和背包等系统需真实联动。
+- 背包/物品栏拖放：拖动物品到目标格出现白色描边，松手放入；继续拖动可换目标；拖到 UI 外松手则掉落到世界（按后续实现状态核对）。
+- 武器方向：AK47 等独立武器槽，切换有冷却；不使用一个按钮循环所有武器的设计。霰弹枪模型曾要求移除。
+- 建造采用 socket/基础件扩展方向；不要强行引入支撑力上限；预览需区分有效/无效；基础件和墙体对齐 socket；防止地形穿插。
+- 领地管理设备确定为 Poly Haven Utility Box 01，游戏内名称“实用工具箱”，不是旧的卡通控制台。
+- 动物 AI 的移动方向应与头部朝向一致。
+- 已有建筑放置/物理锁导致卡顿的历史问题；改动时尤其注意渲染线程、物理世界锁和建筑容器锁之间的阻塞。
+
+## 6. 启动流程架构决策
+
+用户已明确认可统一游戏宿主架构，避免 Android Activity/window handoff 导致开始游戏后像切换到另一个应用：
+
+- 单一主 Activity / 单一窗口。
+- 内部状态机：`LOBBY → LOADING → GAMEPLAY`。
+- 大厅、加载、游戏界面在同一根视图/窗口中切换。
+- 加载异步化，显示真实进度和阶段信息。
+- 尽量复用 Filament Engine、渲染资源与宿主视图。
+- 不使用 StartMenuActivity → MainActivity 的 Activity 跳转动画作为大厅到游戏流程。
+- 该方案是已确认架构决策；后续需以当前源码核实实际完成度。
+
+## 7. 无限地形：当前技术审计与决定（2026-12-25）
+
+### 7.1 当前地形真实状态
+
+审计时目标分支中的地形仍是有限的单张地形：
+
+- 200×200 米范围。
+- 129×129 高度采样。
+- 16,641 个顶点。
+- 32,768 个三角形。
+- 单个地形 mesh / 单个 Jolt HeightFieldShape。
+- 旧地形函数 `landscapeHeight(x,z)` 将世界坐标映射到固定地形采样，超出边界会夹取/采样边缘。
+- Jolt 角色移动逻辑将 X/Z 限制在单张 heightfield 的边界。
+- `reactor_native.cpp` 中约 60 处高度查询调用，涉及玩家、建筑、资源、动物、射线和掉落物等系统。
+- `isTerrainOnlyTreePlacement()` 等逻辑存在约 -99..99 的固定边界。
+- 旧的自然物生成使用固定区域和顺序 RNG，不适合按任意顺序流式生成区块。
+- 旧持久化状态是固定长度 62 个整数，不能完整保存无限世界的区块改动、自然资源破坏状态、建筑、容器和掉落物。
+- `physicsWorldClearStatic()` 会清理静态物体/建筑，不可用于每次 terrain chunk 卸载。
+
+以上为审计读取时的源码状态；后续必须核对当前 HEAD，不能假定没有变化。
+
+### 7.2 无限世界目标架构
+
+采用 Minecraft 式持续探索体验，但不照搬 Minecraft 的方块体素表现。目标是连续高度场地形 + 分块流式加载：
+
+1. 每个存档固定 `WorldSeed`、`GeneratorVersion` 和世界配置。
+2. 以绝对世界坐标采样高度、湿度、温度、大陆性、坡度、生物群系和材质。
+3. 使用整数 chunk 坐标；相邻区块边界同一世界坐标必须得到相同高度。
+4. Chunk Manager 管理 queued / generating / CPU-ready / GPU-ready / physics-ready / unloading 状态。
+5. 后台生成、玩家前进方向优先、任务队列有上限；旧 generation epoch 的过期任务丢弃。
+6. Filament 管理多区块 mesh、GPU buffer 生命周期、视锥剔除、近远 LOD 和接缝。
+7. Jolt 只为玩家附近区块创建碰撞；新增独立 terrain chunk handle/add/remove，不能清除建筑或其他静态物体。
+8. 移除玩家对单张 terrain bounds 的 clamp。
+9. 自然物以 `hash(seed, featureType, globalCellOrFeatureId)` 确定性生成，避免依赖区块生成顺序的全局 RNG。
+10. 存档使用 seed + generator version + per-chunk delta：保存已采集/破坏对象 ID、玩家建筑、容器内容、掉落物和其他修改；未修改自然内容可重新生成。
+11. Recast/Detour 按需建立/卸载导航 tile。
+12. 长期性能目标：移动端内存有界、无区块接缝、无碰撞空洞、无长期内存增长；渲染分辨率保持 100%。
+
+256m chunk 和 129×129 样本只是初始实验候选，不是已最终确定的设计；需 Android ARM64 基准测试后定值。
+
+### 7.3 GitHub 候选项目审计结论
+
+- **FastNoiseLite** — MIT，C++ 单头文件。适合直接作为基础噪声库。需保留 MIT LICENSE、固定上游版本/commit，并进行 Android ARM64 性能与坐标测试。
+- **Bycob/world** — MIT，C++。源码中的 `HeightmapGround`、`TileSystem`、`ITerrainWorker`、LOD tile、worker pipeline、cache/reducer 对 C++ chunk 架构有参考价值。完整库依赖和模块较多，不整体接入；只参考/评估移植独立设计。
+- **InfiniteWasteland** — C++17/OpenGL 演示，chunk paging、unload、LOD、skirt 等值得参考；依赖 GLFW/GLAD/GLM，不能直接替换 Filament；根目录 LICENSE 未找到，不复制代码或资源。
+- **symbios-ground** — MIT，Rust 2024；侵蚀、湖泊/三角洲、splat map 算法值得参考。其按 tile 独立种子生成可能产生边缘接缝，必须改成全局坐标一致采样；不直接引入 Rust crate。
+- **realistic_forest** — Rust 2024 + Bevy/wgpu；Geometry Clipmap、重叠侵蚀 tile、河流/海洋/生物群系思路值得参考；根目录 LICENSE 未找到，不复制代码或资源，不引入第二套渲染栈。
+
+### 7.4 已完成的代码变更
+
+已在 `stable/reactor-nativefps-baseline` 新增/修改：
+
+- `app/src/main/cpp/third_party/fastnoise/FastNoiseLite.h`
+- `app/src/main/cpp/third_party/fastnoise/LICENSE`
+- `app/src/main/cpp/world_terrain_generator.h`
+- `app/src/main/cpp/world_terrain_generator.cpp`
+- 修改 `app/src/main/cpp/CMakeLists.txt`，将 `world_terrain_generator.cpp` 纳入 native target，并添加 FastNoiseLite include path。
+- 新增 `WorldTerrainGenerator::kGeneratorVersion = 1`。
+- 生成器以 seed + absolute world coordinates 采样大陆、丘陵、山脊和细节噪声；同一坐标不依赖 chunk 生成顺序。
+- 生成器仍然独立，尚未接管旧的 `landscapeHeight()`，也没有实现 chunk manager、Filament 多区块渲染、Jolt chunk collider 或 chunk delta save。
+- **当前地图仍然是有限单块地形，不得声称已经实现无限世界。**
+
+相关提交记录（需在后续对话开始时用 GitHub 核对分支 HEAD）：
+
+- 审计报告初始提交：`6a1800ee9c9a928ca0a7aa47b4b6fa626f2232e3`
+- FastNoiseLite / 生成器相关提交链曾包括：`fd4bbcd14d10e50369638062fa384ca82f4b9e05`、`485096520c0d33838d83877861d28b3cb258f99a`
+- 审计更新提交曾包括：`d549c62086ba23ecefc288058068c46637148b73`
+- 生成器版本常量提交：`679ac8d770411e4758e25dd48d582eb973b16e83`
+- 最近已确认的生成器 header blob SHA：`487da2bf65c63f2788101b67e95d305754de6b15`
+- 最近已确认的生成器 cpp blob SHA：`da414d5be42e1776bea38921538d7d659618ad0c`
+
+完整审计报告：
+[INFINITE_WORLD_GITHUB_AUDIT.md](INFINITE_WORLD_GITHUB_AUDIT.md)
+
+### 7.5 最近 CI 状态（2026-12-25）
+
+- 对上述生成器变更没有取得成功的 Android CI 结果。
+- Run #1346（run ID `51768841124`）已取消。
+- 后续 run #1347（run ID `51768920716`）没有完成正常 build 流程；日志/steps 显示 checkout cancelled，其余构建步骤 skipped。不能记作 CI 成功。
+- 当前没有由这次无限地形变更生成并验证的 APK；不得提供旧 APK 并声称包含新生成器。
+- 后续必须检查最新 workflow 状态，必要时重新触发/修复 CI，再确认 raw APK、SHA256 和发布链接。
+
+### 7.6 无限地形下一步顺序
+
+A. 先补生成器测试：相同 seed/坐标稳定、不同 seed 有差异、负坐标正确、非有限输入处理、相邻 chunk 共享边缘采样一致；固定生成器版本和参数。
+B. Android ARM64 构建和微基准，检查浮点精度、耗时和内存。
+C. 建立 Chunk Manager 与 CPU chunk generation/cache/eviction。
+D. 适配 Filament 多区块 mesh、LOD、接缝和资源复用。
+E. 适配 Jolt 独立 terrain chunk collider 生命周期，移除玩家全局边界 clamp。
+F. 改造固定范围自然物生成、所有高度查询调用者、跨区块导航。
+G. 实现区块差分存档和 schema migration。
+H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内存和 P95/P99 frame-time 验收。
+
+不要跳过测试直接把新生成器替换到所有旧系统中；应分阶段保持可玩基线。
+
+## 8. 历史构建与 APK 交付记录（较早的有效记录，需按需重新核验）
+
+此前 HUD 相关 CI #1225（run ID `51347000147`）曾成功，并发布过 raw APK：
+
+- Actions: https://github.com/Hivber/ReactorNativeFPS/actions/runs/51347000147
+- Release: https://github.com/Hivber/ReactorNativeFPS/releases/tag/android-latest
+- APK: https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk
+- SHA256: `4d1fcc34a24a69f483c41572cbbe11977d9f8419dcc674625d50f81eb40d3abf`
+- Size: 198,593,923 bytes（约 189.4 MiB）
+- 当时用户确认 CI 成功，但没有确认设备安装/实测。
+- 注意：该 release tag 曾指向 workflow 逻辑提交而非 HUD 代码提交。以后交付 APK 时必须核对 APK 确实来自当前目标 commit。
+- 这份旧 APK 不包含本次无限地形生成器变更，不能当作当前构建。
+
+## 9. 项目工作汇报格式
+
+每次重要工作完成后，按以下事实汇报：
+
+1. **检查基准**：branch、HEAD SHA、源码文件。
+2. **发现的问题**：根因和影响范围。
+3. **实际修改**：逐项列出文件与行为变化。
+4. **提交信息**：commit SHA 和 GitHub 链接。
+5. **验证结果**：测试名称、CI run ID、成功/失败/取消；未验证必须明确写出。
+6. **APK**：只有实际构建、发布和核对后才提供直链、SHA256、大小。
+7. **未完成事项**：列出阻塞和下一步，不把计划描述成成果。
+
+---
+
+## 10. 当前最重要的事实
+
+- 目标分支：`stable/reactor-nativefps-baseline`。
+- 现有引擎架构必须保留。
+- 用户没有 PC，优先 GitHub Actions + raw APK。
+- 普通 UI 必须方角；功能性摇杆可圆形。
+- 渲染分辨率保持 100%。
+- GLB 优先；第三方资产必须确认许可。
+- 启动流程采用单 Activity/单窗口/内部状态机。
+- 无限地形目前只完成候选审计和 FastNoiseLite/独立高度生成器底座；旧有限地形尚未替换。
+- 每次对话开始先读本文件，结束前更新本文件。
