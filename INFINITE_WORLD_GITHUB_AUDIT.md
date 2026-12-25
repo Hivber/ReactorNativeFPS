@@ -8,7 +8,7 @@
 
 ## 结论摘要
 
-1. **直接接入候选：FastNoiseLite（MIT，C++ 单头文件）**。适合成为连续世界坐标采样的噪声底层；尚未加入本分支，也未接入现有地形函数。
+1. **已 vendoring FastNoiseLite（MIT，C++ 单头文件）并加入 CMake 编译**。新增独立的 WorldTerrainGenerator，按 seed + 绝对世界坐标采样；当前尚未替换现有 landscapeHeight，也未建立区块流式加载。
 2. **算法参考：realistic_forest**。它展示连续世界采样、Geometry Clipmap、重叠侵蚀区块、河流/海洋/生物群系的组合方式；仓库是 Rust 2024 + Bevy/wgpu，不适合直接移植到当前 Android C++/Filament 渲染路径；仓库根目录未找到 LICENSE，暂不复制代码或资源。
 3. **算法参考：symbios-ground**。MIT，但 Rust 2024；它的 tile.rs 明确说明按 tile 独立种子生成会在相邻区块产生接缝。可参考侵蚀和 splat map 算法，不能直接采用其默认 per-tile generator 作为无缝世界高度函数。
 4. **架构参考：InfiniteWasteland**。C++17/OpenGL 的区块分页、卸载和多级 LOD 说明值得学习；它是课程演示项目，依赖 GLFW/GLAD/GLM，不是 Filament/Jolt 模块；仓库根目录未找到 LICENSE，不复制其代码或资源。
@@ -55,7 +55,7 @@
 | `app/src/main/cpp/landscape.h` | `b676f8291448d2c0226bad0b6411bdd7e8bae158` | 暴露单个 landscapeHeight、单份 mesh 和单份 collision height 数据 |
 | `app/src/main/cpp/physics_world.cpp` | `0be184975def741885672e63bc4e902c3c23b23c` | 单个 Jolt HeightFieldShape；移动角色时将 X/Z 强制 clamp 到该 heightfield 边界 |
 | `app/src/main/cpp/physics_world.h` | `3398a85961d2f5c0c8ec66e6b20f0dafd424d461` | 只有单个 SetTerrain 接口，没有可独立卸载的 terrain chunk handle |
-| `app/src/main/cpp/CMakeLists.txt` | `b0510998c65156d5be7eb47c37e82dc36b812bb9` | 已使用 C++17、Jolt、meshoptimizer、Recast/Detour；没有地形噪声库 |
+| `app/src/main/cpp/CMakeLists.txt` | `b0510998c65156d5be7eb47c37e82dc36b812bb9`（审计读取时） | 已使用 C++17、Jolt、meshoptimizer、Recast/Detour；后续提交已加入 FastNoiseLite 和 world_terrain_generator.cpp |
 
 ### 具体阻塞点
 
@@ -113,7 +113,7 @@
 ## 6. 最终接入决策
 
 ### 直接引入
-- **FastNoiseLite**：批准作为首个第三方地形噪声候选。引入时固定版本/commit，保存 MIT LICENSE，增加 Android ARM64 微基准和固定坐标测试。此审计提交尚未将它复制进仓库，也没有宣称运行时已使用它。
+- **FastNoiseLite**：已加入 `app/src/main/cpp/third_party/fastnoise/FastNoiseLite.h`，保留上游 MIT LICENSE；新增 `world_terrain_generator.h/.cpp`，并纳入 CMake 编译。它目前是独立生成器底座，尚未接管现有地形查询/渲染/碰撞。上游头文件来自 FastNoiseLite 1.1.1；后续需固定上游 commit，并补 Android ARM64 微基准和坐标测试。
 
 ### 只移植算法/参考设计
 - **symbios-ground**：只研究水力/热侵蚀与 splat map；必须重做全局坐标连续性，不能直接使用其 per-tile seed 默认生成器。
@@ -130,7 +130,8 @@
 - [x] 当前地形、渲染、Jolt、JNI/玩法、存档关键阻塞点检查
 - [x] 接入架构和阶段验收方案
 - [x] 给出直接引入/算法移植/仅参考/不接入的最终决策
-- [ ] FastNoiseLite vendoring 和运行时接入（后续阶段 A）
+- [x] FastNoiseLite vendoring、MIT LICENSE 和独立全局坐标高度生成器编译接入（阶段 A 的底座）
+- [ ] 将新生成器接入现有 landscapeHeight 和区块网格（需先完成 seam/高度采样测试）
 - [ ] 无限区块运行时实现与设备验证（阶段 B-E）
 
-**重要说明：** 这份审计报告不是无限地形功能已经完成的证明。本次提交只保存审计与接入决策，不更改游戏运行时行为，不触发或冒充 Android CI 成功。
+**重要说明：** 无限区块功能尚未完成。本次新增的生成器尚未接管现有地形运行时，当前地图仍是单块有限地形；本次没有获得 Android CI 运行结果，也没有设备实测。不得将生成器源码已加入 CMake 描述为无限世界已完成。
