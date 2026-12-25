@@ -816,7 +816,7 @@ static bool nativeWorldInitialized=false;
 static float propRandom01(uint64_t& state);
 static bool isHarvestableModel(int model){return model==3||model==4||model==5||(isTreeModelIndex(model));}
 static bool isContainerModel(int model){return model==1||model==2||model==6||model==7||model==17||model==18;}
-static bool isInteractableModel(int model){return isContainerModel(model)||isHarvestableModel(model);}
+static bool isInteractableModel(int model){return model==15||isContainerModel(model)||isHarvestableModel(model);}
 static int resourceRandom(int minimum,int maximum){if(maximum<=minimum)return minimum;return minimum+static_cast<int>(propRandom01(activeWorldSeed)*(maximum-minimum+1));}
 static bool findTargetProp(size_t& best,float& bestDistance){
  best=worldProps.size();bestDistance=5.5f;
@@ -939,6 +939,20 @@ static void tryInteractTarget(){
  }
  size_t best;float hitDistance;if(!findTargetProp(best,hitDistance))return;
  WorldProp& prop=worldProps[best];
+ if(prop.modelIndex==15){
+  const int item=prop.harvestHits,amount=prop.harvestHitsRequired;
+  if(!isValidInventoryItem(item)||amount<=0||amount>inventoryStackLimit(item)||!inventoryCanInsert(item,amount)){
+   LOGI("world item pickup rejected: invalid stack or insufficient inventory capacity id=%u item=%d amount=%d",prop.id,item,amount);return;
+  }
+  if(addInventoryItem(item,amount)!=amount)return;
+  const uint32_t pickedId=prop.id;
+  const float pickedX=prop.x,pickedZ=prop.z;
+  worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
+  pushCombatEvent(3,amount,pickedX,landscapeHeight(pickedX,pickedZ)+.2f,pickedZ);
+  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
+  LOGI("world inventory item pickup confirmed: id=%u item=%d amount=%d distance=%.2f",pickedId,item,amount,hitDistance);
+  return;
+ }
  if(prop.opened||!isContainerModel(prop.modelIndex))return;
  int acceptedLoot=0;
  switch(prop.modelIndex){
@@ -1901,7 +1915,21 @@ static void updateGameSimulation(){
   return;
  }
  std::vector<InventoryCommand> moveCommands;{std::lock_guard<std::mutex> lock(inventoryCommandMutex);moveCommands.swap(inventoryMoveCommands);}
- for(const auto& command:moveCommands)moveInventorySlots(command.from,command.to,command.amount);
+ for(const auto& command:moveCommands){
+  if(command.to!=-2){moveInventorySlots(command.from,command.to,command.amount);continue;}
+  if(command.from<0||command.from>=INVENTORY_SLOT_COUNT||worldProps.size()>=50000)continue;
+  InventoryStack& source=inventorySlots[command.from];
+  if(!isValidInventoryItem(source.item)||source.quantity<=0||source.quantity>inventoryStackLimit(source.item))continue;
+  const float dropX=px-sinf(yaw)*1.15f,dropZ=pz-cosf(yaw)*1.15f;
+  if(!std::isfinite(dropX)||!std::isfinite(dropZ)||std::fabs(dropX)>96.f||std::fabs(dropZ)>96.f)continue;
+  WorldProp dropped{};dropped.id=nextWorldPropId++;if(dropped.id==0)dropped.id=nextWorldPropId++;
+  dropped.modelIndex=15;dropped.x=dropX;dropped.z=dropZ;dropped.yaw=yaw;dropped.scale=.78f;
+  dropped.harvestHits=source.item;dropped.harvestHitsRequired=source.quantity;
+  worldProps.push_back(dropped);
+  const int droppedItem=source.item,droppedAmount=source.quantity;
+  source=InventoryStack{};syncInventoryCounters();
+  LOGI("world inventory item drop committed: id=%u item=%d amount=%d",dropped.id,droppedItem,droppedAmount);
+ }
  const int foodRequests=std::max(0,pendingFoodUses.exchange(0,std::memory_order_acq_rel));
  const int waterRequests=std::max(0,pendingWaterUses.exchange(0,std::memory_order_acq_rel));
  const int foodUsed=removeInventoryItem(ITEM_FOOD,foodRequests);
@@ -2462,6 +2490,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 }
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetInventorySlotsInto(JNIEnv* env,jclass,jintArray out){if(!out||env->GetArrayLength(out)<INVENTORY_SLOT_COUNT*2)return;jint values[INVENTORY_SLOT_COUNT*2]{};for(int i=0;i<INVENTORY_SLOT_COUNT*2;i++)values[i]=hudInventorySlots[i].load(std::memory_order_relaxed);env->SetIntArrayRegion(out,0,INVENTORY_SLOT_COUNT*2,values);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeQueueInventoryMove(JNIEnv*,jclass,jint from,jint to){if(from<0||from>=INVENTORY_SLOT_COUNT||to<0||to>=INVENTORY_SLOT_COUNT||from==to||hudHealth.load(std::memory_order_relaxed)<=0)return JNI_FALSE;std::lock_guard<std::mutex> lock(inventoryCommandMutex);if(inventoryMoveCommands.size()>=32)return JNI_FALSE;inventoryMoveCommands.push_back({static_cast<int>(from),static_cast<int>(to),-1});return JNI_TRUE;}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeQueueInventoryDrop(JNIEnv*,jclass,jint from){if(from<0||from>=INVENTORY_SLOT_COUNT||hudHealth.load(std::memory_order_relaxed)<=0||hudInventorySlots[from*2].load(std::memory_order_relaxed)<=0||hudInventorySlots[from*2+1].load(std::memory_order_relaxed)<=0)return JNI_FALSE;std::lock_guard<std::mutex> lock(inventoryCommandMutex);if(inventoryMoveCommands.size()>=32)return JNI_FALSE;inventoryMoveCommands.push_back({static_cast<int>(from),-2,-1});return JNI_TRUE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeQueueInventorySplit(JNIEnv*,jclass,jint from,jint to,jint amount){if(from<0||from>=INVENTORY_SLOT_COUNT||to<0||to>=INVENTORY_SLOT_COUNT||from==to||amount<=0||amount>inventoryStackLimit(hudInventorySlots[from*2].load(std::memory_order_relaxed))||hudHealth.load(std::memory_order_relaxed)<=0)return JNI_FALSE;std::lock_guard<std::mutex> lock(inventoryCommandMutex);if(inventoryMoveCommands.size()>=32)return JNI_FALSE;inventoryMoveCommands.push_back({static_cast<int>(from),static_cast<int>(to),static_cast<int>(amount)});return JNI_TRUE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeCraftAmmo(JNIEnv*,jclass){if(hudHealth.load(std::memory_order_relaxed)<=0||hudIronOre.load(std::memory_order_relaxed)<2||hudCoal.load(std::memory_order_relaxed)<1||hudReserve.load(std::memory_order_relaxed)>230)return JNI_FALSE;int queued=pendingAmmoCrafts.load(std::memory_order_relaxed);while(queued<4){if(pendingAmmoCrafts.compare_exchange_weak(queued,queued+1,std::memory_order_release,std::memory_order_relaxed))return JNI_TRUE;}return JNI_FALSE;}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeCraftRecipe(JNIEnv*,jclass,jint recipeId){
