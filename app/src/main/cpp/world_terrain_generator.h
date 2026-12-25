@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 
 // Global-coordinate procedural terrain sampler.
 //
@@ -11,6 +12,12 @@
 class WorldTerrainGenerator {
 public:
     explicit WorldTerrainGenerator(std::uint64_t worldSeed);
+    ~WorldTerrainGenerator();
+
+    WorldTerrainGenerator(const WorldTerrainGenerator&) = delete;
+    WorldTerrainGenerator& operator=(const WorldTerrainGenerator&) = delete;
+    WorldTerrainGenerator(WorldTerrainGenerator&&) noexcept;
+    WorldTerrainGenerator& operator=(WorldTerrainGenerator&&) noexcept;
 
     // Returns terrain elevation in metres for an absolute world-space X/Z.
     // Returns NaN for non-finite coordinates.
@@ -19,7 +26,7 @@ public:
     std::uint64_t seed() const noexcept { return worldSeed_; }
 
 private:
-    std::uint64_t worldSeed_;
     class NoiseSet;
-    NoiseSet* noise_;
+    std::uint64_t worldSeed_;
+    std::unique_ptr<NoiseSet> noise_;
 };
