@@ -59,7 +59,11 @@ public:
 };
 
 WorldTerrainGenerator::WorldTerrainGenerator(std::uint64_t worldSeed)
-    : worldSeed_(worldSeed), noise_(new NoiseSet(worldSeed)) {}
+    : worldSeed_(worldSeed), noise_(std::make_unique<NoiseSet>(worldSeed)) {}
+
+WorldTerrainGenerator::~WorldTerrainGenerator() = default;
+WorldTerrainGenerator::WorldTerrainGenerator(WorldTerrainGenerator&&) noexcept = default;
+WorldTerrainGenerator& WorldTerrainGenerator::operator=(WorldTerrainGenerator&&) noexcept = default;
 
 double WorldTerrainGenerator::sampleHeight(double worldX, double worldZ) const {
     if (!std::isfinite(worldX) || !std::isfinite(worldZ))
