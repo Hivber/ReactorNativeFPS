@@ -417,3 +417,41 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 - 建立真机性能基线后再开展针对性优化。
 
 本审计详细内容见 `docs/CORE_GAMEPLAY_STATUS.md`。后续项目对话开始时仍须重新读取本文件、核对目标分支 HEAD 和 CI。
+
+
+## 17. KTX-Software / KTX2 纹理管线接入（2026-12-25）
+
+用户确认将 KTX-Software 纳入画质/纹理管线。目标是降低未来纹理资产的存储与 GPU 内存成本，同时保持纹理视觉质量；不替换 Filament，也不重复增加运行时解码库。
+
+### 接入前源码核实
+
+- Filament 版本固定为 1.75.0，Gradle 已依赖 `gltfio-android:1.75.0`。
+- 已直接检查 Filament v1.75.0 上游 `android/gltfio-android/.../ResourceLoader.java`：`ResourceLoader(Engine, boolean)` 构造函数自动创建 KTX2 provider，并注册 MIME `image/ktx2`；同时注册 PNG/JPEG STB provider。
+- 当前 `FilamentGameView` 创建 `new ResourceLoader(engine, true)`，所以 glTF 的 KHR_texture_basisu / KTX2 runtime provider 已由 Filament 自带，不需要额外加入 libktx JNI 或第二份 BasisU transcoder。
+- 当前 IBL/skybox 资产仍为 Filament cmgen 输出的 KTX1，由 `KTX1Loader` 加载；不要未经专门迁移和测试就替换成 KTX2。
+- 当前游戏 GLB / 地形贴图仍未完成 KTX2 资产迁移。
+
+### 本次实际新增
+
+- 新增 `tools/texture_pipeline/validate_ktx2.sh`：固定下载 Khronos KTX-Software v4.4.2 Linux x86_64 工具包；SHA-256 固定为 `a8781bad05f9624edbf910b7f258cd0a4ba7d3e63b49ecc0a0ab440bf6a0a245`；使用 toktx 将 rocky terrain base-color PNG 临时编码为 UASTC KTX2，生成 mipmaps，显式指定 sRGB，并使用 `ktx validate --gltf-basisu` 与 `ktx info` 检查。
+- 新增 `docs/GRAPHICS_TEXTURE_PIPELINE.md`：记录依赖边界、色彩空间规则、资产迁移顺序和验收要求。
+- 修改 `.github/workflows/android.yml`：增加 KTX2 工具链验证步骤。
+- KTX 工具只在 CI 临时目录运行；测试 KTX2 不打入 APK，不增加当前安装包体积。
+- 不引入 KTX-Software Android runtime / libktx JNI，因为 Filament gltfio 已具备 glTF KTX2 provider。
+
+### 状态边界
+
+- 已提交：KTX-Software 离线工具链验证流程和项目文档。
+- 已具备：Filament 1.75.0 gltfio 内置 KTX2/BasisU runtime provider（这是原有依赖能力，本次没有重复实现）。
+- 尚未完成：将实际游戏模型/地形贴图转换为 KTX2、写入 glTF KHR_texture_basisu、在 APK 中使用 KTX2 资产、真机画质/显存/加载耗时/P95/P99 验收。
+- KTX2 编码验证脚本尚需由新 CI 实际运行确认；提交代码不等于 CI 已成功。
+- 纹理验收必须按语义区分色彩空间：Base Color/Emissive 为 sRGB；Normal/ORM/Roughness/Metallic/AO/Mask 为线性。不可把所有贴图统一标记 sRGB。
+- UASTC/ETC1S 的选择必须通过真实画面对比、GPU 最终转码格式和内存测试，不以文件大小作为唯一标准。
+
+### 本次提交链
+
+- `849113d513bcc8ae01043488b545a98754c034de` — Add pinned KTX2 texture pipeline validation script.
+- `c9f9cecb4bf60e99384faafefa0a015a8e15462c` — Document KTX2 texture pipeline integration.
+- `2d906e579d385e8bd19e383c4b2dc2a88d75deb7` — Add KTX2 validation to Android CI.
+
+后续对话必须重新核对当前分支 HEAD、KTX2 CI 步骤实际结果和 APK；不得声称纹理资产已经迁移。
