@@ -588,3 +588,249 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 
 - 补充修正：此前采集树木/矿石路径只递增 pickupEventCount，没有发送带 itemId 的 HUD combat event；现已在每次成功采集后发送 itemId 与本次实际获得总量（本次基础数量 + 节点耗尽奖励），避免删除泛化提示后采集完全无视觉反馈。采集物品坐标取采集节点位置。
 - 新增提交 `1b3fee60634e0bc7ed932ca77306666bbb7d1b9b` — Show item-specific HUD feedback for resource harvesting。
+
+
+---
+
+## 22. 全量记忆补录与当前交接快照（2026-12-25）
+
+> 本节补录此前对话中与项目有关、但未完整写入前述章节的长期决策、环境、实现细节、资产边界、历史问题和最新 UI 研究。前面章节保留其历史记录；若旧章节与本节“当前状态/更正”冲突，以本节较新的源码核对和用户明确决策为准。历史审计描述的是当时状态，不自动代表当前 HEAD。
+
+### 22.1 用户开发环境、设备和工作方式（补充完整）
+
+- 用户主要使用 Android 手机，没有常规 PC；通过 Termux、ChatGPT Android 客户端和 GitHub 网页/连接器开展工作。
+- Termux 项目路径：`/data/data/com.termux/files/home/ReactorNativeFPS`；用户曾使用的外部存储目录：`/storage/emulated/0/模型包/`。
+- 设备上下文：Android 16、aarch64、V2452A、SDK 36；设备具备 root 条件。Termux 环境曾报告 Termux app 2.26.10、Node 26.13.1、npm 12.2.2、git 2.56.1、gltf-transform CLI 4.5.1；Termux 的 `/tmp` 曾遇到权限问题。
+- 用户没有 `gh` CLI，不能把 GitHub CLI 当作默认工作路径；优先通过 GitHub API/Actions/仓库连接器完成。
+- 用户希望使用 GitHub Actions / GitHub AI 自动化，但所有代码变更、构建和测试结论都必须有实际证据；不能把 AI 提议、代码生成或静态审查写成已经通过构建。
+- 当前用户套餐/ChatGPT 客户端版本等产品信息不属于游戏工程配置，不应混入游戏技术事实。
+- 交付 APK 时必须是可直接安装的原始 `.apk`，不可以 ZIP 包裹 APK。曾发生 ZIP 内的 `app-debug.apk` 安装报错：`ZipException: invalid stored block lengths (app-debug.apk)`。
+- 对每个 APK 应记录对应源 commit、Actions run、release tag、文件名、下载 URL、SHA-256、文件大小和签名/内容检查结果。不能因为 release tag 名称为 `android-latest` 就假定它一定对应当前 HEAD。
+
+### 22.2 分支和 Git 工作规则（补充）
+
+- 唯一指定工作分支：`stable/reactor-nativefps-baseline`；仓库：`Hivber/ReactorNativeFPS`。
+- 仓库默认分支曾核实为 `main`，但这不改变用户指定的工作分支。每次写入文件都必须显式指定 `stable/reactor-nativefps-baseline`，不能意外写到默认分支。
+- 曾出现本地与远程分支分叉及 non-fast-forward push 拒绝；禁止 force-push。应先 fetch/比较，再按实际历史安全整合。
+- 早期基线与提交记录：`a41e824`（用户指定的早期 baseline 之一）；随后有 `11de297`（地形资源文件替换/增加，曾 push non-fast-forward 被拒绝，远端当时被报告为 `b4fe0962`，远端领先约 220 commits，要求 fetch/比较而不是强推）；`2a20177`（Utility Box 领地设备模型）；后续分支 HEAD 曾从 `f005b96` 更新推送至 `7df477c`。这些均为历史节点，不能作为当前 HEAD。
+- 用户曾明确要求先完成一组资源整合，再统一提交和触发 CI；如果用户再次指定暂缓提交/CI，必须遵守。
+- 当前文档更新前，上一轮交接记录中目标分支 HEAD 只被记为缩写 `6f7005e...`；本次 GitHub 文件读取确认了 `gpt.md` blob SHA `63214a5f0ea5af9ee1f8219d7e5409eb27b721f5`，但这不是 commit SHA。不要把 blob SHA 当作 HEAD。提交文档后以 GitHub 返回的 commit SHA 为本次文档提交；后续需重新核实完整 branch HEAD。
+- 项目工作要求：每次开始先读取目标分支根目录 `gpt.md`，再核对 HEAD、源码、最新 CI；结束前把本轮决策/事实/实现/测试/未完成项写回 `gpt.md` 并提交；最后再次核对提交分支和文件内容。
+- 对项目任何状态必须区分：想法/设计、已检索、已审计、已修改、已提交、CI 排队/运行/成功/失败/取消、APK 已发布、APK 已安装、设备实测。不得跨级推断。
+
+### 22.3 架构、渲染和物理实现细节（补充）
+
+- 语言和边界：Android Java 负责 Activity/UI/触控与生命周期；C++17 负责模拟/玩法/物理，并通过 JNI 与 Java 通信。
+- 当前主渲染路径是 Filament 1.75.0，后端当前使用 OpenGL；旧 C++ GLES 渲染路径仍有代码编译/保留，但不是当前主场景渲染路径。Vulkan 是未来可评估方向，不代表已接入。
+- Jolt 5.7.0 负责玩家/静态物理碰撞；Recast/Detour 与 meshoptimizer 已在工程依赖/构建范围，但“已引入依赖”不等于所有运行时导航/优化功能都已使用。
+- GLB/glTF 2.0 是模型和动画优先格式；VRM/VRMA 只作为未来可能的动画/角色资产扩展，不优先于 GLB。
+- CMake 当前还编译 FastNoiseLite、meshoptimizer、Recast/Detour、建筑相关模块和 GLB 几何扫描代码。每次依赖调整必须核对 Gradle/CMake/ABI/许可证及实际调用路径。
+- Filament 资源加载使用异步上传/资源队列；启动流程要求同一个 Activity、同一窗口和宿主视图内状态切换 `LOBBY → LOADING → GAMEPLAY`，异步加载并在首帧真正成功后切换。避免大厅 Activity 到游戏 Activity 的 window handoff/切换动画造成“像打开另一个应用”的割裂感。
+- 用户曾明确认可该启动方案并要求照此实施；不得退回多 Activity 交接方案。
+- 历史锁竞争问题：建筑放置路径的 Filament `placeBuilding()` / C++ `nativePlaceBuilding()` 曾被审计发现可能在渲染/模拟关键路径上竞争 `physics_world::globalMutex` 和建筑列表锁，造成放置后卡顿/冻结。后续必须检查锁顺序、锁持有时长、跨线程调用和容器拷贝；不得在 render thread 同步等待物理锁或执行重型模型/碰撞创建。
+- 用户曾报告大量已放置建筑会导致明显卡顿，即使镜头没有看向它们；优化不能只做视锥内绘制优化，还要检查 CPU 遍历、物理更新、阴影、实例管理、碰撞和保存。
+- 性能目标：用户希望长期追求稳定 120 FPS；不能稳住时宁可先锁稳定 60 FPS（约 16.67 ms frame budget），避免 8/16/33/41 ms 级跳变。目标关注 frame-time 稳定性、P95/P99、CPU/GPU 分项和热降频，而不只看平均 FPS。不得把 120 FPS 写成当前实测结果。
+- 用户明确要求渲染分辨率保持 100%；优先优化 draw calls、mesh/texture、LOD、剔除、线程/锁、资源生命周期和 GPU 工作，不得擅自降低内部渲染分辨率。
+- 目标设备对比曾以《和平精英》极高画质 90 FPS 约 87–90 FPS 的体验为参照；这只是用户的对比目标/观察，不是本项目基准测试结果。
+
+### 22.4 地形和 PBR 资源细节（补充）
+
+- 旧地形审计：有限 200m × 200m、129 × 129 高度场，16,641 vertices、98,304 indices、32,768 triangles；Filament 地面和 Jolt 高度场使用同一组采样。玩家移动曾受边界 clamp。该结构仍是无限地形改造的基线，不能因为独立生成器存在就宣称 chunk streaming 已完成。
+- 资源替换决策：用户要求删除旧 `coast_sand_rocks_02` 贴图；使用原名 `rocky_terrain_02` 替换旧岩石草地材质，而不是额外叠加一个“新草地”；`snow_02` 作为独立雪地材质。
+- 用户曾确认的资源数量：`rocky_terrain_02` 7 张 PNG（约 88 MB）：`arm`、`diff`、`disp`、`mask`、`nor_gl`、`rough`、`spec`；`snow_02` 8 张 PNG（约 36 MB）：`arm`、`bump`、`diff`、`disp`、`nor_gl`、`rough`、`spec`、`translucent`。共 15 张、约 124 MB。旧资源路径曾被删除；应检查当前分支资源清单，不要依赖旧文件名。
+- 用户要求保留源文件命名、正确法线方向、阴影和既有性能目标；检查 Filament PBR 通道映射、分辨率、GPU 内存和纹理加载峰值。
+- 过去发生过约 78,612,192 bytes 分配失败、当时可用内存约 50 MB 的 OOM；错误路径曾包含 `coast_ sand.rocks_02_diff_k.png`（日志提取可能有空格误差）。任何纹理/模型迁移必须考虑 Android 峰值内存，不只看压缩包大小。
+- Building 石材 PBR 曾加入 `rock_tile_floor_ao`、`arm`、`diff`、`disp`、`nor_gl`、`rough_1k` 等贴图；用户明确不希望建筑贴图使用程序化生成。未来可规划茅草/木/石/铁/钢/类钻石/钛等原创材料等级，但不直接复制 Rust 命名/美术。
+- 纹理压缩优先无损或经过实际视觉对比证明无明显损失；不要只为 APK 体积牺牲画质。
+- KTX2 相关细节见第 17–18 节：Filament 1.75.0 gltfio 已有 KTX2/BasisU provider；离线 KTX-Software 4.4.2 验证已在 CI 成功，但游戏生产资产尚未转换。IBL/skybox 当前 KTX1 仍由 KTX1Loader 处理，不可未经 loader 迁移直接替换。
+
+### 22.5 植被和自然模型资产选择的完整约束（补充）
+
+- 用户偏好写实、自然、人工美术制作/摄影测量风格的树木，不喜欢仅靠程序化生成器生成的树木外观；用户实际检查 Midori 后认为其模型视觉不理想且内存占用大，因此 Midori 不作为主要模型来源。
+- Midori 可在未来作为程序化散布/数据生成技术参考，但不得作为主要树木模型资产来源，也不得默认下载/接入其模型。
+- Poly Haven CC0 是优先许可来源之一，但高质量源模型可能非常庞大（例如曾查到 8M/17M tris 和近 1GB/1.31GB 下载包），不能原样放进 Android 游戏；必须挑选/降面/LOD/纹理 atlas 后测试。
+- Vestige GitHub `milnet01/Vestige` 的 `assets/models/nature/gameready` 是此前发现的写实游戏树木候选，含 Pine/Fir/Maple 的 LOD0、LOD2 和 billboard，资源许可证清单标注这些写实树来自 LOLIPOP (Sketchfab)，CC-BY 4.0，需要保留署名；仓库引擎 MIT 不能覆盖资产许可证。此前只做目录和许可证检查，没有在 Filament/Android 导入验证。
+- GodotMark 自然资产清单曾记录 87 个 Poly Haven glTF 自然模型；仓库中有 Tree.glb、Dead Trees.glb、Bushes.glb、Grass.glb 等候选，但模型极小/分组组织，需要检查实际几何和视觉质量，不能从仓库文件字节数推断近景可用性。
+- KayKit / Quaternius stylized 资产不符合当前写实自然目标，不作为主美术方向。
+- Foliage3D、ProceduralGrass、Critias FoliageSystem 等只可作为 chunk/LOD/instancing/frustum culling 架构参考，不能将 Godot/Unity/Three.js/OpenGL 第二套渲染栈带入 Filament。
+- 用户明确放弃 FoliMesh 网站及其全部资产来源，也放弃此前购买的橡树模型。禁止再研究、下载、接入、测试或推荐 FoliMesh；此前的 oak/FoliMesh 私有 LOD、风动画和 CI 计划全部废止。只有用户明确反转该决定才可恢复。
+- 用户曾要求树木模型低多边形到适合移动端，但视觉应写实；单株近景/中景/远景需分级，避免高面数树导致卡顿。必须测 LOD 实际面数、材质数、透明叶片 overdraw、阴影开销、贴图 mip/GPU 内存和大量树 P95/P99。
+- 不要未经用户确认直接加入新模型/新资产；第三方模型须随包保存许可证/署名。
+
+### 22.6 游戏系统与玩法决策补充
+
+#### 角色、战斗与生存
+- 当前玩法方向为单人本地开放世界生存射击，先闭环单机，再考虑联机。
+- 用户希望有生命、饥饿、口渴、食物/水、医疗物品、资源采集、容器、掉落物、背包、建造和武器系统。
+- 用户早期明确初始装备只应有石镐和石斧；不要默认生成 FPS 手臂模型（此前免费 FPS arms 模型被用户认为不合适）。AK-47 作为独立武器槽方向；武器槽应分别选择而不是一个按钮循环全部武器，并有切换冷却。此前要求移除霰弹枪模型。
+- 石镐/石斧工具动作、朝向曾做过具体调整：石斧模型需要旋转 180° 后再 +45°；石镐姿势曾被认为可以。后续如改模型朝向，须先检查当前资源变换，不要盲目复用历史角度。
+- 用户曾要求 M1911 手枪作为后续武器，关注真实手感、音效、后坐力/换弹/弹孔；手枪对建筑伤害应低于建筑专用爆破，石斧/石镐对石材建筑伤害应较低。此为未来玩法意图，当前是否存在以源码为准。
+- 采集通过工具挥动冷却判定；用户早期提出普通命中产出 1–2，资源节点最终耗尽奖励 3–6；资源耗尽应移除对应 collider，避免对已耗尽对象继续命中。
+- 期望命中反馈包括受击反馈、伤害数字、红色屏幕边缘受伤效果；不要把采集和战斗提示混为泛化 Toast。
+- 动物已有鸡、鸽子、郊狼、北极熊等基础行为；需要注意头部朝向和移动方向一致。复杂人类 NPC/导航 AI 未完成。
+- 用户曾要求武器换弹动画中动作、动画层级等达到现代商业游戏水准；目前动画/战斗是否闭环必须检查源代码和真机。
+
+#### 背包、物品、容器
+- 用户希望背包物品可直接拖拽：拖动时图标跟随手指；进入目标格出现白色描边；不松手可继续移动目标；松手后放入目标格；拖出整个背包 UI 并松手则掉到世界。
+- 已实现背包格之间拖动、目标格描边、UI 外释放生成世界物品并交互拾取（具体代码状态见第 19–20 节）；尚未真机手势验收。
+- 世界掉落目前用 `box.glb`（`modelAssets[15]`）通用占位模型；item ID/quantity 存在既有 WorldProp 字段 `harvestHits` / `harvestHitsRequired`。这是占位视觉，并非每种物品已有专属世界模型。
+- 掉落命令通过原生队列执行；捕获来源 item ID 并在模拟线程重新校验，避免 UI 操作期间源格变化导致错掉其他物品。拾取时检查 item ID、堆叠上限和背包容量；满背包时保留世界物品。
+- 用户希望物品 ID 稳定、图标统一为 2D 风格；世界掉落可以暂时用占位 mesh。
+- 容器目前仍是固定战利品自动发放/标记已打开，不是独立容器库存；未来需要真正容器格子和双向转移、持久化。
+- 装备/快捷槽存在部分占位，完整装备/卸下/武器拾取和装备持久化未完成。
+- 制作目前是固定配方按钮，不是通用配方数据库/队列/工作台；用户希望减少操作成功 Toast，让物品/数量实际变化反馈制作结果。
+- 物品堆叠、移动、交换、拆分等边界必须原子化，避免复制/丢失；队列满/命令失败的玩家反馈应采用上下文内状态，而非泛化系统 Toast。
+
+#### 建筑与领地
+- 用户希望类似 Rust 的 socket 地基/墙扩展体验，但不照搬美术/资产；不需要建筑支撑力/重量上限。允许必要的悬空/碰撞/地形检查，但不要错误地因支撑力不足拒绝正常 socket 扩展。
+- 蓝色预览代表可放置，红色代表不可放置；玩家通过预览判断，不弹“放置成功/失败”“支撑力不足”等无意义 Toast。
+- 基础件必须是真正地基模型，不可用普通地板代替；墙体要对齐地基 socket 角点，不应任意偏移或插入地形；当前内外侧区分未实现时统一按外侧处理。
+- 用户曾报告地基扩展 bug：放置第一个地基后四向都蓝；第二块沿某方向放置后其他三方向变红，只能沿一个方向继续扩展。用户一度要求彻底重写而非继续打补丁；后续提交声称恢复多方向扩展并增加 slope tests，但必须以当前代码/测试/真机重新确认。
+- 历史建筑放置会冻结/卡顿；需要避免 render/physics lock 竞争和长时间同步任务。
+- 用户选择 Poly Haven Utility Box 01 作为领地管理实体，游戏内中文名称“实用工具箱”；模型约 0.52m 宽 × 1.12m 高 × 0.43m 深。旧的卡通 “Control Console/控制台/据点中枢”方案已否决，不要重新使用。
+- 用户不希望固定的火箭发射区/辐射区成为不可建造的建筑保护区；这些位置更应作为随机供应/补给地点。用户倾向减少固定 raid POI 对基地玩法的限制。
+- 当前 active JNI building path 主要为地基/墙；独立 `building_world` 模块虽然含更丰富的 piece/support graph/damage/upgrade/repair/serialization API 和测试，但不能声称已接入完整游戏运行时。
+- 未来完整建筑还需门、窗、楼梯、屋顶、升级、修理、材料经济、领地权限和存档；不得把模块 API 当成已完成玩法。
+
+#### 世界与联机
+- 世界模式方向：Minecraft 式本地世界保存；保存合作世界（房主关闭游戏后暂停）；自定义多人服务器（服务器运营者可配置）。这些是产品决策方向，不是当前实现。
+- 玩家离线期间不应遭受基地损坏/衰减/离线 raid 惩罚。
+- 不要加入用户可输入的 seed UI；seed 应在存档内部自动生成/固定并保存。
+- 当前地形仍为有限单块，世界分块、无限探索、biome streaming、服务器同步都未完成。
+
+### 22.7 性能、日志与质量验收要求补充
+
+- 用户曾提供两份不同画质/帧率日志（一份最高画质 120 FPS、一份最低画质 60 FPS），要求对比原因；项目需要使用实际采样数据而非凭感觉推断。
+- 性能监控代码已有滚动帧统计（约 600 帧）、FPS、平均/P95/P99、阶段耗时、内存采样和 CSV 导出；仍需在用户设备上实际采集和解释。
+- 用户反馈 Android/data 自动日志应能保存，单靠 root/Termux log 有时出现 0B；调试日志应有可靠落盘与文件大小检查，避免只有空日志。
+- 必须记录 frame time 分布、render/simulation/physics/asset upload/lock wait 等分项；大规模建筑/树木时，即使不在镜头内也要测 CPU 与物理负担。
+- 质量测试包括冷启动、菜单→加载→首帧、长时间运行温控、内存峰值、场景资源加载、树木/植被密度、建筑数量、连续采集、物品掉落拾取、存档重载、触控并发和多点输入。
+- 不能用 CI 的 ARM64 编译成功替代 GPU/设备端性能验收；不能用平均 FPS 替代 P95/P99；不能通过降低分辨率规避问题。
+- 构建/依赖网络问题：Maven Central 曾返回 HTTP 429，导致 Gradle 配置阶段依赖下载失败。这不是 Java/C++ 源码编译错误。若复现，先有界重试/镜像与缓存策略；不要为了绕过临时限流随意改项目依赖版本。
+
+### 22.8 第三方组件接入原则和明确选择
+
+- 保留当前 Java + C++17 + JNI + Filament 1.75.0 + Jolt 5.7.0 + Recast/Detour + meshoptimizer 技术架构。
+- 不整体替换引擎，不直接移植 Lyra、Luanti、O3DE、Godot 的引擎专属模块；这些项目仅作为 FPS、生存玩法、世界/地形、建筑、导航、网络架构参考。外部组件必须能在当前 Android/Filament/C++17 边界内独立使用，或只作为离线资产工具。
+- 用户倾向“合适的外部组件优先，而不是重复自己造轮子”，但引入前需确认许可证、Android ABI、体积、维护状态、API 适配、运行时开销和真实调用价值。
+- Recast/Detour 已是依赖不代表运行时 AI 导航已经完成；meshoptimizer 已是依赖不代表所有模型已经优化。
+- KTX-Software 接入按第 17 节执行；不重复添加 Filament 已内置的 KTX2 provider。
+- FastNoiseLite 是 MIT 单头文件，已加入独立地形生成器；不代表旧地形已替换。
+- 不要因为外部仓库宣称“game ready”“mobile optimized”就直接导入；必须审查源码/资产许可证和实际资源。
+
+### 22.9 当前游戏核心源码审计结论（把旧审计更完整地固化）
+
+以下是 2026-12-25 早前静态审计所得，须在后续对话重新核对源码，不能无条件当作当前最新实现：
+
+**当时已在源码层存在：**
+- Filament 主渲染、HDRI/IBL、太阳方向光、阴影（曾配置 2 cascades）和后处理。
+- Jolt CharacterVirtual 玩家控制、heightfield 碰撞、移动/跳跃/蹲伏、基础多点触控。
+- 枪械输入、开火、弹药、换弹、后坐力和枪口反馈的基础代码；并不等于完整战斗。
+- 石镐/石斧采集、冷却、资源节点命中次数、耗尽和碰撞移除。
+- 24 格背包、物品 ID/堆叠、移动/合并/交换/拆分/使用的部分逻辑；拖拽与世界掉落后续提交见第 19–20 节。
+- 绳索、绷带、急救包和弹药的固定制作配方。
+- 容器目标交互，但固定战利品自动进入背包，尚无真正容器库存 UI。
+- 生命/饥饿/口渴、食物/水、医疗物品和饥饿/脱水伤害。
+- 鸡、鸽子、郊狼、北极熊的简单游荡/回家/逃跑/追击/攻击/肉类掉落；Filament GLB 动画。
+- Active building system 的地基/墙 socket、地形检查、碰撞和异步放置；building_world 为独立模块。
+- 玩家、世界物件、动物、资源状态、容器 opened 状态、掉落物、玩家位置/视角和建筑的本地存档路径。
+- 树木空间分区剔除；世界模型 draw distance 约 100m。
+- 性能监控与 CSV 导出。
+
+**当时仍未完成：**
+- 独立容器库存/双向转移。
+- 完整装备、快捷栏、武器拾取/装备/卸下及持久化。
+- 通用配方库、制作队列、工作台。
+- 完整建筑件、升级/修理/门窗楼梯屋顶、材料经济和领地权限。
+- 人类敌人 NPC、复杂感知/寻路/掩体/导航 runtime。
+- chunk streaming、地形 LOD、生物群系、跨 chunk Jolt 生命周期、chunk delta save。
+- 真正植被 LOD/billboard/occlusion/batching。
+- 多人/合作/自定义服务器。
+- 当前设备的 GPU frame time、长时间温控和高密度场景压力验收。
+- 120 FPS 真机稳定性验收。
+
+### 22.10 背包拖拽与世界掉落的代码/存档精确说明
+
+- Java UI 位于 `app/src/main/java/com/terracore/reactor/MainActivity.java` 的 `MainActivity.HudView`；原生逻辑在 `app/src/main/cpp/reactor_native.cpp`。
+- 背包为 24 格，6 列 × 4 行。
+- 拖拽状态跟踪 pointer ID、来源格、目标格和拖动位置；超过 touch slop 后进入拖拽；拖动图标跟手，源格图标隐藏，目标格白色描边。
+- 放到另一格时调用既有 `filamentQueueInventoryMove(source,target)`，原生队列处理空格移动/同类堆叠/异类交换。
+- 放到背包面板外松手调用 `filamentQueueInventoryDrop(slot)`，JNI 新入口 `nativeQueueInventoryDrop` 只把命令排入 `inventoryMoveCommands`；不在 UI 线程直接操作世界/背包。
+- 命令带源 item ID，模拟线程执行时重新验证来源格 item ID，避免队列等待期间源格被更改后掉错物品。
+- 原生处理先检查 item ID、数量、堆叠上限、world prop 数量上限、有效坐标/地形范围，再生成 modelIndex 15（`box.glb`）世界物件并清空来源格。
+- item ID/quantity 复用 WorldProp 的 `harvestHits` / `harvestHitsRequired` 存储，不改变原有 WorldProp v1 record/header 格式。新世界掉落物沿现有 WorldProp 持久化；旧格式仍应可读。
+- 世界物品目标可被交互射线选中；拾取校验 ID、堆叠上限和背包容量。容量不足则不移除世界物品；成功才写入背包并移除 WorldProp。
+- 关键提交：
+  - `5be47b146a84f7b39a13856c847e5fd1508e6f00` — Implement persistent world drops for inventory stacks。
+  - `714249a88d60cf11cdcb820712f0ba195d4c3a80` — Connect inventory drag release to world item drops。
+  - `1be8c6780de37005860bc9c77fb9cb0ade31cec4` — Guard queued world drops against changed source stacks。
+  - `919e3ac0e2114370a45ae3a141ffae026cd8bdc4` — Record inventory world-drop implementation and validation boundaries in gpt.md。
+  - `e6d21e7cfb60c8ea67ae350a236d19c707c3f312` — Update gameplay status for world inventory drops。
+- 设备端尚未完成拖拽手势、落点、拾取距离、满背包、旧存档重载、快速连续操作和多线程压力验收。应补 native tests：有效/无效 ID、数量上下限、堆叠上限、world prop cap、source slot mutation、inventory capacity、旧存档兼容和原子性。
+
+### 22.11 UI 反馈清理与 Rust 官方行为核对（2026-12-25，本轮新增）
+
+#### Rust 官方一手资料
+- Facepunch 官方更新文章：`Missions & QOL`，发布日期 2021-10-07： https://rust.facepunch.com/news/missions-and-qol
+- 官方 changelist： https://rust.facepunch.com/changelist/3911
+- 官方明确记录：物品拾取弹窗位于屏幕右下角，并显示拾取后背包内该物品的总数量（“Show the total amount of an item in your inventory on the item pickup pop up in the bottom right of the screen”）。
+- 这是“背包累计总量”而不只是“本次获得数量”的明确依据。不要把官方更新过度解读为每次工具命中都弹提示；用户要的是采集/拾取成功的资源结果反馈，不是每次挥动都提示。
+- ReactorNativeFPS 应借鉴信息结构和时机，不复制 Rust 的图标、字体、动画、精确像素布局或专有资产。
+
+#### 当前分支源码实读（本轮只读，未修改 UI 代码）
+- 文件：`app/src/main/java/com/terracore/reactor/MainActivity.java`。
+- 读取到的当前代码显示 `HudView` 仍有 `pickupToastUntilMs`、`pickupItemId`、`pickupItemAmount` 三个字段；拾取反馈存在，但变量名仍叫 Toast（实际绘制为 Canvas HUD，不是 Android Toast）。
+- `refreshIfChanged()` 读取 `filamentPickupEventCount()` 触发 HUD 刷新。
+- `consumeCombatEvents()` 当前按每事件 6 floats 解析：`kind`、`amount/damage`、`itemId`、`x`、`y`、`z`；`kind==3` 时设置物品 ID、数量和约 1,800 ms 显示截止时间。
+- 拾取 HUD 当前绘制为屏幕下方中央附近：`left = w*0.5 - unit*0.105`、`top = h*0.775`、`right = w*0.5 + unit*0.105`、高度约 `unit*0.052`；使用矩形背景/边框、`drawItemGlyph()`、`InventoryItemCatalog.name(itemId)` 和 `×本次数量`。当前并未显示背包累计数量，也未采用 Rust 官方右下角位置。
+- 该 HUD 的事件 ID/数量接线包括动物肉、普通世界掉落物、调试模型拾取，以及树木/矿石采集；采集事件应携带本次实际总量（基础产出 + 节点耗尽奖励）和采集节点坐标。
+- C++/JNI combat event payload 曾由 5 floats/event 扩为 6 floats/event；Java 消费端必须同步以 6 项为步长，任何生产者/消费者不一致都会导致事件错位。后续修改前应再次检查所有 pushCombatEvent 写入端和所有读取端。
+- 当前代码还有未清理的 Android Toast（本轮实读确认）：
+  - 选择拆分但未选物品：`先选择一个物品堆叠`；
+  - 拆分成功/失败提交状态：`已提交拆分一半堆叠` / `拆分请求失败`；
+  - 数量不足/背包满：`堆叠数量不足或背包已满`；
+  - 制作绳索、绷带、急救包、弹药均显示提交/失败 Toast；
+  - 物品格移动成功仍显示 `物品移动请求已提交`（代码中仍存在，需清理）。
+- 上述 Android Toast 与屏幕内绘制的 pickup HUD 不是同一种机制；清理时必须分别处理，不能误删真正需要的 HUD。
+- 本轮源码还显示若干面板/按钮/条形图使用 `drawRoundRect()`，包括生存状态面板、状态条、顶部按钮、武器槽等。用户已要求整体 UI 使用硬边直角工业风格；后续 UI 清理应逐项检查普通面板/按钮/卡片的圆角，不要把圆形摇杆/功能性圆形触控区误删。
+- 当前拾取 HUD 只保存单个 `pickupItemId` / `pickupItemAmount`，快速连续拾取不同物品时可能覆盖前一条；还没有按 item ID 合并数量、队列显示、累计背包数量或多物品排队逻辑。需在下一轮检查并设计，不应假定已支持多条通知。
+- 当前显示位置在下方中央，可能与底部武器槽/交互区域冲突；用户希望简洁不打断的提示，建议评估右下角安全区，但需避开右侧跳跃/蹲伏/射击/交互按钮。不能仅机械照搬 Rust PC 布局，应根据移动 HUD 实际安全区布置。
+- 本轮只进行了 Rust 官方资料检索与 GitHub 源码阅读，没有修改 Java/C++ UI，没有提交 UI 清理，没有执行 CI，也没有真机验证。
+
+#### 当前 UI 清理下一阶段（按用户原则）
+1. 将拾取/采集提示从单条临时变量升级为受控队列或按 item ID 聚合的事件显示；连续同类获得可合并数量，不同物品不能错并或覆盖。
+2. 每条提示至少显示准确图标、物品名称、本次获得 `+N` 和背包累计总数；如果累计数无法从事件产生时可靠取得，应由原生侧提供一致快照/事件字段，不能从可能过期的 UI 快照猜测。
+3. 根据移动 HUD 安全区重新确定提示位置；Rust 官方 PC 为右下角，但手机布局要避开右侧战斗按键和底部武器栏。
+4. 只在成功获得物品时出现采集/拾取提示；工具命中、挥空、节点仍有耐久时不要重复弹出物品获得条。
+5. 删除普通成功路径的 Android Toast：制作成功、拆分成功、物品移动成功、世界掉落请求已排队等由背包数量/位置实际变化表达。
+6. 对必须处理的失败情况（背包满、材料不足、队列不可用）使用对应物品格/按钮的局部状态、短暂图标/计数/禁用状态或必要的非打断反馈；不要一律静默导致用户无法理解，也不要用无关泛化句子。
+7. 建造仍仅使用蓝/红预览；不得新增放置成功/失败、支撑力不足等 Toast。内部拒绝原因写开发日志/调试面板。
+8. 全部普通 UI 面板、按钮、卡片、边框保持直角；功能性摇杆和必要圆形操作区例外。
+9. 加入对 CombatEvent 6-float payload 的边界/顺序测试或静态约束；检查 ring buffer 容量、事件覆盖、并发生产消费和 UI 刷新。
+10. 完成后跑 Java/C++/ARM64 Android CI；CI 成功后才发布 raw APK；最后在 Android 16 真机验证位置、字体可读性、图标、淡出时长、连续多种采集、背包满和多点触控。
+
+### 22.12 最新提交与 CI 状态的历史快照（必须下次重新核对）
+
+- 世界掉落功能对应 CI #1372 / run ID `51805345429`，最终结果曾确认 `completed / success`，对应源码 commit `e6d21e7cfb60c8ea67ae350a236d19c707c3f312`。
+- 由 #1372 发布的 raw APK：
+  https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk
+  该 APK 对应 #1372 / `e6d21e7...`，**不包含**后续拾取图标/数量 HUD 与本轮 UI 变更。
+- 后续 UI feedback 代码提交链：
+  - `f6bd35de81501ba6c1f57cca402bb71817aa37da` — Attach item identity to pickup HUD events。
+  - `2bdaab6718726fade673f2e6520b1f49b117ec14` — Replace generic pickup text with item icon and quantity feedback。
+  - `dffc068749f16230ebf9c9a6ed6df5322296d335` — Include model item identity in pickup feedback。
+  - `1b3fee60634e0bc7ed932ca77306666bbb7d1b9b` — Show item-specific HUD feedback for resource harvesting。
+  - 后续文档更新提交在上一轮交接中只记录为缩写 `6f7005e...`；本次没有取得完整 SHA，必须下次核对。
+- 最新 UI 代码 CI #1378 / run ID `51806605208` 在上一轮最后一次查询时为 `queued`；本次未重新取得 run 详情，故不能记录为成功或失败。需要下次检查。
+- 早期 CI #1367 / run ID `51784206128` 曾因 Maven Central HTTP 429 在 Gradle 配置阶段失败；不是源码编译错误。
+- CI #1375、#1376、#1377 曾因后续提交到达而取消，不算成功。
+- CI #1362 / run ID `51777489199` 对 KTX2 离线工具链验证曾成功；这不证明生产资产迁移。
+- 历史 raw APK 的具体文件大小/SHA 请以对应 run/release 重新核实；不要把旧 release 的哈希用于新 APK。
+- 本节记录的是上一次可见状态，不是实时 Actions 查询。下次必须查目标分支最新 HEAD 对应的 workflow，查看 jobs/steps，核对 Release tag 指向和 APK 资产。
+
+### 22.13 本次记忆整理任务执行边界
+
+- 用户本轮明确要求：把所有可用项目记忆/细节尽量完整、不遗漏、不简化地写入仓库根目录 `gpt.md`。
+- 本次动作是项目文档汇总，不代表游戏源码/UI 已修改。
+- 本节将此前分散在对话记忆、历史审计、用户明确决策、代码读取和 CI 历史中的事实合并记录；若某项为旧审计或历史状态，已注明时间和验证边界。
+- 提交本文件后应记录完整 commit SHA，并重新读取文件尾部核实本节确实写入目标分支。
