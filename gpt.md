@@ -585,3 +585,6 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 - 已做 GitHub 当前分支源码核对：拾取事件数据布局、Java 步进、物品目录图标/名称绑定、旧泛化拾取文案和拖拽 Toast 已检查。
 - 尚待本轮 CI 对 JNI payload 改动进行完整 ARM64 编译、APK 检查和发布；尚未真机确认 HUD 位置、显示时长、图标比例与多次拾取叠加表现。
 - 后续还需清理制作/拆分/调试刷出等路径中仍存在的 Toast，按“结果在对应 UI 区域表达，不用系统弹窗打断”原则逐项迁移；本轮暂未全部清理。
+
+- 补充修正：此前采集树木/矿石路径只递增 pickupEventCount，没有发送带 itemId 的 HUD combat event；现已在每次成功采集后发送 itemId 与本次实际获得总量（本次基础数量 + 节点耗尽奖励），避免删除泛化提示后采集完全无视觉反馈。采集物品坐标取采集节点位置。
+- 新增提交 `1b3fee60634e0bc7ed932ca77306666bbb7d1b9b` — Show item-specific HUD feedback for resource harvesting。
