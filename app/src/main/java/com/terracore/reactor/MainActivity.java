@@ -317,13 +317,13 @@ public final class MainActivity extends Activity {
   private float compassSmoothedHeading=0f;
   private boolean compassHeadingInitialized=false;
   private long compassLastFrameNanos=0L;
-  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private final ArrayList<CombatText> combatTexts=new ArrayList<>();private long hitMarkerUntilMs=0,damageVignetteUntilMs=0;private boolean lastHitWasKill=false;private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private String pickupToastText="";private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false,buildingMode=false,managementOpen=false,freeBuildCheat=false,godModeCheat=false,freezeSurvivalCheat=false,infiniteAmmoCheat=false,noRecoilCheat=false,noSpreadCheat=false,damageBoostCheat=false,rapidFireCheat=false,speedBoostCheat=false,highJumpCheat=false,rocketAmmoCheat=false;
+  private final Paint p=new Paint(3);private final SparseIntArray active=new SparseIntArray();private final int[] lastHudStats=new int[14];private final int[] currentHudStats=new int[14];private final ArrayList<CombatText> combatTexts=new ArrayList<>();private long hitMarkerUntilMs=0,damageVignetteUntilMs=0;private boolean lastHitWasKill=false;private boolean hasHudSnapshot=false;private int lastObservedShotEvent=-1,lastObservedPickupEvent=-1;private long pickupToastUntilMs=0;private int pickupItemId=0,pickupItemAmount=0;private float stickX,stickY;private int stickPointer=-1;private boolean thirdPersonMode=false,inventoryOpen=false,buildingMode=false,managementOpen=false,freeBuildCheat=false,godModeCheat=false,freezeSurvivalCheat=false,infiniteAmmoCheat=false,noRecoilCheat=false,noSpreadCheat=false,damageBoostCheat=false,rapidFireCheat=false,speedBoostCheat=false,highJumpCheat=false,rocketAmmoCheat=false;
   private volatile boolean spawnMenuOpen=false;private int selectedBuildType=-1;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
   private static final class CombatText{float x,y;int damage;long born;boolean kill;CombatText(float x,float y,int damage,long born,boolean kill){this.x=x;this.y=y;this.damage=damage;this.born=born;this.kill=kill;}}
   HudView(){super(MainActivity.this);initNativeCheatFontAtlas();muzzleVfx=loadVfx("vfx/kenney/muzzle_01.png");sparkVfx=loadVfx("vfx/kenney/spark_04.png");smokeVfx=loadVfx("vfx/kenney/smoke_05.png");}
   private void initNativeCheatFontAtlas(){Bitmap atlas=Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(atlas);Paint font=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);font.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));font.setTextSize(31f);font.setColor(0xffffd27a);canvas.drawText("单机调试控制台",8,43,font);String[] labels={"关闭建造限制","无敌模式","停止饥饿与口渴","无限弹药","无后坐力","无散布","伤害倍率 ×5","快速射击","移动速度增强","跳跃高度增强","火箭弹模式"};font.setTextSize(27f);font.setColor(0xffe8eee8);for(int i=0;i<labels.length;i++)canvas.drawText(labels[i],8,64+i*40+30,font);font.setTextSize(27f);font.setColor(0xff79c99a);canvas.drawText("开启",560,40,font);font.setColor(0xffc0c9c1);canvas.drawText("关闭",560,104,font);font.setColor(0xffe8eee8);canvas.drawText("刷出物品",560,168,font);font.setColor(0xffffd27a);canvas.drawText("模型物品刷出",8,543,font);String[] spawnNames={"油桶","弹药箱","宝箱","苹果","鸡","郊狼","鸽子","北极熊","AK-47"};font.setTextSize(27f);font.setColor(0xffe8eee8);for(int i=0;i<spawnNames.length;i++)canvas.drawText(spawnNames[i],8,560+i*40+30,font);canvas.drawText("返回",700,168,font);MainActivity.filamentSetCheatConsoleFontAtlas(atlas);atlas.recycle();}
   void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18||model==20||model==21||model==22)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
-  void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){if(lastObservedPickupEvent>=0){pickupToastText="物资已收入背包";pickupToastUntilMs=System.currentTimeMillis()+1800;}lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
+  void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
   private Bitmap loadVfx(String asset){try(InputStream in=MainActivity.this.getAssets().open(asset)){BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;return BitmapFactory.decodeStream(in,null,options);}catch(Exception error){android.util.Log.e("ReactorVFX","VFX asset unavailable: "+asset,error);return null;}}
   private float radius(){return Math.min(getWidth(),getHeight())*.052f;}
   private boolean isPlayerDead(){
@@ -453,7 +453,7 @@ public final class MainActivity extends Activity {
     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(0x99e5e9e4);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);
    }
    if(isContainerTarget()&&!inventoryOpen)drawOpenButton(c,w,h);
-   if(System.currentTimeMillis()<pickupToastUntilMs){p.setStyle(Paint.Style.FILL);p.setColor(0x99202a30);c.drawRoundRect(w*.40f,h*.79f,w*.60f,h*.84f,h*.012f,h*.012f,p);p.setColor(0xffe8eef0);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.021f);c.drawText(pickupToastText,w*.5f,h*.823f,p);}
+   if(System.currentTimeMillis()<pickupToastUntilMs&&pickupItemId>0&&pickupItemAmount>0){float unit=Math.min(w,h),left=w*.5f-unit*.105f,top=h*.775f,right=w*.5f+unit*.105f,bottom=top+unit*.052f;p.setStyle(Paint.Style.FILL);p.setColor(0xb51a2424);c.drawRect(left,top,right,bottom,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,unit*.0018f));p.setColor(0x99a9b7ad);c.drawRect(left,top,right,bottom,p);p.setStyle(Paint.Style.FILL);drawItemGlyph(c,left+unit*.027f,(top+bottom)*.5f,unit*.038f,pickupItemId);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(unit*.019f);p.setColor(0xffedf2ed);c.drawText(InventoryItemCatalog.name(pickupItemId),left+unit*.052f,top+unit*.022f,p);p.setTextSize(unit*.017f);p.setColor(0xffffd27a);c.drawText("×"+pickupItemAmount,left+unit*.052f,top+unit*.043f,p);}
    drawMuzzleFlash(c,w,h);drawCombatFeedback(c,w,h);
    if(inventoryOpen&&!isPlayerDead())drawInventory(c,w,h,health,stone,iron,coal,wood,magazine,reserve,hunger,thirst,food,water);
    if(isPlayerDead()){
@@ -645,11 +645,9 @@ public final class MainActivity extends Activity {
    if(inventoryDragging){
     int target=inventorySlotAt(x,y);
     if(target>=0&&target!=inventoryDragSource){
-     boolean queued=MainActivity.filamentQueueInventoryMove(inventoryDragSource,target);
-     if(!queued)android.widget.Toast.makeText(getContext(),"物品移动失败，请重试",android.widget.Toast.LENGTH_SHORT).show();
+     MainActivity.filamentQueueInventoryMove(inventoryDragSource,target);
     }else if(!inventoryPanelContains(x,y)){
-     boolean queued=MainActivity.filamentQueueInventoryDrop(inventoryDragSource);
-     android.widget.Toast.makeText(getContext(),queued?"已提交世界掉落":"掉落失败：物品状态已变化或队列繁忙",android.widget.Toast.LENGTH_SHORT).show();
+     MainActivity.filamentQueueInventoryDrop(inventoryDragSource);
     }
    }else handleInventoryTap(inventoryDownX,inventoryDownY);
    clearInventoryPointer();
@@ -743,12 +741,12 @@ public final class MainActivity extends Activity {
   }
   private void consumeCombatEvents(float w,float h){
    float[] events=MainActivity.filamentCombatEvents();if(events==null)return;long now=System.currentTimeMillis();
-   for(int i=0;i+4<events.length;i+=5){
-    int kind=Math.round(events[i]),damage=Math.round(events[i+1]);
+   for(int i=0;i+5<events.length;i+=6){
+    int kind=Math.round(events[i]),damage=Math.round(events[i+1]),itemId=Math.round(events[i+2]);
     if(kind==2){damageVignetteUntilMs=now+520;continue;}
-    if(kind==3){pickupToastText="获得生肉 ×"+damage;pickupToastUntilMs=now+1800;continue;}
+    if(kind==3){pickupItemId=itemId;pickupItemAmount=damage;pickupToastUntilMs=now+1800;continue;}
     boolean kill=kind==1;hitMarkerUntilMs=now+220;lastHitWasKill=kill;
-    float[] screen=new float[2];if(projectWorldPoint(events[i+2],events[i+3],events[i+4],w,h,screen))
+    float[] screen=new float[2];if(projectWorldPoint(events[i+3],events[i+4],events[i+5],w,h,screen))
      combatTexts.add(new CombatText(screen[0],screen[1],damage,now,kill));
    }
    while(combatTexts.size()>12)combatTexts.remove(0);
