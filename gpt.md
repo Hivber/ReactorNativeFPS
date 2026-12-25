@@ -843,3 +843,102 @@ H. 真机连续跨区块、资源重生/破坏、建筑持久化、碰撞、内�
 - 提交后的 `gpt.md` blob SHA：`60bd4a0361fa05890d579d7abe9c0e8c8373f6b3`；重新从目标分支读取后确认文件长度 44,593 characters，存在第 22 节及第 22.13 节末尾内容。
 - 对该文档提交查询 push event workflow runs 时，GitHub 返回空数组；这不是 CI 成功，也不代表 Android APK workflow 已运行。后续仍须检查目标分支最新 workflow。
 - 本次只提交文档，没有修改游戏源码、资源、Gradle/CMake 或玩法；未产生新 APK，未进行设备安装/运行测试。
+
+
+---
+
+## 23. 采集提示与背包操作反馈改造（2026-12-25）
+
+### 23.1 用户确认的交互规范
+
+本次明确要求并作为当前行为基准：
+
+- 采集成功：显示物品图标、物品名称、本次获得数量（格式为 `+N`）和背包累计数量；提示短暂出现后淡出。
+- 连续获得同类物品：同一物品的通知合并，累加本次获得数量，并更新背包累计数量与显示时长。
+- 连续获得不同物品：不同 item ID 各自独立显示，不得把数量合并到其他物品。
+- 工具命中：只使用命中声音、粒子效果和资源节点反馈；普通命中事件不能伪装成获得物品通知。
+- 制作、拆分、移动：通过物品栏实际物品/数量变化表达结果，不再使用 Android Toast。
+- 建造：维持蓝色有效/红色无效放置预览，不增加放置成功或失败通知。
+- 调试控制台中的模型刷出 Toast 不属于制作/拆分/移动反馈，本次保留；后续如用户要求统一清理调试反馈再处理。
+
+### 23.2 本次源码修改
+
+修改文件：
+
+- `app/src/main/cpp/reactor_native.cpp`
+- `app/src/main/java/com/terracore/reactor/MainActivity.java`
+
+**Native 事件协议：**
+
+- 原 `CombatEvent` 的 JNI 数据是每事件 6 个 float：kind、damage/amount、itemId、x、y、z。
+- 现扩展为每事件 7 个 float，末尾增加 `inventoryTotal`。
+- `kind == 3` 且 itemId 有效时，Native 在成功入包后调用 `inventoryCount(itemId)`，将事件产生时的背包累计数量写入事件；非拾取/非采集事件累计数为 0。
+- JNI 输出数组按 7 个 float/事件组织；Java 消费端同步改为 7 步长，并从第 7 项读取累计数量。
+- 资源节点采集、动物肉掉落、世界物品拾取、调试模型掉落拾取已有 kind=3 事件生产路径，均可使用这一累计数量字段。
+- 普通伤害/命中事件仍使用 kind 0/1，玩家受伤仍使用 kind 2；Java 不会将它们显示为物品获得通知。
+- 资源采集事件在正常产出和节点耗尽奖励入包后发出，因此通知数量对应这次实际入包数量，累计值对应事件创建时的总量。
+- 容器战利品当前仍是原有自动入包流程，未在本次改为逐 item 通知；如果后续要求容器开箱也逐类显示，需要在容器奖励分配处按每个 item 实际接受数量发出 kind=3 事件，不能用一个总数代替多种物品。
+
+**Java HUD：**
+
+- 删除原来只有一组 `pickupItemId / pickupItemAmount / pickupToastUntilMs` 的单通知状态。
+- 新增按 item ID 独立维护的 `PickupNotice` 列表。
+- 同一 item ID 的新事件累加本次获得量、更新背包累计数并刷新 1.8 秒显示期限；不同 item ID 分别创建通知。
+- 当前最多同时显示 5 种独立通知，避免极端事件洪泛造成 HUD 无限增长；超过上限时淘汰最早加入的通知。
+- 每条通知显示图标、物品名称、`+N` 和“背包累计 N”。
+- 通知到期前最后 350ms 通过 Canvas alpha 淡出；过期后从列表移除。
+- 通知采用直角矩形背景/描边；不改变建造预览逻辑。当前通知区域从屏幕高度约 54% 开始向下排列，目的是避开底部武器 HUD；真机上仍需检查是否遮挡准星、武器槽或交互按键。
+- HUD 原有每帧 invalidation 保证淡出动画持续更新；拾取事件计数仍触发 HUD 刷新。
+
+**Android Toast 清理：**
+
+- 移除拆分入口的“未选择物品”“已提交拆分”“拆分失败”“堆叠数量不足/背包已满”等 Toast。
+- 移除绳索、绷带、急救包、弹药制作请求的成功/失败 Toast。
+- 移除物品移动请求已提交 Toast。
+- 这些操作只提交原有 Native 命令；实际结果应通过背包格子、堆叠数量和弹药储备等状态变化体现。
+- Java 当前仍存在一条调试控制台“模型物品已生成/生成失败” Toast，与本次明确清理的制作、拆分、移动路径无关。
+
+### 23.3 本次提交记录
+
+- Native 事件累计数量与 7-float JNI payload：
+  - `0ff5ea675a40862890153bf6d611363ee8335dbd`
+  - message: `Include inventory totals in successful pickup events`
+- Java 通知队列、按 item ID 合并、累计数量显示、淡出以及制作/拆分/移动 Toast 清理已写入目标分支；随后单独调整通知垂直位置：
+  - `3cb719aea081fa1a9391b72b09bb4cb267d5a9c8`
+  - message: `Keep stacked pickup notices clear of bottom weapon HUD`
+- Java 大块功能变更所在的前序内容提交由 GitHub Contents API 写入；本次工具回执未能恢复该中间提交 SHA。以目标分支当前 `MainActivity.java` 内容和上述后续位置调整提交为准，不要猜测该 SHA。
+- 目标分支：`stable/reactor-nativefps-baseline`。
+
+### 23.4 已做检查与尚未验证内容
+
+已做源码层核对：
+
+- 修改前 Java 消费端使用 6-float stride；修改后使用 7-float stride。
+- Native 生产/导出端均已同步到 7-float payload，累计数在 kind=3 入包成功事件产生时计算。
+- 同类通知按 item ID 合并；不同 item ID 使用独立通知对象。
+- 通知绘制包含图标、名称、`+数量`、背包累计数量和 350ms 淡出。
+- 拆分/制作/移动路径中的 Android Toast 已删除；仅调试模型刷出 Toast 保留。
+- 建造调用路径 `game.placeBuilding(selectedBuildType)` 未修改；本次没有添加建造成功/失败提示。
+- 本次没有改动资源采集产出规则、工具声音/粒子或节点命中状态机。
+
+CI：
+
+- Native payload commit `0ff5ea675a40862890153bf6d611363ee8335dbd` 对应 Android APK workflow run #1385，run ID `51807572191`；查询时状态为 `pending`，尚无 conclusion。
+- Java HUD 位置调整 commit `3cb719aea081fa1a9391b72b09bb4cb267d5a9c8` 查询到同一 run #1385，查询时仍为 pending。
+- Actions: https://github.com/Hivber/ReactorNativeFPS/actions/runs/51807572191
+- pending 不等于成功；必须后续复查 run/jobs/steps，确认最终 conclusion。
+- 本次没有在本地运行 Gradle、javac、CMake 或 native tests；没有真机安装/运行验证；目前不能宣称编译通过或交互已实测。
+- 本次尚未产生可证明包含上述改动的 raw APK；不要提供旧 release APK 作为本次版本。
+
+### 23.5 后续验收清单
+
+1. 等待并检查 run #1385 的完整结果；失败时查看失败 job/step 和日志，修复后重新触发 CI。
+2. 检查 Native event buffer 的容量/丢弃策略和 7-float 协议的所有生产/消费位置；任何新增 consumer 都必须按 7 项读取。
+3. 检查不同物品同时快速获得时 5 条通知的排序、可读性和淘汰策略；同类快速获得必须合并。
+4. 真机验证背包累计数量与实际库存一致，尤其是同一 item 分散在多个 stack、连续采集、节点最终奖励和世界掉落拾取。
+5. 真机验证 1.8 秒显示、350ms 淡出、通知叠放位置以及图标/长名称/数量文本不重叠。
+6. 验证工具命中/挥空/普通战斗伤害不出现物品通知；只有成功入包的 kind=3 事件显示通知。
+7. 验证制作、拆分、移动在命令成功后由物品栏实际状态变化体现；失败时不再弹 Android Toast。
+8. 验证建造依旧只有蓝/红预览，不出现成功/失败通知。
+9. CI 成功后再核对 workflow 对应 commit、release tag 和 raw APK 资产；记录 SHA256、文件大小和直链。
+10. 最后在 Android 16 ARM64 设备进行真实操作测试；CI 编译成功不替代设备交互验收。
