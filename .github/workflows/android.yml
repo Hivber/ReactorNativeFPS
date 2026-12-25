@@ -25,6 +25,7 @@ jobs:
             app/src/main/assets/models/barrel.glb
             app/src/main/assets/models/ammo_box.glb
             app/src/main/assets/models/treasure_chest.glb
+            app/src/main/assets/models/sakura_tree_01_-_low_poly_model.glb
           )
           for file in "${required[@]}"; do
             test -s "$file" || { echo "::error::Missing committed asset: $file"; exit 1; }
@@ -59,7 +60,6 @@ jobs:
 
           candidate_models=(
             box.glb
-            sakura_tree_01_-_low_poly_model.glb
           )
           for name in "${candidate_models[@]}"; do
             file="assets/model-candidates/$name"
@@ -382,6 +382,7 @@ jobs:
             rm -f "$verify_model"
           done
           for asset in \
+            models/sakura_tree_01_-_low_poly_model.glb \
             models/vegetation/quiver_tree/quiver_tree_02_1k.gltf \
             models/vegetation/quiver_tree/quiver_tree_02.bin \
             models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg \
@@ -411,7 +412,7 @@ jobs:
             printf '%s\\n' "${unexpected_tree_assets[@]}"
             exit 1
           fi
-          echo "Packaged tree models are restricted to Quiver, Coconut Palm, and the future Peach Tree asset."
+          echo "Packaged tree models are restricted to Sakura, Quiver, Coconut Palm, and the future Peach Tree asset."
           
           unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"

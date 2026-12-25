@@ -1013,3 +1013,23 @@ CI：
 ### 验证边界
 - 该提交需要 CI 验证 GLB 格式、几何扫描、Android ARM64 构建和 APK 资源打包。
 - CI 通过后仍需 Android 16 真机检查樱花树生成位置、地面贴合、碰撞与旧存档兼容。
+
+---
+
+## 25.1 CI 修复跟进（2026-12-26）
+
+### 最新分支核验
+- 目标分支：`stable/reactor-nativefps-baseline`
+- 修复前 HEAD：`3f3814ef7479334dfc3e9342ca79085aee631f11`
+- Run #1392（ID `51812054904`）失败于 Gradle `:app:mergeDebugAssets`，错误为 `Duplicate resources`：樱花树同时从 `app/src/main/assets/models/` 正式运行时目录和 `assets/model-candidates/` 候选目录复制到 APK 的同一路径。
+- 樱花树正式资源已存在，GLB blob SHA 为 `1ab6866a54867614de4056ca9ab65c548a789190`，大小 2,291,004 bytes；Java index 13、C++ index 13、CPU 几何扫描和自然生成入口均已恢复。不要再次复制该 GLB 到生成资源目录。
+
+### 本次修复
+- `app/build.gradle`：候选模型打包 Copy 任务仅复制 `box.glb`，不再把 Sakura 候选文件复制到正式运行时资源路径。
+- `.github/workflows/android.yml`：将 Sakura GLB 纳入正式必需资源检查和 APK 树木资产检查；候选模型清单不再把 Sakura 当作待打包候选。
+- 删除重复的 `assets/model-candidates/sakura_tree_01_-_low_poly_model.glb`，唯一运行时来源保留在 `app/src/main/assets/models/sakura_tree_01_-_low_poly_model.glb`。
+- 四树种白名单仍为 Sakura、Peach、Quiver、Coconut Palm。当前真实接入并参与模型加载/几何扫描的是 Sakura、Quiver、Coconut Palm；Peach 的 C++/Java 保留槽位为 index 21，但 `PROP_FILES[21]` 仍为 null，且尚无 Peach GLB，因此桃树尚未显示或生成。不得将预留槽位误报为已完成接入。
+- 不改变历史 model index，不触碰灌木、干草等非树木植被。
+
+### 验证状态
+- 本节记录的是代码修复意图；只有推送后新 CI 的实际日志才能确认修复通过。仍需验证 ARM64 APK、GLB 扫描和打包树种白名单。
