@@ -165,6 +165,8 @@ def main() -> int:
     parser.add_argument("--apply", action="store_true", help="copy files; otherwise dry-run only")
     parser.add_argument("--require-generated", action="store_true",
                         help="fail unless all Filament materials and IBL outputs have been generated")
+    parser.add_argument("--generated-filament-dir", type=Path, default=None,
+                        help="use a prebuilt materials/ and ibl/ directory, e.g. DESTINATION/filament")
     args = parser.parse_args()
 
     repo = args.repo.expanduser().resolve()
@@ -175,7 +177,8 @@ def main() -> int:
         raise FileNotFoundError(f"Repository asset source missing: {assets}")
 
     download_index = index_download(download)
-    generated = repo / "app" / "build" / "generated" / "externalRuntimeAssets" / "filament"
+    generated = (args.generated_filament_dir.expanduser().resolve() if args.generated_filament_dir
+                 else repo / "app" / "build" / "generated" / "externalRuntimeAssets" / "filament")
     roots = (download, assets, repo / "assets" / "model-pack", repo / "assets" / "model-candidates", generated)
     indexes = {root: index_download(root) for root in roots if root.is_dir()}
     plan: dict[Path, Path] = {}
