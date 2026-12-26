@@ -684,24 +684,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
 
     private byte[] readAsset(String path) throws Exception {
-        try (InputStream input = activity.getAssets().open(path);
-             ByteArrayOutputStream output = new ByteArrayOutputStream(32 * 1024)) {
-            byte[] buffer = new byte[16384];
-            int count;
-            long total = 0L;
-            while ((count = input.read(buffer)) != -1) {
-                total += count;
-                if (total > MAX_ASSET_BYTES) {
-                    throw new IllegalStateException("Asset exceeds 64 MiB safety limit: "
-                            + path + " (" + total + " bytes)");
-                }
-                output.write(buffer, 0, count);
-            }
-            byte[] bytes = output.toByteArray();
-            startupAssetBytesRead += bytes.length;
-            startupAssetCount++;
-            return bytes;
-        }
+        byte[] bytes = LocalAssetSource.read(activity, path, MAX_ASSET_BYTES);
+        startupAssetBytesRead += bytes.length;
+        startupAssetCount++;
+        return bytes;
     }
 
     private void recordStartupStage(String stage) {
@@ -1852,25 +1838,19 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     // This avoids retaining 25 MB+ source PNG byte arrays and embedding multi-4K images
     // in a temporary GLB, which previously caused a single ~75 MiB allocation at startup.
     private byte[] readTerrainTexture(String path) throws Exception {
+        byte[] source = readAsset(path);
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        try (InputStream input = activity.getAssets().open(path)) {
-            BitmapFactory.decodeStream(input, null, bounds);
-        }
+        BitmapFactory.decodeByteArray(source, 0, source.length, bounds);
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
             throw new IllegalStateException("地表贴图无法读取尺寸：" + path);
         }
         int sample = 1;
-        while (Math.max(bounds.outWidth / sample, bounds.outHeight / sample) > 1024) {
-            sample <<= 1;
-        }
+        while (Math.max(bounds.outWidth / sample, bounds.outHeight / sample) > 1024) sample <<= 1;
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inSampleSize = sample;
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;
-        Bitmap bitmap;
-        try (InputStream input = activity.getAssets().open(path)) {
-            bitmap = BitmapFactory.decodeStream(input, null, options);
-        }
+        Bitmap bitmap = BitmapFactory.decodeByteArray(source, 0, source.length, options);
         if (bitmap == null) throw new IllegalStateException("地表贴图解码失败：" + path);
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {

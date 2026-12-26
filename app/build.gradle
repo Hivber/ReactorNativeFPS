@@ -59,6 +59,9 @@ android {
  sourceSets {
   main {
    assets.srcDir(layout.buildDirectory.dir('generated/modelPackAssets'))
+   // Runtime models and terrain maps are downloaded from the same-device Termux server.
+   assets.exclude 'models/**'
+   assets.exclude 'environment/terrain/**'
   }
  }
 }

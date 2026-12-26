@@ -1380,3 +1380,31 @@ CI：
 - 本次只证明本地文件完整性、GLB 头部、GLTF 外部依赖和远程字节一致性；不等于 Filament 实际导入成功、树木正确实例化、材质/朝向/比例正确或 Android 真机渲染性能通过。
 - 尚未进行本地目录以外的全盘扫描，也未进行 Android CI、APK 构建或真机游戏内验证。
 - 后续若接入/验证树木，应检查模型解析、纹理色彩空间与通道、法线、尺度/朝向、碰撞/地面锚点、实例数量与帧时间，并按真实测试结果更新状态。
+
+
+## 13. 本机 HTTP 资源加载架构（2026-12-26）
+
+### 用户决策
+- 测试阶段 APK 与 Termux 资源服务器运行在同一台 Android V2452A。
+- APK 大型运行时资源默认经 `http://127.0.0.1:8080` 从 Termux 拉取；MeFrp 不参与 APK 资源加载，只用于外部调试/远程访问。
+- 本机服务不可用或资源校验失败时，启动必须明确失败；不得静默回退公网或伪造加载成功。
+
+### 本次代码变更
+- 新增 `LocalAssetSource.java`：从 loopback HTTP 下载模型与地形贴图；使用动态 manifest 校验文件大小和 SHA-256；缓存到 app 私有目录 `files/local-resource-cache`；使用 .part、fsync 和 rename，避免将不完整下载当作有效缓存。
+- 限制安全相对路径、64 MiB 单文件上限、连接/读取超时、最多两次下载尝试，并禁止主线程执行网络访问。
+- `FilamentGameView.readAsset()` 和地形贴图解码改用统一资源源。
+- Gradle APK 排除 `models/**` 和 `environment/terrain/**`，避免大型资源继续重复打包；Filament 编译材质和 IBL 仍留在 APK。
+- 新增 `tools/prepare_local_assets.py`，从 Termux 项目 checkout 准备模型、植被依赖和地形贴图，覆盖资源文件但保留 test.txt 等其他文件。
+- 新增 `tools/local_asset_server.py`，只监听 127.0.0.1，动态生成带 size/SHA-256 的 manifest。
+- 新增 `LocalAssetSourceTest`，覆盖路径穿越和资源分类。
+
+### Termux 操作
+1. 停止旧的 `python -m http.server` 会话。
+2. 在项目 checkout 执行 `git pull origin stable/reactor-nativefps-baseline`。
+3. 执行 `python tools/prepare_local_assets.py --destination ~/ReactorNativeFPS-Assets`。
+4. 执行 `python tools/local_asset_server.py --root ~/ReactorNativeFPS-Assets --port 8080` 并保持运行。
+5. 启动新构建 APK；首次启动下载，后续使用已校验缓存。
+
+### 验证边界
+- 本次提交后仍需 Android CI 构建验证；未通过 CI 前不得称 APK 已可安装。
+- 真机待测：manifest、首次下载、SHA 校验、二次启动缓存、服务器关闭时明确失败、APK 体积变化。
