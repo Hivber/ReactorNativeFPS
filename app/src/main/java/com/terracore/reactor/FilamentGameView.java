@@ -2490,6 +2490,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (!firstFramePublished) {
             firstFramePublished = true;
             recordStartupStage("first_game_frame_rendered");
+            activity.runOnUiThread(() -> activity.publishFilamentFirstFrame());
+            Log.i(TAG, "First Filament frame presented");
         }
         lastRenderSubmitPhaseNanos=System.nanoTime()-renderSubmitStartNanos;
             // GPU timing is asynchronous; sample the preallocated history periodically
@@ -2517,11 +2519,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                         gpuValidFrames > 0 ? gpuTotalNanos / (double) gpuValidFrames / 1.0e6 : 0.0,
                         gpuMaxNanos / 1.0e6, renderer.hasGpuFallenBehind()));
             }
-        if (!firstFramePublished) {
-            firstFramePublished = true;
-            activity.runOnUiThread(() -> activity.publishFilamentFirstFrame());
-            Log.i(TAG, "First Filament frame presented");
-        }
         activity.pollAudio(audioEventState);
         return frameStarted;
     }
