@@ -1066,3 +1066,39 @@ CI：
 ### 后续阻塞项
 - 桃树真实模型资源与许可证尚缺；在此之前四树种“全部接入”目标未完成。
 - 仍需 Android 16 真机验证树木实际显示、自然生成分布、地面贴合和碰撞；CI 仅证明自动化构建与静态/CPU 测试通过。
+
+
+---
+
+## 26. 外部 GitHub 组件接入审计（2026-12-26）
+
+### 审计基准
+- 仓库：`Hivber/ReactorNativeFPS`
+- 分支：`stable/reactor-nativefps-baseline`（通过 GitHub 分支查询确认存在；读取分支文件时需使用 `refs/heads/stable/reactor-nativefps-baseline`）。
+- 本次只读检查 Gradle、CMake、关键 Native/Java 源文件、vendored headers 和 Android workflow；没有修改游戏代码，也没有运行新的 CI 或 Android 真机测试。
+
+### 已接入并有实际代码调用证据
+- Google Filament 1.75.0：Gradle 引入 `filament-android`、`gltfio-android`、`filament-utils-android`；`FilamentGameView.java` 实际创建 Engine/Renderer/View、加载 glTF、使用 IBL、阴影、AO、动态分辨率等。
+- Jolt Physics 5.7.0：CMake FetchContent 固定到 commit `cf16769bb0ede9c45d57d06068ff0689e9702f5c`，编译并链接 `Jolt`；`physics_world.cpp` 实际调用 Jolt 的 PhysicsSystem、CharacterVirtual、BodyInterface、HeightFieldShape 等；`reactor_native.cpp` 调用 Jolt world 初始化/重建和角色移动接口。
+- meshoptimizer：CMake FetchContent 使用 tag `v1.3` 并链接；`glb_models.cpp` 实际调用 `meshopt_optimizeVertexCache`；另有仅供开发性能测试的 benchmark target。
+- cgltf：`app/src/main/cpp/cgltf.h` vendored；`glb_models.cpp`、`glb_geometry_scan.cpp`、`vrm_loader.cpp` 实际解析 GLTF/GLB、访问 accessor、节点变换和动画数据。
+- stb_image：`app/src/main/cpp/stb_image.h` vendored；`glb_models.cpp` 实际调用 `stbi_load_from_memory` 解码纹理，`landscape.cpp` 使用该头文件。
+- FastNoiseLite：`third_party/fastnoise/FastNoiseLite.h` vendored；`world_terrain_generator.cpp` 实际使用 OpenSimplex/Perlin/FBm/Ridged 生成世界高度噪声。
+- VRMC VRM parser + nlohmann/json：`third_party/vrm/VRMC/VRM.h` 和单头文件 `nlohmann/json.hpp` vendored；`vrm_loader.cpp` 实际包含并使用两者解析 VRM 0.x/1.0 扩展。
+
+### 已纳入构建，但实际玩法调用尚未证实
+- RecastNavigation 1.6.0：CMake FetchContent 拉取并链接 `Recast`、`Detour`、`DetourCrowd`，但本次检查的 Android Native target 源文件清单及关键运行时代码未发现 Recast/Detour API 调用或导航网格构建/寻路入口。当前应标记为“已编译/链接，尚未证实运行时使用”，不能称完整寻路系统已接入。
+
+### 仅用于开发/CI，不属于游戏运行时组件
+- Google Benchmark：只在 `tools/perf/CMakeLists.txt` 的 meshoptimizer microbenchmark target 中使用。
+- Khronos KTX-Software：由 `tools/texture_pipeline/validate_ktx2.sh` 下载并用于 CI 纹理格式验证；不是 Android APK 的运行时依赖。
+- Kenney Particle Pack：导入的是 CC0 VFX PNG 资源和许可文本，不是运行时代码库。
+
+### 本分支未发现正式接入证据
+- Oboe、FCL、PostHog SDK：当前分支的 Gradle/CMake 依赖声明和本次检查的源码中未发现接入证据。
+- Godot、O3DE、Luanti、Lyra：仍是架构/玩法参考，不是移植进本项目的组件。
+- `.gitmodules` 不存在；主要 C++ 依赖通过 CMake FetchContent 或 vendored 单头文件集成，而非 Git submodule。
+
+### 审计限制与后续
+- 本次是基于指定分支关键构建文件和源文件的静态审计，不等同于全仓库符号级扫描、依赖许可证完整审计、APK SBOM 或真机运行验证。
+- 后续应为 Recast/Detour 明确实现实际 NavMesh 构建与寻路调用，或从运行时链接中移除未使用依赖；并核对 cgltf/stb_image 等 vendored 库的版本、许可证和来源记录。
