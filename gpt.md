@@ -1888,3 +1888,12 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
   python tools/prepare_local_assets.py --destination "$DEST" --download "$DEST/Download"
   ```
   检查没有缺失和冲突后再加 `--apply`。不要删除或覆盖 Download 原件。
+
+
+#### 20.16.1 Workflow 去重修正
+
+- 检查 Actions #1532 的 job step 列表时发现，workflow 尾部重写误保留了原有 JVM test / PNG 优化 / ARM64 build，又追加了一套重复步骤；该 run 已被新提交自动取消，不作为验证结果。
+- 已删除重复的第二套 JVM test、PNG 优化和 APK build 步骤，保留一套既有测试/构建，再执行本节新的资源分类、APK 内容 allowlist、外部下载 smoke test、R8 和签名验收。
+- 修正提交：`54662ecb78898adc0adbf8d2e94c6307964c78ba`。
+- 新的 CI #1533（run ID `51978906359`）对应此 commit，检查时状态 queued。之前 #1532（`51978818965`）因重复构建步骤已 cancelled。
+- 当前分支 HEAD：`54662ecb78898adc0adbf8d2e94c6307964c78ba`；后续只以 #1533 或更新 HEAD 的最终完整 CI 结果为准。
