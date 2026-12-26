@@ -1302,14 +1302,23 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // Filament assets are created only after the generated world identifies active models.
         for (int i = 0; i < PROP_FILES.length; i++) {
             if (PROP_FILES[i] == null) continue;
+            recordStartupStage("prop_scan_begin_" + i + "_" + PROP_NAMES[i]);
+            Log.i(TAG, "World model scan begin [" + i + "]: " + PROP_FILES[i]);
             byte[] bytes = readAsset(PROP_FILES[i]);
+            Log.i(TAG, "World model bytes read [" + i + "]: " + PROP_FILES[i]
+                    + " (" + bytes.length + " bytes)");
             byte[] geometryScanBytes = bytes;
             final String quiverBase = "models/vegetation/quiver_tree/";
             if (i == 19) {
                 byte[] quiverGeometryBuffer = readAsset(quiverBase + "quiver_tree_02.bin");
                 geometryScanBytes = buildGeometryScanGlb(bytes, quiverGeometryBuffer);
             }
+            recordStartupStage("prop_scan_parse_begin_" + i + "_" + PROP_NAMES[i]);
             boolean scanned = MainActivity.filamentScanModelGeometry(PROP_NAMES[i], geometryScanBytes);
+            recordStartupStage("prop_scan_complete_" + i + "_" + PROP_NAMES[i]);
+            Log.i(TAG, "World model scan " + (scanned ? "complete" : "failed")
+                    + " [" + i + "]: " + PROP_FILES[i]
+                    + " scanBytes=" + geometryScanBytes.length);
             if (!scanned) {
                 if (isTreePropIndex(i)) {
                     throw new IllegalStateException("CPU-only tree geometry scan failed: " + PROP_FILES[i]);
