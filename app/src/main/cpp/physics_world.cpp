@@ -115,7 +115,12 @@ bool physicsWorldInit() {
 namespace {
 void clearStaticLocked() {
     if (!gPhysics.initialized || !gPhysics.system) return;
-    gPhysics.character = nullptr;
+    // CharacterVirtual is application-owned (not tracked by PhysicsSystem).
+    // Delete it before rebuilding static bodies / replacing the player controller.
+    if (gPhysics.character) {
+        delete gPhysics.character;
+        gPhysics.character = nullptr;
+    }
     BodyInterface& bodies = gPhysics.system->GetBodyInterface();
     for (const BodyID& id : gPhysics.staticBodies) {
         if (bodies.IsAdded(id)) bodies.RemoveBody(id);
