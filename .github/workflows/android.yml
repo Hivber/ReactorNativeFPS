@@ -433,6 +433,24 @@ jobs:
           test -s app/build/generated/externalRuntimeAssets/filament/ibl/ibl_ibl.ktx
           test -s app/build/generated/externalRuntimeAssets/filament/ibl/ibl_skybox.ktx
           echo "Generated Filament materials/IBL are complete and staged outside APK assets."
+      - name: End-to-end loopback resource server and SHA-256 smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASSET_ROOT="$RUNNER_TEMP/termux-resource-root"
+          mkdir -p "$RUNNER_TEMP/empty-download"
+          python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$ASSET_ROOT" --download "$RUNNER_TEMP/empty-download" --apply --require-generated
+          python3 tools/local_asset_server.py --root "$ASSET_ROOT" --port 8080 > "$RUNNER_TEMP/resource-server.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/manifest.json >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" -eq 1 || { cat "$RUNNER_TEMP/resource-server.log"; exit 1; }
+          python3 tools/termux_resource_smoke_test.py --base http://127.0.0.1:8080
+          echo "Loopback server, manifest paths, glTF closure and runtime SHA-256 downloads passed."
       - name: Verify minimal bootstrap APK and R8 obfuscation
         shell: bash
         run: |
