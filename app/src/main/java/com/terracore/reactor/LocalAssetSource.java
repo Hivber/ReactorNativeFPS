@@ -21,7 +21,7 @@ final class LocalAssetSource {
         final long size; final String hash;
         Entry(long size, String hash) { this.size=size; this.hash=hash; }
     }
-    private LocalAssetSource() {}
+    private LocalAssetSource() {}\n\n    static int checkServer() throws Exception { return getManifest().size(); }
 
     static boolean isExternalAssetPath(String path) {
         if (path == null) return false;
