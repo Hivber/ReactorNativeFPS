@@ -1526,3 +1526,35 @@ H. 所有验证必须分开报告：代码检查、CI、APK 发布、真机安�
 3. 检查资源准备脚本对本地资源目录的准确映射、GLTF .bin/贴图依赖闭包、资源清单完整性；不覆盖、不删除用户 Download 原件。
 4. 按项目 APK 交付规则，仅在成功 CI 和 Release 原始 APK 资产存在并核对 SHA-256 后提供下载；绝不使用 ZIP Artifact 代替原始 APK。
 5. 真机尚未验证 APK 对 `127.0.0.1:8080` 的资源请求、缓存与加载性能。
+
+
+## 18. APK 极简启动与资源引导策略（2026-12-26，用户最新明确要求）
+
+### 用户最终规则（优先于此前 APK 白名单）
+
+APK 只保留“能启动、能显示下载进度、能校验资源”的最小可运行集。除启动/资源引导链路明确必需的内容外，其余全部移除 APK，尤其不得因为现有白名单而继续打包游戏内容。
+
+- APK 的职责：启动应用、呈现基础启动/下载界面、连接同机 loopback 资源服务器、显示真实资源下载进度、验证资源大小和 SHA-256，并在资源准备好后启动游戏。
+- 外部资源来源固定为同一台 Android 手机上的 Termux 服务器：http://127.0.0.1:8080/；禁止公网 IP、MeFrp 或公网隧道。
+- 模型、glTF 外部 buffer/贴图、地形贴图、HDRI、Filament IBL/material、建筑贴图、音频、VFX 等游戏内容原则上全部外置；只有启动引导链路经过源码依赖审计证明必须内置的资源可以例外。
+- 不得把“目前在 assets 目录”“Filament 插件生成”“过去曾列入 Gradle 白名单”当作必须打包的理由。
+- 保留运行游戏所必需的程序代码/原生库与 Android 平台组件，不等于允许把游戏内容资源打进 APK。需明确区分可执行代码/运行库与可外置内容资源。
+- APK 最小化不等于删除仓库中的原始资产；源文件继续保留在仓库/资源准备源目录，并由资源服务器按需提供。不得删除或覆盖用户 Termux Download 原件。
+- APK 文件发布/下载规则与运行时资源加载规则分开：发布仍只使用成功 CI 发布的原始 APK，不用 ZIP Artifact。
+
+### 本次核对到的现状
+
+- 当前 app/build.gradle 的 Gradle 白名单仍包含 audio/**、filament/**、hdri/**、licenses/**、textures/**、vfx/**。这明显宽于用户最新定义的“最小启动/进度/校验集”，不能作为最终方案。
+- 当前 LocalAssetSource 仅把 models/** 和 environment/terrain/** 视为外部资源；其他路径仍从 APK AssetManager 读取。因此不能仅删除 Gradle 资源就结束工作，必须先迁移所有游戏资源读取路径到 loopback server，并确保启动阶段不会提前初始化/读取游戏资源。
+- 当前 prepare_local_assets.py 会整体复制 app/src/main/assets/ 到资源服务器根目录，再复制 model-pack/candidate 资源；这会把启动代码不需要的资产和许可文件一并带过去，也不会把用户 Download 目录作为优先来源。后续必须重构为明确的资源清单/映射与依赖闭包，默认 dry-run，显式 apply 才写入。
+- 当前 local_asset_server.py 的 manifest 只收录 models/** 和 environment/terrain/**，需要扩展为统一、明确的外部运行时资源 manifest（包含 HDRI、Filament IBL/material、建筑贴图、音频、VFX 等实际被游戏读取的资源），并且不得把不再使用的资源纳入。
+- 当前 MainActivity.onCreate() 会先显示大厅；点击开始后创建 GameRenderer、FilamentGameView 和完整 HUD/设置/性能监控层，随后 LoadingView 由 Filament 侧加载过程驱动。这不是独立的最小资源引导阶段。需审计并重构为启动/资源检查/下载/校验成功后才初始化完整游戏运行时，且保持单 Activity/单窗口。
+- 当前 CMake 目标包含 Jolt、meshoptimizer、Recast、Detour 和完整 native gameplay；这些是程序代码/运行库，不是可直接按“资源文件”删除的资产。若目标确实要求 APK 仅为独立 downloader，则必须另行设计下载后的可执行模块加载方案；不得擅自把原生游戏代码当作普通资源删除。
+
+### 本次状态
+
+- 已将此规则写入长期记忆。
+- 本轮完成了当前 Gradle、MainActivity、LocalAssetSource、资源准备脚本、资源服务器和 Android workflow 的初步审计。
+- 本轮尚未改动源码/Gradle/资源服务器；没有删除任何资源；没有运行新 CI；尚未真机验证。
+- 下一步先列出所有运行时 AssetManager/Filament/native 资源路径及其依赖，划分“启动最小内置集”与“游戏外部资源集”，然后一次性同步修改 LocalAssetSource、启动状态机、资源准备工具、server manifest、Gradle APK assets source 和 CI 检查。
+- 最终 CI 必须解压 APK 并逐文件断言：除经证明必要的最小引导资源外，APK 不含任何模型、地形、HDRI、IBL、material、建筑贴图、音频、VFX 等游戏内容；同时验证外部 manifest 对应的资源文件与 glTF URI 依赖全部齐全。
