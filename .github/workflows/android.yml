@@ -408,6 +408,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/empty-download"
           python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$RUNNER_TEMP/resource-plan" --download "$RUNNER_TEMP/empty-download"
           echo "Legacy AssetManager paths removed; Download-first mapping and glTF dependency closure validated."
+      - name: Package generated Filament assets for Termux
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILAMENT_DIR=app/build/generated/externalRuntimeAssets/filament
+          test -s "$FILAMENT_DIR/materials/bullet_hole.filamat"
+          test -s "$FILAMENT_DIR/materials/stone_building.filamat"
+          test -s "$FILAMENT_DIR/materials/building_preview.filamat"
+          test -s "$FILAMENT_DIR/ibl/ibl_ibl.ktx"
+          test -s "$FILAMENT_DIR/ibl/ibl_skybox.ktx"
+          tar -czf ReactorNativeFPS-Filament-Assets.tar.gz -C "$FILAMENT_DIR" .
+          tar -tzf ReactorNativeFPS-Filament-Assets.tar.gz
+          sha256sum ReactorNativeFPS-Filament-Assets.tar.gz > ReactorNativeFPS-Filament-Assets.tar.gz.sha256
       - name: Verify complete external Filament resource pack and glTF dependency closure
         shell: bash
         run: |
@@ -491,6 +504,7 @@ jobs:
           body: |
             Latest ARM64 Debug APK built by GitHub Actions.
             Download the .apk asset directly; it is not wrapped in an Actions artifact ZIP.
+            The separate Filament assets archive contains generated runtime materials/IBL for the Termux loopback resource server; it is not part of the APK.
           prerelease: true
           make_latest: false
           overwrite_files: true
@@ -498,3 +512,5 @@ jobs:
           files: |
             ReactorNativeFPS-Android-ARM64-Debug.apk
             ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+            ReactorNativeFPS-Filament-Assets.tar.gz
+            ReactorNativeFPS-Filament-Assets.tar.gz.sha256
