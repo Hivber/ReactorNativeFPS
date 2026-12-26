@@ -5,8 +5,7 @@ plugins {
 
 filament {
  materialInputDir = project.layout.projectDirectory.dir('src/main/materials')
- // Generated runtime materials/IBL stay available to the external asset preparation
- // pipeline, but are deliberately excluded from every APK variant below.
+ // Generated runtime materials/IBL are embedded in the APK as essential renderer assets.
  materialOutputDir = project.layout.buildDirectory.dir('generated/externalRuntimeAssets/filament/materials').get()
  matc { artifact = 'com.google.android.filament:matc:1.75.0' }
  iblInputFile = project.layout.projectDirectory.file('src/main/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr')
@@ -31,24 +30,12 @@ android {
  externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 
- // Embed only the small Filament runtime bootstrap set (compiled materials + IBL).
- // Large game-content assets remain outside the APK and are served by Termux.
+ // Embed Filament runtime essentials plus the small starter-equipment set below.
+ // Other world models, terrain textures, audio and VFX are served by Termux.
  sourceSets {
   main {
    assets.srcDirs = [file("$buildDir/generated/externalRuntimeAssets")]
   }
- }
-
- // Keep the player's starting equipment available even before external content
- // is staged: AK-47, stone axe and stone pickaxe are core gameplay assets.
- tasks.register('prepareBootstrapAssets', Copy) {
-  from('assets/model-pack/ak-47.glb') { rename { 'ak47.glb' } }
-  from('assets/model-pack/fiexed_-_stone_axe_free.glb') { rename { 'stone_axe.glb' } }
-  from('assets/model-pack/pickaxe_-_stone_ageprimal.glb') { rename { 'stone_pickaxe.glb' } }
-  into("$buildDir/generated/externalRuntimeAssets/models")
- }
- tasks.named('preBuild').configure {
-  dependsOn tasks.named('prepareBootstrapAssets')
  }
 
  buildTypes {
@@ -64,6 +51,17 @@ android {
    proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
   }
  }
+}
+
+// Stage the three player starter models into the generated APK assets directory.
+tasks.register('prepareBootstrapAssets', Copy) {
+ from('assets/model-pack/ak-47.glb') { rename { 'ak47.glb' } }
+ from('assets/model-pack/fiexed_-_stone_axe_free.glb') { rename { 'stone_axe.glb' } }
+ from('assets/model-pack/pickaxe_-_stone_ageprimal.glb') { rename { 'stone_pickaxe.glb' } }
+ into("$buildDir/generated/externalRuntimeAssets/models")
+}
+tasks.named('preBuild').configure {
+ dependsOn tasks.named('prepareBootstrapAssets')
 }
 
 dependencies {
