@@ -13,6 +13,8 @@ import shutil
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+EXTERNAL_PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/")
+
 MODEL_PACK = {
     "stone.glb": "stone.glb",
     "iron_ore_free.glb": "iron_ore_free.glb",
@@ -87,10 +89,6 @@ REQUIRED = (
     "textures/building/stone/stone_roughness.png",
     "textures/building/stone/stone_arm.png",
     "textures/building/stone/stone_ao.png",
-    "filament/materials/bullet_hole.filamat",
-    "filament/materials/stone_building.filamat",
-    "filament/materials/building_preview.filamat",
-    "filament/ibl/ibl_ibl.ktx", "filament/ibl/ibl_skybox.ktx",
     "vfx/bullet_hole.png", "vfx/kenney/muzzle_01.png",
     "vfx/kenney/spark_04.png", "vfx/kenney/smoke_05.png",
     "audio/gunshot.wav",
@@ -165,10 +163,6 @@ def main() -> int:
     parser.add_argument("--download", type=Path, default=None,
                         help="Download source directory; defaults to DESTINATION/Download")
     parser.add_argument("--apply", action="store_true", help="copy files; otherwise dry-run only")
-    parser.add_argument("--require-generated", action="store_true",
-                        help="fail unless all Filament materials and IBL outputs have been generated")
-    parser.add_argument("--generated-filament-dir", type=Path, default=None,
-                        help="use a prebuilt materials/ and ibl/ directory, e.g. DESTINATION/filament")
     args = parser.parse_args()
 
     repo = args.repo.expanduser().resolve()
@@ -179,18 +173,19 @@ def main() -> int:
         raise FileNotFoundError(f"Repository asset source missing: {assets}")
 
     download_index = index_download(download)
-    generated = (args.generated_filament_dir.expanduser().resolve() if args.generated_filament_dir
-                 else repo / "app" / "build" / "generated" / "externalRuntimeAssets" / "filament")
-    roots = (download, assets, repo / "assets" / "model-pack", repo / "assets" / "model-candidates", generated)
+    roots = (download, assets, repo / "assets" / "model-pack", repo / "assets" / "model-candidates")
     indexes = {root: index_download(root) for root in roots if root.is_dir()}
     plan: dict[Path, Path] = {}
 
-    # Every repository runtime asset is staged externally, but a matching
-    # user-downloaded file wins. No files from Download are ever modified.
+    # Only large game-content namespaces are staged externally. Filament
+    # materials/IBL are embedded in the APK; HDRI source files and licenses
+    # are build/legal inputs, not runtime downloads. Download originals stay untouched.
     targets: dict[str, Path] = {}
     for source in sorted(assets.rglob("*")):
         if source.is_file() and source.name != "manifest.json":
-            targets[source.relative_to(assets).as_posix()] = source
+            relative = source.relative_to(assets).as_posix()
+            if relative.startswith(EXTERNAL_PREFIXES):
+                targets[relative] = source
     for source_name, target_name in MODEL_PACK.items():
         targets[f"models/{target_name}"] = repo / "assets" / "model-pack" / source_name
     for source_name, target_name in EXTRA.items():
@@ -214,17 +209,6 @@ def main() -> int:
             print(f"MISSING SOURCE {relative} (repo fallback: {fallback})")
             continue
         plan[destination / relative] = source
-
-    # Generated Filament materials and IBL are build outputs, never APK assets.
-    generated_required = ("materials/bullet_hole.filamat", "materials/stone_building.filamat",
-                          "materials/building_preview.filamat", "ibl/ibl_ibl.ktx", "ibl/ibl_skybox.ktx")
-    generated_missing = [name for name in generated_required if not (generated / name).is_file()]
-    if generated.is_dir():
-        for source in sorted(generated.rglob("*")):
-            if source.is_file():
-                plan[destination / "filament" / source.relative_to(generated)] = source
-    else:
-        print(f"NOT GENERATED: {generated} (run the Filament material/IBL Gradle tasks first)")
 
     # Close every JSON glTF dependency graph. URI targets retain the exact
     # relative path expected by the glTF document.
@@ -254,10 +238,8 @@ def main() -> int:
                 if dependency.suffix.lower() == ".gltf":
                     queue.append((target_dependency, dependency))
 
-    generated_targets = {f"filament/{name}" for name in generated_required}
     missing_required = [name for name in REQUIRED
-                        if name not in generated_targets
-                        and destination / name not in plan
+                        if destination / name not in plan
                         and not (destination / name).is_file()]
     conflicts: list[Path] = []
     copied = unchanged = 0
@@ -285,10 +267,6 @@ def main() -> int:
     if conflicts:
         print(f"STOP: {len(conflicts)} destination conflict(s); no conflicting file was overwritten.")
         return 3
-    if args.require_generated and generated_missing:
-        for name in generated_missing:
-            print(f"MISSING GENERATED FILAMENT ASSET {name}")
-        return 4
     if missing_required:
         print(f"STOP: {len(missing_required)} required runtime asset(s) are not mapped.")
         return 2
