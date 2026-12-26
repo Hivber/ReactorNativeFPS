@@ -125,7 +125,7 @@ def choose_download(target: str, download: Path, index: dict[str, list[Path]]) -
         candidate = download / explicit
         if inside(candidate, download):
             return candidate
-        raise FileNotFoundError(f"Explicit Download mapping missing: {explicit} -> {target}")
+        return None
     names = (Path(target).name,) + ALIASES.get(target, ())
     matches: list[Path] = []
     for name in names:
