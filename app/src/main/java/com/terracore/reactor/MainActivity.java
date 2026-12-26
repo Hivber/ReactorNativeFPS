@@ -243,11 +243,13 @@ public final class MainActivity extends Activity {
   void armStartupWatchdog(){removeCallbacks(startupWatchdog);if(gameState==GameState.LOADING&&startupGate.shouldWaitForFirstFrame())postDelayed(startupWatchdog,STARTUP_WATCHDOG_MS);}
   void pauseStartupWatchdog(){removeCallbacks(startupWatchdog);}
   void setProgress(int value,String text){
+   if(startupGate.isFailed())return;
    progress=Math.max(0,Math.min(100,value));
    message=text==null||text.trim().isEmpty()?"正在初始化渲染器":text;
    if(message.startsWith("渲染初始化失败")||message.startsWith("渲染帧异常"))startupGate.markFailed();
    if(startupGate.isFailed()||startupGate.isFirstFrameReady())removeCallbacks(startupWatchdog);
    if(startupGate.isComplete(progress)&&finishAt==0)finishAt=System.currentTimeMillis();
+   if(startupGate.shouldWaitForFirstFrame())armStartupWatchdog();
    invalidate();
   }
   void markFirstFrameReady(){
