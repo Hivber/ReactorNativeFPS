@@ -1645,3 +1645,93 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 最新 CI workflow 增加客户端/服务器资源命名空间一致性、loopback 地址和准备脚本非破坏性检查，提交：`a8a56cf7cb8fd9e7a0349e34d40681dbdb55da63`。
 - 对 `a8a56cf7cb8fd9e7a0349e34d40681dbdb55da63` 查询 push workflow runs 时未返回 run；对前序 #1465/#1466 检查均为 cancelled，且 jobs 列表为空。当前仍无完整 CI 构建证据。必须继续调查 Actions 为什么未启动/被取消，并确保至少一次完整成功构建。
 - 当前最新代码虽已提交，但尚未证明 Filament Gradle 插件生成目录不会被其他 task 重新注入 APK；只能由实际构建后解压 APK 验证。
+
+
+---
+
+## 20. 外置资源、最小 APK、R8 与 Termux 验收推进（2026-12-26）
+
+### 20.1 本轮核对基准
+
+- 工作分支：`stable/reactor-nativefps-baseline`。
+- 本轮开始时 HEAD：`c4eb805c653e0b19f0e65a36599fa6190fb62cb8`。
+- 本轮多次通过 GitHub Actions 验证代码，最新源码提交需以本节末尾及 GitHub branch ref 为准。
+- 本轮没有访问用户手机文件系统；不能把 Termux Download 实际复制、资源服务器启动或 APK 真机安装描述为已完成。
+
+### 20.2 已完成源码修改
+
+1. **彻底移除旧 AssetManager 游戏资源路径**
+   - 删除 `MainActivity.GameRenderer.loadModels()` 中对 `context.getAssets().open()` 的旧模型、地表贴图和 HDRI 加载。
+   - 删除已废弃的 `LegacyGameView`，它是上轮移除旧 renderer callback 后导致编译失败的残留调用方；该类在源码中没有其他引用。
+   - 删除旧的公网 `loadRemoteSfx()` 音频下载方法。
+   - `FilamentPreviewActivity` 的 M1911/油桶预览模型改为后台线程调用 `LocalAssetSource.read()`，下载/校验后再回主线程交给 Filament。
+   - 已对目标分支全部 13 个 Java 文件做检索：没有残留 `getAssets()`、`AssetManager`、`openRawResource`、`loadRemoteSfx` 或 `LegacyGameView`。
+   - `FilamentGameView` 运行时模型、quiver glTF buffer/image、地形贴图、Filament materials/IBL、建筑贴图、VFX 均经 `LocalAssetSource`。
+
+2. **Download 优先资源映射**
+   - 重写 `tools/prepare_local_assets.py`：默认 dry-run；`--apply` 才写入；优先从 `~/ReactorNativeFPS-Assets/Download/` 按明确路径或唯一 basename 找源；否则回退仓库已审核资源。
+   - Download 中出现同名多文件时停止并报告歧义，不随意选择。
+   - 已为樱花树、椰子树、箭袋树 glTF/BIN/贴图配置明确 Download 路径；七个已验证植被文件中的六个？请以脚本 PINNED_DOWNLOAD 表为准，当前包含樱花树、椰子树、quiver glTF、BIN、三张 JPG 共七个文件，并校验 SHA-256 和大小。
+   - glTF `buffers` 和 `images` URI 依赖闭包会递归解析，检查相对路径安全、源文件存在、目标路径不越界；依赖缺失或冲突时停止。
+   - 目标文件已存在且 SHA 不同则停止，不覆盖；相同 SHA 跳过。脚本不删除或修改 Download 原件。
+   - 默认资源根目录仍为 `~/ReactorNativeFPS-Assets`，Download 子目录保持原样。
+
+3. **Filament 生成资源改为外置输出**
+   - `app/build.gradle` 的 Filament materials 输出目录和 IBL 输出目录已从 `app/src/main/assets/filament` 移至 `app/build/generated/externalRuntimeAssets/filament/`。
+   - APK `sourceSets.main.assets` 仍为空；模型、HDRI、材质、IBL、贴图、音频、VFX 不应进入 APK。
+   - 资源准备脚本支持从生成目录复制 Filament 输出，并在 `--require-generated` 下强制检查：
+     - `materials/bullet_hole.filamat`
+     - `materials/stone_building.filamat`
+     - `materials/building_preview.filamat`
+     - `ibl/ibl_ibl.ktx`
+     - `ibl/ibl_skybox.ktx`
+   - 需要先执行 Gradle Filament 生成/Android build，再执行资源准备脚本；不能在 generated 目录缺失时把资源包称为完整。
+
+4. **音频资源盘点修正**
+   - 用户此前的 Download 扫描没有列出任何 WAV/MP3/OGG 音频文件；仓库 app assets 当前只确认有 `audio/gunshot.wav`。
+   - MainActivity 不再尝试加载并不存在的 `reload.mp3`、`dry_fire.mp3`、`footsteps.mp3`、`mining.mp3`、`chopping.mp3`、`building_hit.mp3`，避免启动时制造缺失资源错误。
+   - 这些声音没有被伪造；后续如有真实授权音频资源，再通过外置映射接入。
+   - 桃树仍是独立树种，但没有确认到桃树模型；不能把樱花树替代成桃树。
+
+5. **Termux 资源服务器验收脚本**
+   - 新增 `tools/termux_resource_smoke_test.py`。
+   - 只连接 `http://127.0.0.1:8080`；检查 manifest 版本/路径/size/SHA-256、运行时必需文件、全部 JSON glTF buffer/image 依赖。
+   - 默认逐个下载并 SHA-256 验证必需资源；`--all` 可验证 manifest 中所有文件。
+   - 此脚本已提交，但尚未在用户手机上运行。
+
+6. **R8 与 APK 验收**
+   - Debug/Release 均开启 `minifyEnabled true` 与 `shrinkResources true`；Debug `debuggable false`；NDK debug symbols 为 `none`。
+   - CI 除检查 mapping 文件存在外，还检查 R8 mapping 中至少一个 Reactor 类名确实被改名。
+   - CI APK 检查要求无 `assets/` 游戏资源目录，保留 ARM64 Filament JNI 库，并运行 `apksigner verify --verbose --print-certs`。
+   - R8 是 DEX 压缩/混淆，不是加密；APK 无法做到绝对防反编译。Native 代码仍可反汇编，运行时资源也可能被提取。
+   - 当前 workflow 构建的是 Debug variant，签名由 Android debug keystore 提供。尚未配置用户专属 Release keystore / GitHub Secrets；不能将 debug 签名称为正式发布签名。
+
+### 20.3 相关提交
+
+- `7245bd6bca8a452c5306394662592dfd2c71f2f9` — 移除旧 GameRenderer 资源读取代码（随后进一步删除 LegacyGameView）。
+- `34a9acdfc3ddc0d0577a15464809b82b4bbba624` — 删除废弃 LegacyGameView。
+- `0c026cdec7ce9a6f266465de24408a3b6c4e1873` — FilamentPreviewActivity 改为外置资源加载。
+- `4bf1a6656b991a7910fff963513726c18eb22473` / `a9e468a72cae286692f57dcb3eedf553820dafd8` — Download 优先映射与 glTF 依赖闭包。
+- `05c36091a77c8f47a37193880ff876b30c51c9b7` / `95a7f4724793bbbe56b66767431ce60728857238` — Filament 生成输出移出 APK assets。
+- `616751fb8ef3b156b11e7282b110a0a7b94e957a` — 对用户已核实的樱花树、椰子树和箭袋树资源增加大小/SHA256 固定校验。
+- `4de243c6327afc469182ab66126af964406a45e0` — 更新外置资源命名空间单元测试。
+- `48f1abd7e8060cc6d241a1b4de30a067c3180a09` / `852adaf8f4cd7f7e3c28c40dbe636ccb4f6bc901` — 扩展运行时必需资源集与生成资源检查。
+- `302b4f58b5fefcfa6aec9008a199e8790942b774` — 新增 Termux loopback 资源/依赖验收脚本。
+- `bf43936ef127a7b50a987247f83688ab9d36d2a3` / `3fdaadc9205b1b8f3645d0b23573467b0a529cde` — CI 检查所有 Java 资源入口、脚本语法与 dry-run 规则。
+- `02213458b7c18bff16bd4fce4ab4b96fcefebf3f` — 精确测试单反斜杠路径穿越拒绝。
+
+### 20.4 CI 失败原因与修正记录
+
+- Run #1472（ID `51956905625`）失败在 JVM 单元测试：旧测试仍断言 Filament IBL/materials 不属于外置资源命名空间。已更新测试为新规则。
+- Run #1473（ID `51957228033`）Java 编译失败：`LegacyGameView` 仍把已不再实现 GLSurfaceView.Renderer 的 GameRenderer 传给 setRenderer。已删除整个无引用 LegacyGameView。
+- Run #1486（ID `51957578714`）旧 dry-run 检查仍期待字符串 `DRY RUN ONLY`，与新脚本输出不一致。已更新 CI 断言。
+- 多个中间 push run 因同一 concurrency group 的新提交而取消；取消不能算成功。
+- 本节更新时最新代码仍未取得完整成功 CI、APK 解包验收、R8 mapping 验收和签名验收。需以最新 commit 的 Actions run 为准。
+
+### 20.5 仍未完成的验收
+
+1. 等待最新提交的 Actions 完整执行：JVM tests、资源准备 dry-run、Filament materials/IBL 生成、ARM64 APK build、APK 内容检查、R8 mapping 混淆检查、apksigner 验签、raw APK Release 发布。
+2. 检查 Release 中原始 APK 和 SHA256；禁止用 ZIP artifact 替代 APK。
+3. 用户手机端需要在 Termux 中先构建 Filament generated assets，再 dry-run 检查，确认无冲突后才运行 `--apply`；启动 `127.0.0.1:8080` 服务并运行 `termux_resource_smoke_test.py`。
+4. 安装 CI 发布的原始 APK，启动游戏并观察真实下载进度；检查 Termux server 日志、Android logcat、模型/材质/IBL 加载结果。远程仓库工具不能代替用户手机实测；在用户执行并反馈结果前不得声称真机验收通过。
+5. 正式 Release 签名需要用户自行安全配置 keystore 与 GitHub Actions Secrets；不得将 keystore 或密码提交到仓库。
