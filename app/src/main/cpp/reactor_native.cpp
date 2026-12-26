@@ -1735,6 +1735,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
  spawnAnimals(activeWorldSeed);rebuildJoltWorld();nativeWorldInitialized=true;
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRebuildWorldPhysics(JNIEnv*,jclass){
+ rebuildJoltWorld();
+}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeResize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);glViewport(0,0,w,h);}
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeSetRenderSize(JNIEnv*,jclass,jint w,jint h){aspect=(float)w/(float)std::max(1,h);}
 static void spawnAnimals(uint64_t seed){
