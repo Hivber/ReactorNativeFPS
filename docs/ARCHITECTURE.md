@@ -10,18 +10,24 @@ This document records the architecture found on the `main` branch during the ini
 - Do not introduce a dependency until its concrete use, Android ABI support, license, binary size, and maintenance cost are checked.
 - Keep ARM64 Android as the current supported target (minSdk 23).
 
-## Audited implementation
+## Current implementation correction — stable/reactor-nativefps-baseline (2026-12-26)
+
+The active game scene is rendered by **Filament 1.75.0** through `FilamentGameView` and its own `SurfaceView`, `Engine`, `Renderer`, `Scene`, `View`, and gltfio asset/resource loaders. `MainActivity.startGameplay()` creates this view inside the same Activity/window. The old GLES renderer and `LegacyGameView` remain in the source tree, but are not the active main-scene renderer. `GameRenderer` is still used as a legacy audio/input/native bridge and for the transparent cheat overlay; that does not make GLES the main scene renderer. `FilamentPreviewActivity` remains a separate model/VRM preview path.
+
+The native runtime currently uses Jolt Physics 5.7.0 and Recast/Detour 1.6.0. Animal navigation uses a terrain-only NavMesh; tree trunks, resource nodes, buildings, and dynamic obstacles are not baked into it.
+
+## Historical audited implementation
 
 The audit was performed against the repository's `main` branch, at commit `ca0e5b9b0f5497650b89b4ce803e6e631d905c96`.
 
 | Area | Current implementation | Assessment |
 |---|---|---|
-| Android application | Java 17, `MainActivity`, `GLSurfaceView`, Android manifest | Keep Java as the platform baseline. |
+| Android application | Java 17, `MainActivity`, Filament `SurfaceView`, Android manifest | Keep Java as the platform baseline; legacy GLES overlay/bridge remains. |
 | Native boundary | JNI methods implemented in `reactor_native.cpp` and called from the Java GL renderer | Keep JNI; formalize a small command/state API and avoid per-frame chatty calls. |
-| Main renderer | C++17 + OpenGL ES 3.0/3.2-class API usage via `GLESv3`; GLSL strings embedded in C++ | Keep the existing GL path during the first refactor. Extract shaders into versioned asset files with compile-time/runtime validation. |
+| Main renderer | Google Filament 1.75.0 Java/JNI runtime, OpenGL ES backend, `FilamentGameView` | Active main-scene renderer on this branch; do not treat legacy GLES as the active scene renderer. |
 | Native modules | `reactor_native.cpp`, `glb_models.cpp`, `landscape.cpp`, `vrm_loader.cpp` | Existing separation is partial. The game loop and gameplay state remain concentrated in `reactor_native.cpp`. |
 | Model loading | `cgltf` and `stb_image` are compiled into `glb_models.cpp`; custom GLB/VRM runtime | Keep the existing glTF path; do not add Assimp as a duplicate loader without a demonstrated format requirement. |
-| Filament | Filament 1.75.0 Android dependencies and a separate `FilamentPreviewActivity` / `SurfaceView` / Engine | Isolated model preview only. It does not share the game's OpenGL context and is not the main game renderer. |
+| Filament | Filament 1.75.0 Android dependencies; `FilamentGameView` plus `FilamentPreviewActivity` | Active main-scene renderer and separate model/VRM preview. |
 | VRM preview physics | Java `VRMSpringBoneRuntime` currently writes Filament node transforms | Treat as experimental. Its frame order and physics behavior need correctness work; do not treat it as a stable engine subsystem. |
 | Audio | Android `SoundPool` in `MainActivity` | Keep for current short sound effects. Consider Oboe only if low-latency streaming, spatial audio, or mixer requirements justify it. |
 | Android async / UI | Java | No Kotlin module was found in the audited build configuration. Kotlin is optional, not a migration requirement. |
@@ -61,7 +67,7 @@ Move vertex and fragment shaders out of C++ raw strings into named shader assets
 Use Python for offline model inspection/conversion, texture channel validation, mesh/skin validation, asset manifests, deterministic packaging, and automated test-data generation. Python must not be required by the Android runtime.
 
 ### Optional technologies
-- Filament: keep isolated for preview until a measured and approved plan exists to unify rendering. Do not run two independent renderers for the same game scene.
+- Filament: already owns the active main scene and remains the preview renderer; do not add a second renderer for the same game scene.
 - Bullet: evaluate only for a concrete rigid-body/joint/collision need; first measure APK size, ABI support, build complexity, and Android performance.
 - Oboe: evaluate if SoundPool no longer meets latency/streaming/spatial-audio requirements. Do not add OpenAL and Oboe as overlapping systems.
 - Assimp: avoid duplicating cgltf for glTF. Consider only if a required import format is unsupported and conversion is not preferable.
