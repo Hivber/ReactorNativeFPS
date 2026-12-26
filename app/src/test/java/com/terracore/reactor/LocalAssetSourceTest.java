@@ -13,8 +13,10 @@ public final class LocalAssetSourceTest {
   assertTrue(LocalAssetSource.isSafeRelativePath("models/vegetation/coconut_palm/coconut_palm.glb"));
   assertTrue(LocalAssetSource.isExternalAssetPath("models/stone.glb"));
   assertTrue(LocalAssetSource.isExternalAssetPath("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png"));
-  assertTrue(LocalAssetSource.isExternalAssetPath("filament/ibl/ibl_ibl.ktx"));
-  assertTrue(LocalAssetSource.isExternalAssetPath("filament/materials/stone_building.filamat"));
+  assertTrue(LocalAssetSource.isPackagedRuntimeAssetPath("filament/ibl/ibl_ibl.ktx"));
+  assertTrue(LocalAssetSource.isPackagedRuntimeAssetPath("filament/materials/stone_building.filamat"));
+  assertFalse(LocalAssetSource.isExternalAssetPath("filament/ibl/ibl_ibl.ktx"));
+  assertFalse(LocalAssetSource.isExternalAssetPath("hdri/source.hdr"));
   assertTrue(LocalAssetSource.isExternalAssetPath("audio/gunshot.wav"));
   assertTrue(LocalAssetSource.isExternalAssetPath("textures/building/stone/stone_basecolor.png"));
   assertTrue(LocalAssetSource.isExternalAssetPath("vfx/kenney/muzzle_01.png"));
