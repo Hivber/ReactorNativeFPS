@@ -467,13 +467,21 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
-          printf '%s\\n' "$BADGING"
+          printf '%s\n' "$BADGING"
           echo "$BADGING" | grep -q "targetSdkVersion:'36'" || {
             echo "::error::APK must target Android API 36."
             exit 1
           }
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump resources "$APK" | grep -q 'network_security_config'
-          if unzip -Z1 "$APK" | grep -Eiq '[.](glb|gltf|bin|filamat|ktx|ktx2|hdr|wav|mp3|ogg)          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -q 'FilamentPreviewActivity'
+          if unzip -Z1 "$APK" | grep -Eiq '[.](glb|gltf|bin|filamat|ktx|ktx2|hdr|wav|mp3|ogg)$'; then
+            echo "::error::Game model/material/IBL/HDR/audio resources must not be packaged in the bootstrap APK."
+            unzip -Z1 "$APK" | grep -Ei '[.](glb|gltf|bin|filamat|ktx|ktx2|hdr|wav|mp3|ogg)$' | head -100
+            exit 1
+          fi
+          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -Eq "debuggable=(true|0xffffffff)"; then
+            echo "::error::APK must not be debuggable."
+            exit 1
+          fi
           for lib in filament-jni filament-utils-jni gltfio-jni; do
             unzip -Z1 "$APK" | grep -Eq "^lib/arm64-v8a/lib${lib}[.]so$" || {
               echo "::error::Missing required ARM64 native runtime: ${lib}"
