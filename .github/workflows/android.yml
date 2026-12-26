@@ -364,75 +364,36 @@ jobs:
       - name: Build ARM64 debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Verify APK and packaged approved models
+      - name: Verify minimal bootstrap APK and R8 obfuscation
         shell: bash
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          if unzip -Z1 "$APK" | grep -Fxq "assets/licenses/Model-Credits-Batch-2.txt"; then
-            echo "::error::Internal model provenance records must remain in the repository, not the client APK."
-            exit 1
-          fi
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -q 'FilamentPreviewActivity'
           for lib in filament-jni filament-utils-jni gltfio-jni; do
-            unzip -l "$APK" | grep -E "lib/arm64-v8a/lib${lib}[.]so"
+            unzip -Z1 "$APK" | grep -Eq "^lib/arm64-v8a/lib${lib}[.]so$" || {
+              echo "::error::Missing required ARM64 native runtime: ${lib}"
+              exit 1
+            }
           done
-          echo "Filament preview activity and ARM64 native libraries verified."
-          unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
-          unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
-          unzip -l "$APK" | grep -F "assets/licenses/Jolt-MIT.txt"
-          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box stone_pickaxe stone_axe lowpoly_bonfire cliff_shrub_for_terrain dry_grass box bazooka_rocket_launcher_low_poly cc0_free_low_poly_military_crate openable_crate__loot_box___chest; do
-            if unzip -Z1 "$APK" | grep -Fxq "assets/models/${model}.glb"; then
-              echo "::error::Runtime model must be externalized, not packaged: ${model}.glb"
+          if unzip -Z1 "$APK" | grep -Eq '^assets/'; then
+            echo "::error::Bootstrap APK must not contain game content assets."
+            unzip -Z1 "$APK" | grep '^assets/' | head -100
+            exit 1
+          fi
+          for forbidden in 'assets/models/' 'assets/environment/' 'assets/filament/' 'assets/hdri/' 'assets/textures/' 'assets/audio/' 'assets/vfx/' 'assets/licenses/'; do
+            if unzip -Z1 "$APK" | grep -Fq "$forbidden"; then
+              echo "::error::External game content unexpectedly packaged: $forbidden"
               exit 1
             fi
           done
-          if unzip -Z1 "$APK" | grep -Eq '^assets/models/'; then
-            echo "::error::Runtime models unexpectedly remain packaged in APK."
+          test -s app/build/outputs/mapping/debug/mapping.txt || {
+            echo "::error::R8 mapping file missing; minification/obfuscation did not run."
             exit 1
-          fi
-          if unzip -Z1 "$APK" | grep -Eq '^assets/environment/terrain/'; then
-            echo "::error::Runtime terrain maps unexpectedly remain packaged in APK."
-            exit 1
-          fi
-          echo "Runtime models and terrain PBR maps are externalized for the same-device resource server."
-          unexpected_tree_assets=()
-          while IFS= read -r asset; do
-            asset_name="${asset##*/}"
-            case "$asset_name" in
-              *tree*.glb|*forest*.glb|*tree*.gltf|*palm*.glb) unexpected_tree_assets+=("$asset") ;;
-            esac
-          done < <(unzip -Z1 "$APK")
-          if (( ${#unexpected_tree_assets[@]} > 0 )); then
-            echo "::error::Tree models must not be packaged in the APK:"
-            printf '%s\\n' "${unexpected_tree_assets[@]}"
-            exit 1
-          fi
-          echo "No externalized tree model remains in the APK."
-
-          unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
-          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
-          unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
-          echo "HDRI source and Filament IBL/skybox packaging verification passed."
-          if unzip -Z1 "$APK" | grep -Eq '^assets/environment/terrain/'; then
-            echo "::error::External terrain maps must not be packaged in the APK."
-            exit 1
-          fi
-          echo "Terrain PBR maps are externalized; legacy grass textures remain absent."
-          if unzip -Z1 "$APK" | grep -Eq '^assets/environment/grass/coast_sand_rocks_02_'; then
-            echo "::error::Removed legacy grass textures must not be packaged."
-            exit 1
-          fi
-          echo "Rocky and snow terrain source textures are validated in the repository and served externally; legacy grass textures are absent."
-          unzip -l "$APK" | grep -F "assets/licenses/Kenney-Particle-Pack-CC0.txt"
-          for vfx in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
-            unzip -l "$APK" | grep -F "assets/vfx/kenney/$vfx.png"
-          done
-          echo "Imported Kenney VFX textures and CC0 license packaging verified."
-          echo "APK packaging verification passed for all approved models."
-
+          }
+          echo "Verified: no packaged assets; Filament ARM64 runtime retained; R8 mapping generated."
       - name: Verify APK signature and prepare direct downloads
         shell: bash
         run: |
