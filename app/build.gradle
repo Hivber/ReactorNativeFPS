@@ -5,6 +5,8 @@ plugins {
 
 filament {
  materialInputDir = project.layout.projectDirectory.dir('src/main/materials')
+ // Generated runtime materials/IBL stay available to the external asset preparation
+ // pipeline, but are deliberately excluded from every APK variant below.
  materialOutputDir = project.layout.projectDirectory.dir('src/main/assets/filament/materials')
  matc { artifact = 'com.google.android.filament:matc:1.75.0' }
  iblInputFile = project.layout.projectDirectory.file('src/main/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr')
@@ -12,7 +14,6 @@ filament {
  cmgenArgs = '-q -x ' + project.layout.projectDirectory.dir('src/main/assets/filament/ibl').asFile.absolutePath + ' --format=ktx --size=256 --extract-blur=0.08'
  cmgen { artifact = 'com.google.android.filament:cmgen:1.75.0' }
 }
-
 
 android {
  namespace 'com.terracore.reactor'
@@ -29,17 +30,26 @@ android {
  }
  externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+
+ // The APK is a bootstrap executable only. Runtime models, terrain, HDRI,
+ // Filament materials/IBL, textures, audio and VFX are served from Termux.
  sourceSets {
   main {
-   // APK allowlist: runtime models and terrain maps are served by the same-device
-   // loopback asset server. Only code-required, small packaged resources stay here.
-   assets.setSrcDirs(['src/main/assets'])
-   assets.include 'audio/**'
-   assets.include 'filament/**'
-   assets.include 'hdri/**'
-   assets.include 'licenses/**'
-   assets.include 'textures/**'
-   assets.include 'vfx/**'
+   assets.setSrcDirs([])
+  }
+ }
+
+ buildTypes {
+  debug {
+   minifyEnabled true
+   shrinkResources true
+   debuggable true
+   proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+  }
+  release {
+   minifyEnabled true
+   shrinkResources true
+   proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
   }
  }
 }
