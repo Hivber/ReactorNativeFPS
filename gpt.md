@@ -1463,7 +1463,7 @@ CI：
 6. 每个资源使用固定同名 `.part` 文件，尚未看到按资源路径加锁/合并并发请求的机制；同一资源并发加载可能产生临时文件竞争。缓存命中会重新计算 SHA-256，成本也需在 Android 上评估。
 7. server 使用 `SimpleHTTPRequestHandler` 提供文件，manifest 对 symlink 做了 root containment 检查，但普通文件 GET 的 symlink 访问边界仍需单独审计。后续应确保 HTTP 请求只能读取资源根目录内且属于允许目录的文件。
 8. `LocalAssetSource.read()` 将整个资源读入 byte[]；64MiB 单文件上限仍可能带来较高瞬时内存峰值。应检查 Filament 异步加载流程、资源释放和并发加载队列。
-9. APK Gradle 排除规则虽然写有 `assets.exclude 'models/**'` 和 `assets.exclude 'environment/terrain/**'`，但 CI 实际构建的 APK 仍包含 `assets/models/m1911.glb`。必须查明该文件来自哪个 asset source / Gradle task，再修正打包排除，不能仅凭 Gradle 配置文本认定外置成功。
+9. APK Gradle 排除规则虽然写有 `assets.exclude 'models/**'` 和 `assets.exclude 'environment/terrain/**'`，但 CI 实际构建的 APK 仍包含 `assets/models/m1911.glb`。必须查明该文件来自哪个 asset source / Gradle task，再修正打包排除，不能仅凭 Gradle 配置文本认定外置成功。 仓库中还确认存在源文件 `app/src/main/assets/models/m1911.glb`（blob SHA `6d8a72a2a9a70984b28eee5ba86c6395c2da5eea`）；它是当前最直接的来源候选，但在追踪 Gradle asset merge 输入前，不应断言它就是 APK 内文件的唯一来源。
 10. 用户 Termux 资源根目录盘点表明大多数下载资源仍位于 `ReactorNativeFPS-Assets/Download/` 暂存结构；资源准备脚本没有将其映射到运行时路径。下一步必须逐项核对来源、SHA-256、glTF 外部依赖闭包和运行时目标路径；禁止重复下载、覆盖或删除 Download 原件。
 
 ### 16.4 最新可确认 CI 结果
