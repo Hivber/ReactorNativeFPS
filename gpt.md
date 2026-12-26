@@ -1828,3 +1828,18 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
   - 6f8768a076d5e6d66e7ba4290999af79eff79fe6：重新切分 workflow，run: | 块现在按独立行写入；当前需以该提交对应 Actions run #1522（ID 51977198040）的最终结果为准。
 - Run #1520（ID 51977071615）因 workflow 仍有语法问题而失败且没有 jobs；不可作为构建结果。#1522 已触发并处于 queued 状态，尚无成功构建或可交付 APK 证据。
 - 目前不能把旧 android-latest APK 作为当前代码包交付。交付条件：#1522/后续最新 HEAD CI 全部通过，真实 ARM64 APK 构建、解包确认 APK 无 assets/ 游戏资源、R8 mapping 有实际混淆、apksigner 验签、loopback manifest/SHA-256 smoke test、Filament 资源包和 raw APK Release 资产均验证通过。Termux 手机端真实启动与下载仍需用户设备实测。
+
+
+### 20.15 Run #1522 完整成功与最新 APK 发布（2026-12-27）
+
+- Run #1522（ID `51977198040`）对应 workflow 修复提交 `6f8768a076d5e6d66e7ba4290999af79eff79fe6`，最终 `status=completed`、`conclusion=success`；唯一 build job 的全部步骤成功。
+- 通过项包括：资产/模型白名单审计（樱花树、箭袋树、椰子树）、glTF 外部依赖、KTX2 pipeline、游戏逻辑与树木扫描测试、JVM tests、ARM64 Debug APK 构建、Download 映射安全、Filament 外置资源包、loopback HTTP + SHA-256 端到端 smoke test、最小 APK / R8 实际混淆验证、apksigner 验签，以及 GitHub Release 原始 APK 发布。
+- 最新分支 HEAD 已前进到文档提交 `3a64ded44c7a0ba778f1634a6bb08499bf0aa518`（只更新 gpt.md，父提交为 workflow/CI 代码提交 `6f8768a...`）；本次 CI 的构建源码基准仍是 `6f8768a...`。
+- Release tag：`android-latest`，目标 commit `6f8768a...`。已发布原始 APK：`ReactorNativeFPS-Android-ARM64-Debug.apk`，大小 11,947,661 bytes，GitHub asset SHA-256：`772170693581febcd3803a586263b0e6f74c3cea50bb8734395e4475000e3334`。
+- APK 直链：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk
+- APK SHA256 文件：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+- 独立 Filament 资源包：`ReactorNativeFPS-Filament-Assets.tar.gz`，大小 1,570,848 bytes；SHA-256：`7702839b25e1be73218ff0347af515d9d11dc579cf75f05e05a7fd5da0efd80a`。
+- 资源包直链：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Filament-Assets.tar.gz
+- 资源包 SHA256 文件：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Filament-Assets.tar.gz.sha256
+- Release 仍标记为 Debug / prerelease，不是用户专属正式 Release 签名版本。CI 验证成功不等于用户 Android 设备安装、资源下载或进入游戏实测成功；设备端仍需安装 APK、准备 Termux 外置资源目录、启动 127.0.0.1:8080 服务并实测启动/加载流程。
+- 已知启动后进入“正在预热着色器”时的历史 Filament `ResourceLoader::asyncCancelLoad()` SIGSEGV 尚未由本次 CI 或静态检查证明修复；设备端需重点复测并收集日志。
