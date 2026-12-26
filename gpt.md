@@ -1102,3 +1102,11 @@ CI：
 ### 审计限制与后续
 - 本次是基于指定分支关键构建文件和源文件的静态审计，不等同于全仓库符号级扫描、依赖许可证完整审计、APK SBOM 或真机运行验证。
 - 后续应为 Recast/Detour 明确实现实际 NavMesh 构建与寻路调用，或从运行时链接中移除未使用依赖；并核对 cgltf/stb_image 等 vendored 库的版本、许可证和来源记录。
+
+
+### 26.1 运行时调用链复核补充（2026-12-26）
+- 进一步检查 `reactor_native.cpp` 的世界初始化和动物 AI：`nativeSetWorldSeed()` 调用 `generateWorldProps()`、`spawnAnimals()`、`rebuildJoltWorld()`；动物的漫游、逃跑、追击、领地返回和避让目前由直接方向向量/转向逻辑实现，没有调用 Recast/Detour。
+- `RecastNavigation` 当前只是 CMake FetchContent + link target；没有运行时 NavMesh 构建、`dtNavMeshQuery` 路径查询或 AI 路径跟随证据。
+- `FastNoiseLite` 被独立的 `WorldTerrainGenerator` 类使用，但在本次检查的游戏初始化/主 Native 调用链中没有找到该类的实例化或调用。当前游戏可见地形由 `landscape.cpp` 内部的 `terrain()` 及其自有噪声函数生成。因此 FastNoiseLite 属于“已编译的独立地形生成模块，尚未证实接入当前游戏地形”，不能表述为当前游戏地形正在使用 FastNoiseLite。
+- 当前地形高度采样、碰撞高度场由 `landscape.cpp` 提供，Jolt 使用该高度场；动物 AI 也通过 `landscapeHeight()` 取地表高度。未来接入 Recast 时必须基于同一份实际地形网格/高度场构建，避免渲染、物理和寻路地面不一致。
+- 本次补充仅为静态调用链审计，没有修改运行时代码，也没有执行新的 Android CI 或真机测试。
