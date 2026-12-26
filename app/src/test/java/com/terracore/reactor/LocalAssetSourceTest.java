@@ -15,6 +15,10 @@ public final class LocalAssetSourceTest {
   assertTrue(LocalAssetSource.isExternalAssetPath("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png"));
   assertTrue(LocalAssetSource.isPackagedRuntimeAssetPath("filament/ibl/ibl_ibl.ktx"));
   assertTrue(LocalAssetSource.isPackagedRuntimeAssetPath("filament/materials/stone_building.filamat"));
+  assertTrue(LocalAssetSource.isPackagedRuntimeAssetPath("models/ak47.glb"));
+  assertTrue(LocalAssetSource.isPackagedRuntimeAssetPath("models/stone_axe.glb"));
+  assertTrue(LocalAssetSource.isPackagedRuntimeAssetPath("models/stone_pickaxe.glb"));
+  assertFalse(LocalAssetSource.isExternalAssetPath("models/ak47.glb"));
   assertFalse(LocalAssetSource.isExternalAssetPath("filament/ibl/ibl_ibl.ktx"));
   assertFalse(LocalAssetSource.isExternalAssetPath("hdri/source.hdr"));
   assertTrue(LocalAssetSource.isExternalAssetPath("audio/gunshot.wav"));
