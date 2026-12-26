@@ -1897,3 +1897,29 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 修正提交：`54662ecb78898adc0adbf8d2e94c6307964c78ba`。
 - 新的 CI #1533（run ID `51978906359`）对应此 commit，检查时状态 queued。之前 #1532（`51978818965`）因重复构建步骤已 cancelled。
 - 当前分支 HEAD：`54662ecb78898adc0adbf8d2e94c6307964c78ba`；后续只以 #1533 或更新 HEAD 的最终完整 CI 结果为准。
+
+
+#### 20.16.2 本体 APK 加入玩家开局装备模型（2026-12-27）
+
+进一步审查 `FilamentGameView.loadGameScene()` 发现，开局工具与 AK-47 会在场景初始化时无条件读取，因此用户所说“本体 APK 包含游戏运行必备物品”不仅指引擎库和 Filament 材质，还应包含这些实际装备模型。新规则进一步扩展为 **8 个内置 assets 文件**：
+
+- Filament 必需运行资源 5 个（见 20.16）。
+- `models/ak47.glb`：由 `assets/model-pack/ak-47.glb` 复制生成。
+- `models/stone_axe.glb`：由 `assets/model-pack/fiexed_-_stone_axe_free.glb` 复制生成。
+- `models/stone_pickaxe.glb`：由 `assets/model-pack/pickaxe_-_stone_ageprimal.glb` 复制生成。
+
+实现方式：Gradle `prepareBootstrapAssets` Copy task 在 `preBuild` 前把三个 starter 模型放入 `build/generated/externalRuntimeAssets/models/`；同一个 generated assets root 与 Filament 输出一起进入 APK。LocalAssetSource 对这三个精确路径优先从 APK 读取；其他世界模型、树木、动物、地形/建筑贴图、音频和 VFX 仍走 Termux 外置资源服务器。资源准备脚本和 smoke test 已将这三个 starter 模型从外部必需清单移除。
+
+相关提交：
+- `d232e8d80fd49cce0c0903959d6690ffab3235fa` — Gradle 初步接入 starter 模型 Copy task。
+- `c9e76a404ed6cf9665b3c5a2c39edbe5fae03401` — LocalAssetSource 将 starter 装备识别为 APK 内置资源。
+- `23195bdf01ab387af093c3590f0aa13817cdf5df` — 单元测试覆盖 AK-47、石斧、石镐内置路径。
+- `c9325a4f181e164b48f9d2d32b738559143ae5c2` — 外部资源准备脚本不再复制 starter 模型。
+- `d5ae2f0432b4e6fa48eae1f4d4845eff1786a092` — Termux smoke test 不再要求 starter 模型出现在外部 manifest。
+- `240686d746d3552c9ad178de39b165bd7120f6d2` — CI APK allowlist 加入三种 starter 模型。
+- `575556048679d53e00eb2189d3fa2235d6777559` — 将 Copy task 移到 android DSL 外并修正 Gradle 注释。
+- `9ad21c5fb8c39fe9cd0034b11bcdc24c9347ac18` — CI 显式校验三个 starter GLB 源文件存在且 GLB header 正确。
+
+当前目标分支 HEAD：`9ad21c5fb8c39fe9cd0034b11bcdc24c9347ac18`。对应 CI #1541，run ID `51979366385`，检查时 queued：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51979366385 。此前 #1533–#1540 都因后续提交更新而取消，不作为 CI 结果。必须等待 #1541 的最终构建、APK 精确 8 文件 allowlist、外部资源端到端下载、R8、签名和 Release 全部成功。
+
+旧 #1522 APK 仍不符合此新目标。新的最终 APK 体积会比纯启动壳增加 starter 模型与 Filament 运行资源大小；不能预先假定具体文件大小，必须以 CI 实际产物为准。
