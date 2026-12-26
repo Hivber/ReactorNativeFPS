@@ -143,17 +143,19 @@ def resolve_uri(source_gltf: Path, uri: str, roots: tuple[Path, ...], indexes: d
     decoded = unquote(parsed.path)
     if parsed.scheme or parsed.netloc or not decoded or decoded.startswith("/") or "\\" in decoded:
         raise RuntimeError(f"Unsafe external glTF URI {uri!r} in {source_gltf}")
+    source_root = next((root for root in roots if source_gltf.is_relative_to(root)), None)
+    if source_root is None:
+        raise RuntimeError(f"glTF source is outside approved roots: {source_gltf}")
     candidate = (source_gltf.parent / decoded).resolve()
-    for root in roots:
-        if inside(candidate, root):
-            return candidate
+    if inside(candidate, source_root):
+        return candidate
     basename = Path(decoded).name
-    matches: list[Path] = []
-    for root in roots:
-        matches.extend(indexes.get(root, {}).get(basename, []))
-    unique = sorted(set(p for p in matches if inside(p, next(root for root in roots if p.is_relative_to(root)))))
+    matches = indexes.get(source_root, {}).get(basename, [])
+    unique = sorted(set(p for p in matches if inside(p, source_root)))
     if len(unique) != 1:
-        raise RuntimeError(f"Cannot resolve glTF dependency {uri!r} from {source_gltf}; matches={unique}")
+        raise RuntimeError(
+            f"Cannot resolve glTF dependency {uri!r} within source root {source_root}; matches={unique}"
+        )
     return unique[0]
 
 def main() -> int:
