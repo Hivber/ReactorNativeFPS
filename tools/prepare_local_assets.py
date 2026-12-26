@@ -232,8 +232,11 @@ def main() -> int:
                 if dependency.suffix.lower() == ".gltf":
                     queue.append((target_dependency, dependency))
 
+    generated_targets = {f"filament/{name}" for name in generated_required}
     missing_required = [name for name in REQUIRED
-                        if destination / name not in plan and not (destination / name).is_file()]
+                        if name not in generated_targets
+                        and destination / name not in plan
+                        and not (destination / name).is_file()]
     conflicts: list[Path] = []
     copied = unchanged = 0
     for target, source in sorted(plan.items(), key=lambda item: str(item[0])):
