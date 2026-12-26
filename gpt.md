@@ -1125,3 +1125,12 @@ CI：
 - 本提交尚待 Android ARM64 CI 编译验证；尚未执行 Android 16 真机动物行为测试。
 - 重点检查 Recast 1.6.0 API/链接、NavMesh 构建是否成功、坡地可达性、路径缓存重规划频率、动物状态切换及回退逻辑。
 - 不改动 FastNoiseLite、地形生成算法、动物存档格式、树木白名单或玩家物理控制。
+
+
+### 27.1 实现提交与验证边界补充（2026-12-26）
+- 首轮 Recast/Detour 代码提交：`0ce4bef82599b10372fdcc760c7bd1b17d1b199a`（新增导航模块、CMake 编译入口、动物状态机路径 steer 接入及本节初始记录）。
+- 修正 Recast 导航模块 `std::unique_ptr` 所需的 `<memory>` include：`4574641e647e9d655c9427e6dafa3e966d1b227a`。
+- 增加世界初始化日志，明确记录 NavMesh 是否成功建立及直接 steering fallback：`558e17dcc76a2ec4e2b5a3e51b75d6dfedfcac47`。
+- 当前分支 HEAD 为上述日志提交。GitHub Actions 按该 SHA 查询 push workflow runs 返回空数组；本次连接提供的 GitHub 工具没有 workflow_dispatch 动作，故不能从本会话启动该 workflow。不得宣称 Android 编译或 CI 已通过。
+- 尚未验证的风险：Recast/Detour Android 1.6.0 编译/链接、Recast 构建实际成功率、坡度与边界路径质量、NavMesh 初始化耗时/峰值内存、动物目标变化时路径更新表现。运行日志将记录初始化 ready/unavailable；需要 CI 或设备日志确认。
+- 当前首版只将地形坡度/边缘纳入 NavMesh；没有将树干、资源节点、建筑等障碍物烘焙为不可行区域，也没有动态障碍物重建。不能称为完整环境避障。
