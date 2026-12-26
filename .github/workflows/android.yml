@@ -404,6 +404,18 @@ jobs:
           mkdir -p "$RUNNER_TEMP/empty-download"
           python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$RUNNER_TEMP/resource-plan" --download "$RUNNER_TEMP/empty-download"
           echo "Legacy AssetManager paths removed; Download-first mapping and glTF dependency closure validated."
+      - name: Verify complete external Filament resource pack and glTF dependency closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/empty-download"
+          python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$RUNNER_TEMP/external-resource-plan" --download "$RUNNER_TEMP/empty-download" --require-generated
+          test -s app/build/generated/externalRuntimeAssets/filament/materials/bullet_hole.filamat
+          test -s app/build/generated/externalRuntimeAssets/filament/materials/stone_building.filamat
+          test -s app/build/generated/externalRuntimeAssets/filament/materials/building_preview.filamat
+          test -s app/build/generated/externalRuntimeAssets/filament/ibl/ibl_ibl.ktx
+          test -s app/build/generated/externalRuntimeAssets/filament/ibl/ibl_skybox.ktx
+          echo "Generated Filament materials/IBL are complete and staged outside APK assets."
       - name: Verify minimal bootstrap APK and R8 obfuscation
         shell: bash
         run: |
