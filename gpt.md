@@ -1789,3 +1789,12 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 
 - 对 `app/src/main/cpp/` 的 30 个 C/C++ 头文件与源文件逐批检索 `AAssetManager`、`AAsset_open`、`AAsset_read`、`AAssetManager_fromJava` 和 `AssetManager`，没有发现 Native AssetManager 资源读取入口。
 - 与前述 13 个 Java 文件的零命中结果合并，当前仓库运行时代码不再保留 Android APK AssetManager 游戏资源加载路径；游戏资源入口集中到 Java `LocalAssetSource` 与 loopback manifest。
+
+
+### 20.11 ARM64 APK 首次成功构建与资源准备回退修正
+
+- Run #1516（ID `51959223774`）在 Android API 36 / AGP 8.10.1 / Gradle 8.11.1 下，JVM tests、PNG 无损优化、`assembleDebug` 均成功；ARM64 Debug APK 已在 CI runner 内真实生成。
+- 后续资源准备验证失败的根因：CI 使用空 Download 测试目录时，`choose_download()` 对预设 Download 路径缺失直接抛出 FileNotFoundError，未回退仓库中审核过的源资源。
+- 已修复：预设 Download 路径缺失时返回 None，按规则回退仓库资源；真实 Download 命中时仍做 SHA-256 固定校验。Download 同名歧义和目标 SHA 冲突仍然失败停止。
+- 最新代码 commit `44f98c236f29f290f0ff50b2e870e1983e6c1c6b` 对应 run #1517（ID `51959815713`），当前排队等待。
+- #1516 的 APK 尚未通过后续 APK 内容黑名单、R8 mapping 实际混淆、apksigner、资源包/服务器端到端测试，也没有发布；不能交付 #1516 的临时构建文件。
