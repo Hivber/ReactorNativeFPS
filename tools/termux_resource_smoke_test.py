@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from pathlib import PurePosixPath
 
-PREFIXES = ("models/", "environment/", "filament/", "hdri/", "textures/", "audio/", "vfx/")
+PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/")
 REQUIRED = (
     "models/m1911.glb", "models/ak47.glb", "models/barrel.glb",
     "models/stone_axe.glb", "models/stone_pickaxe.glb",
@@ -26,10 +26,6 @@ REQUIRED = (
     "environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png",
     "environment/terrain/rocky_terrain_02/rocky_terrain_02_nor_gl_2k.png",
     "environment/terrain/rocky_terrain_02/rocky_terrain_02_arm_2k.png",
-    "filament/materials/bullet_hole.filamat",
-    "filament/materials/stone_building.filamat",
-    "filament/materials/building_preview.filamat",
-    "filament/ibl/ibl_ibl.ktx", "filament/ibl/ibl_skybox.ktx",
     "textures/building/stone/stone_basecolor.png",
     "textures/building/stone/stone_normal_gl.png",
     "textures/building/stone/stone_roughness.png",
