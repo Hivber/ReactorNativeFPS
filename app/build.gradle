@@ -39,6 +39,18 @@ android {
   }
  }
 
+ // Keep the player's starting equipment available even before external content
+ // is staged: AK-47, stone axe and stone pickaxe are core gameplay assets.
+ tasks.register('prepareBootstrapAssets', Copy) {
+  from('assets/model-pack/ak-47.glb') { rename { 'ak47.glb' } }
+  from('assets/model-pack/fiexed_-_stone_axe_free.glb') { rename { 'stone_axe.glb' } }
+  from('assets/model-pack/pickaxe_-_stone_ageprimal.glb') { rename { 'stone_pickaxe.glb' } }
+  into("$buildDir/generated/externalRuntimeAssets/models")
+ }
+ tasks.named('preBuild').configure {
+  dependsOn tasks.named('prepareBootstrapAssets')
+ }
+
  buildTypes {
   debug {
    minifyEnabled true
