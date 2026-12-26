@@ -344,6 +344,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Run JVM unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Losslessly optimize packaged PNG textures
         shell: bash
         run: |
