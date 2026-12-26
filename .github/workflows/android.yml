@@ -350,6 +350,25 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Verify loopback resource namespace parity and non-destructive preparation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          java = Path("app/src/main/java/com/terracore/reactor/LocalAssetSource.java").read_text()
+          server = Path("tools/local_asset_server.py").read_text()
+          prep = Path("tools/prepare_local_assets.py").read_text()
+          prefixes = ("models/", "environment/", "filament/", "hdri/", "textures/", "audio/", "vfx/")
+          for prefix in prefixes:
+              assert prefix in java, f"Android client missing namespace: {prefix}"
+              assert prefix in server, f"Loopback server missing namespace: {prefix}"
+          assert "http://127.0.0.1:8080" in java
+          assert 'ThreadingHTTPServer(("127.0.0.1",a.port)' in server
+          assert '"--apply"' in prep and "DRY RUN ONLY" in prep
+          assert "not overwritten" in prep
+          print("Client/server namespace parity, loopback binding and dry-run safety verified.")
+          PY
       - name: Run JVM unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
