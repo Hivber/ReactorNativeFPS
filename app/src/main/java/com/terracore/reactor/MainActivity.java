@@ -63,29 +63,57 @@ public final class MainActivity extends Activity {
   if(gameState!=GameState.LOBBY||root==null||isFinishing())return;
   gameState=GameState.LOADING;
   final StartMenuView menu=startMenu;
-  audioBridge=new GameRenderer(this);
-  game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
-  cheatOverlay=new CheatOverlayView(this);cheatOverlay.setVisibility(View.GONE);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
-  hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
-  performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
-  settingsView=new GameSettingsView(this,game);root.addView(settingsView,new FrameLayout.LayoutParams(-1,-1));
   loading=new LoadingView(()->{
    if(gameState==GameState.LOADING){
     gameState=GameState.GAMEPLAY;
     Log.i("ReactorLifecycle","Internal state transition: LOADING -> GAMEPLAY");
    }
   });
-  loading.setAlpha(0f);
   root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
+  loading.setProgress(1,"正在连接本机资源服务器");
   loading.armStartupWatchdog();
+  loading.animate().alpha(1f).setDuration(120L).start();
+  Log.i("ReactorLifecycle","Internal state transition: LOBBY -> LOADING (resource preflight)");
+  Thread preflight=new Thread(()->{
+   try{
+    int entries=LocalAssetSource.checkServer();
+    runOnUiThread(()->{
+     if(isFinishing()||gameState!=GameState.LOADING)return;
+     loading.setProgress(3,"资源清单校验完成  /  "+entries+" 项，正在初始化游戏");
+     launchGameplay(menu);
+    });
+   }catch(Exception error){
+    Log.e("ReactorLifecycle","Local resource server preflight failed",error);
+    runOnUiThread(()->{
+     if(gameState!=GameState.LOADING)return;
+     loading.setProgress(100,"渲染初始化失败：无法连接本机资源服务器，请启动 Termux 服务");
+     gameState=GameState.LOBBY;
+     loading.postDelayed(()->{
+      if(loading!=null){root.removeView(loading);loading=null;}
+      if(menu!=null){menu.setVisibility(View.VISIBLE);menu.setAlpha(1f);}
+     },4500L);
+    });
+   }
+  },"Reactor-Resource-Preflight");
+  preflight.setDaemon(true);
+  preflight.start();
+ }
+ private void launchGameplay(StartMenuView menu){
+  if(gameState!=GameState.LOADING||isFinishing())return;
+  audioBridge=new GameRenderer(this);
+  game=new FilamentGameView(this);root.addView(game,new FrameLayout.LayoutParams(-1,-1));
+  cheatOverlay=new CheatOverlayView(this);cheatOverlay.setVisibility(View.GONE);root.addView(cheatOverlay,new FrameLayout.LayoutParams(-1,-1));
+  hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
+  performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
+  settingsView=new GameSettingsView(this,game);root.addView(settingsView,new FrameLayout.LayoutParams(-1,-1));
   if(menu!=null)menu.animate().alpha(0f).setDuration(180L).withEndAction(()->{
    root.removeView(menu);
    if(startMenu==menu)startMenu=null;
   }).start();
-  loading.animate().alpha(1f).setDuration(180L).start();
+  loading.bringToFront();
   if(cheatOverlay!=null)cheatOverlay.onResume();
   if(game!=null)game.onResume();
-  Log.i("ReactorLifecycle","Internal state transition: LOBBY -> LOADING");
+  Log.i("ReactorLifecycle","Resource manifest accepted; Filament runtime initialization started");
  }
  @Override protected void onPause(){if(loading!=null)loading.pauseStartupWatchdog();PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null){game.onPause();game.savePersistentState(true);}else if(audioBridge!=null)audioBridge.savePersistentState(true);}
  @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(loading!=null)loading.armStartupWatchdog();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
