@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepare the exact runtime asset paths consumed by FilamentGameView."""
 from __future__ import annotations
-import argparse, shutil
+import argparse, hashlib, shutil
 from pathlib import Path
 
 MODEL_PACK = {
@@ -33,27 +33,56 @@ REQUIRED = [
  "environment/terrain/rocky_terrain_02/rocky_terrain_02_nor_gl_2k.png",
  "environment/terrain/rocky_terrain_02/rocky_terrain_02_arm_2k.png"
 ]
-def copy_one(src:Path,dst:Path):
+def digest(path:Path)->str:
+ h=hashlib.sha256()
+ with path.open("rb") as stream:
+  for block in iter(lambda:stream.read(1024*1024),b""): h.update(block)
+ return h.hexdigest()
+
+def copy_one(src:Path,dst:Path,apply:bool):
  if not src.is_file(): raise FileNotFoundError(f"Required source file missing: {src}")
- dst.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(src,dst)
+ if dst.exists():
+  if not dst.is_file(): raise RuntimeError(f"Destination is not a regular file: {dst}")
+  if digest(src)==digest(dst):
+   print(f"UNCHANGED {dst}")
+   return
+  raise RuntimeError(f"CONFLICT (different SHA-256; not overwritten): {dst}")
+ print(f"COPY {src} -> {dst}")
+ if apply:
+  dst.parent.mkdir(parents=True,exist_ok=True)
+  shutil.copy2(src,dst)
 def main():
  p=argparse.ArgumentParser()
  p.add_argument("--repo",type=Path,default=Path(__file__).resolve().parents[1])
- p.add_argument("--destination",type=Path,default=Path.home()/"ReactorNativeFPS-Assets")
- a=p.parse_args(); repo=a.repo.resolve(); dest=a.destination.expanduser().resolve(); dest.mkdir(parents=True,exist_ok=True)
+ p.add_argument("--destination",type=Path,default=Path.home()/"ReactorNativeFPS-Assets")\n p.add_argument("--apply",action="store_true",help="write files; without this flag only print the plan")
+ a=p.parse_args(); repo=a.repo.resolve(); dest=a.destination.expanduser().resolve()
  assets=repo/"app/src/main/assets"
  if not assets.is_dir(): raise FileNotFoundError(f"APK assets directory missing: {assets}")
- # Overlay only; preserve user-created files such as test.txt.
- shutil.copytree(assets,dest,dirs_exist_ok=True)
- for src,dst in MODEL_PACK.items(): copy_one(repo/"assets/model-pack"/src,dest/"models"/dst)
- for src,dst in EXTRA.items(): copy_one(repo/src,dest/"models"/dst)
- missing=[x for x in REQUIRED if not (dest/x).is_file()]
+ # Build a non-destructive plan. Existing user files are never overwritten.
+ plan=[]
+ for source in sorted(assets.rglob("*")):
+  if source.is_file() and source.name!="manifest.json":
+   plan.append((source,dest/source.relative_to(assets)))
+ for src,dst in MODEL_PACK.items(): plan.append((repo/"assets/model-pack"/src,dest/"models"/dst))
+ for src,dst in EXTRA.items(): plan.append((repo/src,dest/"models"/dst))
+ for source,target in plan: copy_one(source,target,a.apply)
+ missing=[x for x in REQUIRED if not (dest/x).is_file() and not any(target==dest/x and source.is_file() for source,target in plan)]
  if missing:
   print("Missing required runtime assets:")
   for x in missing: print(" - "+x)
   return 2
- total=sum((dest/x).stat().st_size for x in REQUIRED)
- print(f"Prepared {len(REQUIRED)} required resources ({total:,} bytes) at {dest}")
+ total=0
+ for name in REQUIRED:
+  target=dest/name
+  if target.is_file(): total+=target.stat().st_size
+  else:
+   planned=next((source for source,destination in plan if destination==target),None)
+   if planned is not None: total+=planned.stat().st_size
+ print(f"Planned {len(plan)} file operations; required set is {len(REQUIRED)} files ({total:,} bytes).")
+ if not a.apply:
+  print("DRY RUN ONLY: no files were written. Re-run with --apply to copy; conflicts stop without overwriting.")
+ else:
+  print(f"Resources copied to {dest}; existing files were preserved.")
  print("The server generates manifest.json dynamically.")
  return 0
 if __name__=="__main__": raise SystemExit(main())
