@@ -1783,3 +1783,9 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 当前状态：PNG 无损优化步骤进行中；ARM64 APK build 尚未开始。
 - APK 解包、R8 mapping 实际混淆、apksigner 验签、Filament 资源包打包、CI 本地 HTTP 端到端 smoke test、Release 上传均未执行/未通过。尚无可下载 APK。
 - 真机 Termux 资源映射和安装后启动测试仍需用户设备执行；本会话不能远程访问用户手机的本地文件系统或安装界面。
+
+
+### 20.10 Native 资源读取入口审计补充
+
+- 对 `app/src/main/cpp/` 的 30 个 C/C++ 头文件与源文件逐批检索 `AAssetManager`、`AAsset_open`、`AAsset_read`、`AAssetManager_fromJava` 和 `AssetManager`，没有发现 Native AssetManager 资源读取入口。
+- 与前述 13 个 Java 文件的零命中结果合并，当前仓库运行时代码不再保留 Android APK AssetManager 游戏资源加载路径；游戏资源入口集中到 Java `LocalAssetSource` 与 loopback manifest。
