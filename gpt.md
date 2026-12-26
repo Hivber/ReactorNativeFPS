@@ -1327,3 +1327,13 @@ CI：
 - 本次修复仅消除首帧完成信号被吞掉的问题；尚未证明设备实际完成首帧 GPU 呈现，也未证明无其他渲染线程/资源加载问题。必须等待此提交对应 Android ARM64 CI 成功并发布新 APK，再由用户真机复测。
 - 后续检查：确认启动日志同时出现 first_game_frame_rendered 与 First Filament frame presented，加载界面消失并进入 GAMEPLAY；若仍卡住，收集 ReactorFilament、ReactorStartupMemory 和 tombstone/logcat，进一步定位是否 beginFrame 被拒绝、渲染回调未调度或帧提交异常。
 - 更正历史记录：第 30.7 节曾建议直接 delete JPH::CharacterVirtual，但随后已确认该成员实际由 JPH::Ref<CharacterVirtual> 持有。直接 delete 是错误做法；正确修复是通过 gPhysics.character = nullptr 释放 intrusive reference。以提交 4e02d7556fcfbe1a50be1c65793f6a66a3f01989 的源码为准，勿恢复裸指针 delete。
+
+## 全面源码复审（2026-12-26，CI #1422 后）
+- 审计分支 HEAD：`2104856e39931a5ec4e2bd2adee8ddf408787745`；首帧代码修复提交 `70a64772e722ebf88b8648c693ac0a53b022b5ab`。
+- CI #1422（run ID `51924368177`）已 completed/success；ARM64 Debug APK、资产/模型检查、签名校验和 raw Release 上传全部成功。`android-latest` Release 指向 `70a64772`，APK 大小 208,089,547 bytes，Release API SHA-256 `efd3e40fd5fe88887a2a1c6979796a10b742c0428ff299c95da8e04a66028903`。
+- 新增详细审计报告：`docs/SOURCE_AUDIT_2026-12-26.md`，提交 `eae598bfa57b02d040b0c466b13ba935054a9358`。
+- 复核范围：MainActivity/LoadingView、FilamentGameView 初始化/资源队列/首帧/Surface/销毁、reactor_native.cpp 世界生成和存档、physics_world.cpp 锁与 CharacterVirtual 所有权、animal_navigation.cpp Recast/Detour、JNI 声明与导出符号、Gradle/Manifest/CI。
+- 通过项：首帧通知已与 firstFramePublished 同一条件块触发；首帧门控未被绕过；Filament 对象在渲染线程串行管理；ResourceLoader cancel 顺序仍先于资产销毁；Jolt CharacterVirtual 通过 JPH::Ref 释放；审阅范围内 Java native 声明均找到对应 JNI 实现；存档解析有 magic/version/长度/计数/有限值/范围校验。
+- 风险项：P1 首帧等待没有 watchdog，连续 beginFrame 失败可能无限等待；P1 Jolt/导航/存档/首帧状态机缺少独立自动化测试；P2 `docs/ARCHITECTURE.md` 和 `docs/CORE_GAMEPLAY_STATUS.md` 等旧文档状态滞后；P2 Recast NavMesh 目前只含地形，不含树木/建筑/资源障碍物；P2 主场景启动仍在渲染 HandlerThread 同步执行 CPU 几何扫描、世界恢复和地形 GLB 构建，需用 PSS/阶段日志实测后再拆分。
+- 本次未修改游戏运行时代码；未执行真机/Profiler/Instrumentation/ASan。CI 通过只证明构建和已有检查通过，不代表首帧问题已在设备端验证解决。
+- 下一步：用户安装 #1422 APK 验证加载页；若仍等待首帧，提供 ReactorFilament 日志和 startup_memory.csv。后续按优先级增加首帧 watchdog、native 单测并统一旧文档。
