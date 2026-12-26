@@ -1487,3 +1487,42 @@ G. 同一台 Android 手机上启动 Termux loopback server，再安装 APK 真�
 H. 所有验证必须分开报告：代码检查、CI、APK 发布、真机安装/加载测试；不得把 CI 编译成功说成资源系统真机可用。
 
 本次只完成规则记忆与代码/CI 审计并更新交接文档；尚未修改资源加载源码、Gradle、服务器或资源准备脚本，尚未执行 Termux 资源复制，尚未通过 CI 或真机验证。
+
+
+## 17. APK 资源白名单与本机资源服务器规则（2026-12-26）
+
+### 用户明确的资源加载规则
+
+- 测试 APK 与 Termux 资源服务器运行在同一台 Android 手机上。
+- APK 不打包大型运行时模型、glTF 外部 buffer/贴图或地形贴图；游戏按需通过 `http://127.0.0.1:8080/` 从本机 loopback 资源服务器请求。
+- 禁止使用公网 IP、MeFrp 或公网隧道传输这些资源。
+- APK 文件下载/发布规则与游戏运行时资源加载规则是两件事，不得混淆。
+
+### M1911 APK 打包问题审计
+
+- 失败基准：Actions run #1448，run ID `51953539363`，commit `3faa09477c69a8debfe266e5a0ecaecfbe73fac5`。ARM64 APK 编译成功，但步骤“Verify APK and packaged approved models”失败，明确报告 `Runtime model must be externalized, not packaged: m1911.glb`；后续签名和 Release 发布步骤跳过。
+- 已确认 M1911 文件仍在仓库 `app/src/main/assets/models/m1911.glb`，Git blob `6d8a72a2a9a70984b28eee5ba86c6395c2da5eea`，大小 18,585,580 bytes。它应保留为外部资源源文件，不应进入 APK。
+- `LocalAssetSource` 将 `models/**` 作为外部资源路径，并且 `prepare_local_assets.py` 会从 `app/src/main/assets/` 复制资源到本地服务器目录；服务器 manifest 只列出 `models/**` 和 `environment/terrain/**`。因此保留仓库源文件并通过本机服务器提供，不需要删除模型。
+- 原 Gradle 配置将生成的 `build/generated/modelPackAssets` 再加入 APK assets source，并用 `assets.exclude 'models/**'` / `assets.exclude 'environment/terrain/**'` 排除；实际 APK 验证证明该配置没有阻止 M1911 进入最终 APK。
+
+### 本次源码修改
+
+- 修改 `app/build.gradle`：移除仅用于 APK 打包的 `prepareModelPackAssets` Copy task、生成模型目录作为 APK assets source 的配置，以及相关 preBuild 依赖。
+- 改为明确 APK 内置资源白名单：`audio/**`、`filament/**`、`hdri/**`、`licenses/**`、`textures/**`、`vfx/**`。模型目录和地形目录不在 APK assets source 白名单内；Filament 生成的 `filament/**` 仍保留。
+- 本次只修改 Gradle 打包配置；没有删除或改动 M1911、其他模型、地形贴图或 Termux Download 文件。
+
+### 提交与验证状态
+
+- 分支：`stable/reactor-nativefps-baseline`。
+- 最终 Gradle 配置提交：`5ff7e89997e80921492d22716860c6a99476e0eb`（`fix: close Android asset source configuration`）。
+- 已从 GitHub 重新读取 `app/build.gradle`，确认当前分支文件包含上述资源白名单配置。
+- 对应 Actions run #1452，run ID `51955628843`，commit 与上述提交一致；本次记录时状态为 queued/pending，尚无 job 结果。不得宣称 APK 已构建成功、M1911 已从 APK 移除或 Release 已发布，必须等待该 run 的 APK 内容验证。
+- 另一个中间配置提交 `f0bc7fb75f8851760da559ff21cb1f29540a8bbd` 已被后续提交修正；不要把该中间提交当作最终配置。
+
+### 后续必须完成
+
+1. 检查 run #1452 完整结果，特别是 APK 验证步骤；若失败，读取具体日志继续修复。
+2. 只有 APK 验证通过后，才确认模型已外置，并检查 APK 内仍保留 HDRI、Filament IBL/材质、building textures、licenses 和 VFX。
+3. 检查资源准备脚本对本地资源目录的准确映射、GLTF .bin/贴图依赖闭包、资源清单完整性；不覆盖、不删除用户 Download 原件。
+4. 按项目 APK 交付规则，仅在成功 CI 和 Release 原始 APK 资产存在并核对 SHA-256 后提供下载；绝不使用 ZIP Artifact 代替原始 APK。
+5. 真机尚未验证 APK 对 `127.0.0.1:8080` 的资源请求、缓存与加载性能。
