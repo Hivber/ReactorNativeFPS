@@ -37,9 +37,7 @@ REQUIRED = (
     "textures/building/stone/stone_ao.png",
     "vfx/bullet_hole.png", "vfx/kenney/muzzle_01.png",
     "vfx/kenney/spark_04.png", "vfx/kenney/smoke_05.png",
-    "audio/gunshot.wav", "audio/reload.mp3", "audio/dry_fire.mp3",
-    "audio/footsteps.mp3", "audio/mining.mp3", "audio/chopping.mp3",
-    "audio/building_hit.mp3",
+    "audio/gunshot.wav",
 )
 
 def get_bytes(url: str, limit: int | None = None) -> bytes:
