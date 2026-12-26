@@ -13,33 +13,6 @@ filament {
  cmgen { artifact = 'com.google.android.filament:cmgen:1.75.0' }
 }
 
-def modelPackAssetNames = [
- 'stone.glb',
- 'iron_ore_free.glb',
- 'coal_burlap.glb',
- 'wooden_box.glb',
- 'wooden_box存储.glb',
- 'fiexed_-_stone_axe_free.glb',
- 'pickaxe_-_stone_ageprimal.glb',
- 'ak-47.glb',
- 'lowpoly_bonfire.glb',
- 'cliff_shrub_for_terrain.glb',
- 'dry_grass.glb'
-]
-
-tasks.register('prepareModelPackAssets', Copy) {
- from(rootProject.file('assets/model-pack')) {
-  include modelPackAssetNames
-  rename { fileName -> fileName == 'wooden_box存储.glb' ? 'wooden_storage_box.glb' : fileName == 'fiexed_-_stone_axe_free.glb' ? 'stone_axe.glb' : fileName == 'pickaxe_-_stone_ageprimal.glb' ? 'stone_pickaxe.glb' : fileName == 'ak-47.glb' ? 'ak47.glb' : fileName }
- }
- from(rootProject.file('assets/model-candidates')) {
-  include 'box.glb'
- }
- from(rootProject.file('assets/model-candidates/batch-2')) {
-  include 'bazooka_rocket_launcher_low_poly.glb', 'cc0_free_low_poly_military_crate.glb', 'openable_crate__loot_box___chest.glb'
- }
- into(layout.buildDirectory.dir('generated/modelPackAssets/models'))
-}
 
 android {
  namespace 'com.terracore.reactor'
@@ -58,15 +31,17 @@ android {
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  sourceSets {
   main {
-   assets.srcDir(layout.buildDirectory.dir('generated/modelPackAssets'))
-   // Runtime models and terrain maps are downloaded from the same-device Termux server.
-   assets.exclude 'models/**'
-   assets.exclude 'environment/terrain/**'
+   // APK allowlist: runtime models and terrain maps are served by the same-device
+   // loopback asset server. Only code-required, small packaged resources stay here.
+   assets.setSrcDirs(['src/main/assets'])
+   assets.include 'audio/**'
+   assets.include 'filament/**'
+   assets.include 'hdri/**'
+   assets.include 'licenses/**'
+   assets.include 'textures/**'
+   assets.include 'vfx/**'
   }
  }
-}
-
-tasks.named('preBuild').configure { dependsOn(tasks.named('prepareModelPackAssets')) }
 
 dependencies {
  testImplementation 'junit:junit:4.13.2'
