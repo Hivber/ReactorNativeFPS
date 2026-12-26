@@ -387,7 +387,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -En 'getAssets\\(\\)|AssetManager|openRawResource|loadRemoteSfx|https?://' app/src/main/java/com/terracore/reactor/MainActivity.java app/src/main/java/com/terracore/reactor/FilamentGameView.java; then
+          if grep -En 'getAssets\(\)|AssetManager|openRawResource|loadRemoteSfx|https?://' app/src/main/java/com/terracore/reactor/MainActivity.java app/src/main/java/com/terracore/reactor/FilamentGameView.java; then
             echo "::error::Runtime game resources must use the verified loopback asset source only."
             exit 1
           fi
