@@ -113,6 +113,9 @@ jobs:
           set -euo pipefail
           python3 tools/validate_gltf_assets.py app/src/main/assets
 
+      - name: Validate local asset tooling syntax
+        run: python3 -m py_compile tools/local_asset_server.py tools/prepare_local_assets.py
+
       - name: Validate KTX2 texture pipeline with Khronos KTX-Software
         shell: bash
         run: |
@@ -159,6 +162,9 @@ jobs:
           native=app/src/main/cpp/reactor_native.cpp
           grep -Fq 'nativeInitializeFilamentState' "$activity"
           grep -Fq 'activity.initializeNativeGameState();' "$view"
+          grep -Fq 'LocalAssetSource.read(activity, path, MAX_ASSET_BYTES)' "$view"
+          grep -Fq 'http://127.0.0.1:8080' app/src/main/java/com/terracore/reactor/LocalAssetSource.java
+          grep -Fq 'SHA-256' app/src/main/java/com/terracore/reactor/LocalAssetSource.java
           grep -Fq 'nativeStateInitialized=true;' "$native"
           grep -Fq 'activity.restorePersistentWorldState();' "$view"
           grep -Fq 'activity.savePersistentStateIfDue();' "$view"
@@ -377,77 +383,44 @@ jobs:
           unzip -l "$APK" | grep -F "assets/licenses/Filament-APACHE-2.0.txt"
           unzip -l "$APK" | grep -F "assets/licenses/VRM-and-nlohmann-MIT.txt"
           unzip -l "$APK" | grep -F "assets/licenses/Jolt-MIT.txt"
-          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box stone_pickaxe stone_axe lowpoly_bonfire cliff_shrub_for_terrain dry_grass box bazooka_rocket_launcher_low_poly cc0_free_low_poly_military_crate openable_crate__loot_box___chest ; do
-            unzip -l "$APK" | grep -E "assets/models/${model}[.]glb"
-            verify_model="$RUNNER_TEMP/verify_${model}.glb"
-            unzip -p "$APK" "assets/models/${model}.glb" > "$verify_model"
-            head -c 4 "$verify_model" | grep -q 'glTF'
-            rm -f "$verify_model"
+          for model in m1911 barrel ammo_box treasure_chest stone iron_ore_free coal_burlap wooden_box wooden_storage_box stone_pickaxe stone_axe lowpoly_bonfire cliff_shrub_for_terrain dry_grass box bazooka_rocket_launcher_low_poly cc0_free_low_poly_military_crate openable_crate__loot_box___chest; do
+            if unzip -Z1 "$APK" | grep -Fxq "assets/models/${model}.glb"; then
+              echo "::error::Runtime model must be externalized, not packaged: ${model}.glb"
+              exit 1
+            fi
           done
-          for asset in \
-            models/sakura_tree_01_-_low_poly_model.glb \
-            models/vegetation/quiver_tree/quiver_tree_02_1k.gltf \
-            models/vegetation/quiver_tree/quiver_tree_02.bin \
-            models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg \
-            models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg \
-            models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg \
-            models/vegetation/coconut_palm/coconut_palm.glb; do
-            unzip -Z1 "$APK" | grep -Fxq "assets/$asset" || { echo "::error::Missing retained tree asset: $asset"; exit 1; }
-          done
+          if unzip -Z1 "$APK" | grep -Eq '^assets/models/'; then
+            echo "::error::Runtime models unexpectedly remain packaged in APK."
+            exit 1
+          fi
+          if unzip -Z1 "$APK" | grep -Eq '^assets/environment/terrain/'; then
+            echo "::error::Runtime terrain maps unexpectedly remain packaged in APK."
+            exit 1
+          fi
+          echo "Runtime models and terrain PBR maps are externalized for the same-device resource server."
           unexpected_tree_assets=()
           while IFS= read -r asset; do
             asset_name="${asset##*/}"
             case "$asset_name" in
-              *tree*.glb|*forest*.glb|*tree*.gltf|*palm*.glb)
-                case "$asset_name" in
-                  sakura_tree_01_-_low_poly_model.glb|quiver_tree_02_1k.gltf|coconut_palm.glb|peach_tree.glb)
-                    echo "Verified retained tree model: $asset"
-                    ;;
-                  *)
-                    unexpected_tree_assets+=("$asset")
-                    ;;
-                esac
-                ;;
+              *tree*.glb|*forest*.glb|*tree*.gltf|*palm*.glb) unexpected_tree_assets+=("$asset") ;;
             esac
           done < <(unzip -Z1 "$APK")
           if (( ${#unexpected_tree_assets[@]} > 0 )); then
-            echo "::error::Unapproved tree model(s) were packaged:"
+            echo "::error::Tree models must not be packaged in the APK:"
             printf '%s\\n' "${unexpected_tree_assets[@]}"
             exit 1
           fi
-          echo "Packaged tree models are restricted to Sakura, Quiver, Coconut Palm, and the future Peach Tree asset."
-          
+          echo "No externalized tree model remains in the APK."
+
           unzip -l "$APK" | grep -F "assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_ibl.ktx"
           unzip -l "$APK" | grep -F "assets/filament/ibl/ibl_skybox.ktx"
           echo "HDRI source and Filament IBL/skybox packaging verification passed."
-          for map in \
-            rocky_terrain_02_arm_2k.png \
-            rocky_terrain_02_diff_2k.png \
-            rocky_terrain_02_disp_2k.png \
-            rocky_terrain_02_mask_2k.png \
-            rocky_terrain_02_nor_gl_2k.png \
-            rocky_terrain_02_rough_2k.png \
-            rocky_terrain_02_spec_2k.png; do
-            path="assets/environment/terrain/rocky_terrain_02/$map"
-            unzip -l "$APK" | grep -F "$path"
-            signature="$(unzip -p "$APK" "$path" | head -c 8 | od -An -tx1 | tr -d ' \\n')"
-            test "$signature" = "89504e470d0a1a0a"
-          done
-          for map in \
-            snow_02_arm_2k.png \
-            snow_02_bump_2k.png \
-            snow_02_diff_2k.png \
-            snow_02_disp_2k.png \
-            snow_02_nor_gl_2k.png \
-            snow_02_rough_2k.png \
-            snow_02_spec_2k.png \
-            snow_02_translucent_2k.png; do
-            path="assets/environment/terrain/snow_02/$map"
-            unzip -l "$APK" | grep -F "$path"
-            signature="$(unzip -p "$APK" "$path" | head -c 8 | od -An -tx1 | tr -d ' \\n')"
-            test "$signature" = "89504e470d0a1a0a"
-          done
+          if unzip -Z1 "$APK" | grep -Eq '^assets/environment/terrain/'; then
+            echo "::error::External terrain maps must not be packaged in the APK."
+            exit 1
+          fi
+          echo "Terrain PBR maps are externalized; legacy grass textures remain absent."
           if unzip -Z1 "$APK" | grep -Eq '^assets/environment/grass/coast_sand_rocks_02_'; then
             echo "::error::Removed legacy grass textures must not be packaged."
             exit 1

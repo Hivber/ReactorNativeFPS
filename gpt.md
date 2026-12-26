@@ -1408,3 +1408,9 @@ CI：
 ### 验证边界
 - 本次提交后仍需 Android CI 构建验证；未通过 CI 前不得称 APK 已可安装。
 - 真机待测：manifest、首次下载、SHA 校验、二次启动缓存、服务器关闭时明确失败、APK 体积变化。
+
+
+### CI packaging contract adjustment
+- Android workflow now verifies runtime models and `environment/terrain/**` are absent from the APK instead of requiring them to be embedded.
+- Repository source asset/license/glTF checks remain active; Filament IBL/material outputs and other non-externalized resources remain packaged.
+- CI runs Python syntax compilation for both Termux resource tools and checks the active Filament loader is wired to LocalAssetSource.
