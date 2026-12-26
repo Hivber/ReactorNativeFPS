@@ -1277,3 +1277,12 @@ CI：
 - 提交后检查所有队列标签/数组长度一致性、GLB布局公式、几何扫描与 fallback 路径、模型延迟创建分支和生命周期控制流。
 - Android 编译、CI、APK 安装和真机内存曲线仍需真实验证；未经这些验证不得宣称修复已在设备上生效。
 - 诊断日志路径：`/data/user/0/<package>/files/logs/startup_memory.csv`（package目录随安装包而定）。
+
+
+### 30.6 后续源码复核修正与 CI 记录（2026-12-26）
+- 修正箭袋树外部资源路径变量作用域；将首次游戏帧诊断点移到 `renderer.endFrame()` 之后；native heap 采样异常被单独捕获，不影响诊断线程。
+- 由于 native `preparePropModels()` 依赖 GLB 碰撞盒/地面锚点，世界生成仍在所有模型 CPU 几何扫描之后执行。扫描成功的非树模型仅延迟创建 FilamentAsset；非树模型仍按历史 AABB 中心/底部定位，不使用植被地面锚点。
+- 新增 `nativeRebuildWorldPhysics()` / `filamentRebuildWorldPhysics()`：活跃模型完成 Filament 边界注册后，在渲染线程重建 Jolt 静态世界碰撞体，确保使用最终模型边界；不会跨线程销毁或重建 Filament 对象。
+- 相关后续提交：`be706c8`（Quiver路径作用域/首帧采样）、`350968c`（native heap 采样容错）、`d0109fc`（非树模型锚点兼容）、`7235c1e`（Java JNI 包装）、`2bf6314`（C++ JNI）、`d6b7925`（最终边界后重建 Jolt）。
+- Android CI #1407（提交 `900f696`）失败于已知的 Quiver 路径变量作用域编译错误；该错误随后由 `be706c8` 修复。CI #1410（提交 `d0109fc`）在后续源码提交期间被取消，不能作为最终版本验证。
+- 最终完整源码版本需要重新触发 Android CI；在最终 HEAD 的 CI 成功前，不宣称 Android 编译通过。真机内存峰值、加载时长与启动稳定性仍待设备验证。
