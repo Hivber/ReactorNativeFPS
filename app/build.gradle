@@ -31,11 +31,11 @@ android {
  externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 
- // The APK is a bootstrap executable only. Runtime models, terrain, HDRI,
- // Filament materials/IBL, textures, audio and VFX are served from Termux.
+ // Embed only the small Filament runtime bootstrap set (compiled materials + IBL).
+ // Large game-content assets remain outside the APK and are served by Termux.
  sourceSets {
   main {
-   assets.setSrcDirs([])
+   assets.srcDirs = [file("$buildDir/generated/externalRuntimeAssets")]
   }
  }
 
