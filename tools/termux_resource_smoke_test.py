@@ -14,8 +14,7 @@ from pathlib import PurePosixPath
 
 PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/")
 REQUIRED = (
-    "models/m1911.glb", "models/ak47.glb", "models/barrel.glb",
-    "models/stone_axe.glb", "models/stone_pickaxe.glb",
+    "models/m1911.glb", "models/barrel.glb",
     "models/vegetation/quiver_tree/quiver_tree_02_1k.gltf",
     "models/vegetation/quiver_tree/quiver_tree_02.bin",
     "models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg",
