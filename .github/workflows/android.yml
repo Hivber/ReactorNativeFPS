@@ -387,7 +387,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -En 'getAssets\(\)|AssetManager|openRawResource|loadRemoteSfx|https?://' app/src/main/java/com/terracore/reactor/MainActivity.java app/src/main/java/com/terracore/reactor/FilamentGameView.java; then
+          if grep -En 'getAssets\(\)|AssetManager|openRawResource|loadRemoteSfx|https?://' app/src/main/java/com/terracore/reactor/MainActivity.java app/src/main/java/com/terracore/reactor/FilamentGameView.java app/src/main/java/com/terracore/reactor/FilamentPreviewActivity.java; then
             echo "::error::Runtime game resources must use the verified loopback asset source only."
             exit 1
           fi
@@ -445,11 +445,26 @@ jobs:
               exit 1
             fi
           done
-          test -s app/build/outputs/mapping/debug/mapping.txt || {
+          MAPPING=app/build/outputs/mapping/debug/mapping.txt
+          test -s "$MAPPING" || {
             echo "::error::R8 mapping file missing; minification/obfuscation did not run."
             exit 1
           }
-          echo "Verified: no packaged assets; Filament ARM64 runtime retained; R8 mapping generated."
+          python3 - "$MAPPING" <<'PY'
+          import sys
+          mapping = open(sys.argv[1], encoding="utf-8").read().splitlines()
+          renamed = []
+          for line in mapping:
+              if " -> " not in line or not line.endswith(":"):
+                  continue
+              original, mapped = line[:-1].split(" -> ", 1)
+              if original.startswith("com.terracore.reactor.") and original.rsplit(".", 1)[-1] != mapped.rsplit(".", 1)[-1]:
+                  renamed.append((original, mapped))
+          if not renamed:
+              raise SystemExit("R8 mapping exists but no Reactor application class was obfuscated")
+          print(f"Verified {len(renamed)} obfuscated Reactor classes in R8 mapping.")
+          PY
+          echo "Verified: no packaged assets; Filament ARM64 runtime retained; R8 obfuscation applied."
       - name: Verify APK signature and prepare direct downloads
         shell: bash
         run: |
