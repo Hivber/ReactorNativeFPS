@@ -1815,3 +1815,16 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 已修正检查范围：仅对 APK `assets/` 和 `res/raw/` 下的模型/二进制 buffer/材质/IBL/HDR/音频扩展名执行黑名单检查；同时保留“任何 assets/ 目录条目都不允许”的更严格启动壳规则。
 - 修正提交：`5debd0617941f179b7812e9ca0d11c68149b6a00`；等待新的 CI run 进行完整 APK/R8/签名验证。
 - 用户 Download/ 原件从未被脚本删除或修改。用户本地运行前必须先 `git pull --ff-only origin stable/reactor-nativefps-baseline` 并查看 `python tools/prepare_local_assets.py --help`。
+
+
+### 20.14 用户确认树木白名单与 APK CI 修复（2026-12-27）
+
+- 用户更正树木资源要求：只保留樱花树、箭袋树、椰子树；桃树不应存在，不需要下载、补齐或纳入白名单。
+- 用户贴出完整 ~/ReactorNativeFPS-Assets/Download 清单，确认樱花树、箭袋树 GLTF/BIN/三张贴图、椰子树 GLB 均已在 Download 目录；用户确认其他模型齐全。未授权删除或覆盖 Download 原件。
+- 检查 tools/prepare_local_assets.py：已有三种树的显式 Download 路径、固定文件大小/SHA-256 校验及箭袋树 glTF 依赖闭包；脚本默认 dry-run，只有 --apply 才复制。
+- 检查发现 .github/workflows/android.yml 曾有尾部重复拼接、APK 黑名单 shell 行损坏，以及树木白名单仍含 peach_tree.glb。已提交修复：
+  - 3138b73d427dba54f9ccd12bb9117f1a65ae4e35：清理重复尾部、修正 APK 检查并移除 Peach 白名单项。
+  - b1e4bfba19113be5598749bf8181f4abb5e49884：尝试修正 loopback job 块边界，但仍发现 run: | 与首条 shell 命令粘连。
+  - 6f8768a076d5e6d66e7ba4290999af79eff79fe6：重新切分 workflow，run: | 块现在按独立行写入；当前需以该提交对应 Actions run #1522（ID 51977198040）的最终结果为准。
+- Run #1520（ID 51977071615）因 workflow 仍有语法问题而失败且没有 jobs；不可作为构建结果。#1522 已触发并处于 queued 状态，尚无成功构建或可交付 APK 证据。
+- 目前不能把旧 android-latest APK 作为当前代码包交付。交付条件：#1522/后续最新 HEAD CI 全部通过，真实 ARM64 APK 构建、解包确认 APK 无 assets/ 游戏资源、R8 mapping 有实际混淆、apksigner 验签、loopback manifest/SHA-256 smoke test、Filament 资源包和 raw APK Release 资产均验证通过。Termux 手机端真实启动与下载仍需用户设备实测。
