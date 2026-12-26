@@ -1286,3 +1286,10 @@ CI：
 - 相关后续提交：`be706c8`（Quiver路径作用域/首帧采样）、`350968c`（native heap 采样容错）、`d0109fc`（非树模型锚点兼容）、`7235c1e`（Java JNI 包装）、`2bf6314`（C++ JNI）、`d6b7925`（最终边界后重建 Jolt）。
 - Android CI #1407（提交 `900f696`）失败于已知的 Quiver 路径变量作用域编译错误；该错误随后由 `be706c8` 修复。CI #1410（提交 `d0109fc`）在后续源码提交期间被取消，不能作为最终版本验证。
 - 最终完整源码版本需要重新触发 Android CI；在最终 HEAD 的 CI 成功前，不宣称 Android 编译通过。真机内存峰值、加载时长与启动稳定性仍待设备验证。
+
+
+### 30.7 Jolt CharacterVirtual 生命周期补充（2026-12-26）
+- `physics_world.cpp::clearStaticLocked()` 原先只把 `gPhysics.character` 置空，没有释放应用持有的 `CharacterVirtual`。由于 `rebuildJoltWorld()` 会多次重建角色，这会泄漏旧角色对象。
+- 现改为在 Jolt PhysicsSystem 仍存活且持有独占物理锁时，先 delete 旧 `CharacterVirtual` 并清空指针，再清除静态刚体；后续 `physicsWorldCreateCharacter()` 创建新角色。Jolt 5.7.0 文档确认 CharacterVirtual 是应用管理对象，不由 PhysicsSystem 自动跟踪。
+- 修复提交：`352bc85`（Release virtual character before rebuilding Jolt world）。
+- CI #1413（代码提交 `d6b7925`）已通过 ARM64 Java/C++ 构建、APK 模型校验与签名校验；Release 发布步骤当时仍在执行。最终包含 `352bc85` 的 CI #1415 已排队，需等待它完成后才能确认最终 HEAD 构建状态。
