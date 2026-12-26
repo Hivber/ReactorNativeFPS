@@ -6,14 +6,23 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+EXTERNAL_PREFIXES = ("models/", "environment/", "filament/", "hdri/", "textures/", "audio/", "vfx/")
+
 class Handler(SimpleHTTPRequestHandler):
- server_version="ReactorAssetServer/1.0"
+ server_version="ReactorAssetServer/1.1"
  def __init__(self,*args,directory,**kwargs):
   self.root=Path(directory).resolve()
   super().__init__(*args,directory=str(self.root),**kwargs)
  def do_GET(self):
-  if unquote(urlsplit(self.path).path)=="/manifest.json":
+  request_path=unquote(urlsplit(self.path).path).lstrip("/")
+  if request_path=="manifest.json":
    self.manifest(); return
+  candidate=(self.root/request_path).resolve()
+  try: rel=candidate.relative_to(self.root).as_posix()
+  except ValueError:
+   self.send_error(403,"Path outside resource root"); return
+  if not rel or not rel.startswith(EXTERNAL_PREFIXES):
+   self.send_error(404,"Resource namespace not allowed"); return
   super().do_GET()
  def manifest(self):
   files={}
@@ -21,7 +30,7 @@ class Handler(SimpleHTTPRequestHandler):
    if not path.is_file() or path.name.endswith(".part") or path.name=="manifest.json": continue
    try: resolved=path.resolve(strict=True); rel=resolved.relative_to(self.root).as_posix()
    except (OSError,ValueError): continue
-   if not (rel.startswith("models/") or rel.startswith("environment/terrain/")): continue
+   if not rel.startswith(EXTERNAL_PREFIXES): continue
    digest=hashlib.sha256()
    with resolved.open("rb") as f:
     for block in iter(lambda:f.read(1024*1024),b""): digest.update(block)
