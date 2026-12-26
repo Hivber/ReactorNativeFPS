@@ -41,6 +41,7 @@ android {
     include 'filament/materials/building_preview.filamat'
     include 'filament/ibl/ibl_ibl.ktx'
     include 'filament/ibl/ibl_skybox.ktx'
+    include 'filament/ibl/sh.txt'
     include 'models/ak47.glb'
     include 'models/stone_axe.glb'
     include 'models/stone_pickaxe.glb'
