@@ -1931,3 +1931,12 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 已改为 `rootProject.file('assets/model-pack/...')`，确保 Gradle Copy task 从仓库根目录读取三个 GLB starter 源文件。
 - 修正提交：`11a48d9656f804885d10476e4168c3687b874375`。
 - 当前 branch HEAD：`11a48d9656f804885d10476e4168c3687b874375`；新 CI #1542（run ID `51979433682`）状态 pending：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51979433682 。#1541 是前一 commit 的 run，不应当作最终验证。
+
+
+#### 20.16.4 内置装备的外部命名空间排除修正
+
+- CI #1542（run ID `51979433682`，head `11a48d9656f804885d10476e4168c3687b874375`）在 JVM 单元测试 `LocalAssetSourceTest.recognizesExternalRuntimeAssets` 失败，断言行 21：`isExternalAssetPath("models/ak47.glb")` 仍返回 true，因为通用 `models/` 前缀规则未排除内置 starter 模型。
+- 已修正 `isExternalAssetPath`：先检查 `isPackagedRuntimeAssetPath`，内置 Filament 资源及 AK-47/石斧/石镐均明确返回非外部；其他 models 继续使用外部 namespace。
+- 修复提交：`2c75d7734c4d1d62bfd9064a2b35736d0383e542`。
+- CI #1542 其余前置检查通过，但因 JVM test 失败，PNG 优化、APK build、精确 8 文件 allowlist、资源端到端、签名与 Release 均 skipped；不得记作 APK 构建成功。
+- 新 CI #1543，run ID `51979909375`，head `2c75d7734c4d1d62bfd9064a2b35736d0383e542`，检查时 queued：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51979909375 。
