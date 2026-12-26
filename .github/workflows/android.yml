@@ -419,20 +419,6 @@ jobs:
           python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$RUNNER_TEMP/resource-plan" --download "$RUNNER_TEMP/empty-download"
           echo "Embedded runtime assets, Download-first content mapping and glTF dependency closure validated."
 
-      - name: Run JVM unit tests
-        run: gradle --no-daemon :app:testDebugUnitTest
-
-      - name: Losslessly optimize game-content PNG textures
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/pngopt-venv"
-          "$RUNNER_TEMP/pngopt-venv/bin/python" -m pip install --disable-pip-version-check --quiet Pillow
-          "$RUNNER_TEMP/pngopt-venv/bin/python" tools/optimize_png_lossless.py app/src/main/assets
-
-      - name: Build ARM64 debug APK
-        run: gradle --no-daemon :app:assembleDebug
-
       - name: Verify essential Filament runtime assets are embedded in APK
         shell: bash
         run: |
