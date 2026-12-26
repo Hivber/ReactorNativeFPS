@@ -1421,3 +1421,69 @@ CI：
 - The application manifest now explicitly permits cleartext traffic for this development build because the only runtime resource endpoint is the same-device loopback server at 127.0.0.1:8080.
 - The Termux server itself binds only to 127.0.0.1; do not change it to 0.0.0.0 or expose port 8080 through MeFrp.
 - Before any public APK distribution, revisit this development-only cleartext policy and move to an authenticated HTTPS/CDN resource endpoint or a release-specific network security configuration.
+
+## 16. 本机 127.0.0.1 游戏资源加载规则与实现审计（2026-12-26）
+
+### 16.1 用户明确且必须遵守的资源交付规则
+
+用户确认：测试 APK 与 Termux 资源服务器运行在同一台 Android 手机上。APK 只负责程序运行，不携带大型游戏模型和地形资源；游戏运行时按需通过本机回环地址 `http://127.0.0.1:8080/` 请求所需资源。
+
+- **资源请求只允许走本机 `127.0.0.1`**。禁止将游戏资源请求改为公网 IP、MeFrp、公网隧道或外部 CDN。
+- APK 不打包大型 GLB/glTF 模型、模型依赖贴图和地形 PBR 贴图；资源由同机 Termux 服务提供。
+- 按运行时实际需要的路径加载，不应把整个资源目录复制进 APK，也不应启动时无条件下载整个资源包。
+- APK 文件的发布/下载规则是另一件事：发布时仍优先提供 GitHub Release 的原始 APK，不提供 ZIP 内 APK。不得把 APK 发布规则与游戏资源加载规则混淆。
+- 这是用户明确批准的长期架构约束，所有资源加载代码、资源准备脚本、资源服务器、manifest、Gradle 打包规则和 CI 验证都必须遵守。
+
+### 16.2 当前代码中已核实的实现
+
+目标分支 `stable/reactor-nativefps-baseline` 当前读取到的文件：
+
+- `app/src/main/java/com/terracore/reactor/LocalAssetSource.java`，blob `44ab3fe7704d52a1e98b66c31f192c7d70af9775`
+- `app/src/main/java/com/terracore/reactor/FilamentGameView.java`，blob `6f86853e5ee8c938da05809aa7386baa53a36489`
+- `tools/local_asset_server.py`，blob `929d4139abefe8b93695e1b85c474b11a21c68ec`
+- `tools/prepare_local_assets.py`，blob `611173b48fd1fb6e9f3a164646869b58fe647664`
+- `app/build.gradle`，blob `a1800eb068c1cf9fc830bf9d8b1b57803e4dd5e2`
+- `app/src/main/AndroidManifest.xml`，blob `a846d37b73f6aa28277a27a77cf43d6ec9eac95d`
+
+已核实：
+- `LocalAssetSource` 固定使用 `http://127.0.0.1:8080`，只把 `models/` 和 `environment/terrain/` 识别为外部资源路径；其他资源仍从 APK assets 读取。
+- 外部资源读取要求在非 UI 线程执行；连接超时 1500ms、读取超时 15000ms；manifest 最大 8MiB；FilamentGameView 单资源读取上限为 64MiB。
+- manifest 含资源大小和 SHA-256；客户端校验文件长度和 SHA-256，写入应用私有缓存目录 `files/local-resource-cache/`，通过 `.part` 临时文件下载并在校验后改名；单个资源最多重试两次。
+- FilamentGameView 的模型、Quiver Tree glTF/bin/贴图和 rocky terrain PBR 贴图都经 `readAsset()` → `LocalAssetSource.read()` 路径读取。当前代码明确请求的地形贴图为 rocky_terrain_02 的 diff、nor_gl、arm 三张 2K PNG。
+- `local_asset_server.py` 动态生成 manifest，遍历资源根目录中的 `models/` 和 `environment/terrain/`，为文件计算 SHA-256；HTTP 服务绑定 `127.0.0.1`，默认端口 8080。
+- Android manifest 声明 INTERNET 权限，并允许 cleartext HTTP；这是当前开发期 localhost 方案的一部分，发布安全策略仍需单独审查。
+
+### 16.3 已发现的缺口与风险（尚未修复）
+
+1. `prepare_local_assets.py` 不是手机 Download 目录导入器。它只从仓库的 `app/src/main/assets/`、`assets/model-pack/`、`assets/model-candidates/` 复制资源；不会扫描或读取用户的 `Download/`。
+2. 该脚本使用 `shutil.copytree(..., dirs_exist_ok=True)` 和 `shutil.copy2()` 直接覆盖同名目标文件；没有 SHA-256 冲突保护，也没有 dry-run / `--apply` 安全门。它不会清理目标目录中已有的旧文件。**在完成安全重构前，不要让用户执行该脚本来覆盖现有资源目录。**
+3. 脚本中的 `REQUIRED` 清单不是运行时资源调用的完整权威清单；例如 FilamentGameView 还明确请求 `models/ak47.glb`、`models/stone_pickaxe.glb`、`models/stone_axe.glb`，但它们没有出现在该 `REQUIRED` 列表中。需要从实际 Java/C++ 加载路径生成或验证完整资源闭包。
+4. 当前 server manifest 只枚举 `models/` 和 `environment/terrain/`，但会将这些目录下所有符合条件的文件纳入，不是按游戏实际运行时依赖白名单生成。
+5. 客户端 manifest 存放在静态字段中，进程内没有刷新机制；资源服务器内容变更后，当前进程可能继续使用旧 manifest。
+6. 每个资源使用固定同名 `.part` 文件，尚未看到按资源路径加锁/合并并发请求的机制；同一资源并发加载可能产生临时文件竞争。缓存命中会重新计算 SHA-256，成本也需在 Android 上评估。
+7. server 使用 `SimpleHTTPRequestHandler` 提供文件，manifest 对 symlink 做了 root containment 检查，但普通文件 GET 的 symlink 访问边界仍需单独审计。后续应确保 HTTP 请求只能读取资源根目录内且属于允许目录的文件。
+8. `LocalAssetSource.read()` 将整个资源读入 byte[]；64MiB 单文件上限仍可能带来较高瞬时内存峰值。应检查 Filament 异步加载流程、资源释放和并发加载队列。
+9. APK Gradle 排除规则虽然写有 `assets.exclude 'models/**'` 和 `assets.exclude 'environment/terrain/**'`，但 CI 实际构建的 APK 仍包含 `assets/models/m1911.glb`。必须查明该文件来自哪个 asset source / Gradle task，再修正打包排除，不能仅凭 Gradle 配置文本认定外置成功。
+10. 用户 Termux 资源根目录盘点表明大多数下载资源仍位于 `ReactorNativeFPS-Assets/Download/` 暂存结构；资源准备脚本没有将其映射到运行时路径。下一步必须逐项核对来源、SHA-256、glTF 外部依赖闭包和运行时目标路径；禁止重复下载、覆盖或删除 Download 原件。
+
+### 16.4 最新可确认 CI 结果
+
+- Android workflow Run #1448，run ID `51953539363`，对应检查上下文中的提交 `3faa09477c69a8debfe266e5a0ecaecfbe73fac5`。
+- ARM64 APK 编译步骤成功（`BUILD SUCCESSFUL`）。
+- 随后的 `Verify APK and packaged approved models` 步骤失败。日志明确指出：`Runtime model must be externalized, not packaged: m1911.glb`。
+- 失败发生在模型列表首项检查，故后续其他模型、地形贴图、树木、HDRI 等 APK 内容检查没有全部执行，不能推断它们均已通过。
+- APK 签名验证/准备直链和 GitHub Release 发布步骤均被跳过；本次没有新发布的 APK，不能提供该 run 的 APK 下载链接或宣称 CI 通过。
+- Actions 日志：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51953539363
+
+### 16.5 下一步执行顺序
+
+A. 查清 `m1911.glb` 为什么绕过 Gradle exclude 进入 APK；修复后增加通用打包断言，确保所有大型模型和地形资源均不在 APK 中，同时保留真正必需的 Filament materials/IBL、VFX 和许可文件。
+B. 从 FilamentGameView、MainActivity 及 native loader 中枚举所有运行时资源路径，建立唯一的 runtime manifest/allowlist；逐个核对文件、大小、SHA-256 和 glTF buffer/image URI 依赖。
+C. 安全重构资源准备工具：默认 dry-run，只有显式 `--apply` 才写入；以 Download 为候选来源时采用明确映射；同名同 hash 跳过、hash 不同报告冲突并停止；绝不删除或覆盖 Download 原件。
+D. 修复服务端请求路径约束、manifest 版本/刷新策略、并发下载临时文件竞争、缓存原子写入和失败诊断。
+E. 检查加载线程与 Filament ResourceLoader 生命周期，避免 UI/render thread 阻塞、重复加载和 64MiB byte[] 带来的内存峰值。
+F. CI 验证 APK 确实不含所有外置资源，并验证资源 manifest 与 runtime allowlist 一致。
+G. 同一台 Android 手机上启动 Termux loopback server，再安装 APK 真机验证：缺服务、缺资源、hash 不符、服务重启、缓存命中、并发加载、冷启动和连续游戏场景。
+H. 所有验证必须分开报告：代码检查、CI、APK 发布、真机安装/加载测试；不得把 CI 编译成功说成资源系统真机可用。
+
+本次只完成规则记忆与代码/CI 审计并更新交接文档；尚未修改资源加载源码、Gradle、服务器或资源准备脚本，尚未执行 Termux 资源复制，尚未通过 CI 或真机验证。
