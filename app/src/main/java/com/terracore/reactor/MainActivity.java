@@ -77,6 +77,7 @@ public final class MainActivity extends Activity {
   });
   loading.setAlpha(0f);
   root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
+  loading.armStartupWatchdog();
   if(menu!=null)menu.animate().alpha(0f).setDuration(180L).withEndAction(()->{
    root.removeView(menu);
    if(startMenu==menu)startMenu=null;
@@ -86,9 +87,9 @@ public final class MainActivity extends Activity {
   if(game!=null)game.onResume();
   Log.i("ReactorLifecycle","Internal state transition: LOBBY -> LOADING");
  }
- @Override protected void onPause(){PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null){game.onPause();game.savePersistentState(true);}else if(audioBridge!=null)audioBridge.savePersistentState(true);}
- @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
- @Override protected void onDestroy(){PerformanceMonitor.stopBackgroundSampler();if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();PerformanceMonitor.shutdownStartupDiagnostics();super.onDestroy();}
+ @Override protected void onPause(){if(loading!=null)loading.pauseStartupWatchdog();PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null){game.onPause();game.savePersistentState(true);}else if(audioBridge!=null)audioBridge.savePersistentState(true);}
+ @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(loading!=null)loading.armStartupWatchdog();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
+ @Override protected void onDestroy(){if(loading!=null)loading.pauseStartupWatchdog();PerformanceMonitor.stopBackgroundSampler();if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();PerformanceMonitor.shutdownStartupDiagnostics();super.onDestroy();}
  private void applyPreferredDisplayRefreshRate(){
   Display display=getWindowManager().getDefaultDisplay();
   if(display==null)return;
@@ -230,15 +231,27 @@ public final class MainActivity extends Activity {
   private String message="正在初始化渲染器";
   private long finishAt=0;
   private boolean firstFrameReady=false,failed=false;
+  private static final long STARTUP_WATCHDOG_MS=120000L;
+  private final Runnable startupWatchdog=()->{
+   if(gameState!=GameState.LOADING||firstFrameReady||failed)return;
+   failed=true;
+   message="渲染帧异常：首帧等待超时（120秒），未跳过首帧门控；请检查 ReactorFilament 启动日志";
+   Log.e("ReactorLifecycle","Startup watchdog expired: progress="+progress+", stage="+message+", firstFrameReady="+firstFrameReady);
+   invalidate();
+  };
   LoadingView(Runnable onComplete){super(MainActivity.this);this.onComplete=onComplete;setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
+  void armStartupWatchdog(){removeCallbacks(startupWatchdog);if(gameState==GameState.LOADING&&!firstFrameReady&&!failed)postDelayed(startupWatchdog,STARTUP_WATCHDOG_MS);}
+  void pauseStartupWatchdog(){removeCallbacks(startupWatchdog);}
   void setProgress(int value,String text){
    progress=Math.max(0,Math.min(100,value));
    message=text==null||text.trim().isEmpty()?"正在初始化渲染器":text;
    failed=message.startsWith("渲染初始化失败")||message.startsWith("渲染帧异常");
+   if(failed||firstFrameReady)removeCallbacks(startupWatchdog);
    if(progress>=100&&firstFrameReady&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();
    invalidate();
   }
   void markFirstFrameReady(){
+   removeCallbacks(startupWatchdog);
    firstFrameReady=true;
    if(progress>=100&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();
    invalidate();
