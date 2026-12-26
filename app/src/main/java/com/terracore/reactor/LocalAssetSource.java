@@ -29,7 +29,7 @@ final class LocalAssetSource {
     static int checkServer() throws Exception { return getManifest().size(); }
 
     static boolean isExternalAssetPath(String path) {
-        if (path == null) return false;
+        if (path == null || isPackagedRuntimeAssetPath(path)) return false;
         return path.startsWith("models/") || path.startsWith("environment/")
                 || path.startsWith("textures/") || path.startsWith("audio/")
                 || path.startsWith("vfx/");
