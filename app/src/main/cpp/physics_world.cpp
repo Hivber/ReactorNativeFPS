@@ -115,12 +115,10 @@ bool physicsWorldInit() {
 namespace {
 void clearStaticLocked() {
     if (!gPhysics.initialized || !gPhysics.system) return;
-    // CharacterVirtual is application-owned (not tracked by PhysicsSystem).
-    // Delete it before rebuilding static bodies / replacing the player controller.
-    if (gPhysics.character) {
-        delete gPhysics.character;
-        gPhysics.character = nullptr;
-    }
+    // CharacterVirtual is owned through JPH::Ref's intrusive reference count.
+    // Clear the Ref to release our ownership and let Jolt destroy the object when
+    // its final reference is released. Never delete the raw pointer directly.
+    gPhysics.character = nullptr;
     BodyInterface& bodies = gPhysics.system->GetBodyInterface();
     for (const BodyID& id : gPhysics.staticBodies) {
         if (bodies.IsAdded(id)) bodies.RemoveBody(id);
