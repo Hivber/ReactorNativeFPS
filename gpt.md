@@ -1805,3 +1805,13 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 最新 branch HEAD：`a72e22695c305bdeade4bdfd6829932ae0e7621a`（包含交接文档更新；`gpt.md` 已加入 `paths-ignore`，文档提交不触发构建）。
 - Run #1517（ID `51959815713`）已正常启动；截至本次核对，checkout、资产/模型审计、glTF 引用检查、KTX2 pipeline、游戏逻辑测试、树木扫描、meshoptimizer benchmark、Java/Android SDK 初始化、SDK Platform 36 安装、Gradle 初始化和 loopback/Download dry-run 检查均通过。
 - JVM unit tests 正在执行；PNG 无损处理、ARM64 build、资源 server smoke test、APK 黑名单、R8 mapping、签名和 Release 仍未完成。
+
+
+### 20.13 Termux 参数错误与 Run #1517 APK 检查修正
+
+- 用户在本地 Termux 执行准备命令时，旧 checkout 的 `prepare_local_assets.py` 只显示 `--repo/--destination`，拒绝 `--download/--generated-filament-dir/--require-generated`。确认远端分支脚本已支持这些参数；本地仓库需要先同步最新分支，不能要求用户直接执行旧版本命令。
+- Run #1517 的 ARM64 APK build、AssetManager 检索、Filament 外置资源包、glTF 依赖闭包以及 loopback server + SHA-256 smoke test 均成功。
+- Run #1517 在 APK 黑名单检查失败，唯一命中为 Kotlin coroutine debug metadata 文件 `DebugProbesKt.bin`，它不是游戏内容资源。此前全 APK 范围的 `.bin` 扩展名匹配过宽。
+- 已修正检查范围：仅对 APK `assets/` 和 `res/raw/` 下的模型/二进制 buffer/材质/IBL/HDR/音频扩展名执行黑名单检查；同时保留“任何 assets/ 目录条目都不允许”的更严格启动壳规则。
+- 修正提交：`5debd0617941f179b7812e9ca0d11c68149b6a00`；等待新的 CI run 进行完整 APK/R8/签名验证。
+- 用户 Download/ 原件从未被脚本删除或修改。用户本地运行前必须先 `git pull --ff-only origin stable/reactor-nativefps-baseline` 并查看 `python tools/prepare_local_assets.py --help`。
