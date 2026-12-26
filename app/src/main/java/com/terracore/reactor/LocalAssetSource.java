@@ -28,7 +28,7 @@ final class LocalAssetSource {
         return path != null && (path.startsWith("models/") || path.startsWith("environment/terrain/"));
     }
     static boolean isSafeRelativePath(String path) {
-        if (path == null || path.isEmpty() || path.startsWith("/") || path.indexOf('\\\\') >= 0) return false;
+        if (path == null || path.isEmpty() || path.startsWith("/") || path.indexOf('\\') >= 0) return false;
         for (String part : path.split("/", -1))
             if (part.isEmpty() || ".".equals(part) || "..".equals(part)) return false;
         return true;
