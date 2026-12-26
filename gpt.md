@@ -1843,3 +1843,48 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 资源包 SHA256 文件：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Filament-Assets.tar.gz.sha256
 - Release 仍标记为 Debug / prerelease，不是用户专属正式 Release 签名版本。CI 验证成功不等于用户 Android 设备安装、资源下载或进入游戏实测成功；设备端仍需安装 APK、准备 Termux 外置资源目录、启动 127.0.0.1:8080 服务并实测启动/加载流程。
 - 已知启动后进入“正在预热着色器”时的历史 Filament `ResourceLoader::asyncCancelLoad()` SIGSEGV 尚未由本次 CI 或静态检查证明修复；设备端需重点复测并收集日志。
+
+
+### 20.16 APK 交付目标纠正：本体运行时内置 + 大型游戏内容外置（2026-12-27）
+
+用户明确要求的目标不是“零 assets 的空壳 APK”，而是：**本体 APK 包含游戏运行必需组件/资源，模型、地形贴图、音频、VFX 等大型游戏内容从外部拉取**。本节取代 20.1–20.6 中“APK 不允许有任何 assets / Filament 资源必须外置”的旧规则；旧 APK #1522 不符合本节新目标，不得作为新目标交付。
+
+#### 新资源分类
+
+- APK 内置：Android/Java/C++/JNI 游戏代码、Filament/Jolt 等运行时库、R8 混淆后的应用代码、Android UI/配置，以及 Filament 初始化所需的 5 个生成运行资源：
+  - `filament/materials/bullet_hole.filamat`
+  - `filament/materials/stone_building.filamat`
+  - `filament/materials/building_preview.filamat`
+  - `filament/ibl/ibl_ibl.ktx`
+  - `filament/ibl/ibl_skybox.ktx`
+- 外部下载：`models/`、`environment/`、`textures/`、`audio/`、`vfx/` 中的游戏内容；继续使用同设备 Termux `127.0.0.1:8080`、manifest、size 和 SHA-256 验证。
+- HDRI 原始源文件仅作为构建 cmgen IBL 的输入，不是运行时下载资源；许可证文本也不进入外部游戏资源清单。
+- APK 的 assets 不再要求为空；CI 必须验证 APK assets 文件集合**恰好**等于上述五个 Filament 必需文件，且全部非空。禁止将 GLB/glTF/BIN、大型贴图、HDRI、音频和其他大型游戏内容打入 APK。
+- 不再单独发布 `ReactorNativeFPS-Filament-Assets.tar.gz`；Filament 必需运行资源已随 APK 交付。Release 只发布 raw APK 和其 SHA-256 文件。
+
+#### 已提交的实现变更
+
+- `63616a87a5c1316db4d9943f1959a0b67be829f1`：Gradle assets source set 指向 `app/build/generated/externalRuntimeAssets`，将生成的 Filament runtime 文件纳入 APK。
+- `b0ea912281a3b45ef0d66572705bfb2c6e50fc5d`：`LocalAssetSource` 区分 APK 内置 `filament/materials/`、`filament/ibl/` 与外部游戏资源；内置资源由 APK AssetManager 读取，其他资源仍走 loopback manifest/SHA-256。
+- `9b2e588db01a0fd2a541c9dfee356a1c7bd8c3bf`：更新 LocalAssetSource 单元测试，确保 Filament bootstrap 属于 packaged 而非 external namespace。
+- `c8b70a27d9f03d37f2a2c613b5bf22f19426f484`：本地服务器仅暴露模型、环境、贴图、音频、VFX 外部资源命名空间。
+- `a95d49e8a93c905871cc84ffbf7cb8d83494a918`：Termux smoke test 去除 Filament/HDIR 外部依赖。
+- `198ea75d290f09666214fde6ad578c90a91bb42e`：资源准备脚本只准备大型游戏内容，不再复制/要求生成 Filament runtime；移除 `--require-generated` 与 `--generated-filament-dir` 参数。Download 原件仍只读，默认 dry-run，`--apply` 才复制。
+- `c292d939ad1eca7a866a2e2ba7b85cd2fc1cceaa`：启动加载提示改为外部游戏资源检查；本体可先启动并显示大厅，按开始游戏时才要求本机外部资源服务。
+- `aafc4c3e08a4c9730dee4044afc70a4c184d654d` / `d12e40d4d802a505ab7a97f97fa54f3a00719a05`：重写 Android workflow 的 APK 资源 allowlist、Filament 内置资源检查、外部游戏资源端到端测试、R8/签名和 raw APK 发布；后一个提交修正 shell grep/printf 转义。
+
+#### 当前 CI 状态与交付边界
+
+- 当前分支 HEAD：`d12e40d4d802a505ab7a97f97fa54f3a00719a05`。
+- 新目标对应 CI #1532，run ID `51978818965`，检查时状态 `pending`；链接：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51978818965 。必须等待最终完整成功并核验 Release APK 内容，不能把 #1522 旧 APK 当成新目标。
+- 中间 workflow 提交 `aafc4c3...` 对应 #1531；最终应以 #1532 的 head SHA 和 CI 结果为准。
+- 本次新 workflow 将在 APK 内检查五个 Filament 文件精确 allowlist；外部资源 server smoke test 只检查 models/environment/textures/audio/vfx。
+- 新 APK 生成后必须核对：APK 中五个必需 Filament 文件存在且非空；没有大型游戏内容；ARM64 Filament JNI 库存在；R8 确实混淆；apksigner 验证成功；Release raw APK 与 SHA256 匹配。
+- 真机安装、Termux 资源准备和游戏启动仍未验证。历史 `ResourceLoader::asyncCancelLoad()` SIGSEGV 仍需设备端重点复测；不能因 CI 成功就称该崩溃已修复。
+- 新 Termux 准备命令不再带 `--require-generated` 或 `--generated-filament-dir`。先 dry-run：
+  ```sh
+  cd ~/ReactorNativeFPS
+  DEST="$HOME/ReactorNativeFPS-Assets"
+  python tools/prepare_local_assets.py --destination "$DEST" --download "$DEST/Download"
+  ```
+  检查没有缺失和冲突后再加 `--apply`。不要删除或覆盖 Download 原件。
