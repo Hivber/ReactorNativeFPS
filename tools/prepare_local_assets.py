@@ -54,7 +54,8 @@ def copy_one(src:Path,dst:Path,apply:bool):
 def main():
  p=argparse.ArgumentParser()
  p.add_argument("--repo",type=Path,default=Path(__file__).resolve().parents[1])
- p.add_argument("--destination",type=Path,default=Path.home()/"ReactorNativeFPS-Assets")\n p.add_argument("--apply",action="store_true",help="write files; without this flag only print the plan")
+ p.add_argument("--destination",type=Path,default=Path.home()/"ReactorNativeFPS-Assets")
+ p.add_argument("--apply",action="store_true",help="write files; without this flag only print the plan")
  a=p.parse_args(); repo=a.repo.resolve(); dest=a.destination.expanduser().resolve()
  assets=repo/"app/src/main/assets"
  if not assets.is_dir(): raise FileNotFoundError(f"APK assets directory missing: {assets}")
