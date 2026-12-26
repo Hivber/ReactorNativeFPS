@@ -60,6 +60,19 @@ jobs:
             echo "Verified selected world model $name ($(wc -c < "$file") bytes)"
           done
 
+          bootstrap_models=(
+            ak-47.glb
+            fiexed_-_stone_axe_free.glb
+            pickaxe_-_stone_ageprimal.glb
+          )
+          for name in "${bootstrap_models[@]}"; do
+            file="assets/model-pack/$name"
+            test -s "$file" || { echo "::error::Missing APK starter model: $file"; exit 1; }
+            magic="$(head -c 4 "$file")"
+            test "$magic" = "glTF" || { echo "::error::Invalid APK starter GLB: $file"; exit 1; }
+            echo "Verified APK starter model $name ($(wc -c < "$file") bytes)"
+          done
+
           candidate_models=(
             box.glb
           )
