@@ -1601,11 +1601,16 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  if(!name)return JNI_FALSE;
  const jsize length=env->GetArrayLength(jdata);
  if(length<=0){LOGI("ERROR empty GLB data for CPU scan: %s",name);env->ReleaseStringUTFChars(jname,name);return JNI_FALSE;}
- std::vector<unsigned char> bytes(static_cast<size_t>(length));
- env->GetByteArrayRegion(jdata,0,length,reinterpret_cast<jbyte*>(bytes.data()));
- if(env->ExceptionCheck()){env->ReleaseStringUTFChars(jname,name);return JNI_FALSE;}
+ // Avoid a second full-size native copy of the Java asset byte array. JNI may
+ // pin or make one VM-managed copy; the scanner consumes it read-only.
+ jboolean isCopy=JNI_FALSE;
+ jbyte* javaBytes=env->GetByteArrayElements(jdata,&isCopy);
+ if(!javaBytes){LOGI("ERROR unable to access GLB bytes for CPU scan: %s (%d bytes)",name,(int)length);env->ReleaseStringUTFChars(jname,name);return JNI_FALSE;}
  char message[256]={0};
- const bool ok=glbScanModelGeometry(name,bytes.data(),bytes.size(),message,sizeof(message));
+ LOGI("BEGIN CPU-only GLB geometry scan: %s (%d bytes, jniCopy=%s)",name,(int)length,isCopy==JNI_TRUE?"yes":"no");
+ const bool ok=glbScanModelGeometry(name,reinterpret_cast<const unsigned char*>(javaBytes),
+                                    static_cast<size_t>(length),message,sizeof(message));
+ env->ReleaseByteArrayElements(jdata,javaBytes,JNI_ABORT);
  LOGI("%s CPU-only GLB geometry scan: %s: %s",ok?"PASS":"ERROR",name,message);
  env->ReleaseStringUTFChars(jname,name);
  return ok?JNI_TRUE:JNI_FALSE;
