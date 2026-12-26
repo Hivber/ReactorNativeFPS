@@ -336,7 +336,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"; then
+            if sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"; then
               exit 0
             fi
             echo "::warning::Android SDK package installation failed (attempt $attempt/3); clearing partial SDK downloads before retry."
@@ -348,7 +348,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
 
       - name: Verify loopback resource namespace parity and non-destructive preparation
         shell: bash
@@ -359,12 +359,21 @@ jobs:
           java = Path("app/src/main/java/com/terracore/reactor/LocalAssetSource.java").read_text()
           server = Path("tools/local_asset_server.py").read_text()
           prep = Path("tools/prepare_local_assets.py").read_text()
+          network = Path("app/src/main/res/xml/network_security_config.xml").read_text()
+          manifest = Path("app/src/main/AndroidManifest.xml").read_text()
+          app_gradle = Path("app/build.gradle").read_text()
           prefixes = ("models/", "environment/", "filament/", "hdri/", "textures/", "audio/", "vfx/")
           for prefix in prefixes:
               assert prefix in java, f"Android client missing namespace: {prefix}"
               assert prefix in server, f"Loopback server missing namespace: {prefix}"
           assert "http://127.0.0.1:8080" in java
           assert 'ThreadingHTTPServer(("127.0.0.1",a.port)' in server
+          assert 'targetSdk 36' in app_gradle and 'compileSdk 36' in app_gradle
+          assert 'version \'8.10.1\'' in Path("build.gradle").read_text()
+          assert '<base-config cleartextTrafficPermitted="false"' in network
+          assert '<domain includeSubdomains="false">127.0.0.1</domain>' in network
+          assert 'android:networkSecurityConfig="@xml/network_security_config"' in manifest
+          assert 'android:usesCleartextTraffic="true"' not in manifest
           assert '"--apply"' in prep and "DRY RUN" in prep
           assert "not overwritten" in prep
           print("Client/server namespace parity, loopback binding and dry-run safety verified.")
