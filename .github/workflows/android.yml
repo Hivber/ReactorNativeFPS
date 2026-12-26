@@ -447,6 +447,7 @@ jobs:
       - name: End-to-end loopback resource server and SHA-256 smoke test
         shell: bash
         run: |          ASSET_ROOT="$RUNNER_TEMP/termux-resource-root"
+          ASSET_ROOT="$RUNNER_TEMP/termux-resource-root"
           mkdir -p "$RUNNER_TEMP/empty-download"
           python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$ASSET_ROOT" --download "$RUNNER_TEMP/empty-download" --apply --require-generated
           python3 tools/local_asset_server.py --root "$ASSET_ROOT" --port 8080 > "$RUNNER_TEMP/resource-server.log" 2>&1 &
