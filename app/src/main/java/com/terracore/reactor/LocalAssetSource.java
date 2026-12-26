@@ -1,7 +1,6 @@
 package com.terracore.reactor;
 
 import android.content.Context;
-import android.content.res.AssetManager;
 import android.net.Uri;
 import android.os.Looper;
 import android.util.Log;
@@ -25,7 +24,11 @@ final class LocalAssetSource {
     private LocalAssetSource() {}
 
     static boolean isExternalAssetPath(String path) {
-        return path != null && (path.startsWith("models/") || path.startsWith("environment/terrain/"));
+        if (path == null) return false;
+        return path.startsWith("models/") || path.startsWith("environment/")
+                || path.startsWith("filament/") || path.startsWith("hdri/")
+                || path.startsWith("textures/") || path.startsWith("audio/")
+                || path.startsWith("vfx/");
     }
     static boolean isSafeRelativePath(String path) {
         if (path == null || path.isEmpty() || path.startsWith("/") || path.indexOf('\\') >= 0) return false;
@@ -36,13 +39,14 @@ final class LocalAssetSource {
 
     static byte[] read(Context context, String path, int limit) throws Exception {
         if (!isSafeRelativePath(path)) throw new SecurityException("Unsafe asset path: " + path);
-        if (!isExternalAssetPath(path)) return readPackaged(context.getAssets(), path, limit);
+        if (!isExternalAssetPath(path))
+            throw new SecurityException("Path is not part of the external runtime asset namespace: " + path);
         if (Looper.myLooper() == Looper.getMainLooper())
             throw new IllegalStateException("Local asset network access must not run on the UI thread");
 
         Entry entry = getManifest().get(path);
         if (entry == null) throw new IOException("本地资源清单缺少文件：" + path
-                + "；请运行 tools/prepare_local_assets.py");
+                + "；请检查 Termux 资源目录并重新生成 manifest");
         if (entry.size <= 0 || entry.size > limit)
             throw new IOException("本地资源大小超出限制：" + path + " (" + entry.size + " bytes)");
 
@@ -54,9 +58,9 @@ final class LocalAssetSource {
         if (valid(target, entry)) return readFile(target, limit);
 
         File part = new File(parent, target.getName() + ".part");
-        if (part.exists() && !part.delete()) throw new IOException("无法清理不完整缓存：" + path);
         Exception failure = null;
         for (int attempt=1; attempt<=2; attempt++) {
+            if (part.exists() && !part.delete()) throw new IOException("无法清理不完整缓存：" + path);
             try {
                 download(path, entry, part, limit);
                 if (target.exists() && !target.delete()) throw new IOException("无法替换缓存：" + path);
@@ -69,14 +73,6 @@ final class LocalAssetSource {
             }
         }
         throw new IOException("本地资源下载失败：" + path + "；请确认 Termux 服务运行于 " + BASE, failure);
-    }
-
-    private static byte[] readPackaged(AssetManager assets, String path, int limit) throws Exception {
-        try (InputStream in=assets.open(path); ByteArrayOutputStream out=new ByteArrayOutputStream()) {
-            byte[] buf=new byte[16384]; int n; long total=0;
-            while ((n=in.read(buf))!=-1) { total+=n; if(total>limit) throw new IOException("Asset exceeds limit: "+path); out.write(buf,0,n); }
-            return out.toByteArray();
-        }
     }
 
     private static Map<String,Entry> getManifest() throws Exception {
@@ -92,11 +88,12 @@ final class LocalAssetSource {
                 if(!isSafeRelativePath(path)||!isExternalAssetPath(path)) continue;
                 JSONObject item=files.getJSONObject(path); long size=item.getLong("size");
                 String hash=item.getString("sha256").toLowerCase(Locale.ROOT);
-                if(size<0||!hash.matches("[0-9a-f]{64}")) throw new IOException("Invalid manifest entry: "+path);
+                if(size<=0||!hash.matches("[0-9a-f]{64}")) throw new IOException("Invalid manifest entry: "+path);
                 parsed.put(path,new Entry(size,hash));
             }
             if(parsed.isEmpty()) throw new IOException("Manifest has no external runtime resources");
-            manifest=parsed; Log.i(TAG,"Loaded manifest with "+parsed.size()+" external resources"); return parsed;
+            manifest=Collections.unmodifiableMap(parsed);
+            Log.i(TAG,"Loaded manifest with "+parsed.size()+" external resources"); return manifest;
         }
     }
 
