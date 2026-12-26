@@ -1337,3 +1337,14 @@ CI：
 - 风险项：P1 首帧等待没有 watchdog，连续 beginFrame 失败可能无限等待；P1 Jolt/导航/存档/首帧状态机缺少独立自动化测试；P2 `docs/ARCHITECTURE.md` 和 `docs/CORE_GAMEPLAY_STATUS.md` 等旧文档状态滞后；P2 Recast NavMesh 目前只含地形，不含树木/建筑/资源障碍物；P2 主场景启动仍在渲染 HandlerThread 同步执行 CPU 几何扫描、世界恢复和地形 GLB 构建，需用 PSS/阶段日志实测后再拆分。
 - 本次未修改游戏运行时代码；未执行真机/Profiler/Instrumentation/ASan。CI 通过只证明构建和已有检查通过，不代表首帧问题已在设备端验证解决。
 - 下一步：用户安装 #1422 APK 验证加载页；若仍等待首帧，提供 ReactorFilament 日志和 startup_memory.csv。后续按优先级增加首帧 watchdog、native 单测并统一旧文档。
+
+## 2026-12-26 follow-up: startup watchdog and audit corrections
+
+- Added a 120-second first-frame startup watchdog in `MainActivity.LoadingView`, commit `f34face0fe80c1eae8c2b6fafcfd01b1ec085f0a`.
+- The watchdog only reports a diagnostic loading failure; it does not fake first-frame readiness, force 100% completion, hide the loading screen, or enter GAMEPLAY. It pauses while the Activity is paused and re-arms on resume. Device validation of the timeout threshold and recovery behavior is still required.
+- Corrected stale renderer/navigation facts in `docs/ARCHITECTURE.md`, `docs/OPEN_SOURCE_COMPONENT_AUDIT.md`, `docs/THIRD_PARTY_COMPONENTS.md`, and `docs/CORE_GAMEPLAY_STATUS.md`: Filament 1.75.0 is the active main-scene renderer; Jolt 5.7.0 is active physics; Recast/Detour 1.6.0 is active terrain-only animal pathfinding.
+- NavMesh still does not include trees, resource nodes, buildings or dynamic obstacles.
+- Test coverage gap remains: app/build.gradle has no unit-test dependencies and the native target has no project-owned test executable in the inspected configuration. Need a proper host/native test harness for Jolt lifecycle, Recast route edge cases, save parser corruption inputs and first-frame state transitions.
+- CPU-heavy scene initialization remains on the Filament render HandlerThread. Profile with existing startup stage/PSS diagnostics before moving pure CPU work; Filament object ownership stays on render thread.
+- Initial watchdog commit triggered Android push workflow run #1426, run ID `51925721475`; at handoff it was pending. Re-check workflow before claiming build success. No new APK or real-device validation is claimed.
+
