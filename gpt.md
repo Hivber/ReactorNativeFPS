@@ -1671,7 +1671,7 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 2. **Download 优先资源映射**
    - 重写 `tools/prepare_local_assets.py`：默认 dry-run；`--apply` 才写入；优先从 `~/ReactorNativeFPS-Assets/Download/` 按明确路径或唯一 basename 找源；否则回退仓库已审核资源。
    - Download 中出现同名多文件时停止并报告歧义，不随意选择。
-   - 已为樱花树、椰子树、箭袋树 glTF/BIN/贴图配置明确 Download 路径；七个已验证植被文件中的六个？请以脚本 PINNED_DOWNLOAD 表为准，当前包含樱花树、椰子树、quiver glTF、BIN、三张 JPG 共七个文件，并校验 SHA-256 和大小。
+   - 已为樱花树、椰子树、箭袋树 glTF/BIN/贴图配置明确 Download 路径；七个已验证植被文件均已加入 PINNED_DOWNLOAD：樱花树、椰子树、quiver glTF、BIN 和三张 JPG，并校验 SHA-256 和大小。
    - glTF `buffers` 和 `images` URI 依赖闭包会递归解析，检查相对路径安全、源文件存在、目标路径不越界；依赖缺失或冲突时停止。
    - 目标文件已存在且 SHA 不同则停止，不覆盖；相同 SHA 跳过。脚本不删除或修改 Download 原件。
    - 默认资源根目录仍为 `~/ReactorNativeFPS-Assets`，Download 子目录保持原样。
