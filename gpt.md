@@ -1226,3 +1226,11 @@ CI：
 ### 验证边界
 - 本轮依据 Git tree 文件大小和源码静态路径分析；未获得 APK 实际压缩大小、设备 PSS/Java heap/native heap、GPU 显存、Android 构建或 CI 结果。
 - 不能声称本轮修复了 OOM、启动崩溃或异步加载失败；没有修改游戏运行时代码。
+
+
+### 29.1 现有性能监控对启动峰值的覆盖缺口
+- `PerformanceMonitor` 已采集 PSS 与 native heap，但 `backgroundSampler` 只在首次/每隔 10 秒调用 `sampleMemory()`，后台采样任务每 5 秒调度一次。
+- 启动阶段若在约 3 秒内出现 OOM/SIGSEGV，当前周期采样很可能没有任何一次命中峰值；现有 HUD/日志中的 PSS/nativeHeap 不能代表启动期间峰值。
+- `PerformanceMonitor.export()` 当前 CSV 只导出帧时间和各阶段 CPU 时间，不包含 PSS/native heap 时间序列，也不覆盖尚未进入稳定渲染帧的启动步骤。
+- 下一轮诊断应在加载关键阶段边界进行低频、受控采样（例如场景初始化前、模型解析批次后、terrain GLB 构建后、每个异步资源上传完成后、首次渲染前），并把阶段名、时间戳、PSS、native heap、Java heap allocated/available/max、待处理资源数和当前资源字节数写入 app 私有 logs。不要每帧采样，也不要在内存压力最大的时刻额外复制大数组。
+- 采样自身应容错，不能让诊断失败阻断游戏启动；日志需在崩溃后仍可从 app 私有目录提取。当前只是审计结论，尚未实现这些新增采样点。
