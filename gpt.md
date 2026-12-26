@@ -1414,3 +1414,10 @@ CI：
 - Android workflow now verifies runtime models and `environment/terrain/**` are absent from the APK instead of requiring them to be embedded.
 - Repository source asset/license/glTF checks remain active; Filament IBL/material outputs and other non-externalized resources remain packaged.
 - CI runs Python syntax compilation for both Termux resource tools and checks the active Filament loader is wired to LocalAssetSource.
+
+
+### Android loopback HTTP policy
+- Android targetSdk is 28; cleartext HTTP is otherwise blocked by default on Android 9+.
+- The application manifest now explicitly permits cleartext traffic for this development build because the only runtime resource endpoint is the same-device loopback server at 127.0.0.1:8080.
+- The Termux server itself binds only to 127.0.0.1; do not change it to 0.0.0.0 or expose port 8080 through MeFrp.
+- Before any public APK distribution, revisit this development-only cleartext policy and move to an authenticated HTTPS/CDN resource endpoint or a release-specific network security configuration.

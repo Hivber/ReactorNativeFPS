@@ -425,7 +425,7 @@ jobs:
             echo "::error::Removed legacy grass textures must not be packaged."
             exit 1
           fi
-          echo "Replacement rocky terrain textures and retained snow textures are packaged as valid PNG files; legacy grass textures are absent."
+          echo "Rocky and snow terrain source textures are validated in the repository and served externally; legacy grass textures are absent."
           unzip -l "$APK" | grep -F "assets/licenses/Kenney-Particle-Pack-CC0.txt"
           for vfx in muzzle_01 smoke_05 spark_04 circle_05 fire_01; do
             unzip -l "$APK" | grep -F "assets/vfx/kenney/$vfx.png"
