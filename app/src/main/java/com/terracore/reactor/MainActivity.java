@@ -353,16 +353,6 @@ public final class MainActivity extends Activity {
    }
   }
  }
- private final class LegacyGameView extends GLSurfaceView {
-  private final GameRenderer renderer;
-  LegacyGameView(){super(MainActivity.this);setEGLContextClientVersion(3);setPreserveEGLContextOnPause(true);renderer=new GameRenderer(MainActivity.this);setRenderer(renderer);setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);}
-  private void send(int action,int i,MotionEvent e){final int id=e.getPointerId(i);final float x=e.getX(i),y=e.getY(i);final int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
-  @Override public boolean onTouchEvent(MotionEvent e){int a=e.getActionMasked(),i=e.getActionIndex();switch(a){case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_POINTER_DOWN:send(0,i,e);break;case MotionEvent.ACTION_MOVE:for(int p=0;p<e.getPointerCount();p++)send(1,p,e);break;case MotionEvent.ACTION_POINTER_UP:case MotionEvent.ACTION_UP:send(2,i,e);break;case MotionEvent.ACTION_CANCEL:queueEvent(renderer::releaseAllTouches);break;default:break;}return true;}
-  void releaseTouches(){queueEvent(renderer::releaseAllTouches);}
-  void control(int id,boolean down){queueEvent(()->renderer.control(id,down));}
-  int[] hudStats(){return renderer.hudStats();}
-  void touchExternal(int id,int action,float x,float y){int w=getWidth(),h=getHeight();queueEvent(()->renderer.touch(id,action,x,y,w,h));}
- }
  private volatile boolean cheatConsoleOpen=false;
  private final class HudView extends View {
   private float compassSmoothedHeading=0f;
