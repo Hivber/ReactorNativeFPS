@@ -386,6 +386,7 @@ jobs:
               "filament/materials/building_preview.filamat",
               "filament/ibl/ibl_ibl.ktx",
               "filament/ibl/ibl_skybox.ktx",
+              "filament/ibl/sh.txt",
               "models/ak47.glb",
               "models/stone_axe.glb",
               "models/stone_pickaxe.glb",
@@ -458,6 +459,7 @@ jobs:
               "assets/filament/materials/building_preview.filamat",
               "assets/filament/ibl/ibl_ibl.ktx",
               "assets/filament/ibl/ibl_skybox.ktx",
+              "assets/filament/ibl/sh.txt",
               "assets/models/ak47.glb",
               "assets/models/stone_axe.glb",
               "assets/models/stone_pickaxe.glb",
@@ -472,7 +474,7 @@ jobs:
                   if info.file_size <= 0:
                       raise SystemExit("Empty embedded runtime asset: " + name)
                   print(f"Embedded {name} ({info.file_size} bytes)")
-          print("PASS: five Filament essentials and three starter models are embedded.")
+          print("PASS: six Filament IBL/material assets and three starter models are embedded.")
           PY
 
       - name: End-to-end loopback external game-content download and SHA-256 test
@@ -530,6 +532,7 @@ jobs:
               "assets/filament/materials/building_preview.filamat",
               "assets/filament/ibl/ibl_ibl.ktx",
               "assets/filament/ibl/ibl_skybox.ktx",
+              "assets/filament/ibl/sh.txt",
               "assets/models/ak47.glb",
               "assets/models/stone_axe.glb",
               "assets/models/stone_pickaxe.glb",
@@ -559,7 +562,7 @@ jobs:
               raise SystemExit("R8 mapping exists but no Reactor application class was obfuscated")
           print(f"Verified {len(renamed)} obfuscated Reactor classes in R8 mapping.")
           PY
-          echo "Verified: Filament essentials and starter equipment embedded; large world content external; ARM64 runtime and R8 obfuscation applied."
+          echo "Verified: Filament materials/IBL and starter equipment embedded; large world content external; ARM64 runtime and R8 obfuscation applied."
 
       - name: Verify APK signature and prepare direct downloads
         shell: bash
