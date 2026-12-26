@@ -948,7 +948,7 @@ public final class MainActivity extends Activity {
     AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
     soundPool=new SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attrs).build();
     soundPool.setOnLoadCompleteListener((pool,id,status)->{if(status!=0)android.util.Log.e("ReactorFPS","SFX load failed: "+id);});
-    loadSfx("gunshot.wav");loadSfx("reload.mp3");loadSfx("dry_fire.mp3");loadSfx("footsteps.mp3");loadSfx("mining.mp3");loadSfx("chopping.mp3");loadSfx("building_hit.mp3");
+    loadSfx("gunshot.wav");
     // All runtime audio is loaded from the same-device loopback asset server.
    }catch(Exception e){android.util.Log.e("ReactorFPS","Audio initialization failed",e);}
   }
