@@ -6,7 +6,7 @@ public final class LocalAssetSourceTest {
   assertFalse(LocalAssetSource.isSafeRelativePath("../secret"));
   assertFalse(LocalAssetSource.isSafeRelativePath("models/../../secret"));
   assertFalse(LocalAssetSource.isSafeRelativePath("/models/tree.glb"));
-  assertFalse(LocalAssetSource.isSafeRelativePath("models\\\\tree.glb"));
+  assertFalse(LocalAssetSource.isSafeRelativePath("models\\tree.glb"));
   assertFalse(LocalAssetSource.isSafeRelativePath("models//tree.glb"));
  }
  @Test public void recognizesExternalRuntimeAssets() {
