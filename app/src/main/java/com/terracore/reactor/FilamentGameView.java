@@ -1392,6 +1392,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
         recordStartupStage("active_prop_models_materialized");
+        // The first native world build used CPU-scanned bounds. Rebuild static
+        // colliders now that active models have supplied their final Filament bounds.
+        MainActivity.filamentRebuildWorldPhysics();
+        recordStartupStage("world_colliders_rebuilt_with_final_bounds");
         for (int i = 0; i < ANIMAL_FILES.length; i++) {
             animalInstancePools[i] = new ArrayDeque<>();
             byte[] bytes = readAsset(ANIMAL_FILES[i]);
