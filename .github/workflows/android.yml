@@ -475,9 +475,155 @@ jobs:
             exit 1
           }
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump resources "$APK" | grep -q 'network_security_config'
-          if unzip -Z1 "$APK" | grep -Eiq '[.](glb|gltf|bin|filamat|ktx|ktx2|hdr|wav|mp3|ogg)$'; then
-            echo "::error::Game model/material/IBL/HDR/audio resources must not be packaged in the bootstrap APK."
-            unzip -Z1 "$APK" | grep -Ei '[.](glb|gltf|bin|filamat|ktx|ktx2|hdr|wav|mp3|ogg)$' | head -100
+          if unzip -Z1 "$APK" | grep -Eiq '^(assets/|res/raw/).*[.](glb|gltf|bin|filamat|ktx|ktx2|hdr|wav|mp3|ogg)          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -Eq "debuggable=(true|0xffffffff)"; then
+            echo "::error::APK must not be debuggable."
+            exit 1
+          fi
+          for lib in filament-jni filament-utils-jni gltfio-jni; do
+            unzip -Z1 "$APK" | grep -Eq "^lib/arm64-v8a/lib${lib}[.]so$" || {
+              echo "::error::Missing required ARM64 native runtime: ${lib}"
+              exit 1
+            }
+          done
+          if unzip -Z1 "$APK" | grep -Eq '^assets/'; then
+            echo "::error::Bootstrap APK must not contain game content assets."
+            unzip -Z1 "$APK" | grep '^assets/' | head -100
+            exit 1
+          fi
+          for forbidden in 'assets/models/' 'assets/environment/' 'assets/filament/' 'assets/hdri/' 'assets/textures/' 'assets/audio/' 'assets/vfx/' 'assets/licenses/'; do
+            if unzip -Z1 "$APK" | grep -Fq "$forbidden"; then
+              echo "::error::External game content unexpectedly packaged: $forbidden"
+              exit 1
+            fi
+          done
+          MAPPING=app/build/outputs/mapping/debug/mapping.txt
+          test -s "$MAPPING" || {
+            echo "::error::R8 mapping file missing; minification/obfuscation did not run."
+            exit 1
+          }
+          python3 - "$MAPPING" <<'PY'
+          import sys
+          mapping = open(sys.argv[1], encoding="utf-8").read().splitlines()
+          renamed = []
+          for line in mapping:
+              if " -> " not in line or not line.endswith(":"):
+                  continue
+              original, mapped = line[:-1].split(" -> ", 1)
+              if original.startswith("com.terracore.reactor.") and original.rsplit(".", 1)[-1] != mapped.rsplit(".", 1)[-1]:
+                  renamed.append((original, mapped))
+          if not renamed:
+              raise SystemExit("R8 mapping exists but no Reactor application class was obfuscated")
+          print(f"Verified {len(renamed)} obfuscated Reactor classes in R8 mapping.")
+          PY
+          echo "Verified: no packaged assets; Filament ARM64 runtime retained; R8 obfuscation applied."
+      - name: Verify APK signature and prepare direct downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          cp "$APK" ReactorNativeFPS-Android-ARM64-Debug.apk
+          sha256sum ReactorNativeFPS-Android-ARM64-Debug.apk > ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+          file ReactorNativeFPS-Android-ARM64-Debug.apk
+          unzip -t ReactorNativeFPS-Android-ARM64-Debug.apk
+          echo "Direct APK publication files prepared."
+
+      - name: Publish raw APK to GitHub Release (no ZIP artifact)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          target_commitish: ${{ github.sha }}
+          name: ReactorNativeFPS Android Latest
+          body: |
+            Latest ARM64 Debug APK built by GitHub Actions.
+            Download the .apk asset directly; it is not wrapped in an Actions artifact ZIP.
+            The separate Filament assets archive contains generated runtime materials/IBL for the Termux loopback resource server; it is not part of the APK.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            ReactorNativeFPS-Android-ARM64-Debug.apk
+            ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+            ReactorNativeFPS-Filament-Assets.tar.gz
+            ReactorNativeFPS-Filament-Assets.tar.gz.sha256
+; then
+            echo "::error::Game model/material/IBL/HDR/audio resources must not be packaged as APK assets or raw resources."
+            unzip -Z1 "$APK" | grep -Ei '^(assets/|res/raw/).*[.](glb|gltf|bin|filamat|ktx|ktx2|hdr|wav|mp3|ogg)          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -Eq "debuggable=(true|0xffffffff)"; then
+            echo "::error::APK must not be debuggable."
+            exit 1
+          fi
+          for lib in filament-jni filament-utils-jni gltfio-jni; do
+            unzip -Z1 "$APK" | grep -Eq "^lib/arm64-v8a/lib${lib}[.]so$" || {
+              echo "::error::Missing required ARM64 native runtime: ${lib}"
+              exit 1
+            }
+          done
+          if unzip -Z1 "$APK" | grep -Eq '^assets/'; then
+            echo "::error::Bootstrap APK must not contain game content assets."
+            unzip -Z1 "$APK" | grep '^assets/' | head -100
+            exit 1
+          fi
+          for forbidden in 'assets/models/' 'assets/environment/' 'assets/filament/' 'assets/hdri/' 'assets/textures/' 'assets/audio/' 'assets/vfx/' 'assets/licenses/'; do
+            if unzip -Z1 "$APK" | grep -Fq "$forbidden"; then
+              echo "::error::External game content unexpectedly packaged: $forbidden"
+              exit 1
+            fi
+          done
+          MAPPING=app/build/outputs/mapping/debug/mapping.txt
+          test -s "$MAPPING" || {
+            echo "::error::R8 mapping file missing; minification/obfuscation did not run."
+            exit 1
+          }
+          python3 - "$MAPPING" <<'PY'
+          import sys
+          mapping = open(sys.argv[1], encoding="utf-8").read().splitlines()
+          renamed = []
+          for line in mapping:
+              if " -> " not in line or not line.endswith(":"):
+                  continue
+              original, mapped = line[:-1].split(" -> ", 1)
+              if original.startswith("com.terracore.reactor.") and original.rsplit(".", 1)[-1] != mapped.rsplit(".", 1)[-1]:
+                  renamed.append((original, mapped))
+          if not renamed:
+              raise SystemExit("R8 mapping exists but no Reactor application class was obfuscated")
+          print(f"Verified {len(renamed)} obfuscated Reactor classes in R8 mapping.")
+          PY
+          echo "Verified: no packaged assets; Filament ARM64 runtime retained; R8 obfuscation applied."
+      - name: Verify APK signature and prepare direct downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          cp "$APK" ReactorNativeFPS-Android-ARM64-Debug.apk
+          sha256sum ReactorNativeFPS-Android-ARM64-Debug.apk > ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+          file ReactorNativeFPS-Android-ARM64-Debug.apk
+          unzip -t ReactorNativeFPS-Android-ARM64-Debug.apk
+          echo "Direct APK publication files prepared."
+
+      - name: Publish raw APK to GitHub Release (no ZIP artifact)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          target_commitish: ${{ github.sha }}
+          name: ReactorNativeFPS Android Latest
+          body: |
+            Latest ARM64 Debug APK built by GitHub Actions.
+            Download the .apk asset directly; it is not wrapped in an Actions artifact ZIP.
+            The separate Filament assets archive contains generated runtime materials/IBL for the Termux loopback resource server; it is not part of the APK.
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            ReactorNativeFPS-Android-ARM64-Debug.apk
+            ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+            ReactorNativeFPS-Filament-Assets.tar.gz
+            ReactorNativeFPS-Filament-Assets.tar.gz.sha256
+ | head -100
             exit 1
           fi
           if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -Eq "debuggable=(true|0xffffffff)"; then
