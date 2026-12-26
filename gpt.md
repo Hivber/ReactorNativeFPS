@@ -1354,3 +1354,29 @@ CI：
 - LoadingView now uses StartupGate as the completion source of truth. Progress updates refresh the 120-second inactivity watchdog; after timeout, later status updates cannot overwrite the failure or bypass the gate.
 - CI run #1439 (run ID `51925972499`) was pending when first checked after adding the test step. Further commits followed; query the latest push run for final build/test status. Do not treat pending or older runs as proof of the final HEAD.
 - Native test coverage remains open for Jolt, Recast/Detour and save parsing; world obstacle avoidance and render-thread CPU load profiling are also not yet fixed.
+
+
+## 本地资源目录清理与树木资产核验（2026-12-26）
+
+本次仅处理用户 Android/Termux 本地目录 `~/ReactorNativeFPS-Assets/Download/`，没有修改游戏源码、仓库模型资产或运行时配置。
+
+### 清理核验
+- 用户运行 `final_check.sh` 后，待删除文件扫描无任何输出；脚本检查的 13 个文件均未在 Download 目录中发现残留：霰弹枪模型、阔叶树模型、森林树木组合、松树模型、FPS 手臂模型、4 个建筑模型、橡树 GLB/ZIP、雪地 ZIP、TreePhysics.mcaddon。
+- 该结论仅覆盖脚本扫描的本地 Download 目录，不代表其他目录或 GitHub 仓库中的同名文件已删除。
+
+### 椰子树与箭袋树资源核验
+- 六个文件均存在且非空：
+  - `models/vegetation/coconut_palm/coconut_palm.glb`（11,839,872 bytes）
+  - `models/vegetation/quiver_tree/quiver_tree_02_1k.gltf`（2,782 bytes）
+  - `models/vegetation/quiver_tree/quiver_tree_02.bin`（2,060,604 bytes）
+  - `models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg`（759,729 bytes）
+  - `models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg`（736,321 bytes）
+  - `models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg`（988,408 bytes）
+- 椰子树 GLB 头部检查通过：magic=`glTF`、version=2、声明长度与实际长度均为 11,839,872 bytes。
+- 箭袋树 GLTF JSON 可解析；1 mesh、1 material、3 textures；外部 BIN 和三张纹理全部存在。
+- 六个本地文件逐个从目标分支 raw GitHub 重新获取并比对 SHA-256，全部显示 `[一致]`。因此本地副本与 `stable/reactor-nativefps-baseline` 对应资产字节完全一致。
+
+### 验证边界与下一步
+- 本次只证明本地文件完整性、GLB 头部、GLTF 外部依赖和远程字节一致性；不等于 Filament 实际导入成功、树木正确实例化、材质/朝向/比例正确或 Android 真机渲染性能通过。
+- 尚未进行本地目录以外的全盘扫描，也未进行 Android CI、APK 构建或真机游戏内验证。
+- 后续若接入/验证树木，应检查模型解析、纹理色彩空间与通道、法线、尺度/朝向、碰撞/地面锚点、实例数量与帧时间，并按真实测试结果更新状态。
