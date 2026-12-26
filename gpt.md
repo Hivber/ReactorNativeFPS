@@ -1752,3 +1752,16 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - Termux 启动服务后运行 `python tools/termux_resource_smoke_test.py`；该脚本检查必需资源下载及 SHA-256、manifest 路径和所有 JSON glTF 外部依赖。可选 `--all` 全量校验 manifest 文件。
 - CI 新增端到端步骤：在临时资源根目录真实执行 `prepare_local_assets.py --apply`，启动只监听 `127.0.0.1:8080` 的本地服务，再运行同一个 smoke test；该步骤用于证明资源服务器、manifest、glTF 依赖与资源哈希链路可运行，不替代手机实测。
 - 本节更新时：较早的 run #1496（ID `51957998762`，代码 commit `02213458b7c18bff16bd4fce4ab4b96fcefebf3f`）JVM tests 已通过，正在执行 ARM64 APK build；包含 Filament 独立资源包与服务器端到端测试的新提交 run #1502（ID `51958565114`）排队等待。必须等待最新提交的 run 结束并核对最终 Release，不能把 #1496 的部分进度当作最终成功。
+
+
+### 20.7 Android 16 target SDK 与 loopback 网络安全修正
+
+- Run #1496（ID `51957998762`）已通过 JVM tests，但 ARM64 APK 构建在 `lintVitalDebug` 失败：`targetSdk 28` 命中 `ExpiredTargetSdkVersion`。Native C++ 和 R8 阶段已执行；APK 仍未产出。
+- 已将 `compileSdk` 与 `targetSdk` 升至 36（Android 16）。
+- 已将 Android Gradle Plugin 升至 8.10.1，Gradle 升至 8.11.1；CI 安装 Android SDK Platform 36。AGP 8.10 支持 API 36，最低 Gradle 8.11.1（依据 Android 官方兼容表）。
+- 已新增 `app/src/main/res/xml/network_security_config.xml`：
+  - base-config 默认禁止明文 HTTP；
+  - 仅对 `127.0.0.1` 的 loopback 域规则允许明文；
+  - Manifest 引用该配置，并将 `usesCleartextTraffic` 设为 false。
+- CI 已新增断言检查 API 36、AGP 8.10.1 和 loopback-only 明文策略。
+- 最新代码提交 `28708591503ce24a522f2ffdd192409277235209` 对应 Actions run #1509（ID `51958792910`），当前排队等待。旧 run #1503（ID `51958653069`）仍是 targetSdk 28 代码，不可作为最终验收。
