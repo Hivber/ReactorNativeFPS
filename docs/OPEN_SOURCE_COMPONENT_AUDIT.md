@@ -1,5 +1,7 @@
 # Open-Source Component Audit (Android Native)
 
+> **Current-branch correction (2026-12-26):** This file's initial inventory is a historical audit snapshot. On `stable/reactor-nativefps-baseline`, Filament 1.75.0 is the active main-scene renderer, Jolt Physics 5.7.0 is the active physics runtime, and Recast/Detour 1.6.0 is used for terrain-only animal pathfinding. The older GLES/preview-only and “no navigation library” statements below are historical, not current state.
+
 Audit target: `integrate-kloofendal-hdri` at `e2401699818d6b565c108e2a701a0ac6c3ae8787`.
 
 This is a source-level dependency audit and integration policy. It does not authorize a renderer replacement, a complete physics engine, or unapproved game assets. No third-party runtime dependency is added by this document-only change.
@@ -8,16 +10,16 @@ This is a source-level dependency audit and integration policy. It does not auth
 
 | Subsystem | Current source / dependency | Current status | Decision |
 |---|---|---|---|
-| Android lifecycle, touch, HUD | Java 17, `MainActivity.java`, `GLSurfaceView` | Existing platform layer | Keep. Avoid a Kotlin rewrite; add Kotlin only for a concrete isolated benefit. |
-| Game renderer | C++17, OpenGL ES 3, `reactor_native.cpp`, `landscape.cpp` | Main game renderer | Keep the GLES renderer. Filament is not currently the main scene renderer. |
+| Android lifecycle, touch, HUD | Java 17, `MainActivity.java`, Filament `SurfaceView`; legacy GLES overlay/bridge | Existing platform layer | Keep Java; the active scene is not rendered by `GLSurfaceView`. |
+| Game renderer | Filament 1.75.0 via `FilamentGameView`; C++17 supplies simulation/world data | Active main-scene renderer | Keep Filament as the main renderer; legacy GLES is not the active scene path. |
 | Model parsing | `cgltf.h` compiled in `glb_models.cpp` | Existing GLB/glTF loader | Keep; do not add Assimp as a duplicate glTF loader. |
 | Image decoding | `stb_image.h` compiled in `glb_models.cpp` / landscape code | Existing texture and HDR decode path | Keep; audit version and license notice before upgrades. |
 | VRM parsing | Vendored VRMC VRM header + nlohmann JSON; `vrm_loader.cpp` | Existing native VRM parse path | Keep and test against VRM 0.x / 1.0 fixtures before replacing. |
 | VRM preview / animation | Java `VRMAPlaybackRuntime.java`, `VRMSpringBoneRuntime.java`; Filament preview activity | Experimental preview-side runtime | Keep isolated; validate transform order, animation timing and Spring Bone behavior before moving it into gameplay. |
-| Preview rendering | Filament Android 1.75.0 dependencies | Separate preview activity / renderer | Keep preview-only for now. Do not create a second renderer for the live game scene. |
-| Collision | Custom `collidesAt()` in `reactor_native.cpp` | XZ-plane player-vs-prop approximate circle tests and world bounds; not a general collision library | Replace incrementally with a dedicated collision-query library only after shape inventory and adapter tests. No rigid-body physics engine. |
+| Preview rendering | `FilamentPreviewActivity`, Filament 1.75.0 | Separate model/VRM preview in addition to the active Filament main scene | Keep the preview isolated from the main scene lifecycle. |
+| Physics / collision | Jolt Physics 5.7.0, `physics_world.cpp` | Active CharacterVirtual, terrain heightfield and static/building collision | Keep Jolt; preserve `JPH::Ref<CharacterVirtual>` ownership and lock ordering. |
 | Audio | Android `SoundPool` in `MainActivity.java` | Short sound effects | Keep for current gunshot/UI effects. Evaluate Oboe only if streamed audio, mixer, spatial audio or measured latency needs arise. |
-| Navigation | No dedicated navigation library found in the audited build files | No navmesh subsystem identified | Evaluate Recast & Detour when AI/world navigation is implemented. |
+| Navigation | Recast/Detour 1.6.0, `animal_navigation.cpp` | Active terrain-only animal NavMesh and cached path following; no tree/building/resource obstacle baking | Keep; add obstacle representation and navigation tests before claiming full world avoidance. |
 | Build | Gradle, Android Gradle Plugin, NDK, CMake; CI builds ARM64 APK | Existing build pipeline | Keep; dependencies must build for Android ABIs actually shipped and be pinned. |
 
 ## Candidate libraries and disposition
