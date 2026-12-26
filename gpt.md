@@ -1765,3 +1765,12 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
   - Manifest 引用该配置，并将 `usesCleartextTraffic` 设为 false。
 - CI 已新增断言检查 API 36、AGP 8.10.1 和 loopback-only 明文策略。
 - 最新代码提交 `28708591503ce24a522f2ffdd192409277235209` 对应 Actions run #1509（ID `51958792910`），当前排队等待。旧 run #1503（ID `51958653069`）仍是 targetSdk 28 代码，不可作为最终验收。
+
+
+### 20.8 CI 工作流修复记录
+
+- 追加 APK 黑名单检查时，工作流文件发生重复尾部片段，导致 Runs #1512–#1514 创建失败但没有 jobs。已将 `.github/workflows/android.yml` 清理为 554 行，并确认只保留一个 APK 验收步骤和一个 Release 发布步骤。
+- 已新增 `paths-ignore: gpt.md`，纯交接文档更新不再触发完整 Android 构建。
+- 已将 `concurrency.cancel-in-progress` 设为 true，新分支提交会取消旧版本构建，避免旧 targetSdk/旧资源规则阻塞最新构建。
+- 最新源码/工作流提交：`2d518a4a055f46606c7d96c920ae621b7dee49b8`。
+- 最新有效工作流 run #1516，ID `51959223774`。工作流已正常创建单一 build job；checkout、资源审计、glTF 引用检查和脚本语法检查通过；KTX2 工具验证进行中。后续单元测试、Android SDK 安装、ARM64 build、外置资源服务器端到端 smoke test、APK/R8/签名检查尚待完成。
