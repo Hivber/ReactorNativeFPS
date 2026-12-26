@@ -42,6 +42,15 @@ DOWNLOAD_PATHS = {
     "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg": "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg",
     "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg": "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg",
 }
+PINNED_DOWNLOAD = {
+    "models/sakura_tree_01_-_low_poly_model.glb": (2291004, "89695328ecb03ebe2e69d5deb731d2e0220f13272ac55a77c0bad5c4e3fa5dbb"),
+    "models/vegetation/coconut_palm/coconut_palm.glb": (11839872, "bf2efce12b8fb96e50aac9637e927aca2da21fccdacfb888449771a750470e8c"),
+    "models/vegetation/quiver_tree/quiver_tree_02_1k.gltf": (2782, "0fce38561eb4fd0cafa57aa537052cf98c0adf7e7dd53be8ebc9a96b0878d16d"),
+    "models/vegetation/quiver_tree/quiver_tree_02.bin": (2060604, "fd3598b4aea34bc6864452d2dbb37a04e4bfa7ad1ab6062a3b97c485fae258f3"),
+    "models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg": (759729, "5d12b154c534503b68766dca96f6486fa0faeb22734b300c58ede695deb2915e"),
+    "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg": (736321, "546a745ad765529d3c310178321e145909f4817b06679788ad24d29ec7eae7b7"),
+    "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg": (988408, "5073a1d9563331d8a7bc57a36cae9f1d1d69470395be0c460a12c57026b5f1f0"),
+}
 ALIASES = {
     "models/ak47.glb": ("ak-47.glb",),
     "models/stone_axe.glb": ("fiexed_-_stone_axe_free.glb",),
@@ -186,6 +195,16 @@ def main() -> int:
 
     for relative, fallback in targets.items():
         source = choose_download(relative, download, download_index)
+        if source is not None and relative in PINNED_DOWNLOAD:
+            expected_size, expected_hash = PINNED_DOWNLOAD[relative]
+            actual_size = source.stat().st_size
+            actual_hash = sha256(source)
+            if actual_size != expected_size or actual_hash != expected_hash:
+                raise RuntimeError(
+                    f"Verified Download asset mismatch for {relative}: "
+                    f"size={actual_size}, sha256={actual_hash}"
+                )
+            print(f"PINNED DOWNLOAD VERIFIED {relative} ({actual_size} bytes)")
         if source is None:
             source = fallback
         if not source.is_file():
