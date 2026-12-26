@@ -172,7 +172,7 @@ jobs:
           grep -Fq 'activity.savePersistentStateNow(durable);' "$view"
           grep -Fq 'restorePersistentState();' "$activity"
           grep -Fq 'restorePersistentWorldState();' "$activity"
-          if grep -Fq 'new LegacyGameView' "$activity"; then
+          if grep -Fq 'LegacyGameView' "$activity"; then
             echo "::error::Unified host must not instantiate the retired GLES LegacyGameView."
             exit 1
           fi
@@ -387,7 +387,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -En 'getAssets\(\)|AssetManager|openRawResource|loadRemoteSfx|https?://' app/src/main/java/com/terracore/reactor/MainActivity.java app/src/main/java/com/terracore/reactor/FilamentGameView.java app/src/main/java/com/terracore/reactor/FilamentPreviewActivity.java; then
+          if grep -REn 'getAssets\(\)|AssetManager|openRawResource|loadRemoteSfx' app/src/main/java; then
+            echo "::error::Legacy APK AssetManager resource access remains."
+            exit 1
+          fi
+          if grep -En 'https?://' app/src/main/java/com/terracore/reactor/MainActivity.java app/src/main/java/com/terracore/reactor/FilamentGameView.java app/src/main/java/com/terracore/reactor/FilamentPreviewActivity.java; then
             echo "::error::Runtime game resources must use the verified loopback asset source only."
             exit 1
           fi
@@ -400,7 +404,7 @@ jobs:
             echo "::error::Generated Filament runtime assets must stay outside the APK source tree."
             exit 1
           fi
-          python3 -m py_compile tools/prepare_local_assets.py tools/validate_gltf_assets.py
+          python3 -m py_compile tools/prepare_local_assets.py tools/validate_gltf_assets.py tools/termux_resource_smoke_test.py
           mkdir -p "$RUNNER_TEMP/empty-download"
           python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$RUNNER_TEMP/resource-plan" --download "$RUNNER_TEMP/empty-download"
           echo "Legacy AssetManager paths removed; Download-first mapping and glTF dependency closure validated."
