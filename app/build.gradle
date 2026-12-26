@@ -7,10 +7,10 @@ filament {
  materialInputDir = project.layout.projectDirectory.dir('src/main/materials')
  // Generated runtime materials/IBL stay available to the external asset preparation
  // pipeline, but are deliberately excluded from every APK variant below.
- materialOutputDir = project.layout.buildDirectory.dir('generated/externalRuntimeAssets/filament/materials')
+ materialOutputDir = project.layout.buildDirectory.dir('generated/externalRuntimeAssets/filament/materials').get()
  matc { artifact = 'com.google.android.filament:matc:1.75.0' }
  iblInputFile = project.layout.projectDirectory.file('src/main/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr')
- iblOutputDir = project.layout.buildDirectory.dir('generated/externalRuntimeAssets/filament/ibl')
+ iblOutputDir = project.layout.buildDirectory.dir('generated/externalRuntimeAssets/filament/ibl').get()
  cmgenArgs = '-q -x ' + project.layout.buildDirectory.dir('generated/externalRuntimeAssets/filament/ibl').get().asFile.absolutePath + ' --format=ktx --size=256 --extract-blur=0.08'
  cmgen { artifact = 'com.google.android.filament:cmgen:1.75.0' }
 }
