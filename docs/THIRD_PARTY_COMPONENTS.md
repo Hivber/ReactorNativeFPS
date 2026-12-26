@@ -17,12 +17,19 @@
 
 | 候选组件 | 当前决定 | 引入条件 |
 |---|---|---|
-| Recast / Detour | 暂缓 | 开始实现 NPC 寻路时，仅引入需要的运行时部分 |
+| Recast / Detour | 1.6.0，已接入 | 动物基于地形 NavMesh 的路径查询与路径跟随；当前不包含树木、资源、建筑等障碍物 |
 | Oboe | 暂缓 | 需要低延迟混音、连续环境音或空间音频时 |
 | GameNetworkingSockets 或 ENet | 暂缓，二选一 | 开始多人联机网络层设计时 |
 | ozz-animation | 暂缓 | 需要在 C++ 侧统一管理大量骨骼动画状态和混合时 |
 
 不同时引入功能重复的物理、渲染、网络或 glTF 加载框架。所有新增依赖必须固定版本、记录许可证，并在 ARM64 CI 中验证。
+
+## Recast / Detour 集成说明
+
+- CMake 通过 FetchContent 固定获取 Recast Navigation v1.6.0。
+- `animal_navigation.cpp` 从当前地形网格构建 Recast 单 tile NavMesh，并使用 Detour `findNearestPoly`、`findPath`、`findStraightPath` 规划动物路线。
+- 目前只考虑地形坡度与边缘；树木、资源节点、玩家建筑和动态障碍物尚未纳入 NavMesh。导航失败时仍回退到原有直接 steering。
+- 尚需补充不可达目标、路线缓存、NavMesh 构建失败和障碍物绕行测试。
 
 ## Jolt Physics 集成说明
 
