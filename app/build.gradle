@@ -55,9 +55,9 @@ android {
 
 // Stage the three player starter models into the generated APK assets directory.
 tasks.register('prepareBootstrapAssets', Copy) {
- from('assets/model-pack/ak-47.glb') { rename { 'ak47.glb' } }
- from('assets/model-pack/fiexed_-_stone_axe_free.glb') { rename { 'stone_axe.glb' } }
- from('assets/model-pack/pickaxe_-_stone_ageprimal.glb') { rename { 'stone_pickaxe.glb' } }
+ from(rootProject.file('assets/model-pack/ak-47.glb')) { rename { 'ak47.glb' } }
+ from(rootProject.file('assets/model-pack/fiexed_-_stone_axe_free.glb')) { rename { 'stone_axe.glb' } }
+ from(rootProject.file('assets/model-pack/pickaxe_-_stone_ageprimal.glb')) { rename { 'stone_pickaxe.glb' } }
  into("$buildDir/generated/externalRuntimeAssets/models")
 }
 tasks.named('preBuild').configure {
