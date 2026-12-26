@@ -58,6 +58,7 @@ public final class MainActivity extends Activity {
   startMenu=new StartMenuView(this,this::startGameplay);
   root.addView(startMenu,new FrameLayout.LayoutParams(-1,-1));
   setContentView(root);
+  LocalAssetSource.setProgressListener((assetPath,received,total)->runOnUiThread(()->{if(loading!=null)loading.setDownloadProgress(assetPath,received,total);}));
  }
  private void startGameplay(){
   if(gameState!=GameState.LOBBY||root==null||isFinishing())return;
@@ -278,6 +279,12 @@ public final class MainActivity extends Activity {
    if(startupGate.isFailed()||startupGate.isFirstFrameReady())removeCallbacks(startupWatchdog);
    if(startupGate.isComplete(progress)&&finishAt==0)finishAt=System.currentTimeMillis();
    if(startupGate.shouldWaitForFirstFrame())armStartupWatchdog();
+   invalidate();
+  }
+  void setDownloadProgress(String assetPath,long received,long total){
+   if(startupGate.isFailed()||startupGate.isFirstFrameReady())return;
+   double done=total>0?Math.min(100.0,received*100.0/total):0.0;
+   message="正在下载 "+assetPath+"  "+String.format(java.util.Locale.ROOT,"%.1f / %.1f MB",received/1048576.0,total/1048576.0)+" ("+String.format(java.util.Locale.ROOT,"%.0f%%",done)+")";
    invalidate();
   }
   void markFirstFrameReady(){
