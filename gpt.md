@@ -1558,3 +1558,80 @@ APK 只保留“能启动、能显示下载进度、能校验资源”的最小�
 - 本轮尚未改动源码/Gradle/资源服务器；没有删除任何资源；没有运行新 CI；尚未真机验证。
 - 下一步先列出所有运行时 AssetManager/Filament/native 资源路径及其依赖，划分“启动最小内置集”与“游戏外部资源集”，然后一次性同步修改 LocalAssetSource、启动状态机、资源准备工具、server manifest、Gradle APK assets source 和 CI 检查。
 - 最终 CI 必须解压 APK 并逐文件断言：除经证明必要的最小引导资源外，APK 不含任何模型、地形、HDRI、IBL、material、建筑贴图、音频、VFX 等游戏内容；同时验证外部 manifest 对应的资源文件与 glTF URI 依赖全部齐全。
+
+## 19. 极简启动 APK、外置资源与 R8 保护实施记录（2026-12-26）
+
+### 用户要求
+- APK 只保留启动、资源服务器连接、下载进度显示、资源大小/SHA-256 校验所需的最小程序集；所有游戏内容资源外置到同一台手机的 Termux loopback 服务器 `http://127.0.0.1:8080/`。
+- 最终 APK 增加代码混淆/压缩与篡改分析成本。必须明确：APK 加密不能可靠阻止反编译；DEX/native 代码运行时可被分析，运行时解密资源也可被提取。R8 混淆、去调试信息、签名和资源完整性校验只能提高成本，不能承诺绝对防破解。
+
+### 本次已提交的代码修改
+目标分支：`stable/reactor-nativefps-baseline`。
+
+1. `app/build.gradle`
+   - APK assets source 改为 `assets.setSrcDirs([])`，不再把模型、环境、Filament 材质/IBL、HDRI、贴图、音频、VFX 或许可证文件打包进 APK。
+   - Filament 插件仍把生成资源输出到仓库 assets 资源目录，供外部资源准备流程收集；该目录不再作为 APK assets source。
+   - debug/release 均启用 R8 `minifyEnabled true` 与 `shrinkResources true`，应用 debug variant 显式 `debuggable false`；NDK 设置 `debugSymbolLevel 'none'`。
+   - 保留 arm64-v8a 和 Filament 运行库依赖。程序代码/native runtime 不因内容资源外置而删除。
+2. 新增 `app/proguard-rules.pro`
+   - 保留 Android Activity/Application 入口、JNI native 方法符号及 Filament JNI 绑定所需类型/元数据；其余应用代码交由 R8 优化和混淆。
+3. `LocalAssetSource.java`
+   - 外置命名空间扩展为 `models/`、`environment/`、`filament/`、`hdri/`、`textures/`、`audio/`、`vfx/`。
+   - 资源路径必须属于上述外置命名空间；不再回退到 APK AssetManager 读取任意内容。
+   - 保留 loopback HTTP、manifest、文件大小限制、SHA-256 校验、缓存和失败重试；新增资源服务器 manifest 预检入口。
+   - 新增每个文件的实时下载字节回调。
+4. `MainActivity.java`
+   - 开始游戏后先显示 LoadingView，再在后台线程检查本机资源服务器 manifest；预检失败时显示错误并返回大厅，不创建 Filament runtime。
+   - 预检成功后才创建 GameRenderer/FilamentGameView，仍保持单 Activity。
+   - HUD VFX 和音频加载改为后台线程通过 LocalAssetSource 获取，不在 UI 线程访问网络；加载 UI 能显示当前资源文件真实已下载/总字节。
+   - 已停止调用旧的公网 SFX 下载路径；旧私有辅助方法仍需后续清理审计。
+5. `tools/local_asset_server.py`
+   - 仍只绑定 `127.0.0.1`，新增对 models/environment/filament/hdri/textures/audio/vfx 命名空间的 manifest 和 GET 服务；路径限制在资源根目录内。
+6. `tools/prepare_local_assets.py`
+   - 默认改为 dry-run；只有显式 `--apply` 才写入。
+   - 同 SHA 文件跳过；目标同名但 SHA 不同则报冲突并停止，不覆盖现有文件。
+   - 不删除文件；不修改用户 Download 原件。
+   - 当前仍主要从仓库 assets/model-pack/model-candidates 收集资源；尚未完成用户 Termux Download 的逐项优先映射。
+7. `.github/workflows/android.yml`
+   - APK 验证改为检查无任何 `assets/` 内容、保留必要 ARM64 Filament native libraries，并要求 R8 mapping 文件存在。
+   - 原有 workflow 仍构建 debug variant；debug variant 已关闭 debuggable，但仍使用 Android Gradle 默认 debug signing identity，不等同于正式 release keystore 签名。
+
+### 提交链（均在目标分支通过 GitHub Contents API 产生）
+- `65e270947e12f056c9458769285d082064eb97c9` — minimal assets source + R8 build configuration。
+- `ed8ac3382b824ed7fd37439d16fe6a2ab696efcb` — add ProGuard/R8 rules。
+- `872ec0b6171f09f9f65e96a2402fbe7ffe7cf3c3` — LocalAssetSource external namespace expansion。
+- `0a9d361ca4c292d5af837ed64ebe7cb608b1d732` — loopback server namespace expansion。
+- `4fd89f17d541d0a2305ae5127270620bf14bb97c` — asynchronous loopback HUD VFX/audio loads; remove active calls to public SFX URLs。
+- `822c60dce5630c00db542b6ae97c75556301290a` — non-destructive dry-run asset preparation。
+- `a585909ea4e46de889cd65b55b83a73287abe779` — expose manifest preflight。
+- `bb129c84336e5a405f72c9bbbcc180f8a9c04eeb` — gate Filament runtime creation on successful local manifest preflight。
+- `283125daf235bdbfd309140779a07e14a5994e91` — CI APK contents/R8 verification update。
+- `52495cff7604af78b34a8d318b979a5de0e6752b` — per-file actual download byte progress callback/UI。
+- `41a57b4b802717c92a7ebedbcfe3fbf5402103a8` — disable debug attach and strip native debug symbols.
+
+### CI 状态（本次检查时）
+- #1460 / run ID `51956504857`，对应 dry-run 脚本提交，已 cancelled。
+- #1461 / run ID `51956547590`，对应 APK 验证步骤更新提交，已 cancelled。
+- #1465 / run ID `51956661228`，对应下载进度提交，查询时 pending，之后复查显示 cancelled。
+- 最新提交 `41a57b4b802717c92a7ebedbcfe3fbf5402103a8` 暂未查询到对应 workflow run。
+- 因此目前没有成功 CI、没有新 APK、没有 APK 下载链接或 SHA256，也没有真机测试结论。不能把上述代码提交等同于 APK 验证通过。
+
+### 重要未完成项 / 风险
+1. 必须尽快取得一次完整 CI 结果。重点核实 Gradle Filament plugin 是否仍把生成目录自动注入 APK assets source；CI 的 `assets/` 黑名单是最终证据。
+2. 本轮只实现 manifest 预检和单文件下载字节进度，未实现全量资源总进度/断点续传；资源仍按游戏初始化调用按需下载。
+3. `MainActivity` 中旧 LegacyGameView/旧 GameRenderer.loadModels 路径仍有 AssetManager 读取代码；虽当前启动路径不创建 LegacyGameView，但需检查 R8 是否移除及是否存在其他调用。
+4. 当前 server manifest 收集指定目录下所有文件，尚未以运行时调用清单裁剪未使用资源；需核对 glTF 外部 buffer/image 依赖闭包和所有 Filament 材质/IBL路径。
+5. `prepare_local_assets.py` 仍未优先使用 `~/ReactorNativeFPS-Assets/Download/` 中用户已下载的资源；后续需基于已有 SHA 和明确映射扩展，不能猜映射。
+6. 资源 manifest 目前由 HTTP loopback 提供，SHA-256 只能校验文件与当前 manifest 一致；若攻击者能控制本机服务器/manifest，仍可替换两者。未来可引入离线签名 manifest（私钥仅在资源发布端，APK 内置公钥），但不能把嵌入 APK 的对称加密密钥当作不可提取秘密。
+7. APK 本身不是加密容器。R8 只混淆/压缩 DEX；native 代码仍可被反汇编。当前 debug variant 使用默认 debug signing identity，不是可长期维护的正式发布签名；正式签名需要用户安全提供/配置 release keystore 和 GitHub Actions secrets，不能把密钥提交进仓库。
+8. 当前 MainActivity 的资源预检失败会显示错误并在短暂延迟后恢复大厅；需真机确认 UI/生命周期无异常。
+9. 最终验收必须包括：CI 构建、解压 APK 逐项确认无 assets、R8 mapping/manifest debuggable 检查、签名验证、raw APK Release 资产与 SHA256、同机 Termux server 安装启动/下载/缓存/hash mismatch 实测。未通过前不发布完成结论。
+
+### 下次执行顺序
+A. 重新核实目标分支 HEAD 和 Actions 最新运行；修复 workflow/Gradle 构建问题，保证至少一次完整 CI。
+B. 检查 APK 实际 zip 内容，确认 Filament Gradle plugin 没有绕过 `assets.setSrcDirs([])` 注入资源。
+C. 清理 legacy AssetManager/公网音频下载代码；建立准确 runtime asset path inventory。
+D. 完成 Download 源目录优先映射与 glTF 依赖闭包安全复制。
+E. 将 manifest 生成改为确定性文件集；必要时增加签名 manifest 验证。
+F. 如需长期正式分发，配置专用 release keystore（秘密只保存在 GitHub Secrets），构建 non-debuggable release APK。
+G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
