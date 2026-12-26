@@ -137,6 +137,8 @@ def main() -> int:
     parser.add_argument("--download", type=Path, default=None,
                         help="Download source directory; defaults to DESTINATION/Download")
     parser.add_argument("--apply", action="store_true", help="copy files; otherwise dry-run only")
+    parser.add_argument("--require-generated", action="store_true",
+                        help="fail unless all Filament materials and IBL outputs have been generated")
     args = parser.parse_args()
 
     repo = args.repo.expanduser().resolve()
@@ -173,6 +175,9 @@ def main() -> int:
         plan[destination / relative] = source
 
     # Generated Filament materials and IBL are build outputs, never APK assets.
+    generated_required = ("materials/bullet_hole.filamat", "materials/stone_building.filamat",
+                          "materials/building_preview.filamat", "ibl/ibl_ibl.ktx", "ibl/ibl_skybox.ktx")
+    generated_missing = [name for name in generated_required if not (generated / name).is_file()]
     if generated.is_dir():
         for source in sorted(generated.rglob("*")):
             if source.is_file():
@@ -236,6 +241,10 @@ def main() -> int:
     if conflicts:
         print(f"STOP: {len(conflicts)} destination conflict(s); no conflicting file was overwritten.")
         return 3
+    if args.require_generated and generated_missing:
+        for name in generated_missing:
+            print(f"MISSING GENERATED FILAMENT ASSET {name}")
+        return 4
     if missing_required:
         print(f"STOP: {len(missing_required)} required runtime asset(s) are not mapped.")
         return 2
