@@ -1798,3 +1798,10 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 已修复：预设 Download 路径缺失时返回 None，按规则回退仓库资源；真实 Download 命中时仍做 SHA-256 固定校验。Download 同名歧义和目标 SHA 冲突仍然失败停止。
 - 最新代码 commit `44f98c236f29f290f0ff50b2e870e1983e6c1c6b` 对应 run #1517（ID `51959815713`），当前排队等待。
 - #1516 的 APK 尚未通过后续 APK 内容黑名单、R8 mapping 实际混淆、apksigner、资源包/服务器端到端测试，也没有发布；不能交付 #1516 的临时构建文件。
+
+
+### 20.12 Run #1517 当前执行状态
+
+- 最新 branch HEAD：`a72e22695c305bdeade4bdfd6829932ae0e7621a`（包含交接文档更新；`gpt.md` 已加入 `paths-ignore`，文档提交不触发构建）。
+- Run #1517（ID `51959815713`）已正常启动；截至本次核对，checkout、资产/模型审计、glTF 引用检查、KTX2 pipeline、游戏逻辑测试、树木扫描、meshoptimizer benchmark、Java/Android SDK 初始化、SDK Platform 36 安装、Gradle 初始化和 loopback/Download dry-run 检查均通过。
+- JVM unit tests 正在执行；PNG 无损处理、ARM64 build、资源 server smoke test、APK 黑名单、R8 mapping、签名和 Release 仍未完成。
