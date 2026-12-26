@@ -1735,3 +1735,20 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 3. 用户手机端需要在 Termux 中先构建 Filament generated assets，再 dry-run 检查，确认无冲突后才运行 `--apply`；启动 `127.0.0.1:8080` 服务并运行 `termux_resource_smoke_test.py`。
 4. 安装 CI 发布的原始 APK，启动游戏并观察真实下载进度；检查 Termux server 日志、Android logcat、模型/材质/IBL 加载结果。远程仓库工具不能代替用户手机实测；在用户执行并反馈结果前不得声称真机验收通过。
 5. 正式 Release 签名需要用户自行安全配置 keystore 与 GitHub Actions Secrets；不得将 keystore 或密码提交到仓库。
+
+
+### 20.6 外置 Filament 资源交付与端到端服务器测试补充
+
+- `tools/prepare_local_assets.py` 新增 `--generated-filament-dir`，允许使用预先下载/解压的 Filament `materials/` 与 `ibl/` 目录，不要求用户在手机上重新编译 Filament。
+- CI 在 ARM64 APK build 后单独打包 `ReactorNativeFPS-Filament-Assets.tar.gz` 及 SHA-256，作为 GitHub Release 的独立资源文件；它不进入 APK，也不是 APK ZIP。
+- Termux 解压目标：`~/ReactorNativeFPS-Assets/filament/`，目录下应直接有 `materials/` 和 `ibl/`。
+- 资源准备示例（先 dry-run；检查无缺失/冲突后才加 `--apply`）：
+  ```sh
+  cd ~/ReactorNativeFPS
+  DEST="$HOME/ReactorNativeFPS-Assets"
+  python tools/prepare_local_assets.py --destination "$DEST" --download "$DEST/Download" --generated-filament-dir "$DEST/filament" --require-generated
+  python tools/prepare_local_assets.py --destination "$DEST" --download "$DEST/Download" --generated-filament-dir "$DEST/filament" --require-generated --apply
+  ```
+- Termux 启动服务后运行 `python tools/termux_resource_smoke_test.py`；该脚本检查必需资源下载及 SHA-256、manifest 路径和所有 JSON glTF 外部依赖。可选 `--all` 全量校验 manifest 文件。
+- CI 新增端到端步骤：在临时资源根目录真实执行 `prepare_local_assets.py --apply`，启动只监听 `127.0.0.1:8080` 的本地服务，再运行同一个 smoke test；该步骤用于证明资源服务器、manifest、glTF 依赖与资源哈希链路可运行，不替代手机实测。
+- 本节更新时：较早的 run #1496（ID `51957998762`，代码 commit `02213458b7c18bff16bd4fce4ab4b96fcefebf3f`）JVM tests 已通过，正在执行 ARM64 APK build；包含 Filament 独立资源包与服务器端到端测试的新提交 run #1502（ID `51958457370`）排队等待。必须等待最新提交的 run 结束并核对最终 Release，不能把 #1496 的部分进度当作最终成功。
