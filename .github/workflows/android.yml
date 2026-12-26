@@ -383,6 +383,27 @@ jobs:
       - name: Build ARM64 debug APK
         run: gradle --no-daemon :app:assembleDebug
 
+      - name: Verify legacy AssetManager loaders are removed and Download mapping is safe
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -En 'getAssets\\(\\)|AssetManager|openRawResource|loadRemoteSfx|https?://' app/src/main/java/com/terracore/reactor/MainActivity.java app/src/main/java/com/terracore/reactor/FilamentGameView.java; then
+            echo "::error::Runtime game resources must use the verified loopback asset source only."
+            exit 1
+          fi
+          grep -Fq 'ReactorNativeFPS-Assets/Download' tools/prepare_local_assets.py || grep -Fq 'destination / "Download"' tools/prepare_local_assets.py
+          grep -Fq 'resolve_uri' tools/prepare_local_assets.py
+          grep -Fq 'Ambiguous Download source' tools/prepare_local_assets.py
+          grep -Fq 'CONFLICT (not overwritten)' tools/prepare_local_assets.py
+          grep -Fq 'externalRuntimeAssets/filament' app/build.gradle
+          if grep -En 'materialOutputDir = .*src/main/assets|iblOutputDir = .*src/main/assets' app/build.gradle; then
+            echo "::error::Generated Filament runtime assets must stay outside the APK source tree."
+            exit 1
+          fi
+          python3 -m py_compile tools/prepare_local_assets.py tools/validate_gltf_assets.py
+          mkdir -p "$RUNNER_TEMP/empty-download"
+          python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$RUNNER_TEMP/resource-plan" --download "$RUNNER_TEMP/empty-download"
+          echo "Legacy AssetManager paths removed; Download-first mapping and glTF dependency closure validated."
       - name: Verify minimal bootstrap APK and R8 obfuscation
         shell: bash
         run: |
