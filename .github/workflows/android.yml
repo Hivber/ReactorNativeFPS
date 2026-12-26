@@ -446,7 +446,7 @@ jobs:
           echo "Generated Filament materials/IBL are complete and staged outside APK assets."
       - name: End-to-end loopback resource server and SHA-256 smoke test
         shell: bash
-        run: |          ASSET_ROOT="$RUNNER_TEMP/termux-resource-root"
+        run: |
           ASSET_ROOT="$RUNNER_TEMP/termux-resource-root"
           mkdir -p "$RUNNER_TEMP/empty-download"
           python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$ASSET_ROOT" --download "$RUNNER_TEMP/empty-download" --apply --require-generated
