@@ -379,7 +379,18 @@ jobs:
           app_gradle = Path("app/build.gradle").read_text()
           prefixes = ("models/", "environment/", "textures/", "audio/", "vfx/")
           assert 'isPackagedRuntimeAssetPath' in java
-          assert 'assets.srcDirs = [file("$buildDir/generated/externalRuntimeAssets")]' in app_gradle
+          assert 'file("$buildDir/generated/externalRuntimeAssets")' in app_gradle
+          for path in (
+              "filament/materials/bullet_hole.filamat",
+              "filament/materials/stone_building.filamat",
+              "filament/materials/building_preview.filamat",
+              "filament/ibl/ibl_ibl.ktx",
+              "filament/ibl/ibl_skybox.ktx",
+              "models/ak47.glb",
+              "models/stone_axe.glb",
+              "models/stone_pickaxe.glb",
+          ):
+              assert f"include '{path}'" in app_gradle
           for prefix in prefixes:
               assert prefix in java, f"Android client missing namespace: {prefix}"
               assert prefix in server, f"Loopback server missing namespace: {prefix}"
