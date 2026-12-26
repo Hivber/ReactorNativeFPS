@@ -147,7 +147,8 @@ def main() -> int:
         raise FileNotFoundError(f"Repository asset source missing: {assets}")
 
     download_index = index_download(download)
-    roots = (download, assets, repo / "assets" / "model-pack", repo / "assets" / "model-candidates")
+    generated = repo / "app" / "build" / "generated" / "externalRuntimeAssets" / "filament"
+    roots = (download, assets, repo / "assets" / "model-pack", repo / "assets" / "model-candidates", generated)
     indexes = {root: index_download(root) for root in roots if root.is_dir()}
     plan: dict[Path, Path] = {}
 
@@ -172,7 +173,6 @@ def main() -> int:
         plan[destination / relative] = source
 
     # Generated Filament materials and IBL are build outputs, never APK assets.
-    generated = repo / "app" / "build" / "generated" / "externalRuntimeAssets" / "filament"
     if generated.is_dir():
         for source in sorted(generated.rglob("*")):
             if source.is_file():
