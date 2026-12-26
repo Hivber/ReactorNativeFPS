@@ -93,3 +93,24 @@
 
 ## 状态声明
 本次为 GitHub 分支静态源码复审；没有改动游戏运行时代码，没有执行设备端测试。CI #1422 已通过并发布 APK，但加载页修复效果仍需用户设备确认。
+
+## Follow-up fixes (2026-12-26)
+
+### First-frame startup watchdog
+- Commit: `f34face0fe80c1eae8c2b6fafcfd01b1ec085f0a`.
+- `MainActivity.LoadingView` now starts a 120-second watchdog while the internal game state is `LOADING`.
+- The watchdog is paused when the Activity pauses, re-armed on resume, and cancelled when the first-frame signal or a renderer failure arrives.
+- On timeout it changes the loading screen to an explicit diagnostic failure and logs progress/stage/firstFrameReady to `ReactorLifecycle`.
+- It does **not** set firstFrameReady, force progress completion, hide the loading screen, or transition to GAMEPLAY. A late renderer callback can still recover through the normal gate.
+- This is a diagnostic timeout, not proof that the GPU or renderer has recovered. The 120-second threshold requires device validation against real startup duration.
+
+### Documentation corrections
+- Updated `docs/ARCHITECTURE.md` and `docs/OPEN_SOURCE_COMPONENT_AUDIT.md` to identify Filament 1.75.0 as the active main-scene renderer, and distinguish the legacy GLES bridge/overlay and separate preview activity.
+- Updated `docs/THIRD_PARTY_COMPONENTS.md` and `docs/CORE_GAMEPLAY_STATUS.md` to record active Recast/Detour 1.6.0 terrain-only animal navigation.
+- Explicitly retained the limitation that tree, resource, building and dynamic obstacles are not included in the current NavMesh.
+
+### Remaining work / verification limits
+- The current app Gradle file has no test dependencies and the native CMake target disables Recast's upstream tests; no project-owned unit-test target was found in the inspected configuration. Jolt lifecycle, Recast route edge cases, save corruption handling and first-frame transitions still need a deliberate test harness rather than ad-hoc CI grep checks.
+- Scene startup still performs substantial CPU work on the Filament render HandlerThread. Do not move Filament object creation/destruction off that thread. First collect device startup stage timings/PSS from the existing startup diagnostics, then isolate only pure CPU parsing/generation work.
+- Obstacle-aware animal navigation remains unimplemented.
+- Android CI and real-device validation for the watchdog commit are pending; no claim is made that the watchdog has been compiled, installed or exercised on-device.
