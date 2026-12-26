@@ -31,9 +31,13 @@ final class LocalAssetSource {
     static boolean isExternalAssetPath(String path) {
         if (path == null) return false;
         return path.startsWith("models/") || path.startsWith("environment/")
-                || path.startsWith("filament/") || path.startsWith("hdri/")
                 || path.startsWith("textures/") || path.startsWith("audio/")
                 || path.startsWith("vfx/");
+    }
+
+    static boolean isPackagedRuntimeAssetPath(String path) {
+        return path != null && (path.startsWith("filament/materials/")
+                || path.startsWith("filament/ibl/"));
     }
     static boolean isSafeRelativePath(String path) {
         if (path == null || path.isEmpty() || path.startsWith("/") || path.indexOf('\\') >= 0) return false;
@@ -44,8 +48,9 @@ final class LocalAssetSource {
 
     static byte[] read(Context context, String path, int limit) throws Exception {
         if (!isSafeRelativePath(path)) throw new SecurityException("Unsafe asset path: " + path);
+        if (isPackagedRuntimeAssetPath(path)) return readPackagedAsset(context, path, limit);
         if (!isExternalAssetPath(path))
-            throw new SecurityException("Path is not part of the external runtime asset namespace: " + path);
+            throw new SecurityException("Path is not part of the packaged or external runtime asset namespace: " + path);
         if (Looper.myLooper() == Looper.getMainLooper())
             throw new IllegalStateException("Local asset network access must not run on the UI thread");
 
@@ -78,6 +83,22 @@ final class LocalAssetSource {
             }
         }
         throw new IOException("本地资源下载失败：" + path + "；请确认 Termux 服务运行于 " + BASE, failure);
+    }
+
+    private static byte[] readPackagedAsset(Context context, String path, int limit) throws Exception {
+        try (InputStream in = new BufferedInputStream(context.getAssets().open(path));
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[32768];
+            int count;
+            long total = 0;
+            while ((count = in.read(buffer)) != -1) {
+                total += count;
+                if (total > limit) throw new IOException("Packaged runtime asset exceeds limit: " + path);
+                out.write(buffer, 0, count);
+            }
+            if (total <= 0) throw new IOException("Packaged runtime asset is empty: " + path);
+            return out.toByteArray();
+        }
     }
 
     private static Map<String,Entry> getManifest() throws Exception {
