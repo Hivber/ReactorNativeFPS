@@ -102,7 +102,7 @@
 - The watchdog is paused when the Activity pauses, re-armed on resume, and cancelled when the first-frame signal or a renderer failure arrives.
 - On timeout it changes the loading screen to an explicit diagnostic failure and logs progress/stage/firstFrameReady to `ReactorLifecycle`.
 - It does **not** set firstFrameReady, force progress completion, hide the loading screen, or transition to GAMEPLAY. A late renderer callback can still recover through the normal gate.
-- This is a diagnostic timeout, not proof that the GPU or renderer has recovered. The 120-second threshold requires device validation against real startup duration.
+- This is a diagnostic timeout, not proof that the GPU or renderer has recovered. The 120-second inactivity threshold requires device validation against real startup duration and long resource stalls.
 
 ### Documentation corrections
 - Updated `docs/ARCHITECTURE.md` and `docs/OPEN_SOURCE_COMPONENT_AUDIT.md` to identify Filament 1.75.0 as the active main-scene renderer, and distinguish the legacy GLES bridge/overlay and separate preview activity.
@@ -110,7 +110,17 @@
 - Explicitly retained the limitation that tree, resource, building and dynamic obstacles are not included in the current NavMesh.
 
 ### Remaining work / verification limits
-- The current app Gradle file has no test dependencies and the native CMake target disables Recast's upstream tests; no project-owned unit-test target was found in the inspected configuration. Jolt lifecycle, Recast route edge cases, save corruption handling and first-frame transitions still need a deliberate test harness rather than ad-hoc CI grep checks.
+- Added a project-owned JVM unit-test seam for the first-frame loading gate: `StartupGate` plus five JUnit tests, and CI now runs `:app:testDebugUnitTest`. This covers progress/frame ordering and failure latching. It does not yet test Android Surface callbacks or Filament GPU submission.
+- Native CMake still has no project-owned test target. Jolt lifecycle, Recast route edge cases and save corruption handling still need dedicated native test harnesses; the current CI's existing building/GLB scanner tests do not cover those systems.
 - Scene startup still performs substantial CPU work on the Filament render HandlerThread. Do not move Filament object creation/destruction off that thread. First collect device startup stage timings/PSS from the existing startup diagnostics, then isolate only pure CPU parsing/generation work.
 - Obstacle-aware animal navigation remains unimplemented.
 - Android CI and real-device validation for the watchdog commit are pending; no claim is made that the watchdog has been compiled, installed or exercised on-device.
+
+
+## Startup gate test harness update (2026-12-26)
+
+- Added pure-Java `StartupGate` used by `LoadingView`; it is the single source of truth for first-frame readiness, failure latching and completion eligibility.
+- Added five JUnit tests for progress-only, first-frame-only, full completion, watchdog failure without fake readiness, and late frame notification after failure.
+- Added `:app:testDebugUnitTest` to the Android workflow.
+- Commits: `6ed04a3745361244ae0f0aad870d963d4c7c9bfc` (gate), `8fa4817492969f563f77de556bfb97995335cd47` (tests), `1ea71c9501a2792822e45d44511d1ccf54a8a679` (LoadingView integration), `c045e191c5348bb0fbf08a3133ee8df25b4c5f2c` (JUnit dependency), `a5c566bcbb7dee7a6fb603c78eaca27e46ecd554` (CI test step), `36502a2fcc6207595a3406bb3e9d9d63ad9f1e1b` (progress-reset and failure-latch correction).
+- The five tests are authored but their execution result is pending the current Android Actions run. No Jolt/Recast/save parser tests have been added yet.
