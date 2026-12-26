@@ -1967,3 +1967,27 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - Gradle include 补充提交：`6d545c2a4dd2cf04ce3ac8e3a28db676e470ed24`。
 - CI expected allowlist / 打印信息补充提交：`4e6add04c307acd0ba0f80e981ff4bd0e8d1afbf`。
 - #1545 因旧 8 文件 expected list 不含 sh.txt 而失败；#1546 对前一提交的 run 被后续提交取消。新 CI #1547，run ID `51982048937`，head `4e6add04c307acd0ba0f80e981ff4bd0e8d1afbf`，检查时 queued：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51982048937 。
+
+
+#### 20.16.8 混合式 APK 目标最终 CI 成功并发布（2026-12-27）
+
+- CI #1547（run ID `51982048937`，attempt 1）最终 `completed/success`，head commit `4e6add04c307acd0ba0f80e981ff4bd0e8d1afbf`。Actions：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51982048937
+- 成功验证：资产/模型白名单、glTF 引用、KTX2、游戏逻辑与树木扫描、JVM tests、PNG 无损优化、ARM64 Debug APK build、精确 9 个 APK assets allowlist、外部 loopback 资源服务器端到端下载、manifest 62 项、4 个 glTF 依赖、22 个 SHA-256 下载、R8 实际混淆 57 个 Reactor 类、ARM64 Filament JNI、apksigner 验签和 raw APK Release 上传。
+- APK assets 精确包含 9 个文件：
+  1. `filament/materials/bullet_hole.filamat`（55,815 bytes）
+  2. `filament/materials/stone_building.filamat`（418,151 bytes）
+  3. `filament/materials/building_preview.filamat`（57,928 bytes）
+  4. `filament/ibl/ibl_ibl.ktx`（2,095,456 bytes）
+  5. `filament/ibl/ibl_skybox.ktx`（1,572,932 bytes）
+  6. `filament/ibl/sh.txt`（885 bytes）
+  7. `models/ak47.glb`（1,828,928 bytes）
+  8. `models/stone_axe.glb`（1,748,656 bytes）
+  9. `models/stone_pickaxe.glb`（3,024,992 bytes）
+- 其他世界模型、樱花/箭袋/椰子树、动物、世界道具、地形/建筑贴图、音频、VFX 仍由 Termux loopback 外置资源系统提供；资源服务器 smoke test 通过。
+- Release tag `android-latest` 已由本次成功 workflow 上传新的 raw APK。目标 commitish：`4e6add04c307acd0ba0f80e981ff4bd0e8d1afbf`。
+- APK 文件：`ReactorNativeFPS-Android-ARM64-Debug.apk`；大小 19,527,716 bytes（约 18.62 MiB）；GitHub Release asset digest SHA-256：`37a0dfa7b086a7bb38e18f8d3482ad8538e43c7dfe756e2960b848c47802a9dd`。
+- APK 下载：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk
+- SHA-256 文件：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+- 签名为 Android Debug signer（非用户专属正式 Release keystore）；apksigner v1/v2 验签成功，zip 完整性测试通过。
+- 旧 release 仍保留之前纯外置方案上传的 `ReactorNativeFPS-Filament-Assets.tar.gz` 和对应 sha 文件；它们是历史遗留资产，新 APK 已内置 Filament runtime/IBL，不再需要该旧压缩包。不要把它当作当前必需资源包。
+- CI 成功不代表手机已安装或真机运行成功。用户端仍需安装新 APK、使用更新版 `prepare_local_assets.py` 对 Download 做 dry-run 后按结果 `--apply`、启动 Termux loopback server 并测试实际下载/启动。历史 `ResourceLoader::asyncCancelLoad()` SIGSEGV 仍需真机重点复测。
