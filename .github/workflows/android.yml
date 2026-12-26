@@ -414,12 +414,13 @@ jobs:
           grep -Fq 'CONFLICT (not overwritten)' tools/prepare_local_assets.py
           grep -Fq 'externalRuntimeAssets/filament' app/build.gradle
           grep -Fq 'isPackagedRuntimeAssetPath' app/src/main/java/com/terracore/reactor/LocalAssetSource.java
+          grep -Fq 'prepareBootstrapAssets' app/build.gradle
           python3 -m py_compile tools/prepare_local_assets.py tools/local_asset_server.py tools/validate_gltf_assets.py tools/termux_resource_smoke_test.py
           mkdir -p "$RUNNER_TEMP/empty-download"
           python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$RUNNER_TEMP/resource-plan" --download "$RUNNER_TEMP/empty-download"
           echo "Embedded runtime assets, Download-first content mapping and glTF dependency closure validated."
 
-      - name: Verify essential Filament runtime assets are embedded in APK
+      - name: Verify Filament runtime and starter equipment are embedded in APK
         shell: bash
         run: |
           set -euo pipefail
@@ -433,6 +434,9 @@ jobs:
               "assets/filament/materials/building_preview.filamat",
               "assets/filament/ibl/ibl_ibl.ktx",
               "assets/filament/ibl/ibl_skybox.ktx",
+              "assets/models/ak47.glb",
+              "assets/models/stone_axe.glb",
+              "assets/models/stone_pickaxe.glb",
           }
           with zipfile.ZipFile(sys.argv[1]) as archive:
               actual = {name for name in archive.namelist()
@@ -444,7 +448,7 @@ jobs:
                   if info.file_size <= 0:
                       raise SystemExit("Empty embedded runtime asset: " + name)
                   print(f"Embedded {name} ({info.file_size} bytes)")
-          print("PASS: exactly five approved Filament runtime essentials are embedded.")
+          print("PASS: five Filament essentials and three starter models are embedded.")
           PY
 
       - name: End-to-end loopback external game-content download and SHA-256 test
@@ -502,6 +506,9 @@ jobs:
               "assets/filament/materials/building_preview.filamat",
               "assets/filament/ibl/ibl_ibl.ktx",
               "assets/filament/ibl/ibl_skybox.ktx",
+              "assets/models/ak47.glb",
+              "assets/models/stone_axe.glb",
+              "assets/models/stone_pickaxe.glb",
           }
           with zipfile.ZipFile(sys.argv[1]) as archive:
               actual = {name for name in archive.namelist()
@@ -528,7 +535,7 @@ jobs:
               raise SystemExit("R8 mapping exists but no Reactor application class was obfuscated")
           print(f"Verified {len(renamed)} obfuscated Reactor classes in R8 mapping.")
           PY
-          echo "Verified: five essential runtime assets embedded; large game content external; ARM64 runtime and R8 obfuscation applied."
+          echo "Verified: Filament essentials and starter equipment embedded; large world content external; ARM64 runtime and R8 obfuscation applied."
 
       - name: Verify APK signature and prepare direct downloads
         shell: bash
@@ -551,8 +558,8 @@ jobs:
           name: ReactorNativeFPS Android Latest
           body: |
             Latest ARM64 Debug APK built by GitHub Actions.
-            The APK embeds the Filament runtime materials and IBL required to initialize the renderer.
-            Large models, terrain textures, audio and VFX are downloaded from the Termux loopback resource server.
+            The APK embeds the Filament runtime materials/IBL plus the starting AK-47, stone axe and stone pickaxe.
+            Other world models, vegetation, terrain textures, audio and VFX are downloaded from the Termux loopback resource server.
             Download the .apk asset directly; it is not wrapped in an Actions artifact ZIP.
           prerelease: true
           make_latest: false
