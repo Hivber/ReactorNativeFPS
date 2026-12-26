@@ -68,6 +68,7 @@ import java.util.concurrent.CountDownLatch;
  */
 final class FilamentGameView extends SurfaceView implements UiHelper.RendererCallback {
     private static final String TAG = "ReactorFilament";
+    private static final int MAX_ASSET_BYTES = 64 * 1024 * 1024;
     private static final boolean ENABLE_SHADOWS = true;
     private static final boolean ENABLE_POST_PROCESSING = true;
     private static final boolean ENABLE_DYNAMIC_RESOLUTION = false;
@@ -281,6 +282,11 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private boolean firstFramePublished;
     private boolean asyncResourceLoadInFlight;
     private boolean frameFailureLatched;
+    private long startupAssetBytesRead;
+    private int startupAssetCount;
+    private int terrainVertexCountForLog;
+    private int terrainTriangleCountForLog;
+    private final ArrayList<String> pendingResourceLabels = new ArrayList<>();
     private long lastRenderedFrameNanos;
     private double lastProjectionFov = Double.NaN;
     private double lastProjectionAspect = Double.NaN;
@@ -679,12 +685,28 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
     private byte[] readAsset(String path) throws Exception {
         try (InputStream input = activity.getAssets().open(path);
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+             ByteArrayOutputStream output = new ByteArrayOutputStream(32 * 1024)) {
             byte[] buffer = new byte[16384];
             int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            return output.toByteArray();
+            long total = 0L;
+            while ((count = input.read(buffer)) != -1) {
+                total += count;
+                if (total > MAX_ASSET_BYTES) {
+                    throw new IllegalStateException("Asset exceeds 64 MiB safety limit: "
+                            + path + " (" + total + " bytes)");
+                }
+                output.write(buffer, 0, count);
+            }
+            byte[] bytes = output.toByteArray();
+            startupAssetBytesRead += bytes.length;
+            startupAssetCount++;
+            return bytes;
         }
+    }
+
+    private void recordStartupStage(String stage) {
+        PerformanceMonitor.recordStartupStage(activity, stage, startupAssetBytesRead,
+                startupAssetCount, pendingResourceAssets.size());
     }
 
     private byte[] buildGeometryScanGlb(byte[] gltfJson, byte[] binary) throws Exception {
@@ -1263,44 +1285,102 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
     private void loadGameScene() throws Exception {
+        startupAssetBytesRead = 0L;
+        startupAssetCount = 0;
+        pendingResourceLabels.clear();
+        recordStartupStage("scene_begin");
         // The unified host no longer creates the legacy GLSurfaceView renderer.
         // Initialize simulation/save state explicitly before terrain and world setup.
         activity.initializeNativeGameState();
+        recordStartupStage("native_game_state_initialized");
         MainActivity.filamentPrepareTerrain();
+        recordStartupStage("terrain_and_physics_prepared");
         activity.publishFilamentLoading(3, "正在读取世界模型");
         FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
+        // Scan source geometry for all world props before native world generation.
+        // preparePropModels() consumes these CPU bounds / ground anchors; actual
+        // Filament assets are created only after the generated world identifies active models.
         for (int i = 0; i < PROP_FILES.length; i++) {
-            if (PROP_FILES[i] == null) continue; // Retired legacy slots and pending peach-tree asset are intentionally not loaded.
+            if (PROP_FILES[i] == null) continue;
             byte[] bytes = readAsset(PROP_FILES[i]);
-            byte[] quiverGeometryBuffer = null;
             byte[] geometryScanBytes = bytes;
             final String quiverBase = "models/vegetation/quiver_tree/";
             if (i == 19) {
-                quiverGeometryBuffer = readAsset(quiverBase + "quiver_tree_02.bin");
+                byte[] quiverGeometryBuffer = readAsset(quiverBase + "quiver_tree_02.bin");
                 geometryScanBytes = buildGeometryScanGlb(bytes, quiverGeometryBuffer);
             }
-            // Tree geometry is scanned from source vertices on the CPU. For the
-            // external-buffer Quiver glTF, build a temporary geometry-only GLB;
-            // the actual Filament asset keeps its original PBR image URIs.
-            if (isTreePropIndex(i)) {
-                if (!MainActivity.filamentScanModelGeometry(PROP_NAMES[i], geometryScanBytes)) {
+            boolean scanned = MainActivity.filamentScanModelGeometry(PROP_NAMES[i], geometryScanBytes);
+            if (!scanned) {
+                if (isTreePropIndex(i)) {
                     throw new IllegalStateException("CPU-only tree geometry scan failed: " + PROP_FILES[i]);
                 }
+                // Non-tree fallback preserves the old Filament-bounds path for an unusual asset.
+                FilamentAsset fallbackAsset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
+                if (fallbackAsset == null) {
+                    throw new IllegalStateException("GLB geometry scan and Filament parse both failed: " + PROP_FILES[i]);
+                }
+                modelAssets[i] = fallbackAsset;
+                ownedAssets.add(fallbackAsset);
+                float[][] bounds = cachedAssetBounds(fallbackAsset);
+                float[] center = bounds[0], half = bounds[1];
+                MainActivity.filamentSetModelBounds(PROP_NAMES[i],
+                        center[0] - half[0], center[1] - half[1], center[2] - half[2],
+                        center[0] + half[0], center[1] + half[1], center[2] + half[2]);
+                Log.w(TAG, "Using Filament parse fallback for CPU geometry scan: " + PROP_FILES[i]);
             }
-            FilamentAsset asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
-            if (asset == null) throw new IllegalStateException("Filament 无法解析模型：" + PROP_FILES[i]);
+        }
+        recordStartupStage("all_prop_geometry_scanned");
+
+        long seed = activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).getLong("seed", 0L);
+        if (seed == 0L) {
+            seed = new java.security.SecureRandom().nextLong();
+            if (seed == 0L) seed = 1L;
+            activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).edit().putLong("seed", seed).apply();
+        }
+        MainActivity.filamentSetWorldSeed(seed);
+        activity.restorePersistentWorldState();
+        float[] props = MainActivity.filamentWorldProps();
+        int[] counts = new int[PROP_FILES.length];
+        if (props != null) {
+            for (int i = 0; i + 9 < props.length; i += 10) {
+                int model = Math.round(props[i + 1]);
+                if (model >= 0 && model < counts.length) counts[model]++;
+            }
+        }
+        recordStartupStage("world_seed_and_save_restored");
+
+        // Materialize only models that are actually present in this world.
+        // Model 15 remains resident as the generic dropped-item fallback.
+        for (int i = 0; i < PROP_FILES.length; i++) {
+            if (PROP_FILES[i] == null) continue;
+            if (counts[i] == 0 && i != 15) {
+                FilamentAsset unused = modelAssets[i];
+                if (unused != null) {
+                    unused.releaseSourceData();
+                    assetLoader.destroyAsset(unused);
+                    ownedAssets.remove(unused);
+                    modelAssets[i] = null;
+                }
+                Log.i(TAG, "Skipping unused world model before Filament asset creation: " + PROP_FILES[i]);
+                continue;
+            }
+            FilamentAsset asset = modelAssets[i];
+            if (asset == null) {
+                byte[] bytes = readAsset(PROP_FILES[i]);
+                asset = assetLoader.createAsset(ByteBuffer.wrap(bytes));
+                if (asset == null) throw new IllegalStateException("Filament 无法解析模型：" + PROP_FILES[i]);
+                modelAssets[i] = asset;
+                ownedAssets.add(asset);
+            }
             if (i == 19) {
                 for (String uri : asset.getResourceUris()) {
-                    byte[] resourceBytes = uri.equals("quiver_tree_02.bin")
-                            ? quiverGeometryBuffer : readAsset(quiverBase + uri);
+                    byte[] resourceBytes = readAsset(quiverBase + uri);
                     if (resourceBytes == null) throw new IllegalStateException("Quiver Tree resource missing: " + uri);
                     resourceLoader.addResourceData(uri, ByteBuffer.wrap(resourceBytes));
-                    Log.i(TAG, "Registered Quiver Tree resource: " + uri
+                    Log.i(TAG, "Registered active Quiver Tree resource: " + uri
                             + " (" + resourceBytes.length + " bytes)");
                 }
             }
-            modelAssets[i] = asset;
-            ownedAssets.add(asset);
             float[][] assetBounds = cachedAssetBounds(asset);
             float[] center = assetBounds[0], half = assetBounds[1];
             boolean boundsRegistered = MainActivity.filamentSetModelBounds(PROP_NAMES[i],
@@ -1310,6 +1390,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 throw new IllegalStateException("Tree geometry metadata registration failed: " + PROP_FILES[i]);
             }
         }
+        recordStartupStage("active_prop_models_materialized");
+        recordStartupStage("active_prop_models_parsed");
         for (int i = 0; i < ANIMAL_FILES.length; i++) {
             animalInstancePools[i] = new ArrayDeque<>();
             byte[] bytes = readAsset(ANIMAL_FILES[i]);
@@ -1317,13 +1399,13 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (asset == null) throw new IllegalStateException("Filament 无法解析动物模型：" + ANIMAL_FILES[i]);
             animalAssets[i] = asset;
             ownedAssets.add(asset);
-            pendingResourceAssets.add(asset);
-            pendingEntitySets.add(java.util.Collections.emptyList());
+            queueResource(asset, java.util.Collections.emptyList(), "animal:" + ANIMAL_FILES[i]);
             float[] half = cachedAssetBounds(asset)[1];
             if (half == null || half.length < 3 || !(half[1] > 0.001f) || !Float.isFinite(half[1])) {
                 throw new IllegalStateException("动物模型包围盒无效：" + ANIMAL_FILES[i]);
             }
         }
+        recordStartupStage("animal_models_parsed");
         byte[] dropBytes = readAsset(DROP_FILE);
         animalDropAsset = assetLoader.createAsset(ByteBuffer.wrap(dropBytes));
         if (animalDropAsset == null) throw new IllegalStateException("Filament 无法解析动物掉落占位模型：" + DROP_FILE);
@@ -1342,17 +1424,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             ownedEntitySets.add(extraDropInstance.getEntities());
             disableShadowsForEntities(extraDropInstance.getEntities());
         }
-        pendingResourceAssets.add(animalDropAsset);
-        pendingEntitySets.add(java.util.Collections.emptyList());
+        queueResource(animalDropAsset, java.util.Collections.emptyList(), "animal_drop:" + DROP_FILE);
 
-        long seed = activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).getLong("seed", 0L);
-        if (seed == 0L) {
-            seed = new java.security.SecureRandom().nextLong();
-            if (seed == 0L) seed = 1L;
-            activity.getSharedPreferences("reactor_world", Context.MODE_PRIVATE).edit().putLong("seed", seed).apply();
-        }
-        MainActivity.filamentSetWorldSeed(seed);
-        activity.restorePersistentWorldState();
         // The native world currently spawns seven fixed animals (2 chickens, 2 pigeons,
         // 2 coyotes, 1 polar bear). Allocate every FilamentInstance BEFORE the async
         // ResourceLoader finishes: releaseSourceData() makes later createInstance()
@@ -1392,27 +1465,25 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                     + ANIMAL_FILES[species] + " count=" + animalInstancePools[species].size());
         }
 
-        float[] props = MainActivity.filamentWorldProps();
-        int[] counts = new int[PROP_FILES.length];
-        if (props != null) {
-            for (int i = 0; i + 9 < props.length; i += 10) {
-                int model = Math.round(props[i + 1]);
-                if (model >= 0 && model < counts.length) counts[model]++;
-            }
-        }
-
+        recordStartupStage("animal_instances_preallocated");
         activity.publishFilamentLoading(10, "正在迁移原有地形");
         float[] terrainVertices = MainActivity.filamentTerrainVertices();
         int[] terrainIndices = MainActivity.filamentTerrainIndices();
         if (terrainVertices == null || terrainIndices == null || terrainVertices.length == 0 || terrainIndices.length == 0) {
             throw new IllegalStateException("原有地形数据不可用");
         }
+        terrainVertexCountForLog = terrainVertices.length / 6;
+        terrainTriangleCountForLog = terrainIndices.length / 3;
         byte[] terrainGlb = buildTerrainGlb(terrainVertices, terrainIndices);
+        recordStartupStage("terrain_glb_built_" + terrainGlb.length + "_bytes");
         FilamentAsset terrain = assetLoader.createAsset(ByteBuffer.wrap(terrainGlb));
         if (terrain == null) throw new IllegalStateException("Filament 无法解析现有地形数据");
-        pendingResourceAssets.add(terrain);
+        terrainGlb = null;
+        terrainVertices = null;
+        terrainIndices = null;
+        recordStartupStage("terrain_asset_parsed");
         int[] terrainEntities = terrain.getEntities();
-        pendingEntitySets.add(java.util.Collections.singletonList(terrainEntities));
+        queueResource(terrain, java.util.Collections.singletonList(terrainEntities), "terrain:generated_world");
         ownedAssets.add(terrain);
 
         int total = PROP_FILES.length + 1;
@@ -1422,8 +1493,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (counts[model] == 0) {
                 // Keep the generic dropped-item fallback model resident even before the drop system creates instances.
                 if (model == 15) {
-                    pendingResourceAssets.add(asset);
-                    pendingEntitySets.add(java.util.Collections.emptyList());
+                    queueResource(asset, java.util.Collections.emptyList(), "world_prop_fallback:" + PROP_FILES[model]);
                 } else {
                     // This model has no instances in the current world. Destroy its
                     // default Filament instance and GPU resources instead of retaining
@@ -1473,8 +1543,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 }
             }
             if (!instanceEntitySets.isEmpty()) {
-                pendingResourceAssets.add(asset);
-                pendingEntitySets.add(instanceEntitySets);
+                queueResource(asset, instanceEntitySets, "world_prop:" + PROP_FILES[model]);
             }
             activity.publishFilamentLoading(15 + (model + 1) * 6, "正在接入世界模型  " + (model + 1) + " / " + total);
         }
@@ -1532,8 +1601,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             engine.getTransformManager().setTransform(root, toolTransform);
             System.arraycopy(toolTransform, 0, stoneToolBaseTransforms[tool], 0, 16);
             disableShadowsForEntities(instance.getEntities());
-            pendingResourceAssets.add(toolAsset);
-            pendingEntitySets.add(java.util.Collections.singletonList(instance.getEntities()));
+            queueResource(toolAsset, java.util.Collections.singletonList(instance.getEntities()), "tool:" + toolFiles[tool]);
             Log.i(TAG, "Starting stone tool loaded: " + toolFiles[tool]
                     + " scale=" + scale + " center=" + Arrays.toString(center)
                     + " half=" + Arrays.toString(half));
@@ -1548,20 +1616,22 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         int rifleRoot = engine.getTransformManager().getInstance(rifleInstance.getRoot());
         engine.getTransformManager().setParent(rifleRoot, cameraTransform);
         disableShadowsForEntities(rifleInstance.getEntities());
-        pendingResourceAssets.add(rifleAsset);
-        pendingEntitySets.add(java.util.Collections.singletonList(rifleInstance.getEntities()));
+        queueResource(rifleAsset, java.util.Collections.singletonList(rifleInstance.getEntities()), "weapon:models/ak47.glb");
         cheatDropAssets[0]=modelAssets[0];cheatDropAssets[1]=modelAssets[1];cheatDropAssets[2]=modelAssets[2];cheatDropAssets[3]=animalDropAsset;cheatDropAssets[4]=animalAssets[0];cheatDropAssets[5]=animalAssets[2];cheatDropAssets[6]=animalAssets[1];cheatDropAssets[7]=animalAssets[3];cheatDropAssets[8]=rifleAsset;
         for(int model=0;model<CHEAT_DROP_MODEL_COUNT;model++){cheatDropPools[model]=new ArrayDeque<>();FilamentAsset dropAsset=cheatDropAssets[model];if(dropAsset==null)continue;for(int n=0;n<4;n++){FilamentInstance extra=assetLoader.createInstance(dropAsset);if(extra==null)throw new IllegalStateException("单机刷物品实例预分配失败：model="+model+" count="+n);cheatDropPools[model].addLast(extra);disableShadowsForEntities(extra.getEntities());}}
         Log.i(TAG, "AK-47 Filament view model loaded: models/ak47.glb");
 
         loadFilamentEnvironment();
         updateCameraProjection();
+        recordStartupStage("all_scene_assets_prepared");
         activity.publishFilamentLoading(92, "正在上传模型和材质资源");
         nextResourceAssetIndex = 0;
         beginNextResourceLoad();
-        Log.i(TAG, "Filament scene ready: terrain vertices=" + (terrainVertices.length / 6)
-                + ", terrain triangles=" + (terrainIndices.length / 3)
-                + ", world props=" + (props == null ? 0 : props.length / 10));
+        recordStartupStage("resource_upload_started");
+        Log.i(TAG, "Filament scene prepared: terrain vertices=" + terrainVertexCountForLog
+                + ", terrain triangles=" + terrainTriangleCountForLog
+                + ", world props=" + (props == null ? 0 : props.length / 10)
+                + ", queued resources=" + pendingResourceAssets.size());
     }
 
     private void setWorldTransform(int root, float x, float y, float z, float yaw, float scale,
@@ -1802,6 +1872,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private byte[] buildTerrainGlb(float[] vertices, int[] indices) throws Exception {
         if (vertices.length % 6 != 0) throw new IllegalArgumentException("地形顶点数据长度错误");
         int vertexCount = vertices.length / 6;
+        long vertexBytesLong = (long) vertexCount * 48L, indexBytesLong = (long) indices.length * 4L;
+        if (vertexBytesLong > Integer.MAX_VALUE || indexBytesLong > Integer.MAX_VALUE) throw new IllegalArgumentException("地形网格超出 GLB 单块缓冲区上限");
+        int vertexBytes = (int) vertexBytesLong, indexBytes = (int) indexBytesLong;
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, minZ = Float.MAX_VALUE;
         float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
         for (int i = 0; i < vertices.length; i += 6) {
@@ -1809,82 +1882,43 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             minY = Math.min(minY, vertices[i + 1]); maxY = Math.max(maxY, vertices[i + 1]);
             minZ = Math.min(minZ, vertices[i + 2]); maxZ = Math.max(maxZ, vertices[i + 2]);
         }
-
-        // Use rocky_terrain_02 as the replacement default terrain material in the Filament GLB.
-        // Preserve the existing terrain mesh, indices, and collision data; add subtle vertex-scale macro variation.
-        // Keep only three 1K maps. The ARM image supplies AO (R), roughness (G),
-        // and metallic (B), so the same glTF texture is referenced by both slots.
         byte[][] images = new byte[3][];
         images[0] = readTerrainTexture("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png");
         images[1] = readTerrainTexture("environment/terrain/rocky_terrain_02/rocky_terrain_02_nor_gl_2k.png");
         images[2] = readTerrainTexture("environment/terrain/rocky_terrain_02/rocky_terrain_02_arm_2k.png");
         for (int i = 0; i < images.length; i++) {
-            if (images[i] == null || images[i].length < 24
-                    || (images[i][0] & 255) != 0x89 || images[i][1] != 0x50
-                    || images[i][2] != 0x4e || images[i][3] != 0x47) {
+            if (images[i] == null || images[i].length < 24 || (images[i][0] & 255) != 0x89
+                    || images[i][1] != 0x50 || images[i][2] != 0x4e || images[i][3] != 0x47) {
                 throw new IllegalStateException("默认地表 PBR 贴图缺失或 PNG 无效，索引：" + i);
             }
         }
-
-        ByteArrayOutputStream binary = new ByteArrayOutputStream();
-        ByteBuffer vertexBuffer = ByteBuffer.allocate(vertexCount * 12 * 4).order(ByteOrder.LITTLE_ENDIAN);
-        for (int i = 0; i < vertices.length; i += 6) {
-            vertexBuffer.putFloat(vertices[i]);
-            vertexBuffer.putFloat(vertices[i + 1]);
-            vertexBuffer.putFloat(vertices[i + 2]);
-            vertexBuffer.putFloat(vertices[i + 3]);
-            vertexBuffer.putFloat(vertices[i + 4]);
-            vertexBuffer.putFloat(vertices[i + 5]);
-            // A ~3.6 m material repeat gives near-ground detail without extra texture samples.
-            vertexBuffer.putFloat(vertices[i] * 0.28f);
-            vertexBuffer.putFloat(vertices[i + 2] * 0.28f);
-            // Low-frequency vertex tint breaks large-area repetition at effectively zero texture bandwidth cost.
-            float broad = terrainNoise(vertices[i] * 0.065f + 17.0f,
-                    vertices[i + 2] * 0.065f - 9.0f);
-            float patch = terrainNoise(vertices[i] * 0.19f - 31.0f,
-                    vertices[i + 2] * 0.19f + 23.0f);
-            float tint = 0.94f + broad * 0.09f + patch * 0.025f;
-            vertexBuffer.putFloat(tint * 1.01f);
-            vertexBuffer.putFloat(tint);
-            vertexBuffer.putFloat(tint * 0.98f);
-            vertexBuffer.putFloat(1.0f);
-        }
-        binary.write(vertexBuffer.array());
-        int vertexBytes = vertexBuffer.capacity();
-        ByteBuffer indexBuffer = ByteBuffer.allocate(indices.length * 4).order(ByteOrder.LITTLE_ENDIAN);
-        for (int value : indices) indexBuffer.putInt(value);
-        binary.write(indexBuffer.array());
-        int indexBytes = indexBuffer.capacity();
         int[] imageOffsets = new int[images.length];
+        long binLengthLong = (long) vertexBytes + indexBytes;
         for (int i = 0; i < images.length; i++) {
-            while ((binary.size() & 3) != 0) binary.write(0);
-            imageOffsets[i] = binary.size();
-            binary.write(images[i]);
+            binLengthLong = (binLengthLong + 3L) & ~3L;
+            if (binLengthLong > Integer.MAX_VALUE) throw new IllegalArgumentException("地形 GLB 数据过大");
+            imageOffsets[i] = (int) binLengthLong;
+            binLengthLong += images[i].length;
         }
-        while ((binary.size() & 3) != 0) binary.write(0);
-        byte[] bin = binary.toByteArray();
+        // glTF buffer.byteLength excludes the GLB BIN chunk's final 4-byte padding.
+        if (binLengthLong > Integer.MAX_VALUE) throw new IllegalArgumentException("地形 GLB 数据过大");
+        int binLength = (int) binLengthLong;
 
         StringBuilder views = new StringBuilder();
         views.append("{\"buffer\":0,\"byteOffset\":0,\"byteLength\":").append(vertexBytes)
                 .append(",\"byteStride\":48,\"target\":34962},")
                 .append("{\"buffer\":0,\"byteOffset\":").append(vertexBytes)
                 .append(",\"byteLength\":").append(indexBytes).append(",\"target\":34963}");
+        for (int i = 0; i < images.length; i++) views.append(",{\"buffer\":0,\"byteOffset\":")
+                .append(imageOffsets[i]).append(",\"byteLength\":").append(images[i].length).append("}");
+        StringBuilder imageJson = new StringBuilder(), textures = new StringBuilder();
         for (int i = 0; i < images.length; i++) {
-            views.append(",{\"buffer\":0,\"byteOffset\":").append(imageOffsets[i])
-                    .append(",\"byteLength\":").append(images[i].length).append("}");
-        }
-        StringBuilder imageJson = new StringBuilder();
-        for (int i = 0; i < images.length; i++) {
-            if (i > 0) imageJson.append(',');
+            if (i > 0) { imageJson.append(','); textures.append(','); }
             imageJson.append("{\"bufferView\":").append(i + 2).append(",\"mimeType\":\"image/png\"}");
-        }
-        StringBuilder textures = new StringBuilder();
-        for (int i = 0; i < images.length; i++) {
-            if (i > 0) textures.append(',');
             textures.append("{\"sampler\":0,\"source\":").append(i).append("}");
         }
         String json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"ReactorNativeFPS terrain migration\"},"
-                + "\"buffers\":[{\"byteLength\":" + bin.length + "}],"
+                + "\"buffers\":[{\"byteLength\":" + binLength + "}],"
                 + "\"bufferViews\":[" + views + "],"
                 + "\"accessors\":["
                 + "{\"bufferView\":0,\"byteOffset\":0,\"componentType\":5126,\"count\":" + vertexCount
@@ -1900,18 +1934,37 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"COLOR_0\":3},\"indices\":4,\"material\":0}]}],"
                 + "\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}";
         byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
-        int jsonPadded = (jsonBytes.length + 3) & ~3;
-        int binPadded = (bin.length + 3) & ~3;
-        int total = 12 + 8 + jsonPadded + 8 + binPadded;
+        long jsonPaddedLong = ((long) jsonBytes.length + 3L) & ~3L, binPaddedLong = ((long) binLength + 3L) & ~3L;
+        long totalLong = 12L + 8L + jsonPaddedLong + 8L + binPaddedLong;
+        if (totalLong > Integer.MAX_VALUE) throw new IllegalArgumentException("地形 GLB 超出 Java ByteBuffer 上限");
+        int jsonPadded = (int) jsonPaddedLong, binPadded = (int) binPaddedLong, total = (int) totalLong;
+        // Single final GLB allocation avoids temporary vertex/index buffers, binary
+        // ByteArrayOutputStream, toByteArray copy, and a separate BIN byte array.
         ByteBuffer glb = ByteBuffer.allocate(total).order(ByteOrder.LITTLE_ENDIAN);
         glb.putInt(0x46546C67).putInt(2).putInt(total);
         glb.putInt(jsonPadded).putInt(0x4E4F534A).put(jsonBytes);
         while (glb.position() < 20 + jsonPadded) glb.put((byte) 0x20);
-        glb.putInt(binPadded).putInt(0x004E4942).put(bin);
-        while (glb.hasRemaining()) glb.put((byte) 0);
+        glb.putInt(binPadded).putInt(0x004E4942);
+        int binStart = glb.position();
+        for (int i = 0; i < vertices.length; i += 6) {
+            glb.putFloat(vertices[i]).putFloat(vertices[i + 1]).putFloat(vertices[i + 2]);
+            glb.putFloat(vertices[i + 3]).putFloat(vertices[i + 4]).putFloat(vertices[i + 5]);
+            glb.putFloat(vertices[i] * 0.28f).putFloat(vertices[i + 2] * 0.28f);
+            float broad = terrainNoise(vertices[i] * 0.065f + 17.0f, vertices[i + 2] * 0.065f - 9.0f);
+            float patch = terrainNoise(vertices[i] * 0.19f - 31.0f, vertices[i + 2] * 0.19f + 23.0f);
+            float tint = 0.94f + broad * 0.09f + patch * 0.025f;
+            glb.putFloat(tint * 1.01f).putFloat(tint).putFloat(tint * 0.98f).putFloat(1.0f);
+        }
+        for (int value : indices) glb.putInt(value);
+        for (int i = 0; i < images.length; i++) {
+            while (((glb.position() - binStart) & 3) != 0) glb.put((byte) 0);
+            if (glb.position() - binStart != imageOffsets[i]) throw new IllegalStateException("地形 GLB 图像偏移计算不一致：" + i);
+            glb.put(images[i]); images[i] = null;
+        }
+        while (glb.position() - binStart < binPadded) glb.put((byte) 0);
+        if (glb.position() != total) throw new IllegalStateException("地形 GLB 最终长度不一致");
         return glb.array();
     }
-
 
     private void loadFilamentEnvironment() {
         try {
@@ -1951,22 +2004,34 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     }
 
 
+    private void queueResource(FilamentAsset asset, List<int[]> entities, String label) {
+        if (asset == null) throw new IllegalArgumentException("Cannot queue a null Filament asset: " + label);
+        pendingResourceAssets.add(asset);
+        pendingEntitySets.add(entities);
+        pendingResourceLabels.add(label);
+    }
+
     private void beginNextResourceLoad() {
         if (nextResourceAssetIndex >= pendingResourceAssets.size()) {
             if (resourceLoader != null) resourceLoader.evictResourceData();
             resourcesReady = true;
+            recordStartupStage("all_resources_uploaded");
+            Log.i(TAG, "All critical Filament resources uploaded: "
+                    + nextResourceAssetIndex + "/" + pendingResourceAssets.size());
             activity.publishFilamentLoading(100, "Filament 主场景已加载");
             return;
         }
         FilamentAsset asset = pendingResourceAssets.get(nextResourceAssetIndex);
+        String label = pendingResourceLabels.get(nextResourceAssetIndex);
         if (!resourceLoader.asyncBeginLoad(asset)) {
-            Log.e(TAG, "Filament async resource load could not start for asset " + nextResourceAssetIndex);
-            asset.releaseSourceData();
-            nextResourceAssetIndex++;
-            beginNextResourceLoad();
-            return;
+            throw new IllegalStateException("关键 Filament 资源异步加载无法启动："
+                    + label + " (index " + nextResourceAssetIndex + ")");
         }
         asyncResourceLoadInFlight = true;
+        Log.i(TAG, "Started critical Filament resource load "
+                + (nextResourceAssetIndex + 1) + "/" + pendingResourceAssets.size()
+                + ": " + label);
+        recordStartupStage("resource_begin_" + nextResourceAssetIndex + "_" + label);
     }
 
     private void forgetOwnedEntitySet(int[] entities) {
@@ -2262,12 +2327,21 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         if (!resourcesReady && resourceLoader != null && nextResourceAssetIndex < pendingResourceAssets.size()) {
             resourceLoader.asyncUpdateLoad();
             float progress = resourceLoader.asyncGetLoadProgress();
+            if (!Float.isFinite(progress) || progress < 0.0f || progress > 1.0001f) {
+                throw new IllegalStateException("Filament resource progress invalid for "
+                        + pendingResourceLabels.get(nextResourceAssetIndex) + ": " + progress);
+            }
             if (progress >= 1.0f) {
                 // Source glTF data must remain alive until ResourceLoader finishes all
                 // async decoding / upload work. Releasing it immediately after
                 // asyncBeginLoad can invalidate data still consumed by the loader.
+                String completedLabel = pendingResourceLabels.get(nextResourceAssetIndex);
                 pendingResourceAssets.get(nextResourceAssetIndex).releaseSourceData();
                 asyncResourceLoadInFlight = false;
+                Log.i(TAG, "Completed critical Filament resource "
+                        + (nextResourceAssetIndex + 1) + "/" + pendingResourceAssets.size()
+                        + ": " + completedLabel);
+                recordStartupStage("resource_complete_" + nextResourceAssetIndex + "_" + completedLabel);
                 List<int[]> readySets = pendingEntitySets.get(nextResourceAssetIndex);
                 for (int[] entities : readySets) {
                     boolean shouldAttach = true;
@@ -2398,6 +2472,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // animation ownership is managed by a dedicated, lifetime-safe runtime.
         renderSubmitStartNanos = System.nanoTime();
         renderer.render(filamentView);
+        if (!firstFramePublished) {
+            firstFramePublished = true;
+            recordStartupStage("first_game_frame_rendered");
+        }
         // The C++ cheat UI is rendered by CheatOverlayView on its own transparent GLES surface.
         renderer.endFrame();
         lastRenderSubmitPhaseNanos=System.nanoTime()-renderSubmitStartNanos;
@@ -2601,8 +2679,15 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 // still reference. The old order destroyed assets first and cancelled
                 // the loader afterward, leaving a teardown race on surface detachment.
                 if (resourceLoader != null && asyncResourceLoadInFlight) {
+                    String cancelledLabel = nextResourceAssetIndex < pendingResourceLabels.size()
+                            ? pendingResourceLabels.get(nextResourceAssetIndex) : "unknown";
+                    Log.i(TAG, "Cancelling in-flight Filament resource before asset teardown: "
+                            + cancelledLabel);
+                    // Filament 1.75.0 asyncCancelLoad waits for decoder jobs and flushes
+                    // the Engine. Keep this before destroyAsset / ResourceLoader teardown.
                     resourceLoader.asyncCancelLoad();
                     asyncResourceLoadInFlight = false;
+                    Log.i(TAG, "Filament async resource cancellation completed");
                 }
                 clearBulletDecals();
                 destroyBuildingRenders();

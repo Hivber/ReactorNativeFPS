@@ -14,6 +14,8 @@ import java.util.Locale;
 /** Low-allocation rolling frame-time and game-phase profiler. */
 final class PerformanceMonitor {
  private static final String TAG="ReactorPerf"; private static final int CAPACITY=600;
+ private static HandlerThread startupDiagnosticsThread; private static Handler startupDiagnosticsHandler;
+ private static final long startupDiagnosticsOriginNanos=System.nanoTime();
  private static final long[] times=new long[CAPACITY],vsyncIntervals=new long[CAPACITY],intervals=new long[CAPACITY],callback=new long[CAPACITY],simulation=new long[CAPACITY],worldSync=new long[CAPACITY],culling=new long[CAPACITY],renderSubmit=new long[CAPACITY];
  private static final boolean[] rendered=new boolean[CAPACITY]; private static int next,count; private static long previousFrameNanos,previousRenderedFrameNanos; private static long latestPssKb=-1,latestNativeHeapKb=-1; private static HandlerThread samplerThread; private static Handler samplerHandler; private static long lastMemorySampleNanos;
  private PerformanceMonitor(){}
@@ -52,6 +54,52 @@ final class PerformanceMonitor {
    if(h!=null)h.postDelayed(this,5000L);
   }
  };
+ static void recordStartupStage(Context context,String stage,long assetBytes,int assetCount,int pendingResources){
+  if(context==null||stage==null)return;
+  final Context app=context.getApplicationContext();
+  final String safeStage=stage.replace(',','_').replace('\n','_').replace('\r','_');
+  final long elapsedMs=(System.nanoTime()-startupDiagnosticsOriginNanos)/1_000_000L;
+  final Handler handler;
+  synchronized(PerformanceMonitor.class){
+   if(startupDiagnosticsThread==null){
+    startupDiagnosticsThread=new HandlerThread("ReactorStartupDiagnostics");
+    startupDiagnosticsThread.start();
+    startupDiagnosticsHandler=new Handler(startupDiagnosticsThread.getLooper());
+   }
+   handler=startupDiagnosticsHandler;
+  }
+  if(handler==null)return;
+  handler.post(()->{
+   long pssKb=-1L,nativeHeapKb=Debug.getNativeHeapAllocatedSize()/1024L;
+   long javaUsedKb=-1L,javaFreeKb=-1L,javaMaxKb=-1L;
+   try{
+    Debug.MemoryInfo info=new Debug.MemoryInfo();
+    Debug.getMemoryInfo(info);
+    pssKb=info.getTotalPss();
+   }catch(Throwable error){Log.w(TAG,"Startup PSS sample unavailable at "+safeStage,error);}
+   try{
+    Runtime runtime=Runtime.getRuntime();
+    javaUsedKb=(runtime.totalMemory()-runtime.freeMemory())/1024L;
+    javaFreeKb=runtime.freeMemory()/1024L;
+    javaMaxKb=runtime.maxMemory()/1024L;
+   }catch(Throwable error){Log.w(TAG,"Startup Java heap sample unavailable at "+safeStage,error);}
+   String row=String.format(Locale.US,"%s,%d,%d,%d,%d,%d,%d,%d,%d,%d",
+    safeStage,elapsedMs,pssKb,nativeHeapKb,javaUsedKb,javaFreeKb,javaMaxKb,assetBytes,assetCount,pendingResources);
+   Log.i("ReactorStartupMemory",row);
+   File dir=new File(app.getFilesDir(),"logs");
+   if(!dir.exists()&&!dir.mkdirs()){Log.e(TAG,"Unable to create startup diagnostics directory: "+dir);return;}
+   File out=new File(dir,"startup_memory.csv");
+   boolean header=!out.exists()||out.length()==0L;
+   try(BufferedWriter writer=new BufferedWriter(new FileWriter(out,true))){
+    if(header)writer.write("stage,elapsed_ms,pss_kb,native_heap_kb,java_used_kb,java_free_kb,java_max_kb,asset_bytes_read,assets_read,pending_resources\n");
+    writer.write(row);writer.newLine();writer.flush();
+   }catch(Throwable error){Log.e(TAG,"Unable to append startup diagnostics: "+out,error);}
+  });
+ }
+ static synchronized void shutdownStartupDiagnostics(){
+  startupDiagnosticsHandler=null;
+  if(startupDiagnosticsThread!=null){startupDiagnosticsThread.quitSafely();startupDiagnosticsThread=null;}
+ }
  static void sampleMemory(){
   long pss,nativeHeap;
   try{

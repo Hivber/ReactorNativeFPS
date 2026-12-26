@@ -1234,3 +1234,46 @@ CI：
 - `PerformanceMonitor.export()` 当前 CSV 只导出帧时间和各阶段 CPU 时间，不包含 PSS/native heap 时间序列，也不覆盖尚未进入稳定渲染帧的启动步骤。
 - 下一轮诊断应在加载关键阶段边界进行低频、受控采样（例如场景初始化前、模型解析批次后、terrain GLB 构建后、每个异步资源上传完成后、首次渲染前），并把阶段名、时间戳、PSS、native heap、Java heap allocated/available/max、待处理资源数和当前资源字节数写入 app 私有 logs。不要每帧采样，也不要在内存压力最大的时刻额外复制大数组。
 - 采样自身应容错，不能让诊断失败阻断游戏启动；日志需在崩溃后仍可从 app 私有目录提取。当前只是审计结论，尚未实现这些新增采样点。
+
+
+## 30. 启动资源加载与内存管理五项修复（2026-12-26）
+
+目标基准：`stable/reactor-nativefps-baseline`，父提交 `7fbbbbc70ab15c10dd76cc2443b903c36808ea3a`。
+
+### 30.1 启动内存诊断
+- `PerformanceMonitor.recordStartupStage()` 新增独立诊断线程；在加载阶段边界异步采集 PSS、native heap、Java heap used/free/max、累计 AssetManager 读取字节数/文件数、待上传资源数。
+- 诊断写入 app 私有目录 `files/logs/startup_memory.csv`，逐事件 append+close，崩溃后可从 app 私有文件提取；同时写入 `ReactorStartupMemory` Logcat。
+- `FilamentGameView` 记录场景开始、native/world 初始化、道具几何扫描、模型解析批次、动物实例预分配、地形 GLB 构建、资源队列开始、每个资源完成和首帧。
+- 诊断任务独立于帧线程，采样异常只记录警告，不阻断启动；Activity 销毁时安全停止诊断线程。
+- `readAsset()` 增加单文件 64 MiB 上限，统计成功读取字节数与文件数。
+
+### 30.2 关键资源加载失败处理
+- 引入与 pending assets/entity sets 一一对应的资源标签。
+- `asyncBeginLoad()` 对任意队列资源返回 false 时，不再释放后跳过并错误报告 100%；改为抛出带资源标签的异常，由已有初始化/帧失败路径停止渲染并显示错误。
+- 对异步进度增加 finite 与范围校验；非法进度会进入已有失败保护。
+- 只有所有排队关键资源完成异步上传后才会设置 `resourcesReady=true` 并发布 100%；每个资源开始/完成均有日志和阶段内存记录。
+
+### 30.3 地形 GLB 构建峰值优化
+- 重写 `buildTerrainGlb()`，保留原有顶点格式、法线、UV、顶点色、索引、PBR贴图引用和 GLB JSON 布局。
+- 不再创建单独 vertex ByteBuffer、index ByteBuffer、ByteArrayOutputStream、bin.toByteArray() 和其完整副本；预计算布局后直接向最终 GLB ByteBuffer 写入顶点、索引和贴图。
+- 保留现有 1K 地形贴图下采样；图片写入最终 GLB 后释放临时 image 数组引用。
+- 对顶点/索引/总 GLB 长度做整数溢出检查，并校验图片偏移和 GLB 最终长度；buffer.byteLength 不包含 GLB BIN chunk 最终对齐填充。
+- 地形资产创建后清空局部 GLB/地形 JNI 数组引用，允许 GC 回收临时对象。
+
+### 30.4 按世界实例数优化模型读取顺序
+- 保留 native 世界生成依赖：先对所有道具 GLB 执行 CPU 几何扫描并注册碰撞盒/地面锚点，再生成世界。native `preparePropModels()` 依赖这些几何信息。
+- 对 CPU 扫描成功的道具模型，推迟 Filament `createAsset()` 到世界生成与存档恢复、实例数统计之后；未使用模型不再创建 FilamentAsset。
+- 若非树模型 CPU 扫描失败，则回退到原有 Filament 解析/边界注册路径；树木扫描失败仍作为关键错误处理。
+- Quiver Tree 外部 buffer/贴图只在当前世界实际存在箭袋树时读取并加入 ResourceLoader。
+- 模型 index 15 通用掉落物 fallback 仍始终加载；四树白名单槽位与资源路径不变，桃树槽位继续保留但没有虚构模型。
+
+### 30.5 ResourceLoader 生命周期
+- 核对 Filament v1.75.0 源码：`asyncCancelLoad()` 会取消解码任务并 flush Engine；取消必须在销毁正在被异步任务引用的资产之前执行。
+- 保留顺序：render thread 上取消 in-flight 任务 → 销毁资产 → 销毁 ResourceLoader / AssetLoader / Provider → 销毁 Engine；增加当前取消资源名称和取消完成日志。
+- 资源取消只在 `asyncResourceLoadInFlight` 为 true 时调用；已完成资源不会重复取消。
+- 不并行销毁或跨线程释放 Filament 对象。
+
+### 验证边界
+- 提交后检查所有队列标签/数组长度一致性、GLB布局公式、几何扫描与 fallback 路径、模型延迟创建分支和生命周期控制流。
+- Android 编译、CI、APK 安装和真机内存曲线仍需真实验证；未经这些验证不得宣称修复已在设备上生效。
+- 诊断日志路径：`/data/user/0/<package>/files/logs/startup_memory.csv`（package目录随安装包而定）。
