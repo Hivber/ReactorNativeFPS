@@ -1729,7 +1729,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
  nativeWorldInitialized=false;
  activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;persistentWorldSeed=activeWorldSeed;
  {std::lock_guard<std::mutex> lock(bulletMarksMutex);bulletMarks.clear();bulletMarkRevision.fetch_add(1,std::memory_order_release);}
- generateWorldProps(activeWorldSeed);landscapeBuildMesh();animalNavigationBuild();animalNavigationReset();nextAnimalId=1;nextAnimalDropId=1;
+ generateWorldProps(activeWorldSeed);landscapeBuildMesh();const bool navigationReady=animalNavigationBuild();LOGI("Recast/Detour animal navigation: %s",navigationReady?"ready":"unavailable; using direct steering fallback");animalNavigationReset();nextAnimalId=1;nextAnimalDropId=1;
  spawnAnimals(activeWorldSeed);rebuildJoltWorld();nativeWorldInitialized=true;
 }
 
