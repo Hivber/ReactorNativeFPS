@@ -1635,3 +1635,13 @@ D. 完成 Download 源目录优先映射与 glTF 依赖闭包安全复制。
 E. 将 manifest 生成改为确定性文件集；必要时增加签名 manifest 验证。
 F. 如需长期正式分发，配置专用 release keystore（秘密只保存在 GitHub Secrets），构建 non-debuggable release APK。
 G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
+
+
+### 19.1 后续修正与最终核对（2026-12-26）
+- 在回读 GitHub 源码时发现两处通过 API 写入的转义换行被保存为字面量 `\\n`，可能导致 Java/Python 语法错误；已分别修复：
+  - `LocalAssetSource.java` 修复提交：`93cd5a3e8f5e05c49fce45c5ae61f72a91b21192`。
+  - `tools/prepare_local_assets.py` 修复提交：`5739c99f16e5624cc5f648b684979a97984b7d34`。
+- 再次读取源码确认：资源下载进度回调和 MainActivity UI 接口存在；准备脚本默认 dry-run、显式 `--apply` 才写入；Gradle APK assets source 为空；R8 和 shrinkResources 已开启；debug variant 已设置 `debuggable false`；NDK debug symbols 设置为 none。
+- 最新 CI workflow 增加客户端/服务器资源命名空间一致性、loopback 地址和准备脚本非破坏性检查，提交：`a8a56cf7cb8fd9e7a0349e34d40681dbdb55da63`。
+- 对 `a8a56cf7cb8fd9e7a0349e34d40681dbdb55da63` 查询 push workflow runs 时未返回 run；对前序 #1465/#1466 检查均为 cancelled，且 jobs 列表为空。当前仍无完整 CI 构建证据。必须继续调查 Actions 为什么未启动/被取消，并确保至少一次完整成功构建。
+- 当前最新代码虽已提交，但尚未证明 Filament Gradle 插件生成目录不会被其他 task 重新注入 APK；只能由实际构建后解压 APK 验证。
