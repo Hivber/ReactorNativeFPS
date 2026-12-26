@@ -1774,3 +1774,12 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 已将 `concurrency.cancel-in-progress` 设为 true，新分支提交会取消旧版本构建，避免旧 targetSdk/旧资源规则阻塞最新构建。
 - 最新源码/工作流提交：`2d518a4a055f46606c7d96c920ae621b7dee49b8`。
 - 最新有效工作流 run #1516，ID `51959223774`。工作流已正常创建单一 build job；checkout、资源审计、glTF 引用检查和脚本语法检查通过；KTX2 工具验证进行中。后续单元测试、Android SDK 安装、ARM64 build、外置资源服务器端到端 smoke test、APK/R8/签名检查尚待完成。
+
+
+### 20.9 Run #1516 最新进度
+
+- Run #1516（ID `51959223774`，head `2d518a4a055f46606c7d96c920ae621b7dee49b8`）工作流结构正常，单一 build job 已执行。
+- 已通过：checkout、仓库资产审核、glTF 引用检查、资源脚本语法、KTX2 pipeline、Kenney VFX/license、场景与游戏逻辑静态/单元检查、BuildingWorld 测试、树木扫描测试、meshoptimizer microbenchmark、Java/Android SDK 初始化、Android SDK Platform 36/Build Tools 35 安装、Gradle 8.11.1 初始化、loopback namespace 与 dry-run 资源计划检查、JVM unit tests。
+- 当前状态：PNG 无损优化步骤进行中；ARM64 APK build 尚未开始。
+- APK 解包、R8 mapping 实际混淆、apksigner 验签、Filament 资源包打包、CI 本地 HTTP 端到端 smoke test、Release 上传均未执行/未通过。尚无可下载 APK。
+- 真机 Termux 资源映射和安装后启动测试仍需用户设备执行；本会话不能远程访问用户手机的本地文件系统或安装界面。
