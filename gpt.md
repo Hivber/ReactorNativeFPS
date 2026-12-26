@@ -1923,3 +1923,11 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 当前目标分支 HEAD：`9ad21c5fb8c39fe9cd0034b11bcdc24c9347ac18`。对应 CI #1541，run ID `51979366385`，检查时 queued：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51979366385 。此前 #1533–#1540 都因后续提交更新而取消，不作为 CI 结果。必须等待 #1541 的最终构建、APK 精确 8 文件 allowlist、外部资源端到端下载、R8、签名和 Release 全部成功。
 
 旧 #1522 APK 仍不符合此新目标。新的最终 APK 体积会比纯启动壳增加 starter 模型与 Filament 运行资源大小；不能预先假定具体文件大小，必须以 CI 实际产物为准。
+
+
+#### 20.16.3 Starter 模型 Copy task 路径修正
+
+- 复核 Gradle 子项目路径后发现，`app/build.gradle` 中相对路径 `assets/model-pack/...` 会被解析为 `app/assets/model-pack`，而实际模型在仓库根目录 `assets/model-pack`。
+- 已改为 `rootProject.file('assets/model-pack/...')`，确保 Gradle Copy task 从仓库根目录读取三个 GLB starter 源文件。
+- 修正提交：`11a48d9656f804885d10476e4168c3687b874375`。
+- 当前 branch HEAD：`11a48d9656f804885d10476e4168c3687b874375`；新 CI #1542（run ID `51979433682`）状态 pending：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51979433682 。#1541 是前一 commit 的 run，不应当作最终验证。
