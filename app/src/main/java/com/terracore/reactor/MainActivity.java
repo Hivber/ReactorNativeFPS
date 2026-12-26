@@ -71,7 +71,7 @@ public final class MainActivity extends Activity {
    }
   });
   root.addView(loading,new FrameLayout.LayoutParams(-1,-1));
-  loading.setProgress(1,"正在连接本机资源服务器");
+  loading.setProgress(1,"正在检查外部游戏资源");
   loading.armStartupWatchdog();
   loading.animate().alpha(1f).setDuration(120L).start();
   Log.i("ReactorLifecycle","Internal state transition: LOBBY -> LOADING (resource preflight)");
@@ -87,7 +87,7 @@ public final class MainActivity extends Activity {
     Log.e("ReactorLifecycle","Local resource server preflight failed",error);
     runOnUiThread(()->{
      if(gameState!=GameState.LOADING)return;
-     loading.setProgress(100,"渲染初始化失败：无法连接本机资源服务器，请启动 Termux 服务");
+     loading.setProgress(100,"本体已启动；外部游戏资源服务未连接，请在 Termux 启动 127.0.0.1:8080");
      gameState=GameState.LOBBY;
      loading.postDelayed(()->{
       if(loading!=null){root.removeView(loading);loading=null;}
