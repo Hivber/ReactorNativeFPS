@@ -1940,3 +1940,10 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 修复提交：`2c75d7734c4d1d62bfd9064a2b35736d0383e542`。
 - CI #1542 其余前置检查通过，但因 JVM test 失败，PNG 优化、APK build、精确 8 文件 allowlist、资源端到端、签名与 Release 均 skipped；不得记作 APK 构建成功。
 - 新 CI #1543，run ID `51979909375`，head `2c75d7734c4d1d62bfd9064a2b35736d0383e542`，检查时 queued：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51979909375 。
+
+
+#### 20.16.5 CI #1543 的 Maven Central 限流与失败 Job 重试
+
+- CI #1543（run ID `51979909375`，head `2c75d7734c4d1d62bfd9064a2b35736d0383e542`）的 JVM 测试步骤并未真正运行测试：Gradle 配置阶段解析 Android Gradle Plugin classpath 依赖时，Maven Central 返回 HTTP 429 Too Many Requests（例如 Kotlin stdlib 2.1.0、httpmime 4.5.6、commons-io 2.16.1、ASM 9.7.1）。因此这次失败属于外部依赖仓库限流，不是新的代码断言失败；PNG 优化、APK build 和后续验收均 skipped。
+- 已通过 GitHub Actions 的 rerun-failed-jobs 接口成功触发 #1543 失败 job 重试（attempt 2），不改变代码提交；等待重试的 JVM 测试和后续 APK 构建结果。
+- 内置资源分类修复提交 `2c75d7734c4d1d62bfd9064a2b35736d0383e542` 保持当前代码基准。若 Maven Central 再次 429，先使用有限次数失败 job 重试，不为外部临时限流改动项目依赖版本。
