@@ -70,8 +70,10 @@ final class PerformanceMonitor {
   }
   if(handler==null)return;
   handler.post(()->{
-   long pssKb=-1L,nativeHeapKb=Debug.getNativeHeapAllocatedSize()/1024L;
+   long pssKb=-1L,nativeHeapKb=-1L;
    long javaUsedKb=-1L,javaFreeKb=-1L,javaMaxKb=-1L;
+   try{nativeHeapKb=Debug.getNativeHeapAllocatedSize()/1024L;}
+   catch(Throwable error){Log.w(TAG,"Startup native heap sample unavailable at "+safeStage,error);}
    try{
     Debug.MemoryInfo info=new Debug.MemoryInfo();
     Debug.getMemoryInfo(info);
