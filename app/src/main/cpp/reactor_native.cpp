@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include "glb_models.h"
 #include "landscape.h"
+#include "animal_navigation.h"
 #include "physics_world.h"
 #include "building_system.h"
 #include "cheat_console.h"
@@ -1586,6 +1587,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  nextWorldPropId=std::max(static_cast<uint32_t>(std::max(1,state[5])),maxPropId+1);
  nextAnimalId=std::max(static_cast<uint32_t>(std::max(1,state[6])),maxAnimalId+1);
  nextAnimalDropId=std::max(static_cast<uint32_t>(std::max(1,state[7])),maxDropId+1);
+ animalNavigationReset();
  rebuildJoltWorld();
  LOGI("Persistent world restored: props=%zu animals=%zu meatDrops=%zu",worldProps.size(),animals.size(),animalDrops.size());
  return JNI_TRUE;
@@ -1727,7 +1729,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
  nativeWorldInitialized=false;
  activeWorldSeed=static_cast<uint64_t>(seed);if(activeWorldSeed==0)activeWorldSeed=0x4d595df4d0f33173ULL;persistentWorldSeed=activeWorldSeed;
  {std::lock_guard<std::mutex> lock(bulletMarksMutex);bulletMarks.clear();bulletMarkRevision.fetch_add(1,std::memory_order_release);}
- generateWorldProps(activeWorldSeed);nextAnimalId=1;nextAnimalDropId=1;
+ generateWorldProps(activeWorldSeed);landscapeBuildMesh();animalNavigationBuild();animalNavigationReset();nextAnimalId=1;nextAnimalDropId=1;
  spawnAnimals(activeWorldSeed);rebuildJoltWorld();nativeWorldInitialized=true;
 }
 
@@ -1784,7 +1786,9 @@ static void updateAnimals(){
    const float chaseExit=chaseEnter+2.f;
    const bool predatorChase=!returning&&!passive&&(dist<(wasChasing?chaseExit:chaseEnter));
    float moveX=0.f,moveZ=0.f;
+   float navigationTargetX=0.f,navigationTargetZ=0.f;bool hasNavigationTarget=false;
    if(returning){
+    navigationTargetX=a.homeX;navigationTargetZ=a.homeZ;hasNavigationTarget=true;
     a.state=0;a.animationSpeed=1.0f;
     const float inv=1.f/std::max(.001f,homeDist);
     const float speed=homeDist>territoryRadius*1.8f?.085f:.045f;
@@ -1794,6 +1798,8 @@ static void updateAnimals(){
     const float inv=1.f/std::max(.001f,dist);
     const float speed=a.species==1?.155f:.125f;
     moveX=-dx*inv*speed;moveZ=-dz*inv*speed;
+    navigationTargetX=std::max(-94.f,std::min(94.f,a.x+(a.x-px)*12.f*inv));
+    navigationTargetZ=std::max(-94.f,std::min(94.f,a.z+(a.z-pz)*12.f*inv));hasNavigationTarget=true;
    }else if(predatorChase){
     a.state=2;a.animationSpeed=1.55f;
     // Stop at a combat standoff distance instead of moving onto the player's origin.
@@ -1801,6 +1807,7 @@ static void updateAnimals(){
      const float inv=1.f/std::max(.001f,dist);
      const float speed=std::min(a.species==3?.075f:.115f,dist-PREDATOR_KEEP_DISTANCE);
      moveX=dx*inv*speed;moveZ=dz*inv*speed;
+     navigationTargetX=px-dx*inv*2.35f;navigationTargetZ=pz-dz*inv*2.35f;hasNavigationTarget=true;
     }
     if(dist<2.25f&&a.attackCooldown==0){
      const int damage=a.species==3?18:10;if((cheatFlags.load(std::memory_order_relaxed)&CHEAT_GOD_MODE)==0){playerHealth=std::max(0,playerHealth-damage);hudHealth.store(playerHealth,std::memory_order_relaxed);}
@@ -1828,10 +1835,20 @@ static void updateAnimals(){
      if(targetLength>0.70f){
       const float speed=a.species==1?.018f:(a.species==0?.014f:(a.species==2?.022f:.016f));
       moveX=dxTarget/targetLength*speed;moveZ=dzTarget/targetLength*speed;
+      navigationTargetX=a.wanderTargetX;navigationTargetZ=a.wanderTargetZ;hasNavigationTarget=true;
      }else{
       a.hasWanderTarget=false;
       a.wanderPauseTicks=45+static_cast<int>(propRandom01(activeWorldSeed)*135.0f);
      }
+    }
+   }
+   // Recast/Detour supplies global terrain-aware routing; existing local separation
+   // remains responsible for nearby animal avoidance and preserves behavior tuning.
+   const float intendedSpeed=sqrtf(moveX*moveX+moveZ*moveZ);
+   if(hasNavigationTarget&&intendedSpeed>0.0005f){
+    float routeX=0.f,routeZ=0.f;
+    if(animalNavigationSteer(a.id,a.x,a.z,navigationTargetX,navigationTargetZ,&routeX,&routeZ)){
+     moveX=routeX*intendedSpeed;moveZ=routeZ*intendedSpeed;
     }
    }
    // Local separation steering prevents animals from occupying the same space.

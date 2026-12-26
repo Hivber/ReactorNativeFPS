@@ -1110,3 +1110,18 @@ CI：
 - `FastNoiseLite` 被独立的 `WorldTerrainGenerator` 类使用，但在本次检查的游戏初始化/主 Native 调用链中没有找到该类的实例化或调用。当前游戏可见地形由 `landscape.cpp` 内部的 `terrain()` 及其自有噪声函数生成。因此 FastNoiseLite 属于“已编译的独立地形生成模块，尚未证实接入当前游戏地形”，不能表述为当前游戏地形正在使用 FastNoiseLite。
 - 当前地形高度采样、碰撞高度场由 `landscape.cpp` 提供，Jolt 使用该高度场；动物 AI 也通过 `landscapeHeight()` 取地表高度。未来接入 Recast 时必须基于同一份实际地形网格/高度场构建，避免渲染、物理和寻路地面不一致。
 - 本次补充仅为静态调用链审计，没有修改运行时代码，也没有执行新的 Android CI 或真机测试。
+
+
+## 27. Recast/Detour 动物地形寻路首轮接入（2026-12-26）
+
+### 本次实现
+- 新增 `animal_navigation.h/.cpp`，以现有 `landscapeCopyMesh()` 导出的真实渲染地形三角网格构建 Recast 高度场、紧凑高度场、区域/轮廓、多边形网格和 detail mesh，再创建 Detour 单 tile NavMesh 与查询器。
+- 导航参数首版：cell size 1.0m、cell height 0.20m、最大坡度 48°、agent height 1.8m、radius 0.35m、climb 0.45m；对窄边缘执行 radius erosion。
+- 动物漫游、追击、逃跑、领地返回仍由原状态机决定目标；可用路径时由 Detour 提供全局路线方向，现有局部动物避让、转向、速度和战斗距离逻辑保留。路径点和目标缓存位于运行时按动物 ID 建立，不改变动物存档布局。
+- 世界种子初始化前确保地形网格已构建，并建立 NavMesh；读档后清空路径缓存，让动物按当前存档状态重新规划。
+- 当前 NavMesh 仅基于地形表面；树木、资源、玩家建筑等动态/静态障碍物尚未烘焙进导航数据，不能把本阶段描述为完整障碍物寻路。若 Detour 查询失败，AI 保留原方向 steering 回退。
+
+### 构建与验收状态
+- 本提交尚待 Android ARM64 CI 编译验证；尚未执行 Android 16 真机动物行为测试。
+- 重点检查 Recast 1.6.0 API/链接、NavMesh 构建是否成功、坡地可达性、路径缓存重规划频率、动物状态切换及回退逻辑。
+- 不改动 FastNoiseLite、地形生成算法、动物存档格式、树木白名单或玩家物理控制。
