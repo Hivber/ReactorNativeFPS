@@ -1134,3 +1134,46 @@ CI：
 - 当前分支 HEAD 为上述日志提交。GitHub Actions 按该 SHA 查询 push workflow runs 返回空数组；本次连接提供的 GitHub 工具没有 workflow_dispatch 动作，故不能从本会话启动该 workflow。不得宣称 Android 编译或 CI 已通过。
 - 尚未验证的风险：Recast/Detour Android 1.6.0 编译/链接、Recast 构建实际成功率、坡度与边界路径质量、NavMesh 初始化耗时/峰值内存、动物目标变化时路径更新表现。运行日志将记录初始化 ready/unavailable；需要 CI 或设备日志确认。
 - 当前首版只将地形坡度/边缘纳入 NavMesh；没有将树干、资源节点、建筑等障碍物烘焙为不可行区域，也没有动态障碍物重建。不能称为完整环境避障。
+
+
+## 28. 动画、音频、资源加载与网络子系统审计（2026-12-26）
+
+审计基准：`stable/reactor-nativefps-baseline`，审计时 HEAD 为 `c0dbc478f0bf302d9f326d2a808039ca18328245`。本轮为只读源码审计；除本节项目记录外，没有改动游戏代码、依赖或资源。未运行 Android 编译、CI 或真机测试。
+
+### 渲染引擎文档纠偏
+- 当前 `MainActivity.startGameplay()` 实际创建 `FilamentGameView` 并把它加入主游戏根视图；主场景由 Filament 渲染。
+- `FilamentGameView` 创建 Filament Engine/Renderer/Scene/AssetLoader/ResourceLoader，调用 `resourceLoader.asyncUpdateLoad()`，并执行 `renderer.beginFrame()` / `renderer.render()`。
+- `FilamentPreviewActivity` 是独立模型/VRM预览器。旧版 `docs/OPEN_SOURCE_COMPONENT_AUDIT.md` 中“主游戏仍为 GLES、Filament 仅预览”的结论已经过时；`docs/THIRD_PARTY_COMPONENTS.md` 和部分架构文档也需要后续统一校正。
+- 主游戏仍有项目自有 GLES 代码路径/旧 `LegacyGameView` 遗留；不能因此把当前主场景 renderer 描述为 GLES。需后续单独审计哪些 GLES 代码仍是活跃功能、哪些仅为遗留。
+
+### 音频
+- 当前音效后端是 Android Framework `SoundPool`，最大并发流数配置为 8；没有发现 Oboe、AAudio wrapper 或其他第三方音频引擎接入。
+- `MainActivity.GameRenderer` 负责 SoundPool 初始化与音效事件桥接；主游戏创建该对象作为 audioBridge，并由 Filament 游戏循环轮询事件。不要误把这个旧的 `GLSurfaceView.Renderer` 辅助类当作当前主画面 renderer。
+- 仓库内可确认的音频资产只有 `app/src/main/assets/audio/gunshot.wav`。代码还尝试加载 `reload.mp3`、`dry_fire.mp3`、`footsteps.mp3`，当前资源树中未发现这些文件，存在运行时缺失日志风险。
+- 采集、砍伐、建筑受击音效通过后台线程从固定 URL 下载 MP3，限制 8 MiB、检查响应状态/MIME/MP3头并缓存到 app cache。该逻辑是远程音效下载，不是多人网络系统；还需单独核验这些音效的实际授权、网络失败体验及离线可用性。不要未经批准替换或新增素材。
+- Oboe 仅在未来需要连续环境音、混音、低延迟输入/输出或空间音频且测量证明 SoundPool 不足时再评估；当前不建议并行增加第二套音频后端。
+
+### 动画
+- 主游戏动物实例若 GLB 含动画 clip，则通过 Filament gltfio 的 `Animator` 获取动画数量/时长，并在游戏帧中调用 `applyAnimation()`、`updateBoneMatrices()`。这是现有实际运行时动画能力。
+- `VRMAPlaybackRuntime` 使用 Filament gltfio Animator 加载并播放 VRMA；`VRMSpringBoneRuntime` 自行解析 VRM Spring Bone 并做固定步长模拟。这两者由 `FilamentPreviewActivity` 创建/更新，属于预览/实验路径，不是当前玩家角色动画管线。
+- 未发现 ozz-animation 等第三方动画运行时依赖。当前不应为“引入组件”而重复引入动画引擎；优先先把玩家/武器/动物的动画状态、clip命名、混合、生命周期和性能预算梳理清楚，再决定是否需要专门的 C++ 动画库。
+
+### 资源加载与格式
+- 游戏资产主要随 APK 打包在 Android assets 中，由 Android `AssetManager` 读取；GLB/纹理加载路径使用项目代码、Filament gltfio、cgltf 与 stb_image。
+- Filament 的 `ResourceLoader` 负责 glTF 资源加载/异步更新；模型注册、世界道具实例管理、可见性裁剪和加载进度整合仍由项目代码维护。
+- Gradle 的 `prepareModelPackAssets` 将根目录 model-pack 中选定的 GLB 复制到生成资产目录；未发现 Play Asset Delivery、Android Asset Delivery 或其他按需大型资源包系统。
+- 不建议此阶段接入新的资产分发 SDK。当前先解决资源体积、同步 I/O、加载峰值内存、资源生命周期与加载进度准确性；当 APK 体积或热更新需求明确后再评估按需交付。
+
+### 网络与多人
+- 当前依赖清单没有 ENet、GameNetworkingSockets、WebSocket 或其他多人网络 SDK；源码树中没有发现完整的客户端/服务器传输层实现。
+- `reactor_native.cpp` 中的 `networkId`、`networkMs`、建筑网络/拓扑相关命名属于本地建筑对象标识/耗时统计或结构关系，不能作为多人联机已实现的证据。
+- Android Manifest 的 INTERNET 权限与上述远程 SFX 下载相符，不能据此推断存在多人联网功能。
+- 多人联机尚未接入。未来设计应先确定权威服务器、状态同步、预测/回滚、存档/断线恢复与安全边界，再在 ENet 与 GameNetworkingSockets 等候选中择一，不要现在提前增加网络依赖。
+
+### 本轮结论与优先级
+1. 更正旧文档：Filament 是当前主游戏 renderer；FilamentPreviewActivity 才是预览专用。
+2. 音频保持 SoundPool，先补齐/核验缺失本地音效与远程音效授权、离线回退；无证据支持现在引入 Oboe。
+3. 动画先梳理主游戏动物/武器/玩家动画管线；VRMA/Spring Bone 仍是预览实验能力，暂不引入 ozz。
+4. 资源加载先做 I/O、内存峰值和异步生命周期审计；暂不引入 Asset Delivery。
+5. 多人网络系统目前不存在；先完成网络架构设计，再决定 ENet 或 GameNetworkingSockets。
+6. 本轮仅静态源码审计；不代表这些子系统已通过 Android 编译、CI 或真机验证。
