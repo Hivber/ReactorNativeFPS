@@ -1341,10 +1341,16 @@ CI：
 ## 2026-12-26 follow-up: startup watchdog and audit corrections
 
 - Added a 120-second first-frame startup watchdog in `MainActivity.LoadingView`, commit `f34face0fe80c1eae8c2b6fafcfd01b1ec085f0a`.
-- The watchdog only reports a diagnostic loading failure; it does not fake first-frame readiness, force 100% completion, hide the loading screen, or enter GAMEPLAY. It pauses while the Activity is paused and re-arms on resume. Device validation of the timeout threshold and recovery behavior is still required.
+- The watchdog is a 120-second no-progress watchdog; actual progress refreshes it, Activity pause cancels it, and resume re-arms it. It reports a diagnostic failure without faking first-frame readiness, forcing 100%, hiding the loading screen or entering GAMEPLAY. Failure is latched. Device validation is still required.
 - Corrected stale renderer/navigation facts in `docs/ARCHITECTURE.md`, `docs/OPEN_SOURCE_COMPONENT_AUDIT.md`, `docs/THIRD_PARTY_COMPONENTS.md`, and `docs/CORE_GAMEPLAY_STATUS.md`: Filament 1.75.0 is the active main-scene renderer; Jolt 5.7.0 is active physics; Recast/Detour 1.6.0 is active terrain-only animal pathfinding.
 - NavMesh still does not include trees, resource nodes, buildings or dynamic obstacles.
-- Test coverage gap remains: app/build.gradle has no unit-test dependencies and the native target has no project-owned test executable in the inspected configuration. Need a proper host/native test harness for Jolt lifecycle, Recast route edge cases, save parser corruption inputs and first-frame state transitions.
+- Added pure-Java `StartupGate` and five JUnit tests; `:app:testDebugUnitTest` is now part of Android CI. This covers first-frame/progress ordering and failure latching, but not Android Surface/GPU behavior. Native test coverage remains missing for Jolt lifecycle, Recast route edge cases and save parser corruption inputs.
 - CPU-heavy scene initialization remains on the Filament render HandlerThread. Profile with existing startup stage/PSS diagnostics before moving pure CPU work; Filament object ownership stays on render thread.
 - Initial watchdog commit triggered Android push workflow run #1426, run ID `51925721475`; at handoff it was pending. Re-check workflow before claiming build success. No new APK or real-device validation is claimed.
 
+
+
+- Startup gate test harness added: `app/src/main/java/com/terracore/reactor/StartupGate.java`, `app/src/test/java/com/terracore/reactor/StartupGateTest.java` (5 tests), JUnit 4.13.2, and CI step `:app:testDebugUnitTest`.
+- LoadingView now uses StartupGate as the completion source of truth. Progress updates refresh the 120-second inactivity watchdog; after timeout, later status updates cannot overwrite the failure or bypass the gate.
+- CI run #1439 (run ID `51925972499`) was pending when first checked after adding the test step. Further commits followed; query the latest push run for final build/test status. Do not treat pending or older runs as proof of the final HEAD.
+- Native test coverage remains open for Jolt, Recast/Detour and save parsing; world obstacle avoidance and render-thread CPU load profiling are also not yet fixed.
