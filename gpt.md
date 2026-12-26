@@ -1751,4 +1751,4 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
   ```
 - Termux 启动服务后运行 `python tools/termux_resource_smoke_test.py`；该脚本检查必需资源下载及 SHA-256、manifest 路径和所有 JSON glTF 外部依赖。可选 `--all` 全量校验 manifest 文件。
 - CI 新增端到端步骤：在临时资源根目录真实执行 `prepare_local_assets.py --apply`，启动只监听 `127.0.0.1:8080` 的本地服务，再运行同一个 smoke test；该步骤用于证明资源服务器、manifest、glTF 依赖与资源哈希链路可运行，不替代手机实测。
-- 本节更新时：较早的 run #1496（ID `51957998762`，代码 commit `02213458b7c18bff16bd4fce4ab4b96fcefebf3f`）JVM tests 已通过，正在执行 ARM64 APK build；包含 Filament 独立资源包与服务器端到端测试的新提交 run #1502（ID `51958457370`）排队等待。必须等待最新提交的 run 结束并核对最终 Release，不能把 #1496 的部分进度当作最终成功。
+- 本节更新时：较早的 run #1496（ID `51957998762`，代码 commit `02213458b7c18bff16bd4fce4ab4b96fcefebf3f`）JVM tests 已通过，正在执行 ARM64 APK build；包含 Filament 独立资源包与服务器端到端测试的新提交 run #1502（ID `51958565114`）排队等待。必须等待最新提交的 run 结束并核对最终 Release，不能把 #1496 的部分进度当作最终成功。
