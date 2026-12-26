@@ -1293,3 +1293,14 @@ CI：
 - 现改为在 Jolt PhysicsSystem 仍存活且持有独占物理锁时，先 delete 旧 `CharacterVirtual` 并清空指针，再清除静态刚体；后续 `physicsWorldCreateCharacter()` 创建新角色。Jolt 5.7.0 文档确认 CharacterVirtual 是应用管理对象，不由 PhysicsSystem 自动跟踪。
 - 修复提交：`352bc85`（Release virtual character before rebuilding Jolt world）。
 - CI #1413（代码提交 `d6b7925`）已通过 ARM64 Java/C++ 构建、APK 模型校验与签名校验；Release 发布步骤当时仍在执行。最终包含 `352bc85` 的 CI #1415 已排队，需等待它完成后才能确认最终 HEAD 构建状态。
+
+
+### 30.8 最终 Android CI 与 APK 结果（2026-12-26）
+- 最终源码提交：`5138e8bd25196a718142f1576e8ade24103e12d1`（包含 `physics_world.cpp` 中 CharacterVirtual 生命周期修复和本节之前的全部源码变更）。
+- Android CI #1416：成功，Actions Run URL：`https://github.com/Hivber/ReactorNativeFPS/actions/runs/51912059365`。
+- 已通过：仓库资产/外部 glTF 引用校验、KTX2 流程、场景与统一 Filament 初始化静态检查、树木 CPU 几何扫描检查、持久化/建筑/工具检查、meshoptimizer benchmark、lossless PNG 优化、Android Java 编译、ARM64 C++/JNI 编译、APK 打包、模型校验、APK 签名校验。
+- Raw APK 已成功发布到 `android-latest` Release（无 ZIP 包装）：`ReactorNativeFPS-Android-ARM64-Debug.apk`，大小 208,089,496 bytes。
+- APK：`https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk`
+- SHA256 文件：`https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk.sha256`
+- CI #1413（`d6b7925`）也成功，但不含最后的 CharacterVirtual 删除修复；最终确认以 #1416（`5138e8b`）为准。#1415 被更新的 #1416 取代/取消，不作为验证依据。
+- 最终代码通过 Android ARM64 CI，但尚未安装到用户 Android 设备进行启动、PSS/native heap 峰值、地形渲染、动物寻路和崩溃复测。CI 通过不代表真机功能验证完成。
