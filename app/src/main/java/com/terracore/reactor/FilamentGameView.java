@@ -1351,6 +1351,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         // Materialize only models that are actually present in this world.
         // Model 15 remains resident as the generic dropped-item fallback.
+        final String quiverBase = "models/vegetation/quiver_tree/";
         for (int i = 0; i < PROP_FILES.length; i++) {
             if (PROP_FILES[i] == null) continue;
             if (counts[i] == 0 && i != 15) {
@@ -1391,7 +1392,6 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             }
         }
         recordStartupStage("active_prop_models_materialized");
-        recordStartupStage("active_prop_models_parsed");
         for (int i = 0; i < ANIMAL_FILES.length; i++) {
             animalInstancePools[i] = new ArrayDeque<>();
             byte[] bytes = readAsset(ANIMAL_FILES[i]);
@@ -2472,12 +2472,12 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // animation ownership is managed by a dedicated, lifetime-safe runtime.
         renderSubmitStartNanos = System.nanoTime();
         renderer.render(filamentView);
+        // The C++ cheat UI is rendered by CheatOverlayView on its own transparent GLES surface.
+        renderer.endFrame();
         if (!firstFramePublished) {
             firstFramePublished = true;
             recordStartupStage("first_game_frame_rendered");
         }
-        // The C++ cheat UI is rendered by CheatOverlayView on its own transparent GLES surface.
-        renderer.endFrame();
         lastRenderSubmitPhaseNanos=System.nanoTime()-renderSubmitStartNanos;
             // GPU timing is asynchronous; sample the preallocated history periodically
             // instead of querying it on every frame or blocking for GPU completion.
