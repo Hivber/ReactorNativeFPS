@@ -1013,7 +1013,9 @@ static void preparePropModels(){
   float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;
   const bool hasGroundAnchor=glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ);
   if(tree&&!hasGroundAnchor){info.ready=false;info.baseCenterReady=false;LOGI("ERROR tree CPU geometry scan has no valid base support anchor: %s",info.name);continue;}
-  if(hasGroundAnchor){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}
+  // Preserve legacy non-tree placement: scanned ground anchors are authoritative
+  // only for vegetation, whose authored base support must sit on the terrain.
+  if(tree&&hasGroundAnchor){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}
   info.baseScale=info.targetHeight/height;
   info.halfX=(maxX-minX)*.5f;info.halfY=(maxY-minY)*.5f;info.halfZ=(maxZ-minZ)*.5f;
   info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;
