@@ -1314,3 +1314,16 @@ CI：
 - 根因：`PhysicsState::character` 类型为 `JPH::Ref<CharacterVirtual>`，但 `clearStaticLocked()` 之前直接执行 `delete gPhysics.character`，绕过 Jolt intrusive reference counting；随后又把 Ref 置空，形成非法对象生命周期/引用计数操作。应通过清空 `JPH::Ref` 释放持有引用，由 Jolt 在最后一个引用释放时销毁对象。
 - 修复提交：`4e02d7556fcfbe1a50be1c65793f6a66a3f01989`（`Fix CharacterVirtual intrusive reference cleanup`）。`clearStaticLocked()` 改为直接 `gPhysics.character = nullptr;`，删除裸指针 delete。此修复尚待 CI 与真机复测；CI 通过不代表设备验证完成。
 - 下一步：确认该提交对应的 ARM64 CI 通过；发布 raw APK；用户安装后复测首次启动和再次重建/重新进入流程。若仍崩溃，检查新的 tombstone。不得把该问题归因于树模型或通过跳过树模型规避。
+
+## 首帧等待页面卡死：通知逻辑缺陷修复（2026-12-26）
+- 用户在安装前述 CI 成功 APK 后反馈：游戏停留在加载页，文案为“正在等待首帧渲染”。
+- 检查 app/src/main/java/com/terracore/reactor/FilamentGameView.java 的 renderFrame()，确认首帧回调存在确定性逻辑错误：
+  1. renderer.endFrame() 后第一段 if (!firstFramePublished) 先将标志设为 true，并记录 first_game_frame_rendered。
+  2. 函数稍后又有第二段 if (!firstFramePublished)，其中才调用 activity.publishFilamentFirstFrame()。
+  3. 因为第一段已将标志置 true，第二段永远不可达，LoadingView 的 firstFrameReady 永远不会置 true；因此界面永久显示“正在等待首帧渲染”，即使渲染循环已经提交首帧。
+- MainActivity.LoadingView 的完成条件确实要求 progress >= 100 && firstFrameReady && !failed；publishFilamentFirstFrame() 调用 markFirstFrameReady()。所以该缺陷足以解释用户观察到的卡屏，不应通过跳过首帧门控强行进入游戏。
+- 已修复 FilamentGameView.java：将 publishFilamentFirstFrame() 和 First Filament frame presented 日志移动到首次 renderer.endFrame() 后、设置 firstFramePublished = true 的同一个条件块；删除后面的不可达重复条件。首帧日志和 LoadingView 信号现在由同一处触发。
+- 源码修复提交：70a64772e722ebf88b8648c693ac0a53b022b5ab（Fix first-frame loading completion notification）。
+- 本次修复仅消除首帧完成信号被吞掉的问题；尚未证明设备实际完成首帧 GPU 呈现，也未证明无其他渲染线程/资源加载问题。必须等待此提交对应 Android ARM64 CI 成功并发布新 APK，再由用户真机复测。
+- 后续检查：确认启动日志同时出现 first_game_frame_rendered 与 First Filament frame presented，加载界面消失并进入 GAMEPLAY；若仍卡住，收集 ReactorFilament、ReactorStartupMemory 和 tombstone/logcat，进一步定位是否 beginFrame 被拒绝、渲染回调未调度或帧提交异常。
+- 更正历史记录：第 30.7 节曾建议直接 delete JPH::CharacterVirtual，但随后已确认该成员实际由 JPH::Ref<CharacterVirtual> 持有。直接 delete 是错误做法；正确修复是通过 gPhysics.character = nullptr 释放 intrusive reference。以提交 4e02d7556fcfbe1a50be1c65793f6a66a3f01989 的源码为准，勿恢复裸指针 delete。
