@@ -950,7 +950,7 @@ public final class MainActivity extends Activity {
    return true;
   }
  }
- static final class GameRenderer implements GLSurfaceView.Renderer {
+ static final class GameRenderer {
   private final Context context;private final MainActivity activity;private SoundPool soundPool;private volatile int shotSound=0,lastShotEvent=0;private long lastPersistentSaveNanos=0L;
   GameRenderer(MainActivity activity){this.activity=activity;this.context=activity.getApplicationContext();setupAudio();}
   private void setupAudio(){
@@ -966,42 +966,9 @@ public final class MainActivity extends Activity {
   private volatile int miningSound=0,choppingSound=0,buildingHitSound=0;
   private int lastStoneImpactEvent=0,lastWoodImpactEvent=0,lastBuildingImpactEvent=0;
   private int loadSfx(String file){Thread worker=new Thread(()->{try{byte[] bytes=LocalAssetSource.read(context,"audio/"+file,8*1024*1024);File target=new File(context.getCacheDir(),file);try(FileOutputStream out=new FileOutputStream(target)){out.write(bytes);}int id=soundPool.load(target.getAbsolutePath(),1);switch(file){case "gunshot.wav":shotSound=id;break;case "reload.mp3":reloadSound=id;break;case "dry_fire.mp3":drySound=id;break;case "footsteps.mp3":footstepSound=id;break;case "mining.mp3":miningSound=id;break;case "chopping.mp3":choppingSound=id;break;case "building_hit.mp3":buildingHitSound=id;break;default:break;}}catch(Exception e){android.util.Log.e("ReactorFPS","External SFX missing: "+file,e);}},"Reactor-SFX-"+file);worker.setDaemon(true);worker.start();return 0;}
-  private int loadRemoteSfx(String key,String sourceUrl){
-   File target=new File(context.getCacheDir(),"network_"+key+".mp3");
-   if(target.isFile()&&target.length()>1024)return soundPool.load(target.getAbsolutePath(),1);
-   Thread loader=new Thread(()->{
-    java.io.File temporary=new File(target.getAbsolutePath()+".part");
-    java.net.HttpURLConnection connection=null;
-    try{
-     connection=(java.net.HttpURLConnection)new java.net.URL(sourceUrl).openConnection();
-     connection.setConnectTimeout(8000);connection.setReadTimeout(12000);connection.setInstanceFollowRedirects(true);
-     connection.setRequestProperty("User-Agent","ReactorNativeFPS/1.0 Android");
-     int status=connection.getResponseCode();
-     if(status!=200)throw new java.io.IOException("HTTP "+status);
-     String type=connection.getContentType();
-     if(type!=null&&!type.toLowerCase(java.util.Locale.ROOT).startsWith("audio/")&&!type.toLowerCase(java.util.Locale.ROOT).contains("octet-stream"))throw new java.io.IOException("Unexpected audio content type: "+type);
-     long total=0;
-     try(InputStream input=connection.getInputStream();FileOutputStream output=new FileOutputStream(temporary)){
-      byte[] buffer=new byte[8192];int count;
-      while((count=input.read(buffer))!=-1){total+=count;if(total>8L*1024L*1024L)throw new java.io.IOException("SFX exceeds 8 MB limit");output.write(buffer,0,count);}
-     }
-     if(total<1024)throw new java.io.IOException("Downloaded audio is too small: "+total);
-     try(InputStream check=new java.io.FileInputStream(temporary)){
-      int a=check.read(),b=check.read(),c=check.read();
-      if(!((a=='I'&&b=='D'&&c=='3')||(a==0xff&&(b&0xe0)==0xe0)))throw new java.io.IOException("Downloaded file is not an MP3 stream");
-     }
-     if(target.exists()&&!target.delete())throw new java.io.IOException("Cannot replace cached audio");
-     if(!temporary.renameTo(target))throw new java.io.IOException("Cannot finalize cached audio");
-     int sample=soundPool==null?0:soundPool.load(target.getAbsolutePath(),1);
-     if("mining".equals(key))miningSound=sample;else if("chopping".equals(key))choppingSound=sample;else if("building-hit".equals(key))buildingHitSound=sample;
-     android.util.Log.i("ReactorFPS","CC0 network SFX cached: "+key+" bytes="+total);
-    }catch(Exception error){android.util.Log.w("ReactorFPS","Network SFX unavailable: "+key,error);temporary.delete();}
-    finally{if(connection!=null)connection.disconnect();}
-   },"ReactorSfx-"+key);loader.setDaemon(true);loader.start();
-   return 0;
-  }
+
   static{System.loadLibrary("reactor_native");}
-  @Override public void onSurfaceCreated(GL10 gl,EGLConfig c){publishLoading(2,"正在初始化图形环境");nativeInit();restorePersistentState();lastPersistentSaveNanos=System.nanoTime();loadModels();}
+
   private void publishLoading(int progress,String message){activity.runOnUiThread(()->{if(activity.loading!=null)activity.loading.setProgress(progress,message);});}
   void savePersistentStateIfDue(){long now=System.nanoTime();if(lastPersistentSaveNanos==0L){lastPersistentSaveNanos=now;return;}if(now-lastPersistentSaveNanos>=15_000_000_000L){lastPersistentSaveNanos=now;savePersistentState(false);}}
    void savePersistentState(boolean durable){
@@ -1050,36 +1017,7 @@ public final class MainActivity extends Activity {
     if(!nativeRestorePersistentWorldState(state))android.util.Log.e("ReactorFPS-Save","Saved world state failed validation; deterministic world seed remains active");
    }catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to restore world state",error);}
   }
-  private void loadModels(){
-   publishLoading(5,"正在加载武器与角色");
-   String[][] files={
-    {"ak47","models/ak47.glb"},
-    {"barrel","models/barrel.glb"},
-    {"ammo_box","models/ammo_box.glb"},
-    {"treasure_chest","models/treasure_chest.glb"},
-    {"stone","models/stone.glb"},
-    {"iron_ore","models/iron_ore_free.glb"},
-    {"coal_burlap","models/coal_burlap.glb"},
-    {"wooden_box","models/wooden_box.glb"},
-    {"wooden_storage_box","models/wooden_storage_box.glb"},
-    {"bonfire","models/lowpoly_bonfire.glb"},
-    {"cliff_shrub","models/cliff_shrub_for_terrain.glb"},
-    {"dry_grass","models/dry_grass.glb"},
-   };
-   int completed=0;for(String[] item:files){try(InputStream in=context.getAssets().open(item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadModel(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","GLB rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","GLB load failed: "+item[1],ex);}completed++;publishLoading(5+(completed*90/files.length),"正在加载资源  "+completed+" / "+files.length);}
-   long worldSeed=context.getSharedPreferences("reactor_world",Context.MODE_PRIVATE).getLong("seed",0L);if(worldSeed==0L){worldSeed=new SecureRandom().nextLong();if(worldSeed==0L)worldSeed=1L;context.getSharedPreferences("reactor_world",Context.MODE_PRIVATE).edit().putLong("seed",worldSeed).apply();}nativeSetWorldSeed(worldSeed);restorePersistentWorldState();android.util.Log.i("ReactorFPS","Persistent world prop seed: "+worldSeed);
-   String[][] terrainMaps={{"forest_ground_basecolor","forest_ground_basecolor.jpg"},{"forest_ground_normal","forest_ground_normal.jpg"},{"forest_ground_roughness","forest_ground_roughness.jpg"},{"forest_ground_ao","forest_ground_ao.jpg"}};
-   int mapDone=0;for(String[] item:terrainMaps){try(InputStream in=context.getAssets().open("environment/polyhaven/"+item[1]);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);if(!nativeLoadLandscapeTexture(item[0],out.toByteArray()))android.util.Log.w("ReactorFPS","PBR map rejected: "+item[1]);}catch(Exception ex){android.util.Log.e("ReactorFPS","PBR map load failed: "+item[1],ex);}mapDone++;publishLoading(95+(mapDone*5/terrainMaps.length),"正在加载地表 PBR 贴图  "+mapDone+" / "+terrainMaps.length);}
-   try(InputStream in=context.getAssets().open("hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr");ByteArrayOutputStream out=new ByteArrayOutputStream()){
-    byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))>0)out.write(buffer,0,n);
-    if(!nativeLoadLandscapeTexture("kloofendal_48d_puresky",out.toByteArray()))android.util.Log.e("ReactorFPS-HDRI","Kloofendal HDRI decode/upload rejected");
-    else android.util.Log.i("ReactorFPS-HDRI","Kloofendal 48d HDRI environment active");
-   }catch(Exception ex){android.util.Log.e("ReactorFPS-HDRI","HDRI asset load failed",ex);}
 
-   publishLoading(100,"部署完成");
-  }
-  @Override public void onSurfaceChanged(GL10 gl,int w,int h){nativeResize(w,h);}
-  @Override public void onDrawFrame(GL10 gl){nativeFrame();pollAudio();long now=System.nanoTime();if(now-lastPersistentSaveNanos>=15_000_000_000L){lastPersistentSaveNanos=now;savePersistentState(false);}}
   void release(){if(soundPool!=null){soundPool.release();soundPool=null;}}
   int pollAudio(){return pollAudio(nativeGetAudioEventState());}
   int pollAudio(long state){int events=(int)state;int reloads=(int)(state>>>32);if(events!=lastShotEvent){lastShotEvent=events;if(soundPool!=null&&shotSound!=0)soundPool.play(shotSound,1f,1f,1,0,1f);}if(reloads!=lastReloadEvent){lastReloadEvent=reloads;if(soundPool!=null&&reloadSound!=0)soundPool.play(reloadSound,.9f,.9f,1,0,1f);}
