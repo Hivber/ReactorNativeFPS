@@ -1304,3 +1304,13 @@ CI：
 - SHA256 文件：`https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk.sha256`
 - CI #1413（`d6b7925`）也成功，但不含最后的 CharacterVirtual 删除修复；最终确认以 #1416（`5138e8b`）为准。#1415 被更新的 #1416 取代/取消，不作为验证依据。
 - 最终代码通过 Android ARM64 CI，但尚未安装到用户 Android 设备进行启动、PSS/native heap 峰值、地形渲染、动物寻路和崩溃复测。CI 通过不代表真机功能验证完成。
+
+## 真机 Native 崩溃定位与 Jolt CharacterVirtual 修复（2026-12-26）
+- 用户上传的 `reactor-crash.txt` 中，前段 ChatGPT `com.openai.chatgpt` 的 Java OOM 与游戏无关；真正的游戏崩溃发生在 12-26 16:06:19，进程 `com.terracore.reactor`，线程 `ReactorFilament`。
+- tombstone：`tombstone_25`；异常 `SIGTRAP (signal 5, TRAP_BRKPT)`。
+- Native backtrace 明确指向：
+  `JPH::CharacterBase::~CharacterBase()` → `JPH::CharacterVirtual::~CharacterVirtual()` → `physicsWorldClearStatic()` → JNI `nativeRebuildWorldPhysics()` → `MainActivity.filamentRebuildWorldPhysics()` → `FilamentGameView.loadGameScene()`。
+- 相同调用栈在随后再次启动时复现，说明是稳定可复现的物理世界清理问题，而不是某个树模型 GLB 扫描失败。崩溃前已完成 `all_prop_geometry_scanned`、`world_seed_and_save_restored`，并开始 `active_prop_models_materialized`。
+- 根因：`PhysicsState::character` 类型为 `JPH::Ref<CharacterVirtual>`，但 `clearStaticLocked()` 之前直接执行 `delete gPhysics.character`，绕过 Jolt intrusive reference counting；随后又把 Ref 置空，形成非法对象生命周期/引用计数操作。应通过清空 `JPH::Ref` 释放持有引用，由 Jolt 在最后一个引用释放时销毁对象。
+- 修复提交：`4e02d7556fcfbe1a50be1c65793f6a66a3f01989`（`Fix CharacterVirtual intrusive reference cleanup`）。`clearStaticLocked()` 改为直接 `gPhysics.character = nullptr;`，删除裸指针 delete。此修复尚待 CI 与真机复测；CI 通过不代表设备验证完成。
+- 下一步：确认该提交对应的 ARM64 CI 通过；发布 raw APK；用户安装后复测首次启动和再次重建/重新进入流程。若仍崩溃，检查新的 tombstone。不得把该问题归因于树模型或通过跳过树模型规避。
