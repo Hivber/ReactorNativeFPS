@@ -15,7 +15,7 @@ final class LocalAssetSource {
     private static final String TAG = "ReactorLocalAssets";
     private static final String BASE = "http://127.0.0.1:8080";
     private static final int CONNECT_MS = 1500, READ_MS = 15000, MANIFEST_LIMIT = 8 * 1024 * 1024;
-    private static volatile Map<String, Entry> manifest;
+    private static volatile Map<String, Entry> manifest;\n    interface ProgressListener { void onProgress(String path,long received,long total); }\n    private static volatile ProgressListener progressListener;\n    static void setProgressListener(ProgressListener listener) { progressListener=listener; }
 
     private static final class Entry {
         final long size; final String hash;
@@ -122,7 +122,7 @@ final class LocalAssetSource {
                 byte[] buf=new byte[32768]; int n;
                 while((n=in.read(buf))!=-1) {
                     total+=n; if(total>limit||total>entry.size) throw new IOException("Response exceeded declared size: "+path);
-                    md.update(buf,0,n); out.write(buf,0,n);
+                    md.update(buf,0,n); out.write(buf,0,n);\n                    ProgressListener listener=progressListener;\n                    if(listener!=null) listener.onProgress(path,total,entry.size);
                 }
                 out.flush(); fos.getFD().sync();
             }
