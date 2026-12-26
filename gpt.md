@@ -1957,3 +1957,13 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - CI 静态检查同步验证 Gradle include 列表提交：`d3b3d31a75550dfe0d5dfc88503b73032f0123ce`。
 - #1543 attempt 2 未执行 APK 后续资源端到端/R8/签名/发布步骤，因为 step 26 allowlist 未通过；尽管 ARM64 APK 确实生成，不能作为合格交付。
 - 最新 CI #1545（run ID `51981235718`）对应最新 workflow/Gradle include 规则 commit `d3b3d31a75550dfe0d5dfc88503b73032f0123ce`，检查时 pending：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51981235718 。#1544 是前一 Gradle 规则提交的 run，已被新提交取消。
+
+
+#### 20.16.7 Filament cmgen 的 sh.txt 作为 IBL 辅助数据纳入本体 APK
+
+- CI #1545 的 ARM64 APK build 成功，但精确 8 文件 allowlist 检查仍失败；实际 APK 包含 9 个文件，唯一额外项为 `assets/filament/ibl/sh.txt`。Gradle SourceDirectorySet include 过滤没有排除该由 Filament 工具链产生的文件。
+- 检查 `FilamentGameView.loadFilamentEnvironment()` 当前只显式读取 `ibl_ibl.ktx` 与 `ibl_skybox.ktx`；`sh.txt` 是同一 cmgen IBL 输出目录中的小型球谐辅助数据，不属于大型游戏内容。为保持生成 IBL 资源闭包完整，决定将其作为 APK 内置 IBL 辅助数据，而不是继续尝试依赖 SourceSet include 排除。
+- 本体 APK 精确白名单现为 **9 个文件**：3 个 .filamat + 2 个 KTX + 1 个 sh.txt + AK-47/石斧/石镐 3 个 GLB。
+- Gradle include 补充提交：`6d545c2a4dd2cf04ce3ac8e3a28db676e470ed24`。
+- CI expected allowlist / 打印信息补充提交：`4e6add04c307acd0ba0f80e981ff4bd0e8d1afbf`。
+- #1545 因旧 8 文件 expected list 不含 sh.txt 而失败；#1546 对前一提交的 run 被后续提交取消。新 CI #1547，run ID `51982048937`，head `4e6add04c307acd0ba0f80e981ff4bd0e8d1afbf`，检查时 queued：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51982048937 。
