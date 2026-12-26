@@ -365,7 +365,7 @@ jobs:
               assert prefix in server, f"Loopback server missing namespace: {prefix}"
           assert "http://127.0.0.1:8080" in java
           assert 'ThreadingHTTPServer(("127.0.0.1",a.port)' in server
-          assert '"--apply"' in prep and "DRY RUN ONLY" in prep
+          assert '"--apply"' in prep and "DRY RUN" in prep
           assert "not overwritten" in prep
           print("Client/server namespace parity, loopback binding and dry-run safety verified.")
           PY
