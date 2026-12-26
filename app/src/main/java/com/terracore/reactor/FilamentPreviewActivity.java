@@ -38,7 +38,7 @@ import java.util.Locale;
 public final class FilamentPreviewActivity extends Activity {
     private static final String TAG = "FilamentPreview";
     private static final String[] MODEL_IDS = {"m1911", "barrel"};
-    private static final String[] MODEL_FILES = {"m1911.glb", "barrel.glb"};
+    private static final String[] MODEL_FILES = {"models/m1911.glb", "models/barrel.glb"};
     private static final int REQUEST_IMPORT_MODEL = 4107;
     private static final int REQUEST_IMPORT_VRMA = 4108;
     private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
@@ -332,25 +332,41 @@ public final class FilamentPreviewActivity extends Activity {
     private void loadModel(int index) {
         if (destroyed || viewer == null) return;
         selectedModel = Math.max(0, Math.min(MODEL_FILES.length - 1, index));
-        try (InputStream input = getAssets().open("models/" + MODEL_FILES[selectedModel]);
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            byte[] chunk = new byte[16384];
-            int count;
-            while ((count = input.read(chunk)) != -1) output.write(chunk, 0, count);
-            byte[] bytes = output.toByteArray();
-            if (vrmaRuntime != null) { vrmaRuntime.destroy(); vrmaRuntime = null; }
-            springBoneRuntime = null;
-            importedVrmBytes = null;
-            viewer.loadModelGlb(ByteBuffer.wrap(bytes));
-            viewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
-            animationStartNanos = 0L;
-            status.setText("Filament 1.75.0 | " + MODEL_IDS[selectedModel] +
-                    " | GLB " + bytes.length / 1024 + " KB");
-            Log.i(TAG, "Loaded " + MODEL_FILES[selectedModel] + " (" + bytes.length + " bytes)");
-        } catch (Throwable error) {
-            Log.e(TAG, "Model load failed: " + MODEL_FILES[selectedModel], error);
-            status.setText("模型加载失败: " + MODEL_FILES[selectedModel]);
-        }
+        final int requestedIndex = selectedModel;
+        status.setText("正在从本机资源服务器读取 " + MODEL_IDS[requestedIndex] + "…");
+        Thread worker = new Thread(() -> {
+            try {
+                byte[] bytes = LocalAssetSource.read(FilamentPreviewActivity.this,
+                        MODEL_FILES[requestedIndex], MAX_IMPORT_BYTES);
+                runOnUiThread(() -> {
+                    if (destroyed || viewer == null || selectedModel != requestedIndex) return;
+                    try {
+                        if (vrmaRuntime != null) { vrmaRuntime.destroy(); vrmaRuntime = null; }
+                        springBoneRuntime = null;
+                        importedVrmBytes = null;
+                        viewer.loadModelGlb(ByteBuffer.wrap(bytes));
+                        viewer.transformToUnitCube(new Float3(0.0f, 0.0f, -4.0f));
+                        animationStartNanos = 0L;
+                        status.setText("Filament 1.75.0 | " + MODEL_IDS[requestedIndex] +
+                                " | 已校验 GLB " + bytes.length / 1024 + " KB");
+                        Log.i(TAG, "Loaded external " + MODEL_FILES[requestedIndex] +
+                                " (" + bytes.length + " bytes)");
+                    } catch (Throwable error) {
+                        Log.e(TAG, "Model viewer rejected " + MODEL_FILES[requestedIndex], error);
+                        status.setText("模型解析失败: " + MODEL_FILES[requestedIndex]);
+                    }
+                });
+            } catch (Throwable error) {
+                Log.e(TAG, "External model load failed: " + MODEL_FILES[requestedIndex], error);
+                runOnUiThread(() -> {
+                    if (!destroyed && selectedModel == requestedIndex && status != null)
+                        status.setText("本机资源加载失败: " + MODEL_FILES[requestedIndex] +
+                                "（请启动 Termux 资源服务器）");
+                });
+            }
+        }, "FilamentPreview-ExternalAsset");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     @Override protected void onResume() {
