@@ -1177,3 +1177,52 @@ CI：
 4. 资源加载先做 I/O、内存峰值和异步生命周期审计；暂不引入 Asset Delivery。
 5. 多人网络系统目前不存在；先完成网络架构设计，再决定 ENet 或 GameNetworkingSockets。
 6. 本轮仅静态源码审计；不代表这些子系统已通过 Android 编译、CI 或真机验证。
+
+
+## 29. 主游戏资源加载与内存峰值首轮审计（2026-12-26）
+
+审计基准：`stable/reactor-nativefps-baseline`，基准 HEAD `f4e9cd0909a1686cb9a19b58cdeed9f5fbe33581`。本轮只读审计主游戏 `FilamentGameView`、`MainActivity`、`landscape.cpp`、`reactor_native.cpp`、Gradle 资源配置和 Git tree 文件大小；没有修改游戏代码、模型或贴图。未运行 Android 构建、CI、Profiler 或真机测试。
+
+### 仓库资源体积统计
+- `app/src/main/assets/` 共 58 个文件，Git tree 原始文件总量 228,251,257 bytes，约 217.7 MiB。该数字是仓库原始资源体积，不是 APK 下载大小，也不是运行时 RAM。
+- 其中 `environment/terrain/` 有 15 张贴图，约 123.6 MiB。
+- `textures/building/stone/` 约 21.1 MiB。
+- `models/m1911.glb` 约 17.7 MiB；源码引用在 `FilamentPreviewActivity.MODEL_FILES`，是预览模型，不在主游戏当前 `PROP_FILES`、`ANIMAL_FILES`、工具或 AK 主场景加载列表中。它仍可供预览使用，不应直接删除。
+- `models/vegetation/coconut_palm/coconut_palm.glb` 约 11.3 MiB；它是主场景 `PROP_FILES[20]` 中的保留树种，不能作为废弃资源处理。
+- `models/coyote.glb` 约 9.8 MiB，`models/polarbear.glb` 约 9.5 MiB，`models/chicken.glb` 约 4.6 MiB，均由主场景动物模型列表引用。
+
+### 地形贴图的真实使用情况
+- 主游戏 `FilamentGameView.buildTerrainGlb()` 只读取 rocky_terrain_02 的三张贴图：`diff_2k`、`nor_gl_2k`、`arm_2k`；合计原始文件约 61.43 MiB。读取后通过 `readTerrainTexture()` 下采样到最长边不超过 1024，再重新编码为 PNG 并嵌入运行时生成的 terrain GLB。
+- `snow_02` 目录全部 7 张贴图在本轮检查的主游戏运行时核心源码中没有找到路径引用，合计约 35.77 MiB。
+- rocky_terrain_02 剩余 4 张（mask/spec/rough/disp）在本轮检查的主游戏运行时核心源码中没有找到路径引用，约 26.43 MiB。
+- 因此当前主场景未引用的上述地形贴图约 62.20 MiB。注意：这是对主游戏核心运行时加载路径的引用检查，不等于证明整个仓库/工具链绝无引用；删除前必须全仓库复核、核对许可与未来用途。当前不删除任何贴图。
+
+### 主游戏加载路径和确定的内存风险
+- `loadGameScene()` 在创建场景时，先同步遍历所有非空 `PROP_FILES`，调用 `readAsset()`、树几何扫描和 `assetLoader.createAsset()`；随后再读取动物和掉落模型、创建/预分配 FilamentInstance、读取地形数组并构建 terrain GLB。完成这些步骤后才开始 `beginNextResourceLoad()`。
+- 这意味着 Filament `ResourceLoader.asyncBeginLoad()/asyncUpdateLoad()` 的异步阶段主要处理 glTF 资源解码/上传进度；它没有让前面的 AssetManager 文件读取、Java byte[] 分配、模型 `createAsset()` 解析和场景预分配自动变成异步。
+- 主场景 `readAsset()` 使用无文件长度上限的 `ByteArrayOutputStream` 完整读取单个资产后返回 `byte[]`。没有针对异常大模型、异常贴图或资源损坏的统一字节上限。
+- 所有道具 GLB 会先被创建为 FilamentAsset；之后才根据当前世界实例数量决定是否将其加入资源上传队列。零实例模型会被释放/销毁，但此前仍然承担过读取与解析成本。
+- 资源上传队列目前逐个调用 `asyncBeginLoad`，每帧 `asyncUpdateLoad`；资源完成后释放源数据并挂入场景。这有利于限制并发上传峰值，但不能证明整个启动阶段的峰值内存已受控。
+- `readTerrainTexture()` 已通过 BitmapFactory bounds pass 和 `inSampleSize` 将三张源贴图下采样至最长边 1024，并回收 Bitmap；这是已有的有效优化，不应误报为仍直接解码完整 2K 图片。
+- 但 `buildTerrainGlb()` 同时持有三张重新编码的图片 byte[]、顶点/索引 ByteBuffer、ByteArrayOutputStream 的内部 buffer、`toByteArray()` 产生的 bin 副本和最终 GLB ByteBuffer/数组。多个完整副本可能短时共存，是下一步值得量化和减少的 Java 堆峰值。
+- `beginNextResourceLoad()` 在 `asyncBeginLoad(asset)` 返回 false 时只记录错误、释放源数据、跳过该资源并继续队列；这可能导致某个模型/材质未上传但加载流程最终仍报告 100%。后续应考虑将关键资源加载失败显式传递到加载状态，而不是静默完成。
+- `destroyFilament()` 当前先对正在进行的 ResourceLoader 调用 `asyncCancelLoad()`，再销毁 FilamentAsset / ResourceLoader / AssetLoader；这是此前针对 asyncCancelLoad 生命周期崩溃调整后的正确方向，本轮不改动该顺序。
+
+### 本轮风险分级
+1. **高优先级：启动峰值内存尚未量化。** 同步读取/解析所有模型、实例预分配和地形 GLB 构建都发生在首批资源上传开始前；缺少每阶段 Java/native/GPU 内存采样。
+2. **高优先级：异步资源失败可能被降级为“继续加载”。** 必须区分资源上传失败、非关键资源缺失和关键场景资源失败。
+3. **中优先级：terrain GLB 构建临时副本。** 应用流式/分块写入或直接创建 Filament 顶点/索引/纹理资源的方案前，先做等价性测试与峰值测量。
+4. **中优先级：约 62.2 MiB 地形贴图未见主场景引用。** 需要确认这些是未来候选还是遗留文件；在确认前只记录，不删除。
+5. **中优先级：预览专用 M1911 资源约 17.7 MiB。** 目前由预览 Activity 使用，不是主游戏启动加载项；不能简单删除，但可考虑未来按需/独立资源包。
+6. **低优先级：readAsset 缺少统一上限与可观测性。** 可增加按资源类别的大小校验、读取耗时和失败路径日志。
+
+### 下一步建议（暂不自动改代码）
+- 先给主游戏启动各阶段加轻量诊断：文件读取字节数/耗时、createAsset 耗时、待加载资产数、每个异步资源进度/失败、terrain GLB 最终字节数；Android 侧记录 Java heap/native heap/PSS，避免只靠估算。
+- 将关键/非关键资源分级，并让关键资源 asyncBeginLoad 失败明确进入错误状态；非关键资源才允许 fallback。
+- 再优化 terrain GLB 的多次完整内存复制；保留现有 1K 下采样与图像回收。
+- 对未引用贴图做完整引用与许可复核后，再决定是否移动到源候选目录/独立资源包；不可直接删除四种白名单树模型或未来仍需的 M1911。
+- 只有测量证明需要时才引入 Asset Delivery 或其他资源管理库；目前首要问题是现有加载流程的同步阶段与峰值内存，而非缺少第三方库。
+
+### 验证边界
+- 本轮依据 Git tree 文件大小和源码静态路径分析；未获得 APK 实际压缩大小、设备 PSS/Java heap/native heap、GPU 显存、Android 构建或 CI 结果。
+- 不能声称本轮修复了 OOM、启动崩溃或异步加载失败；没有修改游戏运行时代码。
