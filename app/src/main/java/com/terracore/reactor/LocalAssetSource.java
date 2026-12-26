@@ -36,8 +36,11 @@ final class LocalAssetSource {
     }
 
     static boolean isPackagedRuntimeAssetPath(String path) {
-        return path != null && (path.startsWith("filament/materials/")
-                || path.startsWith("filament/ibl/"));
+        if (path == null) return false;
+        return path.startsWith("filament/materials/") || path.startsWith("filament/ibl/")
+                || "models/ak47.glb".equals(path)
+                || "models/stone_axe.glb".equals(path)
+                || "models/stone_pickaxe.glb".equals(path);
     }
     static boolean isSafeRelativePath(String path) {
         if (path == null || path.isEmpty() || path.startsWith("/") || path.indexOf('\\') >= 0) return false;
