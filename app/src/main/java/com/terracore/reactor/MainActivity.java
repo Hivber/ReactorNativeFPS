@@ -230,30 +230,30 @@ public final class MainActivity extends Activity {
   private int progress=0;
   private String message="正在初始化渲染器";
   private long finishAt=0;
-  private boolean firstFrameReady=false,failed=false;
+  private final StartupGate startupGate=new StartupGate();
   private static final long STARTUP_WATCHDOG_MS=120000L;
   private final Runnable startupWatchdog=()->{
-   if(gameState!=GameState.LOADING||firstFrameReady||failed)return;
-   failed=true;
+   if(gameState!=GameState.LOADING||!startupGate.shouldWaitForFirstFrame())return;
+   startupGate.markFailed();
    message="渲染帧异常：首帧等待超时（120秒），未跳过首帧门控；请检查 ReactorFilament 启动日志";
-   Log.e("ReactorLifecycle","Startup watchdog expired: progress="+progress+", stage="+message+", firstFrameReady="+firstFrameReady);
+   Log.e("ReactorLifecycle","Startup watchdog expired: progress="+progress+", stage="+message+", firstFrameReady="+startupGate.isFirstFrameReady());
    invalidate();
   };
   LoadingView(Runnable onComplete){super(MainActivity.this);this.onComplete=onComplete;setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
-  void armStartupWatchdog(){removeCallbacks(startupWatchdog);if(gameState==GameState.LOADING&&!firstFrameReady&&!failed)postDelayed(startupWatchdog,STARTUP_WATCHDOG_MS);}
+  void armStartupWatchdog(){removeCallbacks(startupWatchdog);if(gameState==GameState.LOADING&&startupGate.shouldWaitForFirstFrame())postDelayed(startupWatchdog,STARTUP_WATCHDOG_MS);}
   void pauseStartupWatchdog(){removeCallbacks(startupWatchdog);}
   void setProgress(int value,String text){
    progress=Math.max(0,Math.min(100,value));
    message=text==null||text.trim().isEmpty()?"正在初始化渲染器":text;
-   failed=message.startsWith("渲染初始化失败")||message.startsWith("渲染帧异常");
-   if(failed||firstFrameReady)removeCallbacks(startupWatchdog);
-   if(progress>=100&&firstFrameReady&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();
+   if(message.startsWith("渲染初始化失败")||message.startsWith("渲染帧异常"))startupGate.markFailed();
+   if(startupGate.isFailed()||startupGate.isFirstFrameReady())removeCallbacks(startupWatchdog);
+   if(startupGate.isComplete(progress)&&finishAt==0)finishAt=System.currentTimeMillis();
    invalidate();
   }
   void markFirstFrameReady(){
    removeCallbacks(startupWatchdog);
-   firstFrameReady=true;
-   if(progress>=100&&!failed&&finishAt==0)finishAt=System.currentTimeMillis();
+   startupGate.markFirstFrameReady();
+   if(startupGate.isComplete(progress)&&finishAt==0)finishAt=System.currentTimeMillis();
    invalidate();
   }
   private void label(Canvas c,String value,float x,float y,float size,int color,boolean bold){
@@ -262,10 +262,10 @@ public final class MainActivity extends Activity {
    p.setTextSize(size);p.setTextAlign(Paint.Align.LEFT);c.drawText(value,x,y,p);
   }
   private String displayStage(){
-   if(failed)return message;
+   if(startupGate.isFailed())return message;
    if(message.contains("正在上传模型和材质资源")||message.contains("正在上传模型和材质资源"))
     return "正在加载模型与材质";
-   if(message.startsWith("Filament 主场景已加载"))return firstFrameReady?"场景加载完成":"正在等待首帧渲染";
+   if(message.startsWith("Filament 主场景已加载"))return startupGate.isFirstFrameReady()?"场景加载完成":"正在等待首帧渲染";
    return message;
   }
   @Override protected void onDraw(Canvas c){
@@ -284,10 +284,10 @@ public final class MainActivity extends Activity {
    // Bottom-anchored loading strip. Width is driven only by the real renderer callback.
    float left=w*.055f,right=w*.945f,barY=h*.965f,barH=Math.max(3.0f,u*.055f);
    String stage=displayStage();
-   label(c,stage,left,h*.925f,u*.19f,failed?0xffff9c88:0xffd8dfd8,true);
+   label(c,stage,left,h*.925f,u*.19f,startupGate.isFailed()?0xffff9c88:0xffd8dfd8,true);
    p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
    p.setTextSize(u*.19f);p.setTextAlign(Paint.Align.RIGHT);
-   p.setColor(failed?0xffff9c88:0xffe3b66f);
+   p.setColor(startupGate.isFailed()?0xffff9c88:0xffe3b66f);
    c.drawText(progress+"%",right,h*.925f,p);
    p.setTextAlign(Paint.Align.LEFT);
 
@@ -302,16 +302,16 @@ public final class MainActivity extends Activity {
    // Fine end marker and restrained track divisions.
    p.setColor(0x66899a8e);p.setStrokeWidth(1f);
    for(int i=1;i<20;i++){float tick=left+(right-left)*i/20f;c.drawLine(tick,barY,tick,barY+barH,p);}
-   p.setColor(failed?0xffff9c88:0xffffd18a);
+   p.setColor(startupGate.isFailed()?0xffff9c88:0xffffd18a);
    c.drawRect(Math.max(left,filled-1f),barY-1f,Math.min(right,filled+1f),barY+barH+1f,p);
    p.setStyle(Paint.Style.FILL);
 
-   if(progress>=100&&firstFrameReady&&!failed){
+   if(startupGate.isComplete(progress)){
     if(System.currentTimeMillis()-finishAt>550){setVisibility(View.GONE);if(onComplete!=null){Runnable callback=onComplete;onComplete=null;callback.run();}return;}
     postInvalidateDelayed(80);
    }else if(progress>=100){
-    label(c,failed?"渲染初始化异常，请检查日志":"正在等待首帧渲染",
-      left,h*.885f,u*.14f,failed?0xffff9c88:0xffffd18a,false);
+    label(c,startupGate.isFailed()?"渲染初始化异常，请检查日志":"正在等待首帧渲染",
+      left,h*.885f,u*.14f,startupGate.isFailed()?0xffff9c88:0xffffd18a,false);
     postInvalidateDelayed(250);
    }
   }
