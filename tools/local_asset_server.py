@@ -21,6 +21,7 @@ class Handler(SimpleHTTPRequestHandler):
    if not path.is_file() or path.name.endswith(".part") or path.name=="manifest.json": continue
    try: resolved=path.resolve(strict=True); rel=resolved.relative_to(self.root).as_posix()
    except (OSError,ValueError): continue
+   if not (rel.startswith("models/") or rel.startswith("environment/terrain/")): continue
    digest=hashlib.sha256()
    with resolved.open("rb") as f:
     for block in iter(lambda:f.read(1024*1024),b""): digest.update(block)
