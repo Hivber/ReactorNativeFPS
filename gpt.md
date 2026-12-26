@@ -1947,3 +1947,13 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - CI #1543（run ID `51979909375`，head `2c75d7734c4d1d62bfd9064a2b35736d0383e542`）的 JVM 测试步骤并未真正运行测试：Gradle 配置阶段解析 Android Gradle Plugin classpath 依赖时，Maven Central 返回 HTTP 429 Too Many Requests（例如 Kotlin stdlib 2.1.0、httpmime 4.5.6、commons-io 2.16.1、ASM 9.7.1）。因此这次失败属于外部依赖仓库限流，不是新的代码断言失败；PNG 优化、APK build 和后续验收均 skipped。
 - 已通过 GitHub Actions 的 rerun-failed-jobs 接口成功触发 #1543 失败 job 重试（attempt 2），不改变代码提交；等待重试的 JVM 测试和后续 APK 构建结果。
 - 内置资源分类修复提交 `2c75d7734c4d1d62bfd9064a2b35736d0383e542` 保持当前代码基准。若 Maven Central 再次 429，先使用有限次数失败 job 重试，不为外部临时限流改动项目依赖版本。
+
+
+#### 20.16.6 APK 构建成功但发现额外 cmgen 输出，改为精确 assets include 白名单
+
+- CI #1543 attempt 2 的 JVM tests、PNG 无损优化和 ARM64 APK build 均通过；随后 step 26 精确 APK allowlist 失败。实际 APK assets 集合为预期 8 个文件外加 `assets/filament/ibl/sh.txt`。
+- 已从 `FilamentGameView` 读取路径确认运行时使用 `ibl_ibl.ktx` 与 `ibl_skybox.ktx`，不读取 `sh.txt`。为避免无用文件进入 APK，Gradle `sourceSets.main.assets` 改为显式 include 精确 8 个文件：5 个 Filament materials/IBL + 3 个 starter GLB；生成目录里的其他 cmgen 输出不再打包。
+- Gradle 修正提交：`c8bf6c0bb1e067fba8d489eeae7f59d0156e7770`。
+- CI 静态检查同步验证 Gradle include 列表提交：`d3b3d31a75550dfe0d5dfc88503b73032f0123ce`。
+- #1543 attempt 2 未执行 APK 后续资源端到端/R8/签名/发布步骤，因为 step 26 allowlist 未通过；尽管 ARM64 APK 确实生成，不能作为合格交付。
+- 最新 CI #1545（run ID `51981235718`）对应最新 workflow/Gradle include 规则 commit `d3b3d31a75550dfe0d5dfc88503b73032f0123ce`，检查时 pending：https://github.com/Hivber/ReactorNativeFPS/actions/runs/51981235718 。#1544 是前一 Gradle 规则提交的 run，已被新提交取消。
