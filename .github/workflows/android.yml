@@ -518,9 +518,14 @@ jobs:
             echo "::error::APK must not be debuggable."
             exit 1
           fi
-          for lib in filament-jni filament-utils-jni gltfio-jni; do
+          # The app's own JNI library contains the C++17 gameplay runtime and statically linked Jolt/Recast/meshoptimizer.
+          grep -Fq 'System.loadLibrary("reactor_native")' app/src/main/java/com/terracore/reactor/MainActivity.java || {
+            echo "::error::Java bootstrap no longer declares the expected reactor_native library."
+            exit 1
+          }
+          for lib in reactor_native filament-jni filament-utils-jni gltfio-jni; do
             unzip -Z1 "$APK" | grep -Eq "^lib/arm64-v8a/lib${lib}[.]so$" || {
-              echo "::error::Missing required ARM64 native runtime: ${lib}"
+              echo "::error::Missing required ARM64 native runtime: lib${lib}.so"
               exit 1
             }
           done
