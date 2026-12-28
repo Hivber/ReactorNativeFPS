@@ -1991,3 +1991,29 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 签名为 Android Debug signer（非用户专属正式 Release keystore）；apksigner v1/v2 验签成功，zip 完整性测试通过。
 - 旧 release 仍保留之前纯外置方案上传的 `ReactorNativeFPS-Filament-Assets.tar.gz` 和对应 sha 文件；它们是历史遗留资产，新 APK 已内置 Filament runtime/IBL，不再需要该旧压缩包。不要把它当作当前必需资源包。
 - CI 成功不代表手机已安装或真机运行成功。用户端仍需安装新 APK、使用更新版 `prepare_local_assets.py` 对 Download 做 dry-run 后按结果 `--apply`、启动 Termux loopback server 并测试实际下载/启动。历史 `ResourceLoader::asyncCancelLoad()` SIGSEGV 仍需真机重点复测。
+
+## 21. PC 整机选购记录（2026-12-28）
+
+本节记录用户明确选择的第一候选整机；这是用户的 PC 采购决策记录，不代表 ReactorNativeFPS 开发机已购买或已到货。
+
+### 第一选择：微星 MSI 宙斯盾 S2 AI
+
+用户指定的候选配置：
+- CPU：AMD Ryzen 7 9800X3D。
+- GPU：NVIDIA GeForce RTX 5070 Ti 16GB。
+- 内存：32GB DDR5。
+- SSD：1TB。
+
+主要用途：Unity 普通 3D 游戏开发、VRChat（桌面模式及 PCVR，涉及高精度 Avatar）、少数朋友使用的 Minecraft Server（原版或轻量插件）。用户倾向购买品牌预装整机，不希望自行组装，关注整体性价比。
+
+### VR 头显状态
+
+- 用户目前尚未确定/提供 VRChat 头显型号，状态记为“未知”。
+- 不得擅自假设为 Quest 3、PICO 4、Valve Index 或其他型号。
+- RTX 5070 Ti 16GB 暂作为均衡基准；在头显型号、分辨率、刷新率及串流方式明确前，不应断言一定需要升级 RTX 5080，也不应对具体 PCVR 画质作保证。
+
+### 采购核验事项
+
+- 当前列出的 32GB DDR5 + 1TB SSD 是用户明确指定的候选规格，不要自动改写成 64GB + 2TB 已购配置。
+- 下单前核对京东商品实际可选规格、内存是否双通道（优先 2×16GB）、主板/电源具体型号、散热、机箱空间、保修及升级政策；商品实时成交价需以京东页面为准。
+- 当前仅为第一选择/采购意向；尚无购买、收货或实测记录。
