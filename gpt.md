@@ -2028,3 +2028,33 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 3. **ChatGPT Memory（记忆）**：第三优先级。仅作为摘要、检索线索和跨对话提醒；不得凌驾于代码或 `gpt.md`。
 
 发生冲突时，先检查当前目标分支和相关实际文件，再核对 `gpt.md`；记忆只用于提示可能需要查找的内容。若发现 `gpt.md` 与实际代码不一致，应以代码为准，并在后续文档更新中修正文档。若记忆与 `gpt.md` 不一致，应以 `gpt.md` 为准，并在适当时更新记忆。禁止仅凭旧对话、记忆摘要或未核实的历史提交声称当前实现状态。
+
+
+## 23. 本体 APK / 外部内容资源交付目标复核（2026-12-28）
+
+本次重新按用户明确目标复核：**本体 APK 包含游戏运行必需组件与开局必备物品；大型游戏内容从外部资源服务拉取。** 当前代码已存在混合式实现，不能将其误称为“零 assets 空壳 APK”。
+
+### 当前代码核查（目标分支当前 HEAD）
+
+- 本次审计基准 HEAD：`318f5f828bfc81bbcc11ef540961589bfafef4b2`（随后仅追加本节文档与 CI 验收修复）。
+- `app/build.gradle` 将生成的 Filament runtime assets 和三件开局装备打入 APK；当前配置精确 include 9 项：3 个 Filament `.filamat`、2 个 IBL KTX、1 个 cmgen `sh.txt` 辅助文件，以及 AK-47/石斧/石镐 3 个 GLB。
+- `LocalAssetSource.isPackagedRuntimeAssetPath()` 将 Filament materials/IBL 和三件开局装备映射到 APK AssetManager；其他 `models/`、`environment/`、`textures/`、`audio/`、`vfx/` 走 `127.0.0.1:8080` manifest、size/SHA-256 校验和应用私有缓存。
+- `FilamentGameView.loadGameScene()` 在世界初始化时读取世界模型、动物模型、掉落模型和 Quiver Tree glTF 的 BIN/贴图依赖，并读取内置石镐/石斧/AK-47。
+- `MainActivity.startGameplay()` 在后台线程检查本机 manifest；资源服务不可用时显示提示并回到大厅。实际下载在资源读取时发生，并通过进度监听回报。
+- `tools/prepare_local_assets.py` 负责将大型内容映射到资源目录，默认 dry-run，`--apply` 才复制；Download 原件不删除、不覆盖。服务器只绑定 loopback，manifest 只暴露批准的外部命名空间。
+- APK 内置资源与外部资源分层总体符合用户目标；本轮没有改动 APK 资源分类或模型清单，也没有更改树种白名单（樱花树、箭袋树、椰子树；桃树不纳入）。
+
+### 本轮发现并修复的 CI 验收缺口
+
+- Java `MainActivity.GameRenderer` 明确执行 `System.loadLibrary("reactor_native")`；CMake target 名为 `reactor_native`，其中包含 C++17 游戏核心并静态链接 Jolt、meshoptimizer、Recast/Detour。
+- 原 workflow APK native 检查只验证 Filament JNI 库，未显式验证游戏自己的 `libreactor_native.so`，属于本体 APK 验收缺口。
+- 已修改 `.github/workflows/android.yml`：新增 Java `System.loadLibrary("reactor_native")` 声明检查，并将 `reactor_native` 加入 ARM64 APK native library 必需清单。
+- 修复提交：`318f5f828bfc81bbcc11ef540961589bfafef4b2`。
+- 本次只修 CI 验收，不代表新 APK 已构建或已发布；必须等待该提交对应 workflow 完整成功，并确认 raw APK 内容与 SHA256。
+
+### 尚待核实/设备端验收
+
+1. 本轮未在 Android 真机安装运行新 APK；Termux 资源服务器、首次完整下载、场景加载和资源缓存仍需设备实测。
+2. 需要继续观察历史 Filament `ResourceLoader::asyncCancelLoad()` SIGSEGV；CI 静态检查不能证明该崩溃已修复。
+3. 当前游戏开始流程要求本机资源服务器 manifest 可访问；服务器未启动时会回到大厅并提示用户启动 Termux。不能描述为可离线完整进入世界。
+4. 本轮没有变更 APK 的 9 项 assets allowlist、外部资源清单、资源准备脚本或 Release tag。
