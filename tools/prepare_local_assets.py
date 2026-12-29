@@ -13,7 +13,7 @@ import shutil
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-EXTERNAL_PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/")
+EXTERNAL_PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/", "filament/materials/", "filament/ibl/")
 
 MODEL_PACK = {
     "stone.glb": "stone.glb",
@@ -170,10 +170,17 @@ def main() -> int:
     indexes = {root: index_download(root) for root in roots if root.is_dir()}
     plan: dict[Path, Path] = {}
 
-    # Only large game-content namespaces are staged externally. Filament
-    # materials/IBL are embedded in the APK; HDRI source files and licenses
-    # are build/legal inputs, not runtime downloads. Download originals stay untouched.
+    # Generated Filament runtime outputs are staged beside ordinary external
+    # content. CI builds them with pinned Filament 1.75.0 tools and publishes
+    # a separate runtime asset pack; the APK does not embed these files. Download originals stay untouched.
     targets: dict[str, Path] = {}
+    generated_filament = repo / "app" / "build" / "generated" / "externalRuntimeAssets" / "filament"
+    for subdir in ("materials", "ibl"):
+        source_dir = generated_filament / subdir
+        if source_dir.is_dir():
+            for source in sorted(source_dir.rglob("*")):
+                if source.is_file():
+                    targets["filament/" + source.relative_to(generated_filament).as_posix()] = source
     for source in sorted(assets.rglob("*")):
         if source.is_file() and source.name != "manifest.json":
             relative = source.relative_to(assets).as_posix()
@@ -266,6 +273,7 @@ def main() -> int:
     print(f"{'APPLIED' if args.apply else 'DRY RUN'}: {copied} copy, {unchanged} unchanged, {len(plan)} planned files.")
     print(f"Download source: {download} ({sum(len(v) for v in download_index.values())} files indexed)")
     print("No Download source file is deleted or modified. Server manifest is generated dynamically.")
+    print("Generated Filament materials/IBL are external runtime assets, not APK payload.")
     return 0
 
 if __name__ == "__main__":
