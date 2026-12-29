@@ -249,7 +249,10 @@ jobs:
           grep -Fq 'HEADER=19' "$native"
           grep -Fq 'ANIMAL_FIELDS=18' "$native"
           grep -Fq 'animalDrops' "$native"
-          echo "Player inventory/survival, world props, wildlife and drops are included in validated deterministic save-state hooks."
+          grep -Fq 'seenPropIds' "$native"
+          grep -Fq 'seenAnimalIds' "$native"
+          grep -Fq 'seenDropIds' "$native"
+          echo "Player inventory/survival, unique world/wildlife/drop IDs and deterministic save-state hooks verified."
 
       - name: Verify timed tool swings and container-only interaction
         shell: bash
@@ -264,6 +267,7 @@ jobs:
           grep -Fq 'inventoryInsertBatch' "$native"
           grep -Fq 'insufficient inventory capacity' "$native"
           grep -Fq 'drop.amount-=accepted' "$native"
+          grep -Fq 'prop.harvestHitsRequired=remaining' "$native"
           grep -Fq 'toolSwingTicks==12' "$native"
           grep -Fq 'toolSwingEvents.fetch_add' "$native"
           grep -Fq 'tryHarvestTarget();' "$native"
