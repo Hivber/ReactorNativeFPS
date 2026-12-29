@@ -685,11 +685,13 @@ public final class MainActivity extends Activity {
    if(inventoryPointerId<0)return;
    updateInventoryPointer(x,y);
    if(inventoryDragging){
-    int target=inventorySlotAt(x,y);
-    if(target>=0&&target!=inventoryDragSource){
-     MainActivity.filamentQueueInventoryMove(inventoryDragSource,target);
+    int source=inventoryDragSource,target=inventorySlotAt(x,y);
+    if(target>=0&&target!=source){
+     boolean queued=MainActivity.filamentQueueInventoryMove(source,target);
+     selectedInventorySlot=queued?-1:source;
     }else if(!inventoryPanelContains(x,y)){
-     MainActivity.filamentQueueInventoryDrop(inventoryDragSource);
+     boolean queued=MainActivity.filamentQueueInventoryDrop(source);
+     selectedInventorySlot=queued?-1:source;
     }
    }else handleInventoryTap(inventoryDownX,inventoryDownY);
    clearInventoryPointer();
@@ -706,8 +708,8 @@ public final class MainActivity extends Activity {
     MainActivity.filamentInventorySlotsInto(inventorySlotData);
     int item=inventorySlotData[selectedInventorySlot*2],count=inventorySlotData[selectedInventorySlot*2+1],empty=-1;
     for(int i=0;i<24;i++)if(inventorySlotData[i*2]==0){empty=i;break;}
-    if(item>0&&count>=2&&empty>=0)MainActivity.filamentQueueInventorySplit(selectedInventorySlot,empty,count/2);
-    selectedInventorySlot=-1;invalidate();return;
+    if(item>0&&count>=2&&empty>=0&&MainActivity.filamentQueueInventorySplit(selectedInventorySlot,empty,count/2))selectedInventorySlot=-1;
+    invalidate();return;
    }
 
    if(y>t+h*.018f&&y<t+h*.078f&&x>r-w*.645f&&x<r-w*.552f){
@@ -731,8 +733,7 @@ public final class MainActivity extends Activity {
     if(slot<0)return;
     int item=inventorySlotData[slot*2];
     if(selectedInventorySlot>=0&&selectedInventorySlot!=slot){
-     MainActivity.filamentQueueInventoryMove(selectedInventorySlot,slot);
-     selectedInventorySlot=-1;
+     if(MainActivity.filamentQueueInventoryMove(selectedInventorySlot,slot))selectedInventorySlot=-1;
     }else if(InventoryItemCatalog.isUsable(item)){
      boolean used=MainActivity.filamentUseItem(item);
      if(used)selectedInventorySlot=-1;
