@@ -2187,3 +2187,35 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 1. 等待 run `52537740946` 完成并检查所有测试、ARM64 APK 构建、APK 内容与签名校验步骤。
 2. 如果构建通过，检查原始 APK Release 资产并记录 SHA256；不把 CI 通过当作真机验证。
 3. 继续审计资源采集奖励溢出、背包拆分/丢弃/拾取边界和世界存档往返一致性。
+
+
+## 28. 本轮 ARM64 APK 构建与 Release 验证（2026-12-29）
+
+### 最终 CI
+- Workflow：Android APK，Run ID `52537740946`，Run #1554。
+- 触发提交：`750723d10c376750ccffbc808c2b193df16e0bde`。
+- 结果：`completed / success`。
+- Android ARM64 Debug APK 构建成功；JVM tests、资源命名空间/下载 SHA-256 测试、APK 内容/ARM64/R8 检查、签名验证、原始 APK Release 发布步骤均成功。
+- Run #1552（`52536836302`）和 #1553（`52537694508`）因同分支后续提交触发 concurrency 取消；它们不是失败，最终以 #1554 成功为准。
+
+### 已验证 Release 资产
+Release：`android-latest`  
+页面：https://github.com/Hivber/ReactorNativeFPS/releases/tag/android-latest  
+目标源码/工作流提交：`750723d10c376750ccffbc808c2b193df16e0bde`
+
+原始 APK：
+- 文件：`ReactorNativeFPS-Android-ARM64-Debug.apk`
+- 下载：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk
+- 文件大小：19,513,720 bytes
+- GitHub Release API 提供的 SHA-256：`1c505d19309640862397deda04d489f631b20c979164fd68c903215400730abc`
+- 同时存在 `ReactorNativeFPS-Android-ARM64-Debug.apk.sha256` 伴随校验文件。
+
+### 验证边界
+- 已确认 CI 成功、APK 已构建、签名验证步骤成功、Release 原始 APK 与 SHA-256 元数据已发布。
+- 尚未在用户 Android 设备上安装、启动或进行实际采集/开箱/背包/存档交互验证；不得称为真机验收通过。
+
+### 下一步持续开发
+1. 修复资源采集时基础奖励/最终奖励因背包剩余容量不足而被静默丢失的问题：保留未装入背包的剩余数量为可拾取世界物品。
+2. 检查背包拖放丢弃、部分拾取、满载和异常输入边界。
+3. 检查世界存档往返后实体 ID、容器 opened 状态、资源采集进度和动物掉落剩余数量的一致性。
+4. 生存消耗节奏当前代码为饥饿每 18,000 tick 减 1（60 FPS 下约 5 分钟）、口渴每 10,800 tick 减 1（约 3 分钟）、饥饿或口渴归零后每 1,800 tick 伤害 1 点（约 30 秒）；是否调整属于玩法平衡决策，先收集其他玩法事实再向用户确认目标节奏。
