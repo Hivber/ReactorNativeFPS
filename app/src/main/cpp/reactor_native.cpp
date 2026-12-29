@@ -123,6 +123,7 @@ static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudSelectedTool{0};
 
 struct InventoryStack{int item=0;int quantity=0;};
+struct InventoryLootEntry{int item=0;int amount=0;};
 static constexpr int INVENTORY_SLOT_COUNT=24;
 
 static InventoryStack inventorySlots[INVENTORY_SLOT_COUNT]{};
@@ -207,6 +208,40 @@ static void syncInventoryCounters(){
  for(int i=0;i<INVENTORY_SLOT_COUNT;i++){hudInventorySlots[i*2].store(inventorySlots[i].item,std::memory_order_relaxed);hudInventorySlots[i*2+1].store(inventorySlots[i].quantity,std::memory_order_relaxed);}
 }
 static int addInventoryItem(int item,int amount){int added=inventoryInsert(item,amount);if(added>0)syncInventoryCounters();return added;}
+static bool inventoryCanInsertBatch(const InventoryLootEntry* entries,int count){
+ if(count<0||count>16||(count>0&&!entries))return false;
+ InventoryStack preview[INVENTORY_SLOT_COUNT];
+ for(int i=0;i<INVENTORY_SLOT_COUNT;i++)preview[i]=inventorySlots[i];
+ for(int entry=0;entry<count;entry++){
+  const int item=entries[entry].item,amount=entries[entry].amount;
+  if(!isValidInventoryItem(item)||amount<=0)return false;
+  const int limit=inventoryStackLimit(item);int remaining=amount;
+  for(auto& slot:preview){
+   if(slot.item!=item||slot.quantity>=limit)continue;
+   const int moved=std::min(remaining,limit-slot.quantity);
+   slot.quantity+=moved;remaining-=moved;if(remaining==0)break;
+  }
+  for(auto& slot:preview){
+   if(remaining==0)break;
+   if(slot.quantity!=0)continue;
+   const int moved=std::min(remaining,limit);
+   slot.item=item;slot.quantity=moved;remaining-=moved;
+  }
+  if(remaining>0)return false;
+ }
+ return true;
+}
+static bool inventoryInsertBatch(const InventoryLootEntry* entries,int count){
+ if(!inventoryCanInsertBatch(entries,count))return false;
+ for(int i=0;i<count;i++){
+  if(inventoryInsert(entries[i].item,entries[i].amount)!=entries[i].amount){
+   LOGI("ERROR inventory batch transaction diverged after successful capacity preflight");
+   return false;
+  }
+ }
+ if(count>0)syncInventoryCounters();
+ return true;
+}
 static int removeInventoryItem(int item,int amount){int removed=inventoryExtract(item,amount);if(removed>0)syncInventoryCounters();return removed;}
 static bool moveInventorySlots(int from,int to,int amount=-1){
  if(from<0||from>=INVENTORY_SLOT_COUNT||to<0||to>=INVENTORY_SLOT_COUNT||from==to)return false;
@@ -936,13 +971,15 @@ static void tryInteractTarget(){
  size_t modelDropIndex;float modelDropDistance;CheatDrop modelDrop{};bool hasModelDrop=false;{std::lock_guard<std::mutex> lock(cheatDropsMutex);if(findTargetCheatDrop(modelDropIndex,modelDropDistance)){modelDrop=cheatDrops[modelDropIndex];cheatDrops.erase(cheatDrops.begin()+static_cast<std::ptrdiff_t>(modelDropIndex));hasModelDrop=true;}}if(hasModelDrop){if(addInventoryItem(ITEM_MODEL_BASE+modelDrop.model,1)>0){pushCombatEvent(3,1,modelDrop.x,landscapeHeight(modelDrop.x,modelDrop.z)+modelDrop.verticalOffset+.2f,modelDrop.z,ITEM_MODEL_BASE+modelDrop.model);pickupEventCount.fetch_add(1,std::memory_order_relaxed);LOGI("cheat model pickup model=%d id=%u",modelDrop.model,modelDrop.id);}else{std::lock_guard<std::mutex> lock(cheatDropsMutex);cheatDrops.push_back(modelDrop);}return;}
  size_t dropIndex;float dropDistance;
  if(findTargetDrop(dropIndex,dropDistance)){
-  const AnimalDrop drop=animalDrops[dropIndex];
+  AnimalDrop& drop=animalDrops[dropIndex];
+  const uint32_t dropId=drop.id;const float dropX=drop.x,dropZ=drop.z;
   const int accepted=addInventoryItem(ITEM_FOOD,drop.amount);
-  if(accepted<=0){LOGI("animal meat pickup rejected: inventory full id=%u",drop.id);return;}
-  pushCombatEvent(3,accepted,drop.x,landscapeHeight(drop.x,drop.z)+.3f,drop.z,ITEM_FOOD);
-  animalDrops.erase(animalDrops.begin()+static_cast<std::ptrdiff_t>(dropIndex));
+  if(accepted<=0){LOGI("animal meat pickup rejected: inventory full id=%u",dropId);return;}
+  drop.amount-=accepted;const int remaining=drop.amount;
+  if(remaining==0)animalDrops.erase(animalDrops.begin()+static_cast<std::ptrdiff_t>(dropIndex));
+  pushCombatEvent(3,accepted,dropX,landscapeHeight(dropX,dropZ)+.3f,dropZ,ITEM_FOOD);
   pickupEventCount.fetch_add(1,std::memory_order_relaxed);
-  LOGI("animal meat pickup confirmed: amount=%d distance=%.2f food=%d",accepted,dropDistance,foodSupplies);
+  LOGI("animal meat pickup confirmed: accepted=%d remaining=%d distance=%.2f food=%d",accepted,remaining,dropDistance,foodSupplies);
   return;
  }
  size_t best;float hitDistance;if(!findTargetProp(best,hitDistance))return;
@@ -962,33 +999,37 @@ static void tryInteractTarget(){
   return;
  }
  if(prop.opened||!isContainerModel(prop.modelIndex))return;
- int acceptedLoot=0;
+ InventoryLootEntry loot[8]{};int lootCount=0;int ammoReward=0;
+ const auto queueLoot=[&](int item,int amount){if(amount>0&&lootCount<8)loot[lootCount++]={item,amount};};
  switch(prop.modelIndex){
-  case 1: reserveAmmo=std::min(240,reserveAmmo+30);hudReserve.store(reserveAmmo);acceptedLoot=30;break;
+  case 1: ammoReward=30;break;
   case 2:
-   acceptedLoot+=addInventoryItem(ITEM_IRON_ORE,2);acceptedLoot+=addInventoryItem(ITEM_COAL,2);
-   acceptedLoot+=addInventoryItem(ITEM_CANNED_FOOD,1);acceptedLoot+=addInventoryItem(ITEM_WATER,1);
-   acceptedLoot+=addInventoryItem(ITEM_BANDAGE,1);acceptedLoot+=addInventoryItem(ITEM_SCRAP_METAL,2);break;
-  case 6: acceptedLoot=addInventoryItem(ITEM_STONE,2)+addInventoryItem(ITEM_WOOD,2);break;
+   queueLoot(ITEM_IRON_ORE,2);queueLoot(ITEM_COAL,2);queueLoot(ITEM_CANNED_FOOD,1);
+   queueLoot(ITEM_WATER,1);queueLoot(ITEM_BANDAGE,1);queueLoot(ITEM_SCRAP_METAL,2);break;
+  case 6: queueLoot(ITEM_STONE,2);queueLoot(ITEM_WOOD,2);break;
   case 7:
-   acceptedLoot+=addInventoryItem(ITEM_IRON_ORE,2);acceptedLoot+=addInventoryItem(ITEM_COAL,1);
-   acceptedLoot+=addInventoryItem(ITEM_DRIED_MEAT,2);acceptedLoot+=addInventoryItem(ITEM_WATER,2);
-   acceptedLoot+=addInventoryItem(ITEM_CLOTH,2);acceptedLoot+=addInventoryItem(ITEM_ROPE,1);
-   acceptedLoot+=addInventoryItem(ITEM_GEAR,1);break;
+   queueLoot(ITEM_IRON_ORE,2);queueLoot(ITEM_COAL,1);queueLoot(ITEM_DRIED_MEAT,2);
+   queueLoot(ITEM_WATER,2);queueLoot(ITEM_CLOTH,2);queueLoot(ITEM_ROPE,1);queueLoot(ITEM_GEAR,1);break;
   case 17:
-   reserveAmmo=std::min(240,reserveAmmo+30);hudReserve.store(reserveAmmo);
-   acceptedLoot=30+addInventoryItem(ITEM_IRON_ORE,1)+addInventoryItem(ITEM_MECHANICAL_PARTS,1);break;
+   ammoReward=30;queueLoot(ITEM_IRON_ORE,1);queueLoot(ITEM_MECHANICAL_PARTS,1);break;
   case 18:
-   reserveAmmo=std::min(240,reserveAmmo+15);hudReserve.store(reserveAmmo);
-   acceptedLoot=15+addInventoryItem(ITEM_IRON_ORE,2)+addInventoryItem(ITEM_BREAD,1);
-   acceptedLoot+=addInventoryItem(ITEM_MEDKIT,1)+addInventoryItem(ITEM_PLASTIC_CAN,1);
-   acceptedLoot+=addInventoryItem(ITEM_GLASS_SHARDS,2);break;
+   ammoReward=15;queueLoot(ITEM_IRON_ORE,2);queueLoot(ITEM_BREAD,1);queueLoot(ITEM_MEDKIT,1);
+   queueLoot(ITEM_PLASTIC_CAN,1);queueLoot(ITEM_GLASS_SHARDS,2);break;
   default:return;
  }
- if(acceptedLoot<=0){LOGI("container remains closed: inventory full model=%d",prop.modelIndex);return;}
+ // Preflight the entire inventory loot batch before mutating anything. A full
+ // backpack leaves the container closed and preserves every item for a retry.
+ if(lootCount>0&&!inventoryInsertBatch(loot,lootCount)){
+  LOGI("container remains closed: insufficient inventory capacity model=%d",prop.modelIndex);return;
+ }
+ const int ammoAccepted=std::min(ammoReward,std::max(0,240-reserveAmmo));
+ int acceptedLoot=ammoAccepted;
+ for(int i=0;i<lootCount;i++)acceptedLoot+=loot[i].amount;
+ if(acceptedLoot<=0){LOGI("container remains closed: no unclaimed loot model=%d",prop.modelIndex);return;}
+ if(ammoAccepted>0){reserveAmmo+=ammoAccepted;hudReserve.store(reserveAmmo,std::memory_order_relaxed);}
  prop.opened=true;
  pickupEventCount.fetch_add(1,std::memory_order_relaxed);
- LOGI("container interaction complete: model=%d distance=%.2f",prop.modelIndex,hitDistance);
+ LOGI("container interaction complete: model=%d granted=%d distance=%.2f",prop.modelIndex,acceptedLoot,hitDistance);
 }
 static uint64_t nextPropRandom(uint64_t& state){if(state==0)state=0x9e3779b97f4a7c15ULL;state^=state>>12;state^=state<<25;state^=state>>27;return state*2685821657736338717ULL;}
 static float propRandom01(uint64_t& state){return (float)((nextPropRandom(state)>>40)&0xffffffu)/16777216.0f;}
