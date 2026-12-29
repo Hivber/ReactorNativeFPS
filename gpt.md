@@ -2357,7 +2357,7 @@ Release：`android-latest`
 
 ### CI
 - Run #1564（`52541580407`）、#1567（`52542367238`）和 #1569（`52542652605`）均因后续 save lifecycle 修改触发 concurrency 而取消；不是代码测试失败。
-- 当前最终验证 Run `52543128241`（#1571），由 workflow 提交 `fe0f9d20...` 触发，包含 Java 重复初始化 readiness reset `bb3c72ad...` 及此前全部存档修复；截至本次记录为 `in_progress`；步骤 1–19 已完成，Gradle setup 步骤 20 正在执行。
+- 最终验证 Run `52543128241`（#1571）已于 2026-12-29 完成，结果 `completed / success`；head/workflow 提交 `fe0f9d204ed4e7030408e308311c5ffc2c8afd0b`，包含 Java 重复初始化 readiness reset `bb3c72ad...` 及此前全部存档修复。步骤 1–30 全部成功，包括 JVM tests、无损 PNG、ARM64 构建、资源下载/校验、APK 内容与签名、Release 发布。
 - 之前 Run #1558 的 APK 不含本节修改。
 
 ### 补充核验
@@ -2368,3 +2368,26 @@ Release：`android-latest`
 1. 确认新 Android CI 启动并完成 JVM tests、ARM64 build、签名和 Release。
 2. 继续审计加载中断/后台恢复、世界快照失败回退、建筑和世界状态一致性。
 3. 设备端反复启动/后台/强制结束后读档仍需要真机验证。
+
+
+## 35. 保存生命周期修复 ARM64 APK 发布（2026-12-29）
+
+### 最终 CI
+- Run #1571 / Run ID：`52543128241`
+- 状态：`completed / success`
+- Head SHA：`fe0f9d204ed4e7030408e308311c5ffc2c8afd0b`
+- 所有 30 个工作步骤成功，包括 JVM unit tests、无损 PNG 逐像素验证、ARM64 Debug APK 构建、外部资源下载与 SHA-256 端到端测试、APK 内容/ARM64/R8 检查、签名和 Release 发布。
+
+### 已核验 Release
+- Tag：`android-latest`
+- Release 目标提交：`fe0f9d204ed4e7030408e308311c5ffc2c8afd0b`（与 run head SHA 一致）
+- APK：`ReactorNativeFPS-Android-ARM64-Debug.apk`
+- 下载：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk
+- 文件大小：19,517,346 bytes
+- GitHub Release API digest：`sha256:952202d82eac467f3e7f6ff34c03e5a78712f60ccc3e6367c4f105dc9a9fe793`
+- 伴随 `.sha256` 文件已发布。
+- Release 还保留前期 `ReactorNativeFPS-Filament-Assets.tar.gz` 资产；本轮发布成功更新的是原始 ARM64 APK 与其校验文件。
+
+### 验证边界
+- CI 编译、签名、APK 检查和 Release 资产已成功。
+- 未在用户 Android 设备上安装或实测。存档生命周期修复仍需真机反复测试：加载中返回/后台、暂停后恢复、强制结束重启、建筑和资源掉落恢复。
