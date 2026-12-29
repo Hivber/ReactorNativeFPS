@@ -51,6 +51,7 @@ jobs:
             lowpoly_bonfire.glb
             cliff_shrub_for_terrain.glb
             dry_grass.glb
+            ak-47.glb
           )
           for name in "${model_pack_required[@]}"; do
             file="assets/model-pack/$name"
@@ -58,19 +59,6 @@ jobs:
             magic="$(head -c 4 "$file")"
             test "$magic" = "glTF" || { echo "::error::Invalid GLB header: $file"; exit 1; }
             echo "Verified selected world model $name ($(wc -c < "$file") bytes)"
-          done
-
-          bootstrap_models=(
-            ak-47.glb
-            fiexed_-_stone_axe_free.glb
-            pickaxe_-_stone_ageprimal.glb
-          )
-          for name in "${bootstrap_models[@]}"; do
-            file="assets/model-pack/$name"
-            test -s "$file" || { echo "::error::Missing APK starter model: $file"; exit 1; }
-            magic="$(head -c 4 "$file")"
-            test "$magic" = "glTF" || { echo "::error::Invalid APK starter GLB: $file"; exit 1; }
-            echo "Verified APK starter model $name ($(wc -c < "$file") bytes)"
           done
 
           candidate_models=(
@@ -410,7 +398,7 @@ jobs:
           manifest = Path("app/src/main/AndroidManifest.xml").read_text()
           app_gradle = Path("app/build.gradle").read_text()
           prefixes = ("models/", "environment/", "textures/")
-          assert 'isPackagedRuntimeAssetPath' in java
+          assert 'isPackagedRuntimeAssetPath' not in java
           assert 'isExternalAssetPath' in java and 'supportedFile' in java
           assert 'if (!isExternalAssetPath(path)) return readPackagedAsset(context, path, limit);' in java
           assert 'file("$buildDir/generated/externalRuntimeAssets")' in app_gradle
@@ -467,14 +455,15 @@ jobs:
           grep -Fq 'Ambiguous Download source' tools/prepare_local_assets.py
           grep -Fq 'CONFLICT (not overwritten)' tools/prepare_local_assets.py
           grep -Fq 'externalRuntimeAssets/filament' app/build.gradle
-          grep -Fq 'isPackagedRuntimeAssetPath' app/src/main/java/com/terracore/reactor/LocalAssetSource.java
-          grep -Fq 'prepareBootstrapAssets' app/build.gradle
+          ! grep -Fq 'isPackagedRuntimeAssetPath' app/src/main/java/com/terracore/reactor/LocalAssetSource.java
+          grep -Fq 'preparePackagedRuntimeAssets' app/build.gradle
+          grep -Fq 'isExternalAssetPath("models/ak47.glb")' app/src/test/java/com/terracore/reactor/LocalAssetSourceTest.java
           python3 -m py_compile tools/prepare_local_assets.py tools/local_asset_server.py tools/validate_gltf_assets.py tools/termux_resource_smoke_test.py
           mkdir -p "$RUNNER_TEMP/empty-download"
           python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$RUNNER_TEMP/resource-plan" --download "$RUNNER_TEMP/empty-download"
           echo "External runtime asset mapping, Download-first content mapping and glTF dependency closure validated."
 
-      - name: Verify only starter equipment is embedded in APK
+      - name: Verify all GLB models and image textures are excluded from APK
         shell: bash
         run: |
           set -euo pipefail
@@ -483,8 +472,16 @@ jobs:
           python3 - "$APK" <<'PY'
           import sys, zipfile
           from pathlib import Path
-          expected = {"assets/" + path.relative_to("app/build/generated/externalRuntimeAssets").as_posix()
-                      for path in Path("app/build/generated/externalRuntimeAssets").rglob("*") if path.is_file()}
+          root = Path("app/build/generated/externalRuntimeAssets")
+          expected = {"assets/" + path.relative_to(root).as_posix()
+                      for path in root.rglob("*") if path.is_file()}
+          external_suffixes = (".glb", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
+          external_prefixes = ("models/", "environment/", "textures/")
+          forbidden = [path.relative_to(root).as_posix() for path in root.rglob("*")
+                       if path.is_file() and path.relative_to(root).as_posix().startswith(external_prefixes)
+                       and path.suffix.lower() in external_suffixes]
+          if forbidden:
+              raise SystemExit("GLB models/image textures staged for APK: " + repr(sorted(forbidden)))
           with zipfile.ZipFile(sys.argv[1]) as archive:
               actual = {name for name in archive.namelist()
                         if name.startswith("assets/") and not name.endswith("/")}
@@ -496,7 +493,7 @@ jobs:
                   if info.file_size <= 0:
                       raise SystemExit("Empty embedded runtime asset: " + name)
                   print(f"Embedded {name} ({info.file_size} bytes)")
-          print("PASS: all non-GLB/non-texture runtime resources are embedded; GLB models and textures are external.")
+          print("PASS: all GLB models and image textures are external; non-GLB/non-texture runtime resources are embedded.")
           PY
 
       - name: End-to-end loopback external game-content download and SHA-256 test
@@ -587,7 +584,7 @@ jobs:
               raise SystemExit("R8 mapping exists but no Reactor application class was obfuscated")
           print(f"Verified {len(renamed)} obfuscated Reactor classes in R8 mapping.")
           PY
-          echo "Verified: non-GLB/non-texture runtime resources embedded; GLB models/textures external; ARM64 runtime and R8 obfuscation applied."
+          echo "Verified: all GLB models/textures external; non-model runtime resources embedded; ARM64 runtime and R8 obfuscation applied."
 
       - name: Verify APK signature and prepare direct downloads
         shell: bash

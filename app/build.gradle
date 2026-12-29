@@ -61,9 +61,9 @@ android {
  }
 }
 
-// Stage every non-GLB/non-texture source asset into the APK, plus the three
-// bootstrap GLBs. GLB models and image textures remain external loopback assets.
-tasks.register('prepareBootstrapAssets', Copy) {
+// Stage only non-GLB/non-texture runtime assets into the APK.
+// Every GLB model and image texture is delivered by the Termux loopback server.
+tasks.register('preparePackagedRuntimeAssets', Copy) {
  from('src/main/assets') {
   exclude { details ->
    String path = details.relativePath.pathString.replace('\\\\', '/')
@@ -76,13 +76,10 @@ tasks.register('prepareBootstrapAssets', Copy) {
    return externalType && externalDirectory
   }
  }
- from(rootProject.file('assets/model-pack/ak-47.glb')) { rename { 'ak47.glb' } }
- from(rootProject.file('assets/model-pack/fiexed_-_stone_axe_free.glb')) { rename { 'stone_axe.glb' } }
- from(rootProject.file('assets/model-pack/pickaxe_-_stone_ageprimal.glb')) { rename { 'stone_pickaxe.glb' } }
  into("$buildDir/generated/externalRuntimeAssets")
 }
 tasks.named('preBuild').configure {
- dependsOn tasks.named('prepareBootstrapAssets')
+ dependsOn tasks.named('preparePackagedRuntimeAssets')
 }
 
 dependencies {

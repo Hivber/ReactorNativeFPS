@@ -15,6 +15,7 @@ from pathlib import PurePosixPath
 PREFIXES = ("models/", "environment/", "textures/")
 SUFFIXES = (".glb", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
 REQUIRED = (
+    "models/ak47.glb", "models/stone_axe.glb", "models/stone_pickaxe.glb",
     "models/m1911.glb", "models/barrel.glb",
     "models/vegetation/coconut_palm/coconut_palm.glb",
     "models/sakura_tree_01_-_low_poly_model.glb",

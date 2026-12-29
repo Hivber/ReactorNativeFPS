@@ -20,6 +20,9 @@ def is_external_asset_path(path: str) -> bool:
     return path.startswith(EXTERNAL_PREFIXES) and Path(path).suffix.lower() in EXTERNAL_SUFFIXES
 
 MODEL_PACK = {
+    "ak-47.glb": "ak47.glb",
+    "fiexed_-_stone_axe_free.glb": "stone_axe.glb",
+    "pickaxe_-_stone_ageprimal.glb": "stone_pickaxe.glb",
     "stone.glb": "stone.glb",
     "iron_ore_free.glb": "iron_ore_free.glb",
     "coal_burlap.glb": "coal_burlap.glb",
@@ -62,6 +65,7 @@ ALIASES = {
     "textures/building/stone/stone_ao.png": ("rock_tile_floor_ao_1k.png",),
 }
 REQUIRED = (
+    "models/ak47.glb", "models/stone_axe.glb", "models/stone_pickaxe.glb",
     "models/barrel.glb", "models/ammo_box.glb", "models/treasure_chest.glb",
     "models/stone.glb", "models/iron_ore_free.glb", "models/coal_burlap.glb",
     "models/wooden_box.glb", "models/wooden_storage_box.glb",

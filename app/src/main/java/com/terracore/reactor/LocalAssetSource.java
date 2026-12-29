@@ -29,7 +29,7 @@ final class LocalAssetSource {
     static int checkServer() throws Exception { return getManifest().size(); }
 
     static boolean isExternalAssetPath(String path) {
-        if (path == null || isPackagedRuntimeAssetPath(path)) return false;
+        if (path == null) return false;
         String lower = path.toLowerCase(Locale.ROOT);
         boolean supportedFile = lower.endsWith(".glb") || lower.endsWith(".png")
                 || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
@@ -39,12 +39,6 @@ final class LocalAssetSource {
         return supportedDirectory && supportedFile;
     }
 
-    static boolean isPackagedRuntimeAssetPath(String path) {
-        if (path == null) return false;
-        return "models/ak47.glb".equals(path)
-                || "models/stone_axe.glb".equals(path)
-                || "models/stone_pickaxe.glb".equals(path);
-    }
     static boolean isSafeRelativePath(String path) {
         if (path == null || path.isEmpty() || path.startsWith("/") || path.indexOf('\\') >= 0) return false;
         for (String part : path.split("/", -1))
