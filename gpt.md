@@ -2360,6 +2360,10 @@ Release：`android-latest`
 - 当前最终验证 Run `52543128241`（#1571），由 workflow 提交 `fe0f9d20...` 触发，包含 Java 重复初始化 readiness reset `bb3c72ad...` 及此前全部存档修复；截至本次记录为 `in_progress`；步骤 1–19 已完成，Gradle setup 步骤 20 正在执行。
 - 之前 Run #1558 的 APK 不含本节修改。
 
+### 补充核验
+- 检查了 `FilamentGameView.onPause()` 和 `savePersistentState()`：暂停与保存任务按顺序投递到同一 renderHandler，保存通过 CountDownLatch 等待 render thread 完成；周期保存也在 render thread 内执行。因此正常路径下 native snapshot 不会与模拟 tick 并发读取。
+- readiness gate 仍保留，覆盖 Activity 尚未完成初始化、重复初始化和世界恢复失败等生命周期边界。
+
 ### 下一步
 1. 确认新 Android CI 启动并完成 JVM tests、ARM64 build、签名和 Release。
 2. 继续审计加载中断/后台恢复、世界快照失败回退、建筑和世界状态一致性。
