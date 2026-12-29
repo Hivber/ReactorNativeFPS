@@ -409,16 +409,17 @@ jobs:
           network = Path("app/src/main/res/xml/network_security_config.xml").read_text()
           manifest = Path("app/src/main/AndroidManifest.xml").read_text()
           app_gradle = Path("app/build.gradle").read_text()
-          prefixes = ("models/", "environment/", "textures/", "audio/", "vfx/", "filament/materials/", "filament/ibl/")
+          prefixes = ("models/", "environment/", "textures/")
           assert 'isPackagedRuntimeAssetPath' in java
+          assert 'isExternalAssetPath' in java and 'supportedFile' in java
           assert 'file("$buildDir/generated/externalRuntimeAssets")' in app_gradle
-          for path in ("models/ak47.glb", "models/stone_axe.glb", "models/stone_pickaxe.glb"):
-              assert f"include '{path}'" in app_gradle
-          for path in ("filament/materials/bullet_hole.filamat", "filament/materials/stone_building.filamat",
-                       "filament/materials/building_preview.filamat", "filament/ibl/ibl_ibl.ktx",
-                       "filament/ibl/ibl_skybox.ktx", "filament/ibl/sh.txt"):
-              assert f"include '{path}'" not in app_gradle
-          assert 'filament/materials/' in java and 'filament/ibl/' in java
+          assert "from('src/main/assets')" in app_gradle
+          assert "EXTERNAL_SUFFIXES" in server and "is_external_asset" in server
+          assert "EXTERNAL_SUFFIXES" in prep and "is_external_asset_path" in prep
+          assert "SUFFIXES" in Path("tools/termux_resource_smoke_test.py").read_text()
+          for forbidden in ("audio/", "vfx/", "filament/materials/", "filament/ibl/"):
+              assert forbidden not in java, f"Android client must not externalize {forbidden}"
+              assert forbidden not in server, f"Loopback server must not expose {forbidden}"
           for prefix in prefixes:
               assert prefix in java, f"Android client missing namespace: {prefix}"
               assert prefix in server, f"Loopback server missing namespace: {prefix}"
@@ -480,22 +481,21 @@ jobs:
           test -s "$APK"
           python3 - "$APK" <<'PY'
           import sys, zipfile
-          expected = {
-              "assets/models/ak47.glb",
-              "assets/models/stone_axe.glb",
-              "assets/models/stone_pickaxe.glb",
-          }
+          from pathlib import Path
+          expected = {"assets/" + path.relative_to("app/build/generated/externalRuntimeAssets").as_posix()
+                      for path in Path("app/build/generated/externalRuntimeAssets").rglob("*") if path.is_file()}
           with zipfile.ZipFile(sys.argv[1]) as archive:
               actual = {name for name in archive.namelist()
                         if name.startswith("assets/") and not name.endswith("/")}
               if actual != expected:
-                  raise SystemExit("APK bootstrap asset allowlist mismatch; actual=" + repr(sorted(actual)))
+                  raise SystemExit("APK runtime asset staging mismatch; actual=" + repr(sorted(actual))
+                                   + " expected=" + repr(sorted(expected)))
               for name in sorted(expected):
                   info = archive.getinfo(name)
                   if info.file_size <= 0:
                       raise SystemExit("Empty embedded runtime asset: " + name)
                   print(f"Embedded {name} ({info.file_size} bytes)")
-          print("PASS: only three starter equipment models are embedded; Filament runtime assets remain external.")
+          print("PASS: all non-GLB/non-texture runtime resources are embedded; GLB models and textures are external.")
           PY
 
       - name: End-to-end loopback external game-content download and SHA-256 test
@@ -514,12 +514,8 @@ jobs:
             sleep 1
           done
           test "$ready" -eq 1 || { cat "$RUNNER_TEMP/resource-server.log"; exit 1; }
-          python3 tools/termux_resource_smoke_test.py --base http://127.0.0.1:8080
-          mkdir -p "$RUNNER_TEMP/external-runtime-pack"
-          cp -a "$ASSET_ROOT/filament" "$RUNNER_TEMP/external-runtime-pack/"
-          (cd "$RUNNER_TEMP/external-runtime-pack" && zip -qr "$GITHUB_WORKSPACE/ReactorNativeFPS-ExternalRuntimeAssets.zip" filament)
-          test -s ReactorNativeFPS-ExternalRuntimeAssets.zip
-          echo "Loopback external content, Filament runtime assets and SHA-256 downloads passed; external asset pack created."
+          python3 tools/termux_resource_smoke_test.py --base http://127.0.0.1:8080 --all
+          echo "Loopback GLB/texture-only manifest and SHA-256 downloads passed."
 
       - name: Verify APK contents, ARM64 runtime and R8 obfuscation
         shell: bash
@@ -556,16 +552,15 @@ jobs:
           done
           python3 - "$APK" <<'PY'
           import sys, zipfile
-          expected = {
-              "assets/models/ak47.glb",
-              "assets/models/stone_axe.glb",
-              "assets/models/stone_pickaxe.glb",
-          }
+          from pathlib import Path
+          expected = {"assets/" + path.relative_to("app/build/generated/externalRuntimeAssets").as_posix()
+                      for path in Path("app/build/generated/externalRuntimeAssets").rglob("*") if path.is_file()}
           with zipfile.ZipFile(sys.argv[1]) as archive:
               actual = {name for name in archive.namelist()
                         if name.startswith("assets/") and not name.endswith("/")}
-          if actual != expected:
-              raise SystemExit("Unexpected APK assets: " + repr(sorted(actual)))
+              if actual != expected:
+                  raise SystemExit("Unexpected APK assets; actual=" + repr(sorted(actual))
+                                   + " expected=" + repr(sorted(expected)))
           PY
           MAPPING=app/build/outputs/mapping/debug/mapping.txt
           test -s "$MAPPING" || {
@@ -586,7 +581,7 @@ jobs:
               raise SystemExit("R8 mapping exists but no Reactor application class was obfuscated")
           print(f"Verified {len(renamed)} obfuscated Reactor classes in R8 mapping.")
           PY
-          echo "Verified: only starter equipment embedded; Filament materials/IBL and large world content external; ARM64 runtime and R8 obfuscation applied."
+          echo "Verified: non-GLB/non-texture runtime resources embedded; GLB models/textures external; ARM64 runtime and R8 obfuscation applied."
 
       - name: Verify APK signature and prepare direct downloads
         shell: bash
@@ -609,9 +604,8 @@ jobs:
           name: ReactorNativeFPS Android Latest
           body: |
             Latest ARM64 Debug APK built by GitHub Actions.
-            The APK embeds only the starting AK-47, stone axe and stone pickaxe.
-            Filament materials/IBL and all other runtime content are downloaded from the Termux loopback resource server.
-            Download ReactorNativeFPS-ExternalRuntimeAssets.zip and extract its filament/ folder into ~/ReactorNativeFPS-Assets/ before starting the Termux server.
+            The APK embeds audio, VFX, Filament materials/IBL, HDR and all other non-GLB/non-texture runtime resources, plus the starting AK-47, stone axe and stone pickaxe.
+            The Termux loopback resource server provides only GLB models and image textures.
             Download the .apk asset directly; it is not wrapped in an Actions artifact ZIP.
           prerelease: true
           make_latest: false
@@ -620,4 +614,3 @@ jobs:
           files: |
             ReactorNativeFPS-Android-ARM64-Debug.apk
             ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
-            ReactorNativeFPS-ExternalRuntimeAssets.zip

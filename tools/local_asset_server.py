@@ -6,7 +6,11 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-EXTERNAL_PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/", "filament/materials/", "filament/ibl/")
+EXTERNAL_PREFIXES = ("models/", "environment/", "textures/")
+EXTERNAL_SUFFIXES = (".glb", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
+
+def is_external_asset(path: str) -> bool:
+ return path.startswith(EXTERNAL_PREFIXES) and Path(path).suffix.lower() in EXTERNAL_SUFFIXES
 
 class Handler(SimpleHTTPRequestHandler):
  server_version="ReactorAssetServer/1.1"
@@ -21,7 +25,7 @@ class Handler(SimpleHTTPRequestHandler):
   try: rel=candidate.relative_to(self.root).as_posix()
   except ValueError:
    self.send_error(403,"Path outside resource root"); return
-  if not rel or not rel.startswith(EXTERNAL_PREFIXES):
+  if not rel or not is_external_asset(rel):
    self.send_error(404,"Resource namespace not allowed"); return
   super().do_GET()
  def manifest(self):
@@ -30,7 +34,7 @@ class Handler(SimpleHTTPRequestHandler):
    if not path.is_file() or path.name.endswith(".part") or path.name=="manifest.json": continue
    try: resolved=path.resolve(strict=True); rel=resolved.relative_to(self.root).as_posix()
    except (OSError,ValueError): continue
-   if not rel.startswith(EXTERNAL_PREFIXES): continue
+   if not is_external_asset(rel): continue
    digest=hashlib.sha256()
    with resolved.open("rb") as f:
     for block in iter(lambda:f.read(1024*1024),b""): digest.update(block)

@@ -13,7 +13,11 @@ import shutil
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-EXTERNAL_PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/", "filament/materials/", "filament/ibl/")
+EXTERNAL_PREFIXES = ("models/", "environment/", "textures/")
+EXTERNAL_SUFFIXES = (".glb", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
+
+def is_external_asset_path(path: str) -> bool:
+    return path.startswith(EXTERNAL_PREFIXES) and Path(path).suffix.lower() in EXTERNAL_SUFFIXES
 
 MODEL_PACK = {
     "stone.glb": "stone.glb",
@@ -66,11 +70,9 @@ REQUIRED = (
     "models/box.glb", "models/bazooka_rocket_launcher_low_poly.glb",
     "models/cc0_free_low_poly_military_crate.glb",
     "models/openable_crate__loot_box___chest.glb",
-    "models/vegetation/quiver_tree/quiver_tree_02_1k.gltf",
     "models/vegetation/coconut_palm/coconut_palm.glb",
     "models/chicken.glb", "models/pigeon.glb", "models/coyote.glb",
     "models/polarbear.glb", "models/apple.glb", "models/m1911.glb",
-    "models/vegetation/quiver_tree/quiver_tree_02.bin",
     "models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg",
     "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg",
     "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg",
@@ -82,9 +84,6 @@ REQUIRED = (
     "textures/building/stone/stone_roughness.png",
     "textures/building/stone/stone_arm.png",
     "textures/building/stone/stone_ao.png",
-    "vfx/bullet_hole.png", "vfx/kenney/muzzle_01.png",
-    "vfx/kenney/spark_04.png", "vfx/kenney/smoke_05.png",
-    "audio/gunshot.wav",
 )
 
 def sha256(path: Path) -> str:
@@ -170,9 +169,9 @@ def main() -> int:
     indexes = {root: index_download(root) for root in roots if root.is_dir()}
     plan: dict[Path, Path] = {}
 
-    # Generated Filament runtime outputs are staged beside ordinary external
-    # content. CI builds them with pinned Filament 1.75.0 tools and publishes
-    # a separate runtime asset pack; the APK does not embed these files. Download originals stay untouched.
+    # Only GLB models and image textures are copied to the loopback server.
+    # Audio, VFX, Filament binaries/IBL, HDR sources and other runtime files
+    # remain packaged inside the APK. Download originals stay untouched.
     targets: dict[str, Path] = {}
     generated_filament = repo / "app" / "build" / "generated" / "externalRuntimeAssets" / "filament"
     for subdir in ("materials", "ibl"):
@@ -184,7 +183,7 @@ def main() -> int:
     for source in sorted(assets.rglob("*")):
         if source.is_file() and source.name != "manifest.json":
             relative = source.relative_to(assets).as_posix()
-            if relative.startswith(EXTERNAL_PREFIXES):
+            if is_external_asset_path(relative):
                 targets[relative] = source
     for source_name, target_name in MODEL_PACK.items():
         targets[f"models/{target_name}"] = repo / "assets" / "model-pack" / source_name
@@ -273,7 +272,7 @@ def main() -> int:
     print(f"{'APPLIED' if args.apply else 'DRY RUN'}: {copied} copy, {unchanged} unchanged, {len(plan)} planned files.")
     print(f"Download source: {download} ({sum(len(v) for v in download_index.values())} files indexed)")
     print("No Download source file is deleted or modified. Server manifest is generated dynamically.")
-    print("Generated Filament materials/IBL are external runtime assets, not APK payload.")
+    print("Only GLB models and image textures are external; all other runtime resources stay in the APK.")
     return 0
 
 if __name__ == "__main__":

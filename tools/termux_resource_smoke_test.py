@@ -12,14 +12,10 @@ import urllib.parse
 import urllib.request
 from pathlib import PurePosixPath
 
-PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/", "filament/materials/", "filament/ibl/")
+PREFIXES = ("models/", "environment/", "textures/")
+SUFFIXES = (".glb", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
 REQUIRED = (
     "models/m1911.glb", "models/barrel.glb",
-    "models/vegetation/quiver_tree/quiver_tree_02_1k.gltf",
-    "models/vegetation/quiver_tree/quiver_tree_02.bin",
-    "models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg",
-    "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg",
-    "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg",
     "models/vegetation/coconut_palm/coconut_palm.glb",
     "models/sakura_tree_01_-_low_poly_model.glb",
     "environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png",
@@ -30,14 +26,9 @@ REQUIRED = (
     "textures/building/stone/stone_roughness.png",
     "textures/building/stone/stone_arm.png",
     "textures/building/stone/stone_ao.png",
-    "vfx/bullet_hole.png", "vfx/kenney/muzzle_01.png",
-    "vfx/kenney/spark_04.png", "vfx/kenney/smoke_05.png",
-    "audio/gunshot.wav",
-    "filament/materials/bullet_hole.filamat",
-    "filament/materials/stone_building.filamat",
-    "filament/materials/building_preview.filamat",
-    "filament/ibl/ibl_ibl.ktx",
-    "filament/ibl/ibl_skybox.ktx",
+    "models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg",
+    "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg",
+    "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg",
 )
 
 def get_bytes(url: str, limit: int | None = None) -> bytes:
@@ -52,7 +43,8 @@ def safe_path(path: str) -> bool:
     p = PurePosixPath(path)
     return (bool(path) and not path.startswith("/") and "\\" not in path
             and all(part not in ("", ".", "..") for part in path.split("/"))
-            and any(path.startswith(prefix) for prefix in PREFIXES))
+            and any(path.startswith(prefix) for prefix in PREFIXES)
+            and PurePosixPath(path).suffix.lower() in SUFFIXES)
 
 def verify_file(base: str, path: str, entry: dict) -> None:
     url = base.rstrip("/") + "/" + urllib.parse.quote(path, safe="/")

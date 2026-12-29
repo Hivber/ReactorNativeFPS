@@ -30,10 +30,13 @@ final class LocalAssetSource {
 
     static boolean isExternalAssetPath(String path) {
         if (path == null || isPackagedRuntimeAssetPath(path)) return false;
-        return path.startsWith("models/") || path.startsWith("environment/")
-                || path.startsWith("textures/") || path.startsWith("audio/")
-                || path.startsWith("vfx/") || path.startsWith("filament/materials/")
-                || path.startsWith("filament/ibl/");
+        String lower = path.toLowerCase(Locale.ROOT);
+        boolean supportedFile = lower.endsWith(".glb") || lower.endsWith(".png")
+                || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                || lower.endsWith(".webp") || lower.endsWith(".tif") || lower.endsWith(".tiff");
+        boolean supportedDirectory = path.startsWith("models/")
+                || path.startsWith("environment/") || path.startsWith("textures/");
+        return supportedDirectory && supportedFile;
     }
 
     static boolean isPackagedRuntimeAssetPath(String path) {

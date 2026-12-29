@@ -2523,3 +2523,14 @@ Release：`android-latest`
 2. Check Actions run triggered by this commit; repair any actual failures and rerun until green.
 3. Only after a successful release, provide the user the new APK and external asset ZIP, then guide a concise Termux smoke test against `127.0.0.1:8080`.
 4. Confirm the Android app actually downloads and caches the five Filament assets on-device; CI loopback tests alone do not prove device runtime behavior.
+
+
+## 43. Loopback server scope correction: GLB models and image textures only (2026-12-30)
+
+- User explicitly confirmed the resource boundary: the Termux loopback server may provide only GLB model files and image texture files. It must not serve audio, VFX, Filament material binaries, IBL/KTX, HDR, `.gltf`, `.bin`, or any other runtime resource.
+- All non-GLB/non-texture runtime resources must be packaged inside the APK. This includes audio, VFX images/effects, Filament `.filamat` materials, generated IBL KTX files, HDR source data, license/support files, and non-GLB model dependencies such as `.gltf`/`.bin`. The three bootstrap GLBs remain packaged as an intentional startup exception; other GLB files and image textures are delivered by the loopback server.
+- The app-side external-path classifier, Termux server request filter, generated manifest, preparation script and smoke test must enforce the same extension allowlist: `.glb`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.tif`, `.tiff`, under the model/environment/texture namespaces. The manifest must never advertise unsupported extensions or audio/VFX/Filament namespaces.
+- Remove the generated Filament external runtime ZIP from CI and GitHub Release. Filament materials/IBL are built by the existing pinned Filament 1.75.0 tooling and included in the APK alongside other non-GLB/non-texture runtime files.
+- Section 42 above records the superseded implementation attempt and must not be followed where it conflicts with this correction.
+- Validation required: run the Python syntax checks, policy-parity assertions, Android ARM64 build, APK asset-content comparison, loopback manifest/download SHA-256 test, APK signing and Release publication. Do not claim any of these passed until the current CI run reports success; device runtime verification remains separate.
+- No model whitelist or asset-source files are to be deleted or renamed as part of this policy correction.
