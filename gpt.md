@@ -2403,3 +2403,14 @@ Release：`android-latest`
 ### 后续处理原则
 - 继续保持 GLB 导入关闭；不恢复下载、扫描或导入流程。
 - 若后续要在无 GLB 模式下进行可玩的场景验收，应单独设计程序化可见代理和逻辑碰撞代理，使 render/collider 不再依赖 imported geometry 标志；这属于独立的可见性/碰撞方案，不在本轮擅自接入。
+
+
+## 26. Heightmap Level Generator integration (2026-12-29)
+- User requested applying the previously selected Heightmap Level Generator to ReactorNativeFPS.
+- Upstream: https://github.com/m-w-marker/heightmap-level-generator (MIT); it is a WebGPU browser authoring/export tool, not an Android runtime dependency.
+- It exports 16-bit heightmaps, splatmaps, road/town/water masks, water levels, color maps, layout JSON and GLB. Runtime GLB import remains paused.
+- Verified current code: world_terrain_generator.cpp/.h is compiled but is not wired into landscape.cpp; landscape.cpp still builds a fixed 129x129 mesh over [-100,100] using legacy terrain(), and landscapeHeight()/collision samples that same legacy function. Filament receives the existing mesh via Java migration.
+- No Heightmap Level Generator export files currently exist in the target branch. Thus no map is yet applied and no integration success should be claimed.
+- Added docs/HEIGHTMAP_GENERATOR_INTEGRATION.md describing the export contract, metadata/coordinate handling, canonical shared height sampling, save compatibility and acceptance tests.
+- Next implementation: import validated 16-bit heightmap + metadata + masks/layout; make one canonical terrain source drive mesh, player/building/vegetation/animal queries and Jolt collision. Preserve seeded procedural fallback, world save source hash/version, and keep GLB loading disabled.
+- Generator's upstream browser UI documents WebGPU and desktop Chrome/Edge-class support. User operates from Android without a computer, so generating the initial map may require an exported map artifact from a compatible WebGPU environment; do not fabricate one or claim generation occurred.
