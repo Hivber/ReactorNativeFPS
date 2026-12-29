@@ -2307,11 +2307,34 @@ Release：`android-latest`
 - 保持现有建筑存档 schema v1–v4 兼容；没有更改文件格式或破坏已有合法存档。
 
 ### CI
-- unsigned world entity ID 修复 run：`52540625715`（#1560）正在执行；该 run 包含源码提交 `0e7bd555...` 和 workflow 检查提交 `12bcf07a...`，但不包含本节建筑 ID 修复。
-- 建筑 ID 修改后的最终 CI 为 Run `52541128333`（#1562），对应 workflow 提交 `df3c6579...`，包含源码提交 `6f6fd0ab...`、unsigned ID 修复 `0e7bd555...` 及对应 workflow 断言；截至本次记录为 `in_progress`，步骤 1–15 已完成，步骤 16 mesh optimization microbenchmark 正在执行。
+- unsigned world entity ID 修复 run `52540625715`（#1560）因后续提交触发 concurrency 被取消。
+- 建筑 ID 修改后的 Run `52541128333`（#1562）因随后增加世界掉落语义校验而被更新的工作流替代；不能作为最终验证结果。
+- 当前应以包含最新 world-drop 校验的 workflow 提交 `2e7c69e1...` 所触发的新 run 为准；截至本次记录，GitHub 尚未返回该 commit 的 workflow run。
 - 本轮没有新的 APK 可宣称已包含本节修复。
 
 ### 下一步
 1. 确认包含建筑 ID 检查的 workflow run 已启动，并核对静态断言、ARM64 构建、签名和 Release。
 2. 继续审计背包拖放命令队列和世界存档恢复失败时的原子性。
 3. 真机重启/读档仍待设备验证。
+
+
+## 33. 世界存档掉落物与采集进度语义校验（2026-12-29）
+
+### 审计发现与修复
+- 世界掉落实体复用 `WorldProp` 字段：`modelIndex==15`，`harvestHits` 保存稳定物品 ID，`harvestHitsRequired` 保存剩余堆叠数量。
+- 旧恢复逻辑只检查这两个字段在 0–1000 范围内；损坏或旧版本异常快照可能恢复出无效物品 ID、超过物品堆叠上限的掉落，导致物品永远无法拾取。
+- 资源节点的 `harvestHitsRequired` 代表耗尽所需次数，`harvestHits` 代表当前进度；旧校验没有排除已经耗尽却仍存在的资源节点。
+- C++ 源码提交：`2347817387a332a70c2cedc8b5ebb2f30192cf0c`
+- Android workflow 断言提交：`2e7c69e17fa8b870986f36ba6f4e7f5353011da0`
+- 对 `modelIndex==15` 的存档记录新增物品 ID 有效性、数量大于零及不超过对应堆叠上限的检查。
+- 对可采集资源节点新增耗尽进度检查；已耗尽但仍留在实体列表中的节点会使该快照整体拒绝，避免读档后出现重复/不可预测资源状态。
+- 恢复仍采用 staging vectors，所有验证通过后才 swap 进 live world；校验失败不会覆盖当前生成的确定性世界。
+
+### CI
+- 新 workflow 提交 `2e7c69e1...` 已推送；需以其触发的 Android run 作为包含 unsigned entity ID、building ID、world drop stack 与 harvest progress 四类新检查的最终验证。
+- 之前 Run #1558 成功发布的 APK 不包含本节修复。
+
+### 下一步
+1. 确认最新 run，检查静态存档断言、JVM tests、ARM64 编译、APK 签名和 Release。
+2. 继续审计 inventory command queue 的时序与满载/掉落行为；目前 UI 在 ACTION_CANCEL 时会清理拖动状态，原生端按模拟 tick 顺序重新验证命令源格。
+3. 真机重启读档、满背包拾取和建筑碰撞恢复仍待设备实测。
