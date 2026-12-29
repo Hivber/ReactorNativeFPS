@@ -2430,7 +2430,7 @@ Release：`android-latest`
 ### CI / APK
 - 上一个已成功发布 APK 是 Run #1571（`52543128241`），不包含本节背包 UI 选择状态修复。
 - Run #1572（`52544854426`）和 #1573（`52544897880`）因后续 push/concurrency 取消；不是测试失败。
-- 当前验证 Run #1574（`52544908013`），head SHA `0d619dc861465864304a6318014dcef2e4888803`，由 Heightmap 集成契约文档提交触发，包含本节 UI 源码提交 `ee043fbd...` 和 workflow 断言 `7e28def4...`；截至本次记录步骤 1–23 已成功（包括 JVM unit tests 和逐像素一致性验证的无损 PNG 优化），步骤 24 ARM64 Debug APK 构建正在执行。
+- 最终验证 Run #1574（`52544908013`）已于 2026-12-29 完成，结果 `completed / success`；head SHA `0d619dc861465864304a6318014dcef2e4888803`，包含本节 UI 源码提交 `ee043fbd...` 和 workflow 断言 `7e28def4...`。步骤 1–30 全部成功，包括 JVM tests、无损 PNG、ARM64 构建、外部资源下载/校验、APK 内容与签名检查和 Release 发布。
 
 ### 后续
 1. 检查新 CI 的背包 UI 断言、JVM tests、ARM64 build 和 Release。
@@ -2457,3 +2457,27 @@ Release：`android-latest`
 ### 后续
 - 先完成当前 Run #1574 和 APK 发布。
 - 如果后续要实际接入高度图，按该文档逐步实现和验证；保留现有程序化地形作为确定性 fallback，不改动 GLB 导入暂停决定。
+
+
+## 39. 背包队列反馈修复 ARM64 APK 发布（2026-12-29）
+
+### 最终 CI
+- Run #1574 / Run ID：`52544908013`
+- 状态：`completed / success`
+- Head SHA：`0d619dc861465864304a6318014dcef2e4888803`
+- 所有 30 个工作步骤成功，包括背包 UI 回归断言、JVM tests、无损 PNG、ARM64 build、外部资源下载/校验、APK 内容与签名检查、Release 发布。
+
+### 已核验 Release
+- Tag：`android-latest`
+- Release 目标提交：`0d619dc861465864304a6318014dcef2e4888803`（与 run head SHA 一致）
+- APK：`ReactorNativeFPS-Android-ARM64-Debug.apk`
+- 下载：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk
+- 文件大小：19,517,343 bytes
+- GitHub Release API digest：`sha256:30b7832386ceaa0b77764fad0f13d700a5717617dd6cbcdec119ceedaa759f08`
+- 伴随 `.sha256` 文件已发布。
+- 本版包含背包队列拒绝时保留源格选择状态的 Java UI 修复；同时包含前述存档 ID、掉落物校验、玩家/世界存档 readiness gate 等全部代码修复。
+- Release 保留已有 Filament Assets tar.gz；本轮更新的是原始 ARM64 APK 与校验文件。
+
+### 验证边界
+- CI build、签名、APK 检查和 Release 均成功。
+- 尚未在用户 Android 设备上安装或实测；尤其背包拖放/拆分/队列拒绝、加载中断与重启读档、资源掉落及建筑恢复仍待真机验收。
