@@ -2489,3 +2489,14 @@ Release：`android-latest`
 - 本项目地形只围绕自然荒野：山地、丘陵、平原、森林、海岸、沙滩、河流、湖泊、岩石地貌，以及自然资源和野生动物分布。
 - 不生成城镇、城市、定居点网格、城镇遮罩或城市道路网。当前也不默认添加人工道路；若未来提出少量荒野小径/遗迹，需另行确认。
 - 已更新接入文档，忽略 town masks 和 urban road layouts；不改动游戏代码、资源或 GLB 暂停决定。
+
+
+## 41. 2026-12-29 — First-stage cinematic rendering integration attempt
+
+- Active renderer verified: the unified gameplay scene uses `FilamentGameView.java` (Filament 1.75.0 / OpenGL). The old GLES renderer/terrain shader in `landscape.cpp` is not the active unified Filament game path; do not treat edits there as gameplay renderer integration.
+- Existing terrain rendering already consumes base-color, tangent-space normal, ARM metallic/roughness/occlusion textures and procedural vertex-color variation. Existing scene setup already includes HDRI IBL, ambient occlusion, directional sun shadow maps, bloom and a transient muzzle point light.
+- Implemented in `FilamentGameView.java` commit `dfdc0ffd8a923da4712f4ff1a1edc452ecab7b50`: native ACES tone mapper; GTAO with bent normals and higher-quality filtering; PCSS soft-shadow mode with bounded penumbra search; 1.1-degree sun angular radius; Filament height/distance fog with IBL-tinted in-scattering.
+- Added `docs/RENDERING_EFFECTS_INTEGRATION.md` in commit `11e11f0424a3bba5a28f15878da5106d88d6b49c`, documenting active renderer and precise implementation boundaries.
+- Not claimed complete: full volumetric ray-marched fog; vegetation subsurface scattering; planar water reflections; underwater caustics; Fresnel water rim; general emissive light bounce. There is currently no water surface geometry/material or reflection render target. Screen-space reflection would not be equivalent to planar reflection.
+- Validation: GitHub Actions workflow-runs query for the renderer code commit returned zero runs. No Android build result, shader runtime result, frame-time measurement or device visual verification is available yet. Do not describe this integration as build-passing or device-verified.
+- Next work: obtain a real CI build result or trigger the configured Android workflow; fix compile/runtime issues; then implement water surface/reflection/caustics and foliage subsurface materials as separate render features, with mobile GPU cost measured.
