@@ -6,7 +6,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-EXTERNAL_PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/")
+EXTERNAL_PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/", "filament/materials/", "filament/ibl/")
 
 class Handler(SimpleHTTPRequestHandler):
  server_version="ReactorAssetServer/1.1"
