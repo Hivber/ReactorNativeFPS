@@ -2429,8 +2429,31 @@ Release：`android-latest`
 
 ### CI / APK
 - 上一个已成功发布 APK 是 Run #1571（`52543128241`），不包含本节背包 UI 选择状态修复。
-- 本节 workflow 提交 `7e28def4...` 已推送；需要以其触发的新 Android run 验证并重新发布 APK。
+- Run #1572（`52544854426`）和 #1573（`52544897880`）因后续 push/concurrency 取消；不是测试失败。
+- 当前验证 Run #1574（`52544908013`），head SHA `0d619dc861465864304a6318014dcef2e4888803`，由 Heightmap 集成契约文档提交触发，包含本节 UI 源码提交 `ee043fbd...` 和 workflow 断言 `7e28def4...`；截至本次记录步骤 1–15 已成功，步骤 16 mesh optimization 正在执行。
 
 ### 后续
 1. 检查新 CI 的背包 UI 断言、JVM tests、ARM64 build 和 Release。
 2. 设备实测背包满载、命令队列拒绝、拖放和拆分仍待真机。
+
+
+## 38. Heightmap Level Generator 工具集成契约文档（2026-12-29）
+
+### 已提交文档
+- 文件：`docs/HEIGHTMAP_GENERATOR_INTEGRATION.md`
+- 提交：`0d619dc861465864304a6318014dcef2e4888803`
+- 选定上游：`m-w-marker/heightmap-level-generator`，MIT；定位为地形作者工具/导出器，不是 Android 游戏运行时依赖。
+- 文档约定输入包括 16-bit 灰度高度图或 .r16、metadata、splatmap/masks、道路/城镇/河湖 layout JSON；明确禁止在 GLB 导入暂停期间把导出的 GLB 加入运行时。
+- 规定引擎侧必须使用同一个双线性采样函数，统一 Filament 地形网格、玩家地面高度、建筑放置、植被、动物导航和 Jolt 高度场；保存必须记录源文件 hash 和 generator 版本。
+- 文档列出导入校验、坐标/行序、同 seed 确定性、碰撞/渲染采样一致性等验收标准。
+
+### 当前真实集成状态（未完成）
+- `world_terrain_generator.cpp/.h` 已编入 native target，但目前只提供 seeded FastNoiseLite 高度采样，尚未接入 `landscape.cpp`。
+- `landscape.cpp` 仍使用固定 129×129、-100..100 米的旧 `terrain()` 生成网格；`landscapeHeight()` 和 `landscapeCopyCollisionHeights()` 仍采样旧地形。
+- 当前分支尚无该上游工具导出的 heightmap、metadata、masks 或 layout；没有地图实际应用。
+- 不得声称 Heightmap Level Generator 已完成运行时集成，也不得在用户未决定前替换当前程序化地形。
+- 这份文档提交触发 Run #1574；该 run 也包含背包队列拒绝时保留选择状态的修复。
+
+### 后续
+- 先完成当前 Run #1574 和 APK 发布。
+- 如果后续要实际接入高度图，按该文档逐步实现和验证；保留现有程序化地形作为确定性 fallback，不改动 GLB 导入暂停决定。
