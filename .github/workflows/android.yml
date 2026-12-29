@@ -596,6 +596,20 @@ jobs:
           unzip -t ReactorNativeFPS-Android-ARM64-Debug.apk
           echo "Direct APK publication files prepared."
 
+      - name: Remove obsolete external Filament asset archives from latest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for name in ReactorNativeFPS-Filament-Assets.tar.gz ReactorNativeFPS-Filament-Assets.tar.gz.sha256 ReactorNativeFPS-ExternalRuntimeAssets.zip; do
+            asset_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/android-latest" --jq ".assets[] | select(.name == \"$name\") | .id" | head -n 1 || true)"
+            if [[ -n "$asset_id" ]]; then
+              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/$asset_id"
+              echo "Deleted obsolete release asset: $name"
+            fi
+          done
+
       - name: Publish raw APK to GitHub Release (no ZIP artifact)
         uses: softprops/action-gh-release@v2
         with:

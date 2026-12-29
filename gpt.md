@@ -2534,3 +2534,10 @@ Release：`android-latest`
 - Section 42 above records the superseded implementation attempt and must not be followed where it conflicts with this correction.
 - Validation required: run the Python syntax checks, policy-parity assertions, Android ARM64 build, APK asset-content comparison, loopback manifest/download SHA-256 test, APK signing and Release publication. Do not claim any of these passed until the current CI run reports success; device runtime verification remains separate.
 - No model whitelist or asset-source files are to be deleted or renamed as part of this policy correction.
+
+
+## 44. Remove obsolete Filament runtime archives from the existing Release (2026-12-30)
+
+- The existing `android-latest` Release was found to still contain legacy `ReactorNativeFPS-Filament-Assets.tar.gz` and its checksum. These files are obsolete under the corrected policy because Filament materials/IBL are now APK-packaged resources.
+- The Android workflow now deletes those legacy archives (and any previously uploaded `ReactorNativeFPS-ExternalRuntimeAssets.zip`) from the existing Release before publishing the corrected APK. The Release should expose only the APK and its SHA-256 checksum after a successful run.
+- This cleanup does not delete repository source assets or any GLB/texture content.
