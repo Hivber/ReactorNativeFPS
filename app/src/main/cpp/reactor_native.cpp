@@ -1687,15 +1687,19 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   if(d.id==0||!seenDropIds.insert(d.id).second||!std::isfinite(d.x)||!std::isfinite(d.z)||std::fabs(d.x)>100.f||std::fabs(d.z)>100.f||d.amount<=0||d.amount>99)return JNI_FALSE;
   maxDropId=std::max(maxDropId,d.id);restoredDrops.push_back(d);
  }
- if(maxPropId==UINT32_MAX||maxAnimalId==UINT32_MAX||maxDropId==UINT32_MAX)return JNI_FALSE;
+ if(maxPropId>=UINT32_MAX-1u||maxAnimalId>=UINT32_MAX-1u||maxDropId>=UINT32_MAX-1u)return JNI_FALSE;
+ const uint32_t savedNextPropId=static_cast<uint32_t>(state[5]);
+ const uint32_t savedNextAnimalId=static_cast<uint32_t>(state[6]);
+ const uint32_t savedNextDropId=static_cast<uint32_t>(state[7]);
+ if(savedNextPropId==UINT32_MAX||savedNextAnimalId==UINT32_MAX||savedNextDropId==UINT32_MAX)return JNI_FALSE;
  worldProps.swap(restoredProps);animals.swap(restoredAnimals);animalDrops.swap(restoredDrops);
  px=restoredPlayerX;pz=restoredPlayerZ;yaw=std::remainder(restoredYaw,6.2831853f);pitch=restoredPitch;jumpOffset=restoredJumpOffset;
  crouched=restoredCrouched!=0;thirdPersonView=restoredThirdPerson!=0;jumpVelocity=0.f;fallbackVelocityX=0.f;fallbackVelocityZ=0.f;
  moving=false;lookActive=false;fireHeld=false;hudFireHeld=false;aimHeld=false;joyX=joyY=0.f;clearTouches();cameraFovCurrent=1.18f;recoilKick=0.f;weaponKick=0.f;
  activeWorldSeed=static_cast<uint64_t>(static_cast<uint32_t>(state[10]))|(static_cast<uint64_t>(static_cast<uint32_t>(state[11]))<<32);
- nextWorldPropId=std::max(static_cast<uint32_t>(std::max(1,state[5])),maxPropId+1);
- nextAnimalId=std::max(static_cast<uint32_t>(std::max(1,state[6])),maxAnimalId+1);
- nextAnimalDropId=std::max(static_cast<uint32_t>(std::max(1,state[7])),maxDropId+1);
+ nextWorldPropId=std::max(savedNextPropId==0?1u:savedNextPropId,maxPropId+1u);
+ nextAnimalId=std::max(savedNextAnimalId==0?1u:savedNextAnimalId,maxAnimalId+1u);
+ nextAnimalDropId=std::max(savedNextDropId==0?1u:savedNextDropId,maxDropId+1u);
  animalNavigationReset();
  rebuildJoltWorld();
  LOGI("Persistent world restored: props=%zu animals=%zu meatDrops=%zu",worldProps.size(),animals.size(),animalDrops.size());
