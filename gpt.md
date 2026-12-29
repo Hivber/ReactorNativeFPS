@@ -2357,7 +2357,7 @@ Release：`android-latest`
 
 ### CI
 - Run #1564（`52541580407`）、#1567（`52542367238`）和 #1569（`52542652605`）均因后续 save lifecycle 修改触发 concurrency 而取消；不是代码测试失败。
-- 当前最终验证 Run `52543128241`（#1571），由 workflow 提交 `fe0f9d20...` 触发，包含 Java 重复初始化 readiness reset `bb3c72ad...` 及此前全部存档修复；截至本次记录为 `in_progress`；步骤 1–15 已完成，步骤 16 mesh optimization microbenchmark 正在执行。
+- 当前最终验证 Run `52543128241`（#1571），由 workflow 提交 `fe0f9d20...` 触发，包含 Java 重复初始化 readiness reset `bb3c72ad...` 及此前全部存档修复；截至本次记录为 `in_progress`；步骤 1–19 已完成，Gradle setup 步骤 20 正在执行。
 - 之前 Run #1558 的 APK 不含本节修改。
 
 ### 下一步
