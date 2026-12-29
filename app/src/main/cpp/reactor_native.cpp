@@ -1662,6 +1662,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
      !std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.scale)||
      std::fabs(p.x)>100.f||std::fabs(p.z)>100.f||p.scale<=0.f||p.scale>10.f||opened<0||opened>1||
      p.harvestHits<0||p.harvestHits>1000||p.harvestHitsRequired<0||p.harvestHitsRequired>1000)return JNI_FALSE;
+  if(p.modelIndex==15&&(!isValidInventoryItem(p.harvestHits)||p.harvestHitsRequired<=0||p.harvestHitsRequired>inventoryStackLimit(p.harvestHits)))return JNI_FALSE;
+  if(isHarvestableModel(p.modelIndex)&&(p.harvestHitsRequired<=0||p.harvestHits>=p.harvestHitsRequired))return JNI_FALSE;
   p.opened=opened!=0;maxPropId=std::max(maxPropId,p.id);restoredProps.push_back(p);
  }
  std::vector<AnimalEntity> restoredAnimals;restoredAnimals.reserve(static_cast<size_t>(animalCount));
