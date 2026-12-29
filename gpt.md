@@ -2269,3 +2269,28 @@ Release：`android-latest`
 1. 等待 Run `52539177633`，检查唯一 ID 静态断言、部分拾取检查、JVM 测试、ARM64 APK 构建、签名和 Release 发布。
 2. 后续继续检查本地世界存档的真实往返恢复顺序、库存满载时的所有拾取事务，以及建筑和世界状态恢复的端到端一致性。
 3. 生存消耗时间参数属于玩法平衡，不在没有用户目标时擅自改变。
+
+
+## 31. 世界存档 uint32 实体计数器恢复修复（2026-12-29）
+
+### 审计发现
+- 检查了 `MainActivity.AudioBridge.savePersistentState/restorePersistentWorldState` 与 `FilamentGameView.loadGameScene` 的调用顺序。
+- 当前启动顺序为：初始化 native 游戏状态 → 设置确定性 world seed 并生成逻辑实体 → 恢复建筑和世界快照；玩家生存/背包状态在 native 初始化后独立恢复。
+- 世界快照只有在 `nativeWorldInitialized` 为真时才会生成；world save header 19 个 int、每类实体字段数与 Java 的 4-byte little-endian 编解码长度检查一致。
+- 发现一个真实边界缺陷：实体 ID 计数器是 `uint32_t`，保存时写入 `jint`；旧恢复代码先对有符号 `jint` 做 `std::max(1, state[n])`，当计数器高位为 1（大于 INT32_MAX）时会被误判为负数并重置到 1，可能重复使用旧实体 ID。
+
+### 本次修复
+- C++ 源码提交：`0e7bd555a79ba38d4a2755a00d16fc5b4a7ec434`
+- Android workflow 回归检查提交：`12bcf07a3e289ca7bebe705ed1ffade4d32dc578`
+- 将三个保存的 next-ID 字段先按位转换为 `uint32_t`，再与最大已存在 ID + 1 取无符号最大值；不再经过有符号 `std::max(1, jint)`。
+- 对接近 uint32 上限的实体 ID 和已耗尽的 next-ID 计数器进行拒绝，避免加一或后续分配回绕。
+- workflow 的存档检查新增三个无符号字段转换与恢复表达式断言。
+
+### CI
+- 当前 run：`52540625715`（#1560），由 workflow 提交 `12bcf07a...` 触发，包含源码提交 `0e7bd555...`。
+- 截至本次记录：`in_progress`，待检查存档回归步骤、JVM 测试、ARM64 编译、APK 内容/签名和 Release。
+- Run #1558（`52539177633`）已确认 `completed / success`，其 APK 不包含本节新修复。
+
+### 验证边界与后续
+- 已核对代码调用顺序和序列化字段布局；本次尚未做设备上的真实退出/重启/读档往返测试。
+- 下一步继续检查世界存档对无效字段、重复 ID、旧版本和 seed 不匹配的失败回退行为，并完成当前 CI。
