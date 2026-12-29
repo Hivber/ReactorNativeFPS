@@ -2180,7 +2180,7 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 ### CI 状态
 - 早先 run `52536836302`（run #1552）被后续提交的 concurrency 规则取消，不能作为通过或失败。
 - 源码 run `52537694508`（run #1553）也因随后的 workflow 回归检查提交而取消。
-- 当前最终验证 run：`52537740946`（run #1554），对应 workflow 提交 `750723d10c376750ccffbc808c2b193df16e0bde`，包含源码提交 `0dfc539...` 的全部变更；截至本次记录为 `in_progress`；步骤 1–22 已完成（包括 JVM unit tests），步骤 23 lossless PNG 优化正在执行。
+- 当前最终验证 run：`52537740946`（run #1554），对应 workflow 提交 `750723d10c376750ccffbc808c2b193df16e0bde`，包含源码提交 `0dfc539...` 的全部变更；截至本次记录为 `in_progress`；步骤 1–23 已完成（包括 JVM unit tests 和逐像素一致性验证的无损 PNG 优化），步骤 24 ARM64 Debug APK 构建正在执行。
 - 尚无本轮 APK 成功构建、签名校验、Release 发布或真机验证结果。
 
 ### 下一步
