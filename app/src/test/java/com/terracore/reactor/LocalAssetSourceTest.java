@@ -9,6 +9,14 @@ public final class LocalAssetSourceTest {
   assertFalse(LocalAssetSource.isSafeRelativePath("models\\tree.glb"));
   assertFalse(LocalAssetSource.isSafeRelativePath("models//tree.glb"));
  }
+ @Test public void modelLoadingAndDownloadsAreDisabled() {
+  assertFalse(LocalAssetSource.ENABLE_MODEL_ASSET_LOADING);
+  assertTrue(LocalAssetSource.isModelAssetPath("models/ak47.glb"));
+  assertTrue(LocalAssetSource.isModelAssetPath("models/vegetation/quiver_tree/quiver_tree_02.bin"));
+  assertTrue(LocalAssetSource.isModelAssetPath("environment/props/barrel.glb"));
+  assertFalse(LocalAssetSource.isModelAssetPath("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png"));
+  assertFalse(LocalAssetSource.isModelAssetPath("textures/building/stone/stone_basecolor.png"));
+ }
  @Test public void recognizesExternalRuntimeAssets() {
   assertTrue(LocalAssetSource.isSafeRelativePath("models/vegetation/coconut_palm/coconut_palm.glb"));
   assertTrue(LocalAssetSource.isExternalAssetPath("models/stone.glb"));
