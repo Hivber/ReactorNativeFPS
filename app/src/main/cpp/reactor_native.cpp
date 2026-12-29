@@ -855,6 +855,16 @@ static bool isHarvestableModel(int model){return model==3||model==4||model==5||(
 static bool isContainerModel(int model){return model==1||model==2||model==6||model==7||model==17||model==18;}
 static bool isInteractableModel(int model){return model==15||isContainerModel(model)||isHarvestableModel(model);}
 static int resourceRandom(int minimum,int maximum){if(maximum<=minimum)return minimum;return minimum+static_cast<int>(propRandom01(activeWorldSeed)*(maximum-minimum+1));}
+static bool spawnWorldInventoryDrop(int item,int amount,float x,float z){
+ if(!isValidInventoryItem(item)||amount<=0||worldProps.size()>=50000||
+    !std::isfinite(x)||!std::isfinite(z)||std::fabs(x)>96.f||std::fabs(z)>96.f)return false;
+ WorldProp dropped{};dropped.id=nextWorldPropId++;if(dropped.id==0)dropped.id=nextWorldPropId++;
+ dropped.modelIndex=15;dropped.x=x;dropped.z=z;dropped.yaw=0.f;dropped.scale=.78f;
+ dropped.harvestHits=item;dropped.harvestHitsRequired=amount;
+ worldProps.push_back(dropped);
+ LOGI("resource overflow spawned as world pickup: id=%u item=%d amount=%d",dropped.id,item,amount);
+ return true;
+}
 static bool findTargetProp(size_t& best,float& bestDistance){
  best=worldProps.size();bestDistance=5.5f;
  const float renderPitch=std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick));
@@ -912,8 +922,10 @@ static void tryHarvestTarget(){
  }
  const int item=model==3?ITEM_STONE:(model==4?ITEM_IRON_ORE:(model==5?ITEM_COAL:ITEM_WOOD));
  const float harvestX=prop.x,harvestZ=prop.z;
- const int amount=addInventoryItem(item,resourceRandom(1,2));
+ const int requestedAmount=resourceRandom(1,2);
+ const int amount=addInventoryItem(item,requestedAmount);
  if(amount<=0){LOGI("harvest rejected: inventory full model=%d",model);return;}
+ const int baseRemainder=requestedAmount-amount;
  ++prop.harvestHits;
  // Persistent world-space strike scar on the resource's player-facing surface.
  float markNX=px-prop.x,markNZ=pz-prop.z;float markLength=sqrtf(markNX*markNX+markNZ*markNZ);
@@ -925,11 +937,13 @@ static void tryHarvestTarget(){
  if(treeTarget)woodImpactEvents.fetch_add(1,std::memory_order_relaxed);else stoneImpactEvents.fetch_add(1,std::memory_order_relaxed);
  const int hits=prop.harvestHits,required=prop.harvestHitsRequired;
  const bool depleted=hits>=required;
- int bonus=0;
+ int bonus=0,bonusRemainder=0;
  if(depleted){
-  bonus=addInventoryItem(item,resourceRandom(3,6));
+  const int requestedBonus=resourceRandom(3,6);
+  bonus=addInventoryItem(item,requestedBonus);
+  bonusRemainder=requestedBonus-bonus;
   const uint32_t removedId=prop.id;
-  LOGI("resource node depleted: id=%u model=%d hits=%d bonus=%d",removedId,model,hits,bonus);
+  LOGI("resource node depleted: id=%u model=%d hits=%d bonus=%d bonusRemainder=%d",removedId,model,hits,bonus,bonusRemainder);
   bool colliderRemovalFailed=false;
   if(prop.colliderHandle!=0){
    colliderRemovalFailed=!physicsWorldRemoveManagedStatic(prop.colliderHandle);
@@ -942,13 +956,20 @@ static void tryHarvestTarget(){
   // a recovery-only full rebuild; the normal harvest path removes one body.
   if(colliderRemovalFailed)rebuildJoltWorld();
  }
+ // Create overflow pickups only after the resource reference has been erased
+ // (when depleted), because appending to worldProps may reallocate its storage.
+ if(baseRemainder>0&&!spawnWorldInventoryDrop(item,baseRemainder,harvestX+markNX*.90f,harvestZ+markNZ*.90f))
+  LOGI("ERROR failed to preserve base harvest overflow: item=%d amount=%d",item,baseRemainder);
+ if(bonusRemainder>0&&!spawnWorldInventoryDrop(item,bonusRemainder,harvestX+markNX*1.45f,harvestZ+markNZ*1.45f))
+  LOGI("ERROR failed to preserve depletion bonus overflow: item=%d amount=%d",item,bonusRemainder);
  if(depleted){
   // Ordinary tool strikes provide only impact/audio/node feedback. Emit an
   // item-acquired notice once the resource node is fully depleted.
   pushCombatEvent(3,amount+bonus,harvestX,landscapeHeight(harvestX,harvestZ)+.25f,harvestZ,item);
   pickupEventCount.fetch_add(1,std::memory_order_relaxed);
  }
- LOGI("resource harvest: model=%d hit=%d/%d amount=%d bonus=%d distance=%.2f",model,hits,required,amount,bonus,hitDistance);
+ LOGI("resource harvest: model=%d hit=%d/%d requested=%d accepted=%d baseDrop=%d bonus=%d bonusDrop=%d distance=%.2f",
+      model,hits,required,requestedAmount,amount,baseRemainder,bonus,bonusRemainder,hitDistance);
 }
 static bool findTargetDrop(size_t& best,float& bestDistance){
  best=animalDrops.size();bestDistance=5.5f;
