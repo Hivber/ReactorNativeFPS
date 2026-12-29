@@ -2331,7 +2331,7 @@ Release：`android-latest`
 - 恢复仍采用 staging vectors，所有验证通过后才 swap 进 live world；校验失败不会覆盖当前生成的确定性世界。
 
 ### CI
-- 当前最终验证 Run `52541580407`（#1564），由 workflow 提交 `2e7c69e1...` 触发，包含源码提交 `23478173...`、建筑 ID 检查 `6f6fd0ab...` 和 unsigned ID 修复 `0e7bd555...`；截至本次记录为 `in_progress`。
+- 当前最终验证 Run `52541580407`（#1564），由 workflow 提交 `2e7c69e1...` 触发，包含源码提交 `23478173...`、建筑 ID 检查 `6f6fd0ab...` 和 unsigned ID 修复 `0e7bd555...`；截至本次记录为 `in_progress`；步骤 1–19 已完成（包含最新存档语义/实体 ID 静态断言），Gradle setup 步骤 20 正在执行。
 - 之前 Run #1558 成功发布的 APK 不包含本节修复。
 
 ### 下一步
