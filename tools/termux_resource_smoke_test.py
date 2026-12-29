@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from pathlib import PurePosixPath
 
-PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/")
+PREFIXES = ("models/", "environment/", "textures/", "audio/", "vfx/", "filament/materials/", "filament/ibl/")
 REQUIRED = (
     "models/m1911.glb", "models/barrel.glb",
     "models/vegetation/quiver_tree/quiver_tree_02_1k.gltf",
@@ -33,6 +33,11 @@ REQUIRED = (
     "vfx/bullet_hole.png", "vfx/kenney/muzzle_01.png",
     "vfx/kenney/spark_04.png", "vfx/kenney/smoke_05.png",
     "audio/gunshot.wav",
+    "filament/materials/bullet_hole.filamat",
+    "filament/materials/stone_building.filamat",
+    "filament/materials/building_preview.filamat",
+    "filament/ibl/ibl_ibl.ktx",
+    "filament/ibl/ibl_skybox.ktx",
 )
 
 def get_bytes(url: str, limit: int | None = None) -> bytes:
