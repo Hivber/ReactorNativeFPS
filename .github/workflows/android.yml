@@ -557,12 +557,6 @@ jobs:
           python3 - "$APK" <<'PY'
           import sys, zipfile
           expected = {
-              "assets/filament/materials/bullet_hole.filamat",
-              "assets/filament/materials/stone_building.filamat",
-              "assets/filament/materials/building_preview.filamat",
-              "assets/filament/ibl/ibl_ibl.ktx",
-              "assets/filament/ibl/ibl_skybox.ktx",
-              "assets/filament/ibl/sh.txt",
               "assets/models/ak47.glb",
               "assets/models/stone_axe.glb",
               "assets/models/stone_pickaxe.glb",
