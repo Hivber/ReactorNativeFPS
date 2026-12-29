@@ -2338,3 +2338,27 @@ Release：`android-latest`
 1. 确认最新 run，检查静态存档断言、JVM tests、ARM64 编译、APK 签名和 Release。
 2. 继续审计 inventory command queue 的时序与满载/掉落行为；目前 UI 在 ACTION_CANCEL 时会清理拖动状态，原生端按模拟 tick 顺序重新验证命令源格。
 3. 真机重启读档、满背包拾取和建筑碰撞恢复仍待设备实测。
+
+
+## 34. 加载中断时防止覆盖旧存档（2026-12-29）
+
+### 审计发现
+- Filament 初始化会先把 native player state / building list 重置为默认空状态，随后才恢复 SharedPreferences 中的玩家状态；世界生成后才恢复建筑和世界快照。
+- 若用户在 loading 阶段切后台/触发 `onPause`，旧的保存路径可能在恢复旧存档之前读取这些默认状态，并把空建筑列表/默认玩家数据提交到 SharedPreferences，覆盖此前有效存档。
+- 世界实体快照已有 `nativeWorldInitialized` guard，但建筑快照此前没有，因此尤其可能造成旧建筑数据丢失。
+
+### 本次修复
+- C++ 源码提交：`28579fc4d27cb222e34dedf586581314b4551d9d`：`nativeGetBuildingState()` 在世界尚未初始化时返回 null；Java save path 收到 null 时保留原有 `building_state_v1`。
+- Java 源码提交：`fe2f1c1ca05a130318f8d6026e23f03eab36ba19`：新增 `persistentStateReady`；只有玩家存档恢复成功或确认不存在旧存档后，才允许周期/生命周期保存。损坏或校验失败的旧玩家存档不会被默认状态静默覆盖。
+- workflow 回归断言提交：`551bb6b8a5185804214853aa413c98bec90a8c56`：检查建筑快照初始化 guard 和玩家存档恢复 readiness gate。
+- 新逻辑只推迟不安全保存，不更改存档 schema。
+
+### CI
+- Run #1564（`52541580407`）因后续 save lifecycle 修改触发 concurrency 而取消；不是代码测试失败。
+- 当前应以包含 workflow 提交 `551bb6b8...` 的后续 run 为准；截至本次记录 GitHub 尚未返回该 commit 的 workflow run。
+- 之前 Run #1558 的 APK 不含本节修改。
+
+### 下一步
+1. 确认新 Android CI 启动并完成 JVM tests、ARM64 build、签名和 Release。
+2. 继续审计加载中断/后台恢复、世界快照失败回退、建筑和世界状态一致性。
+3. 设备端反复启动/后台/强制结束后读档仍需要真机验证。
