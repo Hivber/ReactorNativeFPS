@@ -193,6 +193,8 @@ jobs:
           grep -Fq 'persistentWorldReady=false' "$activity"
           grep -Fq 'if(persistentWorldReady){' "$activity"
           grep -Fq 'finally{persistentWorldReady=ready;}' "$activity"
+          grep -Fq 'audioBridge.beginPersistentRestore();GameRenderer.nativeInitializeFilamentState();' "$activity"
+          grep -Fq 'void beginPersistentRestore(){persistentStateReady=false;persistentWorldReady=false;}' "$activity"
           if grep -Fq 'LegacyGameView' "$activity"; then
             echo "::error::Unified host must not instantiate the retired GLES LegacyGameView."
             exit 1
