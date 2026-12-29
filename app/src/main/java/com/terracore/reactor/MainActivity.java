@@ -941,7 +941,7 @@ public final class MainActivity extends Activity {
   }
  }
  static final class GameRenderer {
-  private final Context context;private final MainActivity activity;private SoundPool soundPool;private volatile int shotSound=0,lastShotEvent=0;private long lastPersistentSaveNanos=0L;
+  private final Context context;private final MainActivity activity;private SoundPool soundPool;private volatile int shotSound=0,lastShotEvent=0;private long lastPersistentSaveNanos=0L;private volatile boolean persistentStateReady=false;
   GameRenderer(MainActivity activity){this.activity=activity;this.context=activity.getApplicationContext();setupAudio();}
   private void setupAudio(){
    try{
@@ -960,8 +960,9 @@ public final class MainActivity extends Activity {
   static{System.loadLibrary("reactor_native");}
 
   private void publishLoading(int progress,String message){activity.runOnUiThread(()->{if(activity.loading!=null)activity.loading.setProgress(progress,message);});}
-  void savePersistentStateIfDue(){long now=System.nanoTime();if(lastPersistentSaveNanos==0L){lastPersistentSaveNanos=now;return;}if(now-lastPersistentSaveNanos>=15_000_000_000L){lastPersistentSaveNanos=now;savePersistentState(false);}}
+  void savePersistentStateIfDue(){if(!persistentStateReady)return;long now=System.nanoTime();if(lastPersistentSaveNanos==0L){lastPersistentSaveNanos=now;return;}if(now-lastPersistentSaveNanos>=15_000_000_000L){lastPersistentSaveNanos=now;savePersistentState(false);}}
    void savePersistentState(boolean durable){
+   if(!persistentStateReady){android.util.Log.w("ReactorFPS-Save","Save deferred until player state restore completes");return;}
    try{
     int[] state=nativeGetPersistentState();
     android.content.SharedPreferences.Editor editor=context.getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).edit();
@@ -985,15 +986,18 @@ public final class MainActivity extends Activity {
    }catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to save player state",error);}
   }
   void restorePersistentState(){
+   boolean ready=false;
    try{
     String encoded=context.getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).getString("player_state_v1",null);
-    if(encoded==null||encoded.isEmpty())return;
+    if(encoded==null||encoded.isEmpty()){ready=true;return;}
     byte[] raw=Base64.decode(encoded,Base64.DEFAULT);
     if(raw.length!=62*4){android.util.Log.e("ReactorFPS-Save","Saved player state has an invalid byte length");return;}
     ByteBuffer buffer=ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
     int[] state=new int[62];for(int i=0;i<state.length;i++)state[i]=buffer.getInt();
-    if(!nativeRestorePersistentState(state))android.util.Log.e("ReactorFPS-Save","Saved player state failed validation");
-   }catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to restore player state",error);}
+    ready=nativeRestorePersistentState(state);
+    if(!ready)android.util.Log.e("ReactorFPS-Save","Saved player state failed validation; preserving original save");
+   }catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to restore player state; preserving original save",error);}
+   finally{persistentStateReady=ready;}
   }
   void restorePersistentWorldState(){
    try{String encoded=context.getSharedPreferences("reactor_player_save",Context.MODE_PRIVATE).getString("building_state_v1",null);if(encoded!=null&&!encoded.isEmpty()){byte[] raw=Base64.decode(encoded,Base64.DEFAULT);if(raw.length>=12&&(raw.length%4)==0){ByteBuffer b=ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);int[] state=new int[raw.length/4];for(int i=0;i<state.length;i++)state[i]=b.getInt();if(!nativeRestoreBuildingState(state))android.util.Log.e("ReactorFPS-Save","Building state failed validation");}}}catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to restore building state",error);}
