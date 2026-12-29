@@ -141,7 +141,7 @@ public final class MainActivity extends Activity {
   Log.i("ReactorPerf","Requested highest supported display refresh rate="+best+"Hz");
  }
  float getRequestedDisplayRefreshRate(){return requestedDisplayRefreshRate;}
- void initializeNativeGameState(){GameRenderer.nativeInitializeFilamentState();if(audioBridge!=null)audioBridge.restorePersistentState();}
+ void initializeNativeGameState(){if(audioBridge!=null)audioBridge.beginPersistentRestore();GameRenderer.nativeInitializeFilamentState();if(audioBridge!=null)audioBridge.restorePersistentState();}
  void restorePersistentWorldState(){if(audioBridge!=null)audioBridge.restorePersistentWorldState();}
  void savePersistentStateIfDue(){if(audioBridge!=null)audioBridge.savePersistentStateIfDue();}
  void savePersistentStateNow(boolean durable){if(audioBridge!=null)audioBridge.savePersistentState(durable);}
@@ -960,6 +960,7 @@ public final class MainActivity extends Activity {
   static{System.loadLibrary("reactor_native");}
 
   private void publishLoading(int progress,String message){activity.runOnUiThread(()->{if(activity.loading!=null)activity.loading.setProgress(progress,message);});}
+  void beginPersistentRestore(){persistentStateReady=false;persistentWorldReady=false;}
   void savePersistentStateIfDue(){if(!persistentStateReady)return;long now=System.nanoTime();if(lastPersistentSaveNanos==0L){lastPersistentSaveNanos=now;return;}if(now-lastPersistentSaveNanos>=15_000_000_000L){lastPersistentSaveNanos=now;savePersistentState(false);}}
    void savePersistentState(boolean durable){
    if(!persistentStateReady){android.util.Log.w("ReactorFPS-Save","Save deferred until player state restore completes");return;}
