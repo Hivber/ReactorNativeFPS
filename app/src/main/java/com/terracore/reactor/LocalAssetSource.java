@@ -49,6 +49,10 @@ final class LocalAssetSource {
                 || lower.endsWith(".vrma");
     }
 
+    static boolean isModelAssetReadAllowed(String path) {
+        return ENABLE_MODEL_ASSET_LOADING || !isModelAssetPath(path);
+    }
+
     static boolean isSafeRelativePath(String path) {
         if (path == null || path.isEmpty() || path.startsWith("/") || path.indexOf('\\') >= 0) return false;
         for (String part : path.split("/", -1))
@@ -58,7 +62,7 @@ final class LocalAssetSource {
 
     static byte[] read(Context context, String path, int limit) throws Exception {
         if (!isSafeRelativePath(path)) throw new SecurityException("Unsafe asset path: " + path);
-        if (!ENABLE_MODEL_ASSET_LOADING && isModelAssetPath(path))
+        if (!isModelAssetReadAllowed(path))
             throw new IOException("Runtime model loading and downloads are disabled: " + path);
         if (!isExternalAssetPath(path)) return readPackagedAsset(context, path, limit);
         if (Looper.myLooper() == Looper.getMainLooper())
