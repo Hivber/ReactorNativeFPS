@@ -191,6 +191,8 @@ jobs:
             echo "::error::Unified host must not instantiate the retired GLES LegacyGameView."
             exit 1
           fi
+          grep -Fq 'seenBuildingIds.insert(p.id)' "$native"
+          grep -Fq 'maxId>=UINT32_MAX-1u' "$native"
           echo "Unified Filament simulation initialization, player/world restore and periodic save hooks verified."
 
       - name: Verify CPU-only tree geometry scan and collider invariants
