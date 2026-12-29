@@ -1284,7 +1284,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         recordStartupStage("native_game_state_initialized");
         MainActivity.filamentPrepareTerrain();
         recordStartupStage("terrain_and_physics_prepared");
-        activity.publishFilamentLoading(3, "正在读取世界模型");
+        activity.publishFilamentLoading(3, "正在初始化世界地形");
         FilamentAsset[] modelAssets = new FilamentAsset[PROP_FILES.length];
         // Scan source geometry for all world props before native world generation.
         // preparePropModels() consumes these CPU bounds / ground anchors; actual
@@ -1351,7 +1351,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // Model 15 remains resident as the generic dropped-item fallback.
         final String quiverBase = "models/vegetation/quiver_tree/";
         for (int i = 0; i < PROP_FILES.length; i++) {
-            if (PROP_FILES[i] == null) continue;
+            if (!ENABLE_IMPORTED_GLTF_MODELS || PROP_FILES[i] == null) continue;
             if (counts[i] == 0 && i != 15) {
                 FilamentAsset unused = modelAssets[i];
                 if (unused != null) {
