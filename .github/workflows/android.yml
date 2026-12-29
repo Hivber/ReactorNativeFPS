@@ -409,21 +409,16 @@ jobs:
           network = Path("app/src/main/res/xml/network_security_config.xml").read_text()
           manifest = Path("app/src/main/AndroidManifest.xml").read_text()
           app_gradle = Path("app/build.gradle").read_text()
-          prefixes = ("models/", "environment/", "textures/", "audio/", "vfx/")
+          prefixes = ("models/", "environment/", "textures/", "audio/", "vfx/", "filament/materials/", "filament/ibl/")
           assert 'isPackagedRuntimeAssetPath' in java
           assert 'file("$buildDir/generated/externalRuntimeAssets")' in app_gradle
-          for path in (
-              "filament/materials/bullet_hole.filamat",
-              "filament/materials/stone_building.filamat",
-              "filament/materials/building_preview.filamat",
-              "filament/ibl/ibl_ibl.ktx",
-              "filament/ibl/ibl_skybox.ktx",
-              "filament/ibl/sh.txt",
-              "models/ak47.glb",
-              "models/stone_axe.glb",
-              "models/stone_pickaxe.glb",
-          ):
+          for path in ("models/ak47.glb", "models/stone_axe.glb", "models/stone_pickaxe.glb"):
               assert f"include '{path}'" in app_gradle
+          for path in ("filament/materials/bullet_hole.filamat", "filament/materials/stone_building.filamat",
+                       "filament/materials/building_preview.filamat", "filament/ibl/ibl_ibl.ktx",
+                       "filament/ibl/ibl_skybox.ktx", "filament/ibl/sh.txt"):
+              assert f"include '{path}'" not in app_gradle
+          assert 'filament/materials/' in java and 'filament/ibl/' in java
           for prefix in prefixes:
               assert prefix in java, f"Android client missing namespace: {prefix}"
               assert prefix in server, f"Loopback server missing namespace: {prefix}"
@@ -475,9 +470,9 @@ jobs:
           python3 -m py_compile tools/prepare_local_assets.py tools/local_asset_server.py tools/validate_gltf_assets.py tools/termux_resource_smoke_test.py
           mkdir -p "$RUNNER_TEMP/empty-download"
           python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$RUNNER_TEMP/resource-plan" --download "$RUNNER_TEMP/empty-download"
-          echo "Embedded runtime assets, Download-first content mapping and glTF dependency closure validated."
+          echo "External runtime asset mapping, Download-first content mapping and glTF dependency closure validated."
 
-      - name: Verify Filament runtime and starter equipment are embedded in APK
+      - name: Verify only starter equipment is embedded in APK
         shell: bash
         run: |
           set -euo pipefail
@@ -486,12 +481,6 @@ jobs:
           python3 - "$APK" <<'PY'
           import sys, zipfile
           expected = {
-              "assets/filament/materials/bullet_hole.filamat",
-              "assets/filament/materials/stone_building.filamat",
-              "assets/filament/materials/building_preview.filamat",
-              "assets/filament/ibl/ibl_ibl.ktx",
-              "assets/filament/ibl/ibl_skybox.ktx",
-              "assets/filament/ibl/sh.txt",
               "assets/models/ak47.glb",
               "assets/models/stone_axe.glb",
               "assets/models/stone_pickaxe.glb",
@@ -506,7 +495,7 @@ jobs:
                   if info.file_size <= 0:
                       raise SystemExit("Empty embedded runtime asset: " + name)
                   print(f"Embedded {name} ({info.file_size} bytes)")
-          print("PASS: six Filament IBL/material assets and three starter models are embedded.")
+          print("PASS: only three starter equipment models are embedded; Filament runtime assets remain external.")
           PY
 
       - name: End-to-end loopback external game-content download and SHA-256 test
@@ -526,7 +515,11 @@ jobs:
           done
           test "$ready" -eq 1 || { cat "$RUNNER_TEMP/resource-server.log"; exit 1; }
           python3 tools/termux_resource_smoke_test.py --base http://127.0.0.1:8080
-          echo "Loopback external content manifest, glTF closure and SHA-256 downloads passed."
+          mkdir -p "$RUNNER_TEMP/external-runtime-pack"
+          cp -a "$ASSET_ROOT/filament" "$RUNNER_TEMP/external-runtime-pack/"
+          (cd "$RUNNER_TEMP/external-runtime-pack" && zip -qr "$GITHUB_WORKSPACE/ReactorNativeFPS-ExternalRuntimeAssets.zip" filament)
+          test -s ReactorNativeFPS-ExternalRuntimeAssets.zip
+          echo "Loopback external content, Filament runtime assets and SHA-256 downloads passed; external asset pack created."
 
       - name: Verify APK contents, ARM64 runtime and R8 obfuscation
         shell: bash
@@ -599,7 +592,7 @@ jobs:
               raise SystemExit("R8 mapping exists but no Reactor application class was obfuscated")
           print(f"Verified {len(renamed)} obfuscated Reactor classes in R8 mapping.")
           PY
-          echo "Verified: Filament materials/IBL and starter equipment embedded; large world content external; ARM64 runtime and R8 obfuscation applied."
+          echo "Verified: only starter equipment embedded; Filament materials/IBL and large world content external; ARM64 runtime and R8 obfuscation applied."
 
       - name: Verify APK signature and prepare direct downloads
         shell: bash
@@ -622,8 +615,9 @@ jobs:
           name: ReactorNativeFPS Android Latest
           body: |
             Latest ARM64 Debug APK built by GitHub Actions.
-            The APK embeds the Filament runtime materials/IBL plus the starting AK-47, stone axe and stone pickaxe.
-            Other world models, vegetation, terrain textures, audio and VFX are downloaded from the Termux loopback resource server.
+            The APK embeds only the starting AK-47, stone axe and stone pickaxe.
+            Filament materials/IBL and all other runtime content are downloaded from the Termux loopback resource server.
+            Download ReactorNativeFPS-ExternalRuntimeAssets.zip and extract its filament/ folder into ~/ReactorNativeFPS-Assets/ before starting the Termux server.
             Download the .apk asset directly; it is not wrapped in an Actions artifact ZIP.
           prerelease: true
           make_latest: false
@@ -632,3 +626,4 @@ jobs:
           files: |
             ReactorNativeFPS-Android-ARM64-Debug.apk
             ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+            ReactorNativeFPS-ExternalRuntimeAssets.zip
