@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Prepare external runtime assets, preferring the user's Termux Download folder.
+"""Prepare only GLB models and image textures for the Termux loopback server.
 
 Default mode is read-only. --apply copies files without deleting or overwriting
-user data. JSON glTF buffer/image dependencies are copied as a closed set.
+user data. Non-GLB/non-texture runtime resources belong in the APK.
 """
 from __future__ import annotations
 
@@ -173,13 +173,6 @@ def main() -> int:
     # Audio, VFX, Filament binaries/IBL, HDR sources and other runtime files
     # remain packaged inside the APK. Download originals stay untouched.
     targets: dict[str, Path] = {}
-    generated_filament = repo / "app" / "build" / "generated" / "externalRuntimeAssets" / "filament"
-    for subdir in ("materials", "ibl"):
-        source_dir = generated_filament / subdir
-        if source_dir.is_dir():
-            for source in sorted(source_dir.rglob("*")):
-                if source.is_file():
-                    targets["filament/" + source.relative_to(generated_filament).as_posix()] = source
     for source in sorted(assets.rglob("*")):
         if source.is_file() and source.name != "manifest.json":
             relative = source.relative_to(assets).as_posix()
