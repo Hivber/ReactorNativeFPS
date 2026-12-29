@@ -2625,3 +2625,14 @@ Release：`android-latest`
 3. 无限地形先做纯 CPU 生成器测试和坐标精度修正，再建立 Chunk Manager；之后按顺序接 Filament 地形渲染、Jolt chunk collider、植被/资源确定性分布、导航与区块差分存档。
 4. 最后进行 Android ARM64 生成/内存/帧时间基准与长距离跨区块真机验收。不得把独立高度函数或 CI 编译通过描述成无限世界完成。
 
+
+
+## 50. 模型加载/下载功能停用的调用链修复（2026-12-30）
+
+- 用户确认当前目标是禁用模型加载器与模型下载功能，不删除加载器、下载器、资源文件、映射或服务器实现；开发重心仍为玩法和其他系统。
+- 审计发现 `FilamentGameView.ENABLE_IMPORTED_GLTF_MODELS=false` 已经包住世界道具扫描/实例化、动物模型、石斧/石镐、AK47 与作弊掉落模型的 GLB 读取/创建路径；这些代码保留，不删除。
+- 但原 `LocalAssetSource.read()` 仍允许任意 `models/` 路径走 manifest + HTTP 下载 + SHA-256 校验；未来调用或漏网调用可能重新下载模型。已增加中央硬门禁 `ENABLE_MODEL_ASSET_LOADING=false` 与 `isModelAssetPath()`，在 `read()` 入口拒绝 `models/` 命名空间及 `.glb/.gltf/.vrm/.vrma` 文件；manifest 解析也跳过模型条目。下载器、manifest、校验和资源脚本均保留以便未来恢复。
+- `LocalAssetSourceTest` 增加模型停用开关、模型路径识别、模型相关 `.bin` 缓冲区阻断，以及地形/普通贴图仍可用的断言。原外部资源分类器仍保留 GLB/贴图识别能力，便于未来恢复；当前中央门禁阻止模型读取。
+- 贴图、Filament 材质/IBL、VFX 等非模型资源路径保持原行为；Termux manifest 请求仍服务于外置贴图资源，不等于下载模型文件。模型文件本身不得产生 HTTP GET、缓存写入或 SHA-256 下载校验。
+- 本轮提交：`4d7c2239b2e74ac7da9e4087c394e905f3710146`（`LocalAssetSource.java`）；`43397837a9c37f6119a9294d59a9e4af738f7ecc`（`LocalAssetSourceTest.java`）。本节文档更新为独立提交。
+- 尚未运行 JVM/Android CI，也未进行网络抓包或真机验证；不得宣称运行时已通过测试。后续 CI 需确认测试、ARM64 构建成功；如需证明没有模型网络请求，应通过专门的调用路径测试/日志或设备网络验证。
