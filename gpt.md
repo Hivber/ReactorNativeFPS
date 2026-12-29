@@ -2391,3 +2391,15 @@ Release：`android-latest`
 ### 验证边界
 - CI 编译、签名、APK 检查和 Release 资产已成功。
 - 未在用户 Android 设备上安装或实测。存档生命周期修复仍需真机反复测试：加载中返回/后台、暂停后恢复、强制结束重启、建筑和资源掉落恢复。
+
+
+## 36. GLB 暂停模式下世界实体可见性与碰撞边界（2026-12-29）
+
+### 当前源码事实
+- `setGameplayFallbackPropModelInfo()` 为没有导入几何的道具提供逻辑边界、地面锚点、交互尺寸，并将 `ready=true`；因此世界资源/容器仍可生成，`findTargetProp()` 可使用逻辑 bounds 进行目标检测，采集/开箱逻辑不依赖 GLB 扫描。
+- 但 `drawWorldProps()` 明确跳过 `!hasImportedGeometry`；`rebuildJoltWorld()` 也跳过 `!hasImportedGeometry`。在 `ENABLE_IMPORTED_GLTF_MODELS=false` 下，fallback-only 世界道具会逻辑生成/可被射线目标检测，但不会被渲染，也没有对应 Jolt 静态碰撞体。
+- 这是当前“暂停导入模型”模式的明确限制；不能把它描述成世界道具已可见或拥有完整物理阻挡。它不影响本轮存档/背包逻辑的源码检查，但会限制真机玩法验收。
+
+### 后续处理原则
+- 继续保持 GLB 导入关闭；不恢复下载、扫描或导入流程。
+- 若后续要在无 GLB 模式下进行可玩的场景验收，应单独设计程序化可见代理和逻辑碰撞代理，使 render/collider 不再依赖 imported geometry 标志；这属于独立的可见性/碰撞方案，不在本轮擅自接入。
