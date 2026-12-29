@@ -258,6 +258,10 @@ jobs:
           view=app/src/main/java/com/terracore/reactor/FilamentGameView.java
           grep -Fq 'toolSwingTicks=24' "$native"
           grep -Fq 'toolSwingCooldownTicks=42' "$native"
+          grep -Fq 'inventoryCanInsertBatch' "$native"
+          grep -Fq 'inventoryInsertBatch' "$native"
+          grep -Fq 'insufficient inventory capacity' "$native"
+          grep -Fq 'drop.amount-=accepted' "$native"
           grep -Fq 'toolSwingTicks==12' "$native"
           grep -Fq 'toolSwingEvents.fetch_add' "$native"
           grep -Fq 'tryHarvestTarget();' "$native"
