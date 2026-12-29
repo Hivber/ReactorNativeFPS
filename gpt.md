@@ -2430,7 +2430,7 @@ Release：`android-latest`
 ### CI / APK
 - 上一个已成功发布 APK 是 Run #1571（`52543128241`），不包含本节背包 UI 选择状态修复。
 - Run #1572（`52544854426`）和 #1573（`52544897880`）因后续 push/concurrency 取消；不是测试失败。
-- 当前验证 Run #1574（`52544908013`），head SHA `0d619dc861465864304a6318014dcef2e4888803`，由 Heightmap 集成契约文档提交触发，包含本节 UI 源码提交 `ee043fbd...` 和 workflow 断言 `7e28def4...`；截至本次记录步骤 1–15 已成功，步骤 16 mesh optimization 正在执行。
+- 当前验证 Run #1574（`52544908013`），head SHA `0d619dc861465864304a6318014dcef2e4888803`，由 Heightmap 集成契约文档提交触发，包含本节 UI 源码提交 `ee043fbd...` 和 workflow 断言 `7e28def4...`；截至本次记录步骤 1–18 已成功（包含背包操作队列拒绝时保留选择状态的回归断言），步骤 19 Android SDK 组件安装正在执行。
 
 ### 后续
 1. 检查新 CI 的背包 UI 断言、JVM tests、ARM64 build 和 Release。
