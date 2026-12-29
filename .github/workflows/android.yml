@@ -187,6 +187,9 @@ jobs:
           grep -Fq 'activity.savePersistentStateNow(durable);' "$view"
           grep -Fq 'restorePersistentState();' "$activity"
           grep -Fq 'restorePersistentWorldState();' "$activity"
+          grep -A1 -F 'nativeGetBuildingState(JNIEnv* env,jclass){' "$native" | grep -Fq 'if(!nativeWorldInitialized)return nullptr;'
+          grep -Fq 'if(!persistentStateReady)return;' "$activity"
+          grep -Fq 'finally{persistentStateReady=ready;}' "$activity"
           if grep -Fq 'LegacyGameView' "$activity"; then
             echo "::error::Unified host must not instantiate the retired GLES LegacyGameView."
             exit 1
