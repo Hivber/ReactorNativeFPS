@@ -463,15 +463,25 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
             if (shuttingDown || engine == null || renderer == null || filamentView == null) return;
             try {
                 filamentView.setShadowingEnabled(shadows);
+                filamentView.setShadowType(shadows ? View.ShadowType.PCSS : View.ShadowType.PCF);
+                View.SoftShadowOptions soft = new View.SoftShadowOptions();
+                soft.penumbraScale = 1.0f;
+                soft.penumbraRatioScale = 1.12f;
+                soft.maxPenumbraRatio = 4.0f;
+                soft.maxSearchRadius = 0.65f;
+                filamentView.setSoftShadowOptions(soft);
                 View.AmbientOcclusionOptions ao = new View.AmbientOcclusionOptions();
                 ao.enabled = ambientOcclusion;
-                ao.radius = 0.35f;
-                ao.power = 1.15f;
+                ao.aoType = View.AmbientOcclusionOptions.AmbientOcclusionType.GTAO;
+                ao.radius = 0.42f;
+                ao.power = 1.12f;
+                ao.bias = 0.0007f;
                 ao.resolution = 0.5f;
                 ao.intensity = 1.0f;
                 ao.quality = ambientOcclusion ? View.QualityLevel.MEDIUM : View.QualityLevel.LOW;
-                ao.lowPassFilter = View.QualityLevel.MEDIUM;
-                ao.upsampling = View.QualityLevel.MEDIUM;
+                ao.lowPassFilter = View.QualityLevel.HIGH;
+                ao.upsampling = View.QualityLevel.HIGH;
+                ao.bentNormals = ambientOcclusion;
                 filamentView.setAmbientOcclusionOptions(ao);
                 View.BloomOptions bloom = new View.BloomOptions();
                 bloom.enabled = bloomEnabled;
@@ -546,7 +556,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // and restrained contrast without darkening exposure or changing scene lighting.
         colorGrading = new ColorGrading.Builder()
                 .quality(ColorGrading.QualityLevel.HIGH)
-                .toneMapper(new ToneMapper.Agx())
+                .toneMapper(new ToneMapper.ACES())
                 .exposure(0.0f)
                 .whiteBalance(0.0f, 0.0f)
                 .contrast(1.04f)
@@ -554,7 +564,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 .saturation(1.12f)
                 .build(engine);
         filamentView.setColorGrading(colorGrading);
-        Log.i(TAG, "Vivid realistic AgX color grading enabled");
+        Log.i(TAG, "ACES cinematic color grading enabled");
         View.BloomOptions bloom = new View.BloomOptions();
         bloom.enabled = true;
         bloom.strength = 0.10f;
@@ -582,15 +592,38 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         filamentView.setDynamicResolutionOptions(dynamicResolution);
         View.AmbientOcclusionOptions ambientOcclusion = new View.AmbientOcclusionOptions();
         ambientOcclusion.enabled = true;
-        ambientOcclusion.radius = 0.35f;
-        ambientOcclusion.power = 1.15f;
+        ambientOcclusion.aoType = View.AmbientOcclusionOptions.AmbientOcclusionType.GTAO;
+        ambientOcclusion.radius = 0.42f;
+        ambientOcclusion.power = 1.12f;
+        ambientOcclusion.bias = 0.0007f;
         ambientOcclusion.resolution = 0.5f;
         ambientOcclusion.intensity = 1.0f;
         ambientOcclusion.quality = View.QualityLevel.MEDIUM;
-        ambientOcclusion.lowPassFilter = View.QualityLevel.MEDIUM;
-        ambientOcclusion.upsampling = View.QualityLevel.MEDIUM;
+        ambientOcclusion.lowPassFilter = View.QualityLevel.HIGH;
+        ambientOcclusion.upsampling = View.QualityLevel.HIGH;
+        ambientOcclusion.bentNormals = true;
         filamentView.setAmbientOcclusionOptions(ambientOcclusion);
         filamentView.setShadowingEnabled(ENABLE_SHADOWS);
+        filamentView.setShadowType(View.ShadowType.PCSS);
+        View.SoftShadowOptions softShadows = new View.SoftShadowOptions();
+        softShadows.penumbraScale = 1.0f;
+        softShadows.penumbraRatioScale = 1.12f;
+        softShadows.maxPenumbraRatio = 4.0f;
+        softShadows.maxSearchRadius = 0.65f;
+        filamentView.setSoftShadowOptions(softShadows);
+        View.FogOptions worldFog = new View.FogOptions();
+        worldFog.enabled = true;
+        worldFog.distance = 24.0f;
+        worldFog.cutOffDistance = 650.0f;
+        worldFog.maximumOpacity = 0.68f;
+        worldFog.height = 0.0f;
+        worldFog.heightFalloff = 0.035f;
+        worldFog.color = new float[]{0.66f, 0.73f, 0.76f};
+        worldFog.density = 0.012f;
+        worldFog.inScatteringStart = 28.0f;
+        worldFog.inScatteringSize = 65.0f;
+        worldFog.fogColorFromIbl = true;
+        filamentView.setFogOptions(worldFog);
         activity.publishFilamentLoading(1, "正在预热着色器");
         materialProvider = new UbershaderProvider(engine);
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
@@ -610,6 +643,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
                 .color(1.0f, 0.97f, 0.91f)
                 .intensity(110000.0f)
                 .direction(-0.42f, -0.82f, 0.31f)
+                .sunAngularRadius(1.1f)
                 .shadowOptions(sunShadows)
                 .castShadows(true)
                 .build(engine, sunLightEntity);
