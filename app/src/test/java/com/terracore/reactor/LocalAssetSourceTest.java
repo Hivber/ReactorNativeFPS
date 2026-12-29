@@ -12,6 +12,11 @@ public final class LocalAssetSourceTest {
  @Test public void modelLoadingAndDownloadsAreDisabled() {
   assertFalse(LocalAssetSource.ENABLE_MODEL_ASSET_LOADING);
   assertTrue(LocalAssetSource.isModelAssetPath("models/ak47.glb"));
+  assertFalse(LocalAssetSource.isModelAssetReadAllowed("models/ak47.glb"));
+  assertFalse(LocalAssetSource.isModelAssetReadAllowed("models/vegetation/quiver_tree/quiver_tree_02.bin"));
+  assertFalse(LocalAssetSource.isModelAssetReadAllowed("environment/props/barrel.glb"));
+  assertTrue(LocalAssetSource.isModelAssetReadAllowed("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png"));
+  assertTrue(LocalAssetSource.isModelAssetReadAllowed("textures/building/stone/stone_basecolor.png"));
   assertTrue(LocalAssetSource.isModelAssetPath("models/vegetation/quiver_tree/quiver_tree_02.bin"));
   assertTrue(LocalAssetSource.isModelAssetPath("environment/props/barrel.glb"));
   assertFalse(LocalAssetSource.isModelAssetPath("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png"));
