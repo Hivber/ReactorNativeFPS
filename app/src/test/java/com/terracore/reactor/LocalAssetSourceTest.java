@@ -13,8 +13,6 @@ public final class LocalAssetSourceTest {
   assertTrue(LocalAssetSource.isSafeRelativePath("models/vegetation/coconut_palm/coconut_palm.glb"));
   assertTrue(LocalAssetSource.isExternalAssetPath("models/stone.glb"));
   assertTrue(LocalAssetSource.isExternalAssetPath("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png"));
-  assertTrue(LocalAssetSource.isPackagedRuntimeAssetPath("filament/ibl/ibl_ibl.ktx"));
-  assertTrue(LocalAssetSource.isPackagedRuntimeAssetPath("filament/materials/stone_building.filamat"));
   assertTrue(LocalAssetSource.isExternalAssetPath("models/ak47.glb"));
   assertTrue(LocalAssetSource.isExternalAssetPath("models/stone_axe.glb"));
   assertTrue(LocalAssetSource.isExternalAssetPath("models/stone_pickaxe.glb"));

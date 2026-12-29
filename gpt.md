@@ -2564,6 +2564,6 @@ Release：`android-latest`
 
 - 用户明确要求：模型从 APK 中全部移除，改由已有 Termux loopback 下载服务器提供；不再保留 AK47、石斧、石镐三个“启动模型”内置例外。
 - 根因：`app/build.gradle` 的 `prepareBootstrapAssets` 除复制非 GLB/贴图资源外，还从 `assets/model-pack/` 无条件复制 AK47、石斧、石镐到 APK；`LocalAssetSource` 又通过 `isPackagedRuntimeAssetPath()` 将这三条路径排除在外部下载分类之外。与此同时，资源准备脚本的 `MODEL_PACK` 未将这三个启动模型加入服务器映射，导致不能只删 APK 拷贝而不补服务器准备逻辑。
-- 修复：移除三个 starter GLB 的 Gradle APK 拷贝；删除客户端内置模型例外，使三个路径与其他 GLB 一样走 manifest、下载、大小/SHA-256 校验和缓存；将三个 model-pack 源文件加入 `prepare_local_assets.py` 的 `MODEL_PACK` 与必需资源清单；将 Termux smoke test 纳入三个模型的必需下载/校验；CI 检查拒绝任何 `models/`、`environment/`、`textures/` 命名空间内 GLB/图片贴图进入 APK。
+- 修复：移除三个 starter GLB 的 Gradle APK 拷贝；同步清除单元测试中引用已删除的旧 `isPackagedRuntimeAssetPath()` 方法的两条 Filament 断言，避免测试源码编译失败；删除客户端内置模型例外，使三个路径与其他 GLB 一样走 manifest、下载、大小/SHA-256 校验和缓存；将三个 model-pack 源文件加入 `prepare_local_assets.py` 的 `MODEL_PACK` 与必需资源清单；将 Termux smoke test 纳入三个模型的必需下载/校验；CI 检查拒绝任何 `models/`、`environment/`、`textures/` 命名空间内 GLB/图片贴图进入 APK。
 - 服务器仍只允许 GLB 和图片贴图扩展名；音频、VFX、Filament、HDR 等非模型/非贴图资源继续内置 APK。模型源文件保留在仓库与 Download，不删除、不重命名。
 - 本节改动尚待 CI 验证 JVM 测试、资源准备 dry-run、Termux manifest/SHA-256 下载测试、APK 精确资源检查、ARM64 构建、签名与 Release。未完成前不得声称 APK 已实际不含模型，也不得声称手机端服务器已有三个 starter 模型。
