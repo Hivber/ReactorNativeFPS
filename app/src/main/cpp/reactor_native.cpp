@@ -14,6 +14,7 @@
 #include <utility>
 #include <chrono>
 #include <unordered_map>
+#include <unordered_set>
 #include "glb_models.h"
 #include "landscape.h"
 #include "animal_navigation.h"
@@ -1007,16 +1008,19 @@ static void tryInteractTarget(){
  WorldProp& prop=worldProps[best];
  if(prop.modelIndex==15){
   const int item=prop.harvestHits,amount=prop.harvestHitsRequired;
-  if(!isValidInventoryItem(item)||amount<=0||amount>inventoryStackLimit(item)||!inventoryCanInsert(item,amount)){
-   LOGI("world item pickup rejected: invalid stack or insufficient inventory capacity id=%u item=%d amount=%d",prop.id,item,amount);return;
+  if(!isValidInventoryItem(item)||amount<=0||amount>inventoryStackLimit(item)){
+   LOGI("world item pickup rejected: invalid stack id=%u item=%d amount=%d",prop.id,item,amount);return;
   }
-  if(addInventoryItem(item,amount)!=amount)return;
+  const int accepted=addInventoryItem(item,amount);
+  if(accepted<=0){LOGI("world item pickup rejected: inventory full id=%u item=%d amount=%d",prop.id,item,amount);return;}
   const uint32_t pickedId=prop.id;
   const float pickedX=prop.x,pickedZ=prop.z;
-  worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
-  pushCombatEvent(3,amount,pickedX,landscapeHeight(pickedX,pickedZ)+.2f,pickedZ,item);
+  const int remaining=amount-accepted;
+  if(remaining==0)worldProps.erase(worldProps.begin()+static_cast<std::ptrdiff_t>(best));
+  else prop.harvestHitsRequired=remaining;
+  pushCombatEvent(3,accepted,pickedX,landscapeHeight(pickedX,pickedZ)+.2f,pickedZ,item);
   pickupEventCount.fetch_add(1,std::memory_order_relaxed);
-  LOGI("world inventory item pickup confirmed: id=%u item=%d amount=%d distance=%.2f",pickedId,item,amount,hitDistance);
+  LOGI("world inventory item pickup confirmed: id=%u item=%d accepted=%d remaining=%d distance=%.2f",pickedId,item,accepted,remaining,hitDistance);
   return;
  }
  if(prop.opened||!isContainerModel(prop.modelIndex))return;
@@ -1645,13 +1649,16 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  if(expected!=static_cast<uint64_t>(length))return JNI_FALSE;
  size_t at=HEADER;
  std::vector<WorldProp> restoredProps;restoredProps.reserve(static_cast<size_t>(propCount));
+ std::unordered_set<uint32_t> seenPropIds,seenAnimalIds,seenDropIds;
+ seenPropIds.reserve(static_cast<size_t>(propCount));seenAnimalIds.reserve(static_cast<size_t>(animalCount));seenDropIds.reserve(static_cast<size_t>(dropCount));
  uint32_t maxPropId=0,maxAnimalId=0,maxDropId=0;
  for(int i=0;i<propCount;i++){
   WorldProp p{};p.id=static_cast<uint32_t>(state[at++]);p.modelIndex=state[at++];
   p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.scale=persistentBitsFloat(state[at++]);
   const int opened=state[at++];p.harvestHits=state[at++];p.harvestHitsRequired=state[at++];
+  if(p.id==0||!seenPropIds.insert(p.id).second)return JNI_FALSE;
   if(p.modelIndex==14){maxPropId=std::max(maxPropId,p.id);continue;} // Drop legacy monument buildings from existing world saves.
-  if(p.id==0||p.modelIndex<0||p.modelIndex>=PROP_MODEL_COUNT||!propModelInfo[p.modelIndex].ready||
+  if(p.modelIndex<0||p.modelIndex>=PROP_MODEL_COUNT||!propModelInfo[p.modelIndex].ready||
      !std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.scale)||
      std::fabs(p.x)>100.f||std::fabs(p.z)>100.f||p.scale<=0.f||p.scale>10.f||opened<0||opened>1||
      p.harvestHits<0||p.harvestHits>1000||p.harvestHitsRequired<0||p.harvestHitsRequired>1000)return JNI_FALSE;
@@ -1665,7 +1672,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   a.state=state[at++];a.attackCooldown=state[at++];const int provoked=state[at++];
   a.wanderPhase=persistentBitsFloat(state[at++]);a.wanderTargetX=persistentBitsFloat(state[at++]);a.wanderTargetZ=persistentBitsFloat(state[at++]);
   a.wanderPauseTicks=state[at++];const int hasTarget=state[at++];a.animationSpeed=persistentBitsFloat(state[at++]);
-  if(a.id==0||a.species<0||a.species>3||!std::isfinite(a.x)||!std::isfinite(a.z)||!std::isfinite(a.homeX)||!std::isfinite(a.homeZ)||
+  if(a.id==0||!seenAnimalIds.insert(a.id).second||a.species<0||a.species>3||!std::isfinite(a.x)||!std::isfinite(a.z)||!std::isfinite(a.homeX)||!std::isfinite(a.homeZ)||
      !std::isfinite(a.yaw)||!std::isfinite(a.health)||!std::isfinite(a.maxHealth)||!std::isfinite(a.wanderPhase)||
      !std::isfinite(a.wanderTargetX)||!std::isfinite(a.wanderTargetZ)||!std::isfinite(a.animationSpeed)||
      std::fabs(a.x)>100.f||std::fabs(a.z)>100.f||std::fabs(a.homeX)>100.f||std::fabs(a.homeZ)>100.f||
@@ -1677,9 +1684,10 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  std::vector<AnimalDrop> restoredDrops;restoredDrops.reserve(static_cast<size_t>(dropCount));
  for(int i=0;i<dropCount;i++){
   AnimalDrop d{};d.id=static_cast<uint32_t>(state[at++]);d.x=persistentBitsFloat(state[at++]);d.z=persistentBitsFloat(state[at++]);d.amount=state[at++];
-  if(d.id==0||!std::isfinite(d.x)||!std::isfinite(d.z)||std::fabs(d.x)>100.f||std::fabs(d.z)>100.f||d.amount<=0||d.amount>99)return JNI_FALSE;
+  if(d.id==0||!seenDropIds.insert(d.id).second||!std::isfinite(d.x)||!std::isfinite(d.z)||std::fabs(d.x)>100.f||std::fabs(d.z)>100.f||d.amount<=0||d.amount>99)return JNI_FALSE;
   maxDropId=std::max(maxDropId,d.id);restoredDrops.push_back(d);
  }
+ if(maxPropId==UINT32_MAX||maxAnimalId==UINT32_MAX||maxDropId==UINT32_MAX)return JNI_FALSE;
  worldProps.swap(restoredProps);animals.swap(restoredAnimals);animalDrops.swap(restoredDrops);
  px=restoredPlayerX;pz=restoredPlayerZ;yaw=std::remainder(restoredYaw,6.2831853f);pitch=restoredPitch;jumpOffset=restoredJumpOffset;
  crouched=restoredCrouched!=0;thirdPersonView=restoredThirdPerson!=0;jumpVelocity=0.f;fallbackVelocityX=0.f;fallbackVelocityZ=0.f;
