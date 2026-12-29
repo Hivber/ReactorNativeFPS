@@ -2083,3 +2083,43 @@ G. 完成同手机 Termux 服务器真机验收后，才发布/交付 raw APK。
 - 重要风险：当前世界道具/树木原生生成依赖导入模型扫描注册的 bounds/ground anchor；模型扫描关闭后，这些需要 GLB bounds 的世界道具不会生成/显示。建筑放置是独立的程序化渲染路径，预期保留，但必须通过 CI 和真机测试确认。
 - 后续验收必须确认：APK 可构建；游戏可进入场景；地形和 PBR/IBL 纹理正常；建筑预览、放置、碰撞和已放置建筑渲染正常；运行日志没有 GLB/glTF 外部模型读取；模型文件仍完整保留。
 
+## 25. 恢复玩法逻辑开发与无 GLB 模式审计（2026-12-29）
+
+### 用户最新决定
+- 用户表示“继续”，恢复 ReactorNativeFPS 的后续工作；当前优先方向为完善游戏玩法与逻辑。
+- GLB/glTF 模型的自制、下载、获取和导入计划继续暂停；不恢复模型加载，不删除或清理已有模型、贴图及其他资源。
+- 不进行引擎重写；继续保留 Java + C++17 + JNI + Filament + Jolt 等现有架构。
+- 后续工作先审计已有实现，再修复真实缺陷，避免重复实现已存在系统。
+
+### 本次源码核查基准
+目标分支：`stable/reactor-nativefps-baseline`。
+本次读取的文件 blob：
+- `app/src/main/java/com/terracore/reactor/FilamentGameView.java` — `0164d64bab9c7617e385edad6bc81419ee42634b`
+- `app/src/main/java/com/terracore/reactor/MainActivity.java` — `0434ad126f191ec60c07459416aa338c9c204475`
+- `app/src/main/cpp/reactor_native.cpp` — `598a288d4e69fa16ae28870ec7191208c8ee84c1`
+本次未取得可验证的目标分支 HEAD commit SHA；以上为文件 blob SHA，不应误写成 commit SHA。
+
+### 已有玩法逻辑（源码存在，尚不等于完整验收）
+- C++ 原生模拟已有饥饿/口渴消耗、饥渴伤害、生命恢复、消耗品使用。
+- 背包已有堆叠插入/提取、格子移动/交换/合并、拆分、丢弃到世界及拾取逻辑。
+- 已有基础制作配方、弹药制作、资源采集与耗尽奖励、容器战利品。
+- 已有武器射击/装弹/切换冷却、动物伤害与掉落、火箭爆炸、建筑伤害。
+- 已有地基/墙体 socket、支撑关系、建筑碰撞体、建筑存档恢复。
+- 已有玩家、世界实体、动物、掉落物和建筑的本地持久化数据路径。
+以上需继续做端到端验证，不能仅凭函数存在声称玩法正确。
+
+### 本次发现的首要阻塞
+- `FilamentGameView.java` 当前 `ENABLE_IMPORTED_GLTF_MODELS = false`。
+- `loadGameScene()` 因此跳过所有 `PROP_FILES` 的 GLB/glTF CPU 几何扫描。
+- C++ `preparePropModels()` 依赖已扫描的 GLB collider boxes / ground anchor 来设置 `propModelInfo[].ready`。
+- `addPropRegion()` 对 `propModelInfo[modelIndex].ready == false` 直接跳过生成。
+- `nativeSetWorldSeed()` 调用 `generateWorldProps()`，因此在无 GLB 扫描模式下，依赖这些模型边界的资源节点、容器和其他世界道具可能全部不生成；`findTargetProp()`、采集、交互和拾取也就没有有效目标。
+- 这与用户“暂停 GLB 模型，但继续完善玩法逻辑”的目标冲突，是下一阶段应先处理的逻辑阻塞。
+- 修复方向：将世界实体的玩法定义（实体类型、交互类型、采集次数、掉落表、碰撞/交互范围、地面锚点）从 GLB 几何扫描结果中解耦；不重新启用 GLB 加载。若需要可见目标，后续单独评估最小程序化占位几何，不能擅自恢复导入模型。
+- 本次仅审计，尚未修改游戏源码、未运行测试、未触发或验证 CI、未生成 APK、未进行真机测试。
+
+### 下一步优先顺序
+1. 修复无 GLB 模式下世界实体/资源/容器生成与交互的逻辑依赖。
+2. 为世界实体生成、采集奖励、容器一次性开启、背包满载、丢弃/拾取和存档恢复补充可自动运行的原生测试。
+3. 再按用户确认的玩法优先级审查生存数值、背包/制作、建造、战斗和世界存档。
+4. 每项修复单独核对 Android ARM64 CI；CI 成功与真机验证分别记录。
