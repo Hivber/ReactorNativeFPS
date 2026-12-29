@@ -2635,4 +2635,6 @@ Release：`android-latest`
 - `LocalAssetSourceTest` 增加模型停用开关、模型路径识别、模型相关 `.bin` 缓冲区阻断，以及地形/普通贴图仍可用的断言。原外部资源分类器仍保留 GLB/贴图识别能力，便于未来恢复；当前中央门禁阻止模型读取。
 - 贴图、Filament 材质/IBL、VFX 等非模型资源路径保持原行为；Termux manifest 请求仍服务于外置贴图资源，不等于下载模型文件。模型文件本身不得产生 HTTP GET、缓存写入或 SHA-256 下载校验。
 - 本轮提交：`4d7c2239b2e74ac7da9e4087c394e905f3710146`（`LocalAssetSource.java`）；`43397837a9c37f6119a9294d59a9e4af738f7ecc`（`LocalAssetSourceTest.java`）。本节文档更新为独立提交。
+- 追加策略函数 `isModelAssetReadAllowed()` 并在 `read()` 入口实际使用；单元测试现在直接断言 GLB、GLTF、模型目录内 `.bin` 读取被拒绝，同时普通地形贴图和建筑贴图仍被允许。追加提交：`a1b6a1105d7a2bd62ad09819df5a667c5d797319`、`eb01c74f28c5ab4b849c23fc19dc98127f15a2e8`。
+
 - 尚未运行 JVM/Android CI，也未进行网络抓包或真机验证；不得宣称运行时已通过测试。后续 CI 需确认测试、ARM64 构建成功；如需证明没有模型网络请求，应通过专门的调用路径测试/日志或设备网络验证。
