@@ -69,6 +69,9 @@ import java.util.concurrent.CountDownLatch;
 final class FilamentGameView extends SurfaceView implements UiHelper.RendererCallback {
     private static final String TAG = "ReactorFilament";
     private static final int MAX_ASSET_BYTES = 64 * 1024 * 1024;
+    // Imported GLB/glTF world and equipment models are intentionally disabled.
+    // Procedural terrain/buildings and all texture/material loading remain enabled.
+    private static final boolean ENABLE_IMPORTED_GLTF_MODELS = false;
     private static final boolean ENABLE_SHADOWS = true;
     private static final boolean ENABLE_POST_PROCESSING = true;
     private static final boolean ENABLE_DYNAMIC_RESOLUTION = false;
@@ -1287,7 +1290,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // preparePropModels() consumes these CPU bounds / ground anchors; actual
         // Filament assets are created only after the generated world identifies active models.
         for (int i = 0; i < PROP_FILES.length; i++) {
-            if (PROP_FILES[i] == null) continue;
+            if (!ENABLE_IMPORTED_GLTF_MODELS || PROP_FILES[i] == null) continue;
             recordStartupStage("prop_scan_begin_" + i + "_" + PROP_NAMES[i]);
             Log.i(TAG, "World model scan begin [" + i + "]: " + PROP_FILES[i]);
             byte[] bytes = readAsset(PROP_FILES[i]);
@@ -1391,6 +1394,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         // colliders now that active models have supplied their final Filament bounds.
         MainActivity.filamentRebuildWorldPhysics();
         recordStartupStage("world_colliders_rebuilt_with_final_bounds");
+        if (ENABLE_IMPORTED_GLTF_MODELS) {
         for (int i = 0; i < ANIMAL_FILES.length; i++) {
             animalInstancePools[i] = new ArrayDeque<>();
             byte[] bytes = readAsset(ANIMAL_FILES[i]);
@@ -1465,6 +1469,9 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
 
         recordStartupStage("animal_instances_preallocated");
+        } else {
+            Log.i(TAG, "Imported GLB/glTF animal and drop models disabled; simulation state retained without model rendering");
+        }
         activity.publishFilamentLoading(10, "正在迁移原有地形");
         float[] terrainVertices = MainActivity.filamentTerrainVertices();
         int[] terrainIndices = MainActivity.filamentTerrainIndices();
@@ -1487,6 +1494,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         int total = PROP_FILES.length + 1;
         for (int model = 0; model < PROP_FILES.length; model++) {
+            if (!ENABLE_IMPORTED_GLTF_MODELS) continue;
             FilamentAsset asset = modelAssets[model];
             if (asset == null) continue; // Reserved legacy model index; no asset is loaded.
             if (counts[model] == 0) {
@@ -1549,6 +1557,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
 
         for (TreeCullCell cell : treeCullCells.values()) cell.finishBuild();
 
+        if (ENABLE_IMPORTED_GLTF_MODELS) {
         // Give each view model its own bounds-derived transform. The axe and pickaxe
         // have different authored origins and dimensions; sharing the pickaxe matrix
         // can place the axe outside the camera-space view.
@@ -1619,6 +1628,10 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         cheatDropAssets[0]=modelAssets[0];cheatDropAssets[1]=modelAssets[1];cheatDropAssets[2]=modelAssets[2];cheatDropAssets[3]=animalDropAsset;cheatDropAssets[4]=animalAssets[0];cheatDropAssets[5]=animalAssets[2];cheatDropAssets[6]=animalAssets[1];cheatDropAssets[7]=animalAssets[3];cheatDropAssets[8]=rifleAsset;
         for(int model=0;model<CHEAT_DROP_MODEL_COUNT;model++){cheatDropPools[model]=new ArrayDeque<>();FilamentAsset dropAsset=cheatDropAssets[model];if(dropAsset==null)continue;for(int n=0;n<4;n++){FilamentInstance extra=assetLoader.createInstance(dropAsset);if(extra==null)throw new IllegalStateException("单机刷物品实例预分配失败：model="+model+" count="+n);cheatDropPools[model].addLast(extra);disableShadowsForEntities(extra.getEntities());}}
         Log.i(TAG, "AK-47 Filament view model loaded: models/ak47.glb");
+
+        } else {
+            Log.i(TAG, "Imported GLB/glTF equipment and cheat-drop models disabled; inventory and combat state remain active");
+        }
 
         loadFilamentEnvironment();
         updateCameraProjection();
@@ -2081,7 +2094,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
     private final Map<Integer, Integer> animalSpeciesById = new HashMap<>();
 
     private void syncAnimalEntities(float deltaSeconds) {
-        if (!resourcesReady || animalAssets[0] == null) return;
+        if (!ENABLE_IMPORTED_GLTF_MODELS || !resourcesReady || animalAssets[0] == null) return;
         int animalCount = MainActivity.filamentAnimalStatesInto(animalStateBuffer);
         if (animalCount < 0) {
             animalStateBuffer = Arrays.copyOf(animalStateBuffer, Math.max(-animalCount, animalStateBuffer.length / 9) * 9);
