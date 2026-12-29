@@ -2359,7 +2359,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  if(!input||!physicsWorldReady())return JNI_FALSE;std::lock_guard<std::mutex> lock(buildingMutex);jsize n=env->GetArrayLength(input);if(n<3)return JNI_FALSE;
  std::vector<jint> state(static_cast<size_t>(n));env->GetIntArrayRegion(input,0,n,state.data());const jint version=state.size()>1?state[1]:0,fields=version==1?6:(version==2?8:(version==3?9:(version==4?13:0)));
  if(env->ExceptionCheck()||state[0]!=0x52425531||fields==0||state[2]<0||state[2]>10000||n!=3+state[2]*fields)return JNI_FALSE;
- std::vector<BuiltPiece> restored;restored.reserve(state[2]);uint32_t maxId=0;size_t at=3;
+ std::vector<BuiltPiece> restored;restored.reserve(state[2]);std::unordered_set<uint32_t> seenBuildingIds;seenBuildingIds.reserve(static_cast<size_t>(state[2]));uint32_t maxId=0;size_t at=3;
   // Query only nearby 3 m spatial cells. Foundation/wall contacts and
   // footprint intersections are local, so restore validation must not compare
   // every piece with every previously restored piece.
@@ -2374,7 +2374,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   std::vector<std::vector<std::size_t>> restoreCells(static_cast<std::size_t>(kRestoreGridSide*kRestoreGridSide));
  for(int i=0;i<state[2];++i){BuiltPiece p{};p.id=static_cast<uint32_t>(state[at++]);p.type=state[at++];p.x=persistentBitsFloat(state[at++]);p.z=persistentBitsFloat(state[at++]);p.yaw=persistentBitsFloat(state[at++]);p.baseY=persistentBitsFloat(state[at++]);if(version>=2){p.health=persistentBitsFloat(state[at++]);p.maxHealth=persistentBitsFloat(state[at++]);}else{p.health=p.maxHealth=500.f;}if(version>=3)p.materialTier=state[at++];else p.materialTier=2;
   if(version>=4)for(int edge=0;edge<4;++edge)p.socketOccupants[edge]=static_cast<uint32_t>(state[at++]);
-  if(!p.id||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth<=0||p.health<0||p.health>p.maxHealth||p.materialTier<0||p.materialTier>=static_cast<int>(sizeof(kBuildingMaterialProfiles)/sizeof(kBuildingMaterialProfiles[0]))||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
+  if(!p.id||!seenBuildingIds.insert(p.id).second||p.type<0||p.type>1||!std::isfinite(p.x)||!std::isfinite(p.z)||!std::isfinite(p.yaw)||!std::isfinite(p.baseY)||!std::isfinite(p.health)||!std::isfinite(p.maxHealth)||p.maxHealth<=0||p.health<0||p.health>p.maxHealth||p.materialTier<0||p.materialTier>=static_cast<int>(sizeof(kBuildingMaterialProfiles)/sizeof(kBuildingMaterialProfiles[0]))||fabsf(p.x)>98||fabsf(p.z)>98||fabsf(p.baseY)>100)return JNI_FALSE;
   std::vector<std::size_t> nearby;
   const int centerCell=restoreCell(p.x,p.z);
   if(centerCell>=0){
@@ -2455,6 +2455,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   }
   if(!supported)return JNI_FALSE;
  }
+ if(maxId>=UINT32_MAX-1u)return JNI_FALSE;
  // Rebuild the deterministic socket graph before collider replacement.
  // Version 4 saves occupant IDs explicitly; reject stale or conflicting records.
  const std::vector<BuiltPiece> savedSocketState=restored;
@@ -2479,7 +2480,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  for(auto& old:builtPieces)if(old.collider)physicsWorldRemoveBuilding(old.collider);
  builtPieces.swap(replacement);
  invalidateBuildingSpatialIndex();
- nextBuiltPieceId=maxId+1;if(nextBuiltPieceId==0)nextBuiltPieceId=1;rebuildBuildingNetworkIds();return JNI_TRUE;
+ nextBuiltPieceId=maxId+1u;rebuildBuildingNetworkIds();return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetShotEventCount(JNIEnv*,jclass){return shotEvents.load();}
