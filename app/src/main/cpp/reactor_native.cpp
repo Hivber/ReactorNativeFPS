@@ -300,7 +300,7 @@ static void createSkybox(){GLuint vs=sh(GL_VERTEX_SHADER,SKY_VS),fs=sh(GL_FRAGME
 static void drawSkybox(){if(!skyProgram)return;glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glUseProgram(skyProgram);glUniform1f(skyPitchLoc,std::min(kCameraPitchLimit,std::max(-kCameraPitchLimit,pitch+recoilKick)));glUniform1f(skyYawLoc,yaw);glUniform1f(skyAspectLoc,aspect);glUniform1f(skyFovLoc,cameraFovCurrent);GLuint hdri=landscapeSkyTexture();glActiveTexture(GL_TEXTURE5);glBindTexture(GL_TEXTURE_2D,hdri);glUniform1i(skyHdriLoc,5);glUniform1i(skyUseHdriLoc,hdri?1:0);glDrawArrays(GL_TRIANGLES,0,3);glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);}
 
 struct WorldProp{uint32_t id;int modelIndex;float x,z,yaw,scale;bool opened=false;int harvestHits=0;int harvestHitsRequired=0;uint32_t colliderHandle=0;};
-struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float baseCenterX=0.f,baseCenterZ=0.f;bool baseCenterReady=false;};
+struct PropModelInfo{const char* name;float targetHeight,centerX,centerZ,minY,baseScale,radiusXZ,halfX,halfZ;bool ready;float halfY=0.f,boundsCenterX=0.f,boundsCenterY=0.f,boundsCenterZ=0.f;float baseCenterX=0.f,baseCenterZ=0.f;bool baseCenterReady=false;bool hasImportedGeometry=false;};
 static constexpr float TREE_TRUNK_COLLIDER_RADIUS=0.36f;
 static constexpr float TREE_GROUND_SINK=0.12f;
 static constexpr float TREE_COLLIDER_HEIGHT_RATIO=0.72f;
@@ -993,13 +993,41 @@ static void tryInteractTarget(){
 static uint64_t nextPropRandom(uint64_t& state){if(state==0)state=0x9e3779b97f4a7c15ULL;state^=state>>12;state^=state<<25;state^=state>>27;return state*2685821657736338717ULL;}
 static float propRandom01(uint64_t& state){return (float)((nextPropRandom(state)>>40)&0xffffffu)/16777216.0f;}
 static float propRange(uint64_t& state,float lo,float hi){return lo+(hi-lo)*propRandom01(state);}
+static void setGameplayFallbackPropModelInfo(PropModelInfo& info){
+ const int modelIndex=static_cast<int>(&info-propModelInfo);
+ if(modelIndex<0||modelIndex>=PROP_MODEL_COUNT||std::strcmp(info.name,"removed_monument_building")==0){info.ready=false;return;}
+ const bool tree=isTreeModelIndex(modelIndex);
+ const float height=std::max(0.20f,info.targetHeight);
+ float halfX=0.35f,halfZ=0.35f;
+ if(std::strcmp(info.name,"barrel")==0){halfX=.38f;halfZ=.38f;}
+ else if(std::strcmp(info.name,"ammo_box")==0){halfX=.34f;halfZ=.26f;}
+ else if(std::strcmp(info.name,"treasure_chest")==0){halfX=.55f;halfZ=.42f;}
+ else if(std::strcmp(info.name,"stone")==0||std::strcmp(info.name,"iron_ore")==0){halfX=.62f;halfZ=.55f;}
+ else if(std::strcmp(info.name,"coal_burlap")==0){halfX=.46f;halfZ=.40f;}
+ else if(std::strcmp(info.name,"wooden_box")==0){halfX=.48f;halfZ=.48f;}
+ else if(std::strcmp(info.name,"wooden_storage_box")==0){halfX=.62f;halfZ=.48f;}
+ else if(std::strcmp(info.name,"bonfire")==0){halfX=.78f;halfZ=.78f;}
+ else if(std::strcmp(info.name,"cliff_shrub")==0){halfX=1.45f;halfZ=1.25f;}
+ else if(std::strcmp(info.name,"dry_grass")==0){halfX=.70f;halfZ=.70f;}
+ else if(std::strcmp(info.name,"box")==0){halfX=.28f;halfZ=.28f;}
+ else if(std::strcmp(info.name,"bazooka_rocket_launcher_low_poly")==0){halfX=.16f;halfZ=.48f;}
+ else if(std::strcmp(info.name,"cc0_free_low_poly_military_crate")==0){halfX=.55f;halfZ=.42f;}
+ else if(std::strcmp(info.name,"openable_crate__loot_box___chest")==0){halfX=.60f;halfZ=.48f;}
+ else if(tree){halfX=2.0f;halfZ=2.0f;}
+ info.centerX=0.f;info.centerZ=0.f;info.minY=0.f;info.baseScale=1.f;
+ info.halfX=halfX;info.halfY=height*.5f;info.halfZ=halfZ;
+ info.boundsCenterX=0.f;info.boundsCenterY=info.halfY;info.boundsCenterZ=0.f;
+ info.radiusXZ=tree?TREE_TRUNK_COLLIDER_RADIUS:sqrtf(halfX*halfX+halfZ*halfZ);
+ info.baseCenterX=0.f;info.baseCenterZ=0.f;info.baseCenterReady=tree;
+ info.hasImportedGeometry=false;info.ready=true;
+}
 static void preparePropModels(){
  for(auto& info:propModelInfo){
   if(std::strcmp(info.name,"removed_monument_building")==0)continue; // Legacy slot retained only for save compatibility.
-  if(info.ready)continue; // Filament has already supplied the exact render bounds.
+  if(info.hasImportedGeometry)continue; // Only a real imported scan may bypass gameplay fallback initialization.
   GLBColliderBox boxes[64];
   const int count=glbGetModelColliderBoxes(info.name,boxes,64);
-  if(count<=0){info.ready=false;LOGI("ERROR world prop geometry unavailable: %s",info.name);continue;}
+  if(count<=0){setGameplayFallbackPropModelInfo(info);LOGI("world prop gameplay fallback ready (no imported geometry): %s",info.name);continue;}
   float minX=1e30f,maxX=-1e30f,minY=1e30f,maxY=-1e30f,minZ=1e30f,maxZ=-1e30f;
   for(int i=0;i<std::min(count,64);i++){
    minX=std::min(minX,boxes[i].minX);maxX=std::max(maxX,boxes[i].maxX);
@@ -1007,22 +1035,20 @@ static void preparePropModels(){
    minZ=std::min(minZ,boxes[i].minZ);maxZ=std::max(maxZ,boxes[i].maxZ);
   }
   const float height=maxY-minY;
-  if(!(height>.001f)||!std::isfinite(height)){info.ready=false;LOGI("ERROR invalid world prop geometry bounds: %s",info.name);continue;}
+  if(!(height>.001f)||!std::isfinite(height)){setGameplayFallbackPropModelInfo(info);LOGI("WARNING invalid imported bounds; gameplay fallback selected: %s",info.name);continue;}
   info.centerX=(minX+maxX)*.5f;info.centerZ=(minZ+maxZ)*.5f;info.minY=minY;
   const bool tree=strcmp(info.name,"sakura_tree")==0||strcmp(info.name,"quiver_tree")==0||strcmp(info.name,"coconut_palm")==0||strcmp(info.name,"peach_tree")==0;
   float groundX=info.centerX,groundY=info.minY,groundZ=info.centerZ;
   const bool hasGroundAnchor=glbGetModelGroundAnchor(info.name,&groundX,&groundY,&groundZ);
-  if(tree&&!hasGroundAnchor){info.ready=false;info.baseCenterReady=false;LOGI("ERROR tree CPU geometry scan has no valid base support anchor: %s",info.name);continue;}
-  // Preserve legacy non-tree placement: scanned ground anchors are authoritative
-  // only for vegetation, whose authored base support must sit on the terrain.
+  if(tree&&!hasGroundAnchor){setGameplayFallbackPropModelInfo(info);LOGI("WARNING imported tree has no ground anchor; gameplay fallback selected: %s",info.name);continue;}
   if(tree&&hasGroundAnchor){info.centerX=groundX;info.minY=groundY;info.centerZ=groundZ;}
   info.baseScale=info.targetHeight/height;
   info.halfX=(maxX-minX)*.5f;info.halfY=(maxY-minY)*.5f;info.halfZ=(maxZ-minZ)*.5f;
   info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;
   info.radiusXZ=sqrtf(info.halfX*info.halfX+info.halfZ*info.halfZ);
   if(tree){info.baseCenterX=groundX;info.baseCenterZ=groundZ;info.baseCenterReady=true;}
-  info.ready=true;
-  LOGI("world prop model ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
+  info.hasImportedGeometry=true;info.ready=true;
+  LOGI("world prop imported geometry ready: %s height=%.3f scale=%.4f",info.name,height,info.baseScale);
  }
 }
 // Tree placement is anchored only to the authored terrain mesh. Static buildings and
@@ -1096,7 +1122,7 @@ static void generateWorldProps(uint64_t seed){
  // Peach is enabled only after its GLB asset is supplied and registered.
  addPropRegion(rng,19,7,-96.f,-84.f,-48.f,48.f);
  addPropRegion(rng,20,5,84.f,96.f,-48.f,48.f);
- if(propModelInfo[21].ready)addPropRegion(rng,21,6,-58.f,58.f,-90.f,-64.f);
+ if(propModelInfo[21].hasImportedGeometry)addPropRegion(rng,21,6,-58.f,58.f,-90.f,-64.f);
  // Resource outcrops are distributed in separate peripheral clusters rather than around spawn.
  addPropRegion(rng,3,5,-88.f,-66.f,42.f,72.f);
  addPropRegion(rng,3,5,66.f,88.f,-78.f,-48.f);
@@ -1113,12 +1139,22 @@ static void generateWorldProps(uint64_t seed){
  addPropRegion(rng,17,5,-42.f,-20.f,-45.f,-20.f);
  addPropRegion(rng,18,2,20.f,42.f,-42.f,-22.f);
 
- LOGI("world props generated: seed=%llu instances=%zu",static_cast<unsigned long long>(seed),worldProps.size());
+ int harvestableCount=0,containerCount=0,logicalReadyCount=0,importedGeometryCount=0;
+ for(const auto& prop:worldProps){
+  if(prop.modelIndex>=0&&prop.modelIndex<PROP_MODEL_COUNT&&propModelInfo[prop.modelIndex].ready)++logicalReadyCount;
+  if(prop.modelIndex>=0&&prop.modelIndex<PROP_MODEL_COUNT&&propModelInfo[prop.modelIndex].hasImportedGeometry)++importedGeometryCount;
+  if(isHarvestableModel(prop.modelIndex))++harvestableCount;
+  if(isContainerModel(prop.modelIndex))++containerCount;
+ }
+ LOGI("world gameplay entities: seed=%llu total=%zu ready=%d harvestable=%d containers=%d importedGeometry=%d",
+      static_cast<unsigned long long>(seed),worldProps.size(),logicalReadyCount,harvestableCount,containerCount,importedGeometryCount);
+ if(logicalReadyCount!=static_cast<int>(worldProps.size())||harvestableCount==0||containerCount==0)
+  LOGI("ERROR world gameplay entity validation failed: logical metadata incomplete or resource/container population missing");
 }
 static void drawWorldProps(M4 vp,V3 eye){
  const float viewPos[3]={eye.x,eye.y,eye.z};
  for(const auto& prop:worldProps){
-  const auto& info=propModelInfo[prop.modelIndex];if(!info.ready)continue;
+  const auto& info=propModelInfo[prop.modelIndex];if(!info.ready||!info.hasImportedGeometry)continue;
   float dx=prop.x-eye.x,dz=prop.z-eye.z;
   constexpr float maxDistance=100.0f;
   if(dx*dx+dz*dz>maxDistance*maxDistance)continue;
@@ -1164,7 +1200,7 @@ static void addWorldImpactMark(V3 position,V3 normal,float spin){
 static bool raycastBulletImpact(V3 origin,V3 direction,V3& hitPoint,V3& hitNormal){
  float bestDistance=100.0f;bool found=false;
  for(const auto& prop:worldProps){
-  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready||prop.modelIndex==9||prop.modelIndex==10||(isTreeModelIndex(prop.modelIndex)))continue;
+  const PropModelInfo& info=propModelInfo[prop.modelIndex];if(!info.ready||!info.hasImportedGeometry||prop.modelIndex==9||prop.modelIndex==10||(isTreeModelIndex(prop.modelIndex)))continue;
   const float sc=info.baseScale*prop.scale,c=cosf(prop.yaw),s=sinf(prop.yaw);
   const float tx=prop.x-sc*(c*info.centerX+s*info.centerZ);
   const float ty=landscapeHeight(prop.x,prop.z)-sc*info.minY;
@@ -1462,6 +1498,7 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_0
  return result;
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRestorePersistentState(JNIEnv* env,jclass,jintArray input){
+ preparePropModels(); // Restore logical entities even when imported GLB assets are disabled.
  constexpr jint SAVE_MAGIC=0x52535431;
  constexpr jsize SAVE_LENGTH=62;
  if(!input||env->GetArrayLength(input)!=SAVE_LENGTH)return JNI_FALSE;
@@ -1653,7 +1690,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
   info.halfX=(maxX-minX)*.5f;info.halfY=height*.5f;info.halfZ=(maxZ-minZ)*.5f;
   info.boundsCenterX=(minX+maxX)*.5f;info.boundsCenterY=(minY+maxY)*.5f;info.boundsCenterZ=(minZ+maxZ)*.5f;
   info.radiusXZ=sqrtf(info.halfX*info.halfX+info.halfZ*info.halfZ);
-  info.ready=true;
+  info.hasImportedGeometry=true;info.ready=true;
   registered=true;
   LOGI("Filament model bounds registered: %s height=%.3f scale=%.4f",name,height,info.baseScale);
   break;
@@ -1680,7 +1717,7 @@ static void rebuildJoltWorld(){
  int bodyCount=0;
  for(auto& prop:worldProps){
   const auto& info=propModelInfo[prop.modelIndex];
-  if(!info.ready||prop.modelIndex==9||prop.modelIndex==10)continue;
+  if(!info.ready||!info.hasImportedGeometry||prop.modelIndex==9||prop.modelIndex==10)continue;
   const float s=info.baseScale*prop.scale;
   const bool tree=isTreeModelIndex(prop.modelIndex);
   if(tree){
