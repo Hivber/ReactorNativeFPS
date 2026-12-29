@@ -252,7 +252,13 @@ jobs:
           grep -Fq 'seenPropIds' "$native"
           grep -Fq 'seenAnimalIds' "$native"
           grep -Fq 'seenDropIds' "$native"
-          echo "Player inventory/survival, unique world/wildlife/drop IDs and deterministic save-state hooks verified."
+          grep -Fq 'savedNextPropId=static_cast<uint32_t>(state[5])' "$native"
+          grep -Fq 'savedNextAnimalId=static_cast<uint32_t>(state[6])' "$native"
+          grep -Fq 'savedNextDropId=static_cast<uint32_t>(state[7])' "$native"
+          grep -Fq 'std::max(savedNextPropId==0?1u:savedNextPropId,maxPropId+1u)' "$native"
+          grep -Fq 'std::max(savedNextAnimalId==0?1u:savedNextAnimalId,maxAnimalId+1u)' "$native"
+          grep -Fq 'std::max(savedNextDropId==0?1u:savedNextDropId,maxDropId+1u)' "$native"
+          echo "Player inventory/survival, unique world/wildlife/drop IDs and unsigned ID counter restoration verified."
 
       - name: Verify timed tool swings and container-only interaction
         shell: bash
