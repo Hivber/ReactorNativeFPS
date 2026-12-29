@@ -2549,3 +2549,12 @@ Release：`android-latest`
 - Corrected the provider so every safe path not classified as external is read through Android's packaged AssetManager. Only approved GLB/image-texture paths (excluding the three packaged starter GLBs) use the loopback manifest/download/cache path.
 - This ensures audio, VFX, Filament materials/IBL, HDR and non-GLB model dependencies can actually be read from APK assets instead of being blocked by the old security guard.
 - CI policy-parity assertion now checks the packaged fallback branch. Build and runtime validation are still pending; do not claim success before the current Actions run completes.
+
+
+## 46. APK packaging excludes META-INF/androidx (2026-12-30)
+
+- User requested removal of `/META-INF/androidx/` from the APK.
+- `app/build.gradle` now excludes `/META-INF/androidx/**` through Android resource packaging rules.
+- Android CI now inspects the built APK ZIP entry list and fails if any entry starts with `META-INF/androidx/`.
+- This change is limited to packaged metadata; it does not change game assets, the GLB/texture loopback policy, or runtime dependencies.
+- CI/build/release status for this change must be verified from the new workflow run; do not claim the path is absent from a published APK until the check passes.

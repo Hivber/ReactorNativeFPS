@@ -524,6 +524,11 @@ jobs:
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
+          if unzip -Z1 "$APK" | grep -q '^META-INF/androidx/'; then
+            echo "::error::APK must not contain META-INF/androidx/."
+            unzip -Z1 "$APK" | grep '^META-INF/androidx/'
+            exit 1
+          fi
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
           printf '%s\n' "$BADGING"
           echo "$BADGING" | grep -q "targetSdkVersion:'36'" || {

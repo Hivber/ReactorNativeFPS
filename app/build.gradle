@@ -30,6 +30,13 @@ android {
  externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 
+ // Remove AndroidX metadata bundled by dependencies from the final APK.
+ packaging {
+  resources {
+   excludes += ['/META-INF/androidx/**']
+  }
+ }
+
  // The loopback server is strictly limited to GLB models and image textures.
  // All other runtime resources (audio, VFX, Filament materials/IBL, HDR and
  // non-GLB model dependencies) are packaged in the APK.
