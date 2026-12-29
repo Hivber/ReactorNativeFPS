@@ -2344,6 +2344,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  return JNI_TRUE;
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetBuildingState(JNIEnv* env,jclass){
+ if(!nativeWorldInitialized)return nullptr;
  std::lock_guard<std::mutex> lock(buildingMutex);
  constexpr jint MAGIC=0x52425531;constexpr jint FIELDS=13;
  std::vector<jint> state;state.reserve(3+builtPieces.size()*FIELDS);state.push_back(MAGIC);state.push_back(4);state.push_back(static_cast<jint>(builtPieces.size()));
