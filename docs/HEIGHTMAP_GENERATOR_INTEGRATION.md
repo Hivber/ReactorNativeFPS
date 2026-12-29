@@ -14,7 +14,7 @@ The generator is used to author terrain samples and world-layout data. It must n
 Preferred inputs:
 - 16-bit grayscale heightmap PNG (or raw .r16) plus the matching metadata JSON.
 - Splatmap and masks (road, town, water, slope, normal, curvature, flow) when exported.
-- Layout JSON for roads, towns, rivers and lakes.
+- Layout JSON only for natural features (rivers, lakes, coastlines) and optional sparse wilderness trails/ruins if explicitly authored. No towns, cities, settlement grids or urban road networks.
 - Do not import the generated GLB as a runtime asset while imported GLB loading is paused.
 
 Data conventions documented upstream:
@@ -22,14 +22,14 @@ Data conventions documented upstream:
 - X follows image columns; Z follows image rows; world axes are right-handed, Y-up.
 - Metadata provides map size, maxH, pixel convention, masks and generation settings.
 - 16-bit height values decode as height = value / 65535 * maxH. The import implementation must also account for the metadata's vertical base/offset and row-order convention rather than assuming every export uses the same origin.
-- Mask images are linear data, not sRGB. Splatmap channels: R road, G rock, B water/shore, A grass.
+- Mask images are linear data, not sRGB. Splatmap channels in the upstream default: R road, G rock, B water/shore, A grass. For this game, do not author urban roads; repurpose the red channel only if the import metadata explicitly defines a wilderness trail/ruin mask, otherwise ignore it.
 
 ## Required engine integration
 
 1. Add a validated heightmap source that owns a bounded 16-bit sample grid and metadata.
 2. Use one canonical sampling function (bilinear height sampling with explicit world-to-grid transform) for terrain mesh vertices, player ground queries, building placement, vegetation placement, animal navigation and Jolt collision.
 3. Preserve deterministic world Seed behavior. A saved world must retain the heightmap asset/version/hash and generator version; never silently switch terrain for an existing save.
-4. Feed masks/layout into material blending and placement exclusions: no vegetation/buildings on water; roads/towns use their masks/layout; slope/curvature can constrain placement.
+4. Feed masks/layout into material blending and placement exclusions: no vegetation/buildings on water; natural rivers/lakes/coastlines use their masks/layout; slope/curvature can constrain placement.
 5. Keep the existing procedural generator as the deterministic fallback and future streamed-world source. Do not claim infinite streaming is complete until chunk streaming, LOD, physics partitioning and persistence are implemented.
 6. Keep GLB import disabled. Do not add the generator's GLB export to the runtime path.
 
