@@ -2414,3 +2414,23 @@ Release：`android-latest`
 - Added docs/HEIGHTMAP_GENERATOR_INTEGRATION.md describing the export contract, metadata/coordinate handling, canonical shared height sampling, save compatibility and acceptance tests.
 - Next implementation: import validated 16-bit heightmap + metadata + masks/layout; make one canonical terrain source drive mesh, player/building/vegetation/animal queries and Jolt collision. Preserve seeded procedural fallback, world save source hash/version, and keep GLB loading disabled.
 - Generator's upstream browser UI documents WebGPU and desktop Chrome/Edge-class support. User operates from Android without a computer, so generating the initial map may require an exported map artifact from a compatible WebGPU environment; do not fabricate one or claim generation occurred.
+
+
+## 37. 背包操作队列拒绝时保留选择状态（2026-12-29）
+
+### 审计发现与修复
+- 审计了背包触摸事件：ACTION_CANCEL 会清除拖动状态；拖出背包面板会排队丢弃整叠物品；格子移动由模拟 tick 消费命令，并在执行时重新验证源格；合并、交换、拆分均由原生库存函数处理。
+- 发现 UI 忽略 `nativeQueueInventoryMove/Drop/Split` 的 boolean 返回值：命令队列满或源格已变化导致命令拒绝时，UI 仍清除选中状态，让玩家误以为操作已提交。
+- Java 源码提交：`ee043fbdd69dfa8b2aa25b08554f84fec8a26904`
+- Android workflow 回归断言提交：`7e28def4846a39052cd2eb835b539d619423d0da`
+- 拖动移动/丢弃只有在命令成功入队时才清除选择；队列拒绝时保留源格选择/高亮。
+- 点击移动和拆分同样只有成功入队才清除选择；拆分条件不满足时保留选中物品。
+- 不增加 Toast，不改变背包事务或物品数量语义。
+
+### CI / APK
+- 上一个已成功发布 APK 是 Run #1571（`52543128241`），不包含本节背包 UI 选择状态修复。
+- 本节 workflow 提交 `7e28def4...` 已推送；需要以其触发的新 Android run 验证并重新发布 APK。
+
+### 后续
+1. 检查新 CI 的背包 UI 断言、JVM tests、ARM64 build 和 Release。
+2. 设备实测背包满载、命令队列拒绝、拖放和拆分仍待真机。
