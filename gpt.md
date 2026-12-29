@@ -2356,7 +2356,7 @@ Release：`android-latest`
 
 ### CI
 - Run #1564（`52541580407`）和 #1567（`52542367238`）均因后续 save lifecycle 修改触发 concurrency 而取消；不是代码测试失败。
-- 当前最终验证 Run `52542652605`（#1569），由 workflow 提交 `facccad8...` 触发，包含 C++ building guard `28579fc4...`、Java player/world readiness 修改 `fe2f1c1c...` / `256cc86d...`；截至本次记录为 `in_progress`，步骤 1–14 已完成，步骤 15 正在执行。步骤 9 的初始化/保存生命周期断言和步骤 11 的存档检查均已通过。
+- 当前最终验证 Run `52542652605`（#1569），由 workflow 提交 `facccad8...` 触发，包含 C++ building guard `28579fc4...`、Java player/world readiness 修改 `fe2f1c1c...` / `256cc86d...`；截至本次记录为 `in_progress`，步骤 1–18 已完成，步骤 19 Android SDK 组件安装正在执行。步骤 9 的初始化/保存生命周期断言和步骤 11 的存档检查均已通过。
 - 之前 Run #1558 的 APK 不含本节修改。
 
 ### 下一步
