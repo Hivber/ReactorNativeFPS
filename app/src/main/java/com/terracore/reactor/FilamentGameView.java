@@ -1636,7 +1636,7 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         loadFilamentEnvironment();
         updateCameraProjection();
         recordStartupStage("all_scene_assets_prepared");
-        activity.publishFilamentLoading(92, "正在上传模型和材质资源");
+        activity.publishFilamentLoading(92, "正在上传地形与材质资源");
         nextResourceAssetIndex = 0;
         beginNextResourceLoad();
         recordStartupStage("resource_upload_started");
