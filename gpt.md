@@ -2308,7 +2308,7 @@ Release：`android-latest`
 
 ### CI
 - unsigned world entity ID 修复 run：`52540625715`（#1560）正在执行；该 run 包含源码提交 `0e7bd555...` 和 workflow 检查提交 `12bcf07a...`，但不包含本节建筑 ID 修复。
-- 建筑 ID 修改后的最终 CI 需要以包含 workflow 提交 `df3c6579...` 的新 run 为准；截至记录时尚未确认该 run ID/最终状态。
+- 建筑 ID 修改后的最终 CI 为 Run `52541128333`（#1562），对应 workflow 提交 `df3c6579...`，包含源码提交 `6f6fd0ab...`、unsigned ID 修复 `0e7bd555...` 及对应 workflow 断言；截至本次记录为 `in_progress`，步骤 1–15 已完成，步骤 16 mesh optimization microbenchmark 正在执行。
 - 本轮没有新的 APK 可宣称已包含本节修复。
 
 ### 下一步
