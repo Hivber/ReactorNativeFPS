@@ -2294,3 +2294,24 @@ Release：`android-latest`
 ### 验证边界与后续
 - 已核对代码调用顺序和序列化字段布局；本次尚未做设备上的真实退出/重启/读档往返测试。
 - 下一步继续检查世界存档对无效字段、重复 ID、旧版本和 seed 不匹配的失败回退行为，并完成当前 CI。
+
+
+## 32. 建筑存档 ID 完整性修复（2026-12-29）
+
+### 审计发现与修复
+- 检查 `nativeRestoreBuildingState` 后发现：建筑存档恢复原先只检查 ID 非零，没有检查重复 ID；并且 `nextBuiltPieceId=maxId+1` 在计数器接近 uint32 上限时可能回绕后重置为 1。
+- C++ 源码提交：`6f6fd0aba0046eb2e8ea887656bc7d7a5908e845`
+- Android workflow 回归断言提交：`df3c65799ad63254ed7367ab0079abc6e96d0f82`
+- 恢复阶段新增 `seenBuildingIds`，重复建筑 ID 会拒绝整份建筑快照。
+- 在 collider staging 和替换 live building set 之前，拒绝耗尽的建筑 ID 空间；next ID 使用无回绕的 `maxId+1u`。
+- 保持现有建筑存档 schema v1–v4 兼容；没有更改文件格式或破坏已有合法存档。
+
+### CI
+- unsigned world entity ID 修复 run：`52540625715`（#1560）正在执行；该 run 包含源码提交 `0e7bd555...` 和 workflow 检查提交 `12bcf07a...`，但不包含本节建筑 ID 修复。
+- 建筑 ID 修改后的最终 CI 需要以包含 workflow 提交 `df3c6579...` 的新 run 为准；截至记录时尚未确认该 run ID/最终状态。
+- 本轮没有新的 APK 可宣称已包含本节修复。
+
+### 下一步
+1. 确认包含建筑 ID 检查的 workflow run 已启动，并核对静态断言、ARM64 构建、签名和 Release。
+2. 继续审计背包拖放命令队列和世界存档恢复失败时的原子性。
+3. 真机重启/读档仍待设备验证。
