@@ -5,7 +5,7 @@ plugins {
 
 filament {
  materialInputDir = project.layout.projectDirectory.dir('src/main/materials')
- // Generated runtime materials/IBL are embedded in the APK as essential renderer assets.
+ // Generated runtime materials/IBL are published as external runtime assets and served by Termux.
  materialOutputDir = project.layout.buildDirectory.dir('generated/externalRuntimeAssets/filament/materials').get()
  matc { artifact = 'com.google.android.filament:matc:1.75.0' }
  iblInputFile = project.layout.projectDirectory.file('src/main/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr')
@@ -30,18 +30,12 @@ android {
  externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 
- // Embed Filament runtime essentials plus the small starter-equipment set below.
- // Other world models, terrain textures, audio and VFX are served by Termux.
+ // Only the small starter-equipment set is embedded. All game content and
+ // generated Filament materials/IBL are served by the Termux loopback resource server.
  sourceSets {
   main {
    assets {
     srcDirs = [file("$buildDir/generated/externalRuntimeAssets")]
-    include 'filament/materials/bullet_hole.filamat'
-    include 'filament/materials/stone_building.filamat'
-    include 'filament/materials/building_preview.filamat'
-    include 'filament/ibl/ibl_ibl.ktx'
-    include 'filament/ibl/ibl_skybox.ktx'
-    include 'filament/ibl/sh.txt'
     include 'models/ak47.glb'
     include 'models/stone_axe.glb'
     include 'models/stone_pickaxe.glb'
