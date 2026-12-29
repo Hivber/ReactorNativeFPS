@@ -412,6 +412,7 @@ jobs:
           prefixes = ("models/", "environment/", "textures/")
           assert 'isPackagedRuntimeAssetPath' in java
           assert 'isExternalAssetPath' in java and 'supportedFile' in java
+          assert 'if (!isExternalAssetPath(path)) return readPackagedAsset(context, path, limit);' in java
           assert 'file("$buildDir/generated/externalRuntimeAssets")' in app_gradle
           assert "from('src/main/assets')" in app_gradle
           assert "EXTERNAL_SUFFIXES" in server and "is_external_asset" in server

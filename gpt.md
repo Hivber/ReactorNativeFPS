@@ -2541,3 +2541,11 @@ Release：`android-latest`
 - The existing `android-latest` Release was found to still contain legacy `ReactorNativeFPS-Filament-Assets.tar.gz` and its checksum. These files are obsolete under the corrected policy because Filament materials/IBL are now APK-packaged resources.
 - The Android workflow now deletes those legacy archives (and any previously uploaded `ReactorNativeFPS-ExternalRuntimeAssets.zip`) from the existing Release before publishing the corrected APK. The Release should expose only the APK and its SHA-256 checksum after a successful run.
 - This cleanup does not delete repository source assets or any GLB/texture content.
+
+
+## 45. Route non-GLB/non-texture reads to APK assets (2026-12-30)
+
+- Follow-up code-path audit found that changing the external classifier alone was insufficient: `LocalAssetSource.read()` previously rejected any path outside the external namespace unless it was one of the three starter GLBs.
+- Corrected the provider so every safe path not classified as external is read through Android's packaged AssetManager. Only approved GLB/image-texture paths (excluding the three packaged starter GLBs) use the loopback manifest/download/cache path.
+- This ensures audio, VFX, Filament materials/IBL, HDR and non-GLB model dependencies can actually be read from APK assets instead of being blocked by the old security guard.
+- CI policy-parity assertion now checks the packaged fallback branch. Build and runtime validation are still pending; do not claim success before the current Actions run completes.

@@ -54,9 +54,7 @@ final class LocalAssetSource {
 
     static byte[] read(Context context, String path, int limit) throws Exception {
         if (!isSafeRelativePath(path)) throw new SecurityException("Unsafe asset path: " + path);
-        if (isPackagedRuntimeAssetPath(path)) return readPackagedAsset(context, path, limit);
-        if (!isExternalAssetPath(path))
-            throw new SecurityException("Path is not part of the packaged or external runtime asset namespace: " + path);
+        if (!isExternalAssetPath(path)) return readPackagedAsset(context, path, limit);
         if (Looper.myLooper() == Looper.getMainLooper())
             throw new IllegalStateException("Local asset network access must not run on the UI thread");
 
