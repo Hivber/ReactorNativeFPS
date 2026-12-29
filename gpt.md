@@ -2351,12 +2351,13 @@ Release：`android-latest`
 - C++ 源码提交：`28579fc4d27cb222e34dedf586581314b4551d9d`：`nativeGetBuildingState()` 在世界尚未初始化时返回 null；Java 收到 null 时保留原有 `building_state_v1`。
 - Java 玩家状态提交：`fe2f1c1ca05a130318f8d6026e23f03eab36ba19`：新增 `persistentStateReady`；只有玩家存档恢复成功或确认不存在旧存档后，才允许周期/生命周期保存。损坏或校验失败的旧玩家存档不会被默认状态静默覆盖。
 - 进一步发现世界 seed 初始化与 `restorePersistentWorldState()` 之间也存在一个可被主线程 `onPause` 插入的时间窗。Java 世界状态提交：`256cc86d2fddc3360d52d951b561bdab6e6595a8`：新增 `persistentWorldReady`；建筑/世界快照只在旧建筑与世界存档均已恢复成功，或确认都不存在后才允许写入。无效旧快照保留，不会被刚生成的默认世界覆盖。
-- workflow 回归断言提交：`551bb6b8a5185804214853aa413c98bec90a8c56` 与 `facccad8175a534e564373ca5a3e0d02c1458aa0`：检查建筑快照 native 初始化 guard、玩家 readiness gate、world readiness gate 和 restore-finally 状态提交。
+- 重新初始化保护补充：Java 提交 `bb3c72ad20a5c0f3272a8bd00bf9dba32a196fd3` 在每次 native 初始化前显式重置 player/world readiness，避免同一 Activity 重进游戏时沿用上一次的 ready 标志；workflow 提交 `fe0f9d204ed4e7030408e308311c5ffc2c8afd0b` 检查重置调用顺序。
+- workflow 回归断言提交：`551bb6b8a5185804214853aa413c98bec90a8c56`、`facccad8175a534e564373ca5a3e0d02c1458aa0` 与 `fe0f9d204ed4e7030408e308311c5ffc2c8afd0b`：检查建筑快照 native 初始化 guard、玩家/world readiness gate、restore-finally 状态提交和每次初始化前重置。
 - 新逻辑只推迟不安全保存，不更改存档 schema。
 
 ### CI
-- Run #1564（`52541580407`）和 #1567（`52542367238`）均因后续 save lifecycle 修改触发 concurrency 而取消；不是代码测试失败。
-- 当前最终验证 Run `52542652605`（#1569），由 workflow 提交 `facccad8...` 触发，包含 C++ building guard `28579fc4...`、Java player/world readiness 修改 `fe2f1c1c...` / `256cc86d...`；截至本次记录为 `in_progress`，步骤 1–18 已完成，步骤 19 Android SDK 组件安装正在执行。步骤 9 的初始化/保存生命周期断言和步骤 11 的存档检查均已通过。
+- Run #1564（`52541580407`）、#1567（`52542367238`）和 #1569（`52542652605`）均因后续 save lifecycle 修改触发 concurrency 而取消；不是代码测试失败。
+- 当前最终验证应以包含 workflow 提交 `fe0f9d20...` 的新 run 为准；截至本次记录等待 GitHub Actions run 列表刷新。
 - 之前 Run #1558 的 APK 不含本节修改。
 
 ### 下一步
