@@ -207,6 +207,8 @@ jobs:
           grep -Fq 'isHarvestableModel' "$native"
           grep -Fq 'resourceRandom(1,2)' "$native"
           grep -Fq 'resourceRandom(3,6)' "$native"
+          grep -Fq 'spawnWorldInventoryDrop' "$native"
+          grep -Fq 'bonusRemainder' "$native"
           grep -Fq 'worldProps.erase' "$native"
           grep -Fq 'rebuildJoltWorld();' "$native"
           grep -Fq 'nativeGetSelectedTool' "$native"
