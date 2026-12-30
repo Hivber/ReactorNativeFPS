@@ -3109,3 +3109,32 @@ python -m http.server 8080 --bind 127.0.0.1
 - APK 保留启动所需音频、VFX、Filament 材质/IBL、HDR 等非 GLB/非图像运行时资源，并内置初始 AK-47、石斧和石镐；GLB 模型与图像纹理由 Termux loopback 外部资源服务器提供。
 - 重要限制：CI 的 loopback 下载与 SHA-256 端到端测试通过，证明 CI 测试服务器/客户端协议兼容；尚未证明用户手机上既有 `python -m http.server 8080 --bind 127.0.0.1` 的静态服务器能提供客户端要求的 `manifest.json` 和 SHA-256 元数据。手机端服务器兼容与真机安装、首次启动、模型加载仍须独立验证，不得将 CI 成功等同于真机验证成功。
 - 下一步：用户可安装上述 APK；后续优先解决 Termux 现有 Download 目录与客户端 manifest/标准资源 namespace 的兼容，不要求用户重新下载、复制或整理资源；再进行真机启动、模型/纹理下载与首帧检查。
+
+## 65. 取消 manifest 强制依赖，改为按需直接下载资源（2026-12-31）
+
+### 用户决定
+- 用户明确要求更改资源加载方式：游戏不再要求服务器提供或预先生成 `manifest.json`，而是按需从同设备 Termux HTTP 服务直接请求模型、glTF、buffer 和图像纹理。
+- 不要求用户重新下载、复制、移动或整理已有资源；既有资源根目录为 `~/ReactorNativeFPS-Assets`，原始文件在 `Download/`。
+
+### 本轮代码修改
+- `LocalAssetSource.java`：移除 manifest 获取、解析和必需检查；启动预检改为对 `http://127.0.0.1:8080/` 发 HEAD 请求；外置资源按规范路径逐个 GET；保留路径穿越检查、响应大小上限、Content-Length 检查、下载进度、重试和应用私有缓存。
+- 下载完成后客户端本地计算 SHA-256 并将指纹写入缓存 sidecar，缓存命中时重新计算比对，发现缓存损坏则重新下载。注意：该指纹只用于本地缓存完整性，不是服务器提供的可信哈希，也不能证明远端资源来源真实性。
+- `tools/local_asset_server.py`：改为直接资源服务器。对游戏请求的标准资源路径，优先提供资源根目录中的同路径文件；否则使用 `prepare_local_assets.py` 中既有的显式别名/文件名索引，从现有 `Download/` 递归定位源文件并直接返回，不复制、不移动、不哈希、不生成清单。重复 basename 返回 409，缺失资源返回 404；`/manifest.json` 明确返回 404，因为新协议不再使用它。
+- `tools/termux_resource_smoke_test.py` 与 Android CI workflow 已改为验证直接 GET、服务器 HEAD、缺失 manifest 不影响协议，以及 Download 子目录中的虚拟路径映射。
+- `MainActivity.java` 启动提示和日志不再称为“资源清单校验”。
+
+### 新的 Termux 启动方式
+- 云端仓库操作不能启动用户手机上的进程。用户需先更新手机上的 ReactorNativeFPS 仓库，然后在 Termux 执行：
+  ```bash
+  cd ~/ReactorNativeFPS || exit 1
+  git pull origin stable/reactor-nativefps-baseline
+  python tools/local_asset_server.py --root ~/ReactorNativeFPS-Assets --port 8080
+  ```
+- 保持服务进程运行，再启动游戏。无需运行 `prepare_local_assets.py`，无需制作 manifest，也无需修改现有 Download 文件。
+- 旧的 `python -m http.server` 命令不会执行仓库的 Download 虚拟映射逻辑；本次新协议要求运行上述项目服务器脚本。项目服务器直接按请求查找 Download 资源，不会执行资源准备/复制流程。
+
+### 验证边界与后续
+- 本次提交会触发 CI；必须检查 Python 工具语法、JVM tests、ARM64 APK build、直接资源 GET 端到端测试、APK 签名和 Release 结果后再报告。
+- CI 测试通过不等于手机 Termux 真机验证通过；还需确认用户设备上仓库已更新、项目服务器可启动，且 APK 能按需获取实际资源。
+- 不得将本地缓存 SHA-256 指纹描述为服务器端可信 SHA-256 校验；若以后需要来源真实性校验，需另行引入可信签名/哈希来源。
+
