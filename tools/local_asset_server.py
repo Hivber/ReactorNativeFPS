@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import mimetypes
+import shutil
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -86,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if stream is not None:
             with stream:
-                self.copyfile(stream, self.wfile)
+                shutil.copyfileobj(stream, self.wfile, length=1024 * 1024)
 
     def do_GET(self) -> None:
         self._send_asset(False)
