@@ -3001,14 +3001,46 @@ Luanti 实现多种 ore placement 形态，主要包括：
 - `FilamentGameView.java`：`ENABLE_IMPORTED_GLTF_MODELS=true`，恢复世界道具模型、动物模型和第一人称工具模型的几何扫描、Filament 资源创建及异步上传流程。
 - `tools/local_asset_server.py`：允许提供 models 下的 GLB、glTF JSON、二进制 buffer 和图像纹理；环境/纹理目录仍只提供图像文件。
 - `tools/prepare_local_assets.py`：资源准备器现在会将 models 下的 `.gltf` 与 `.bin` 依赖一起纳入目标目录，修复 Quiver Tree glTF 外部 buffer 无法由服务器提供的问题。
-- 新增 `tools/start_termux_asset_server.sh`：在 Termux 中一条命令先执行资源准备/校验，再以前台方式启动 127.0.0.1:8080 服务；准备器发现缺失必需资源或冲突时会停止，不会静默启动不完整清单。
+- 曾短暂新增 `tools/start_termux_asset_server.sh`，但后续确认用户已有完整 Termux 资源目录和既定启动方式；该冗余脚本已在提交 `fd7d14dd4fbe61542bb2b8b67b4b906071c19911` 删除，不应再要求用户运行它或重新准备资源。
 
 ### 当前限制与启动方式
 - 云端 GitHub 操作无法直接启动用户手机上的 Termux 进程；本轮新增了启动脚本，但必须由用户在手机 Termux 中执行并保持会话运行。
-- 手机 Termux 命令：`cd ~/ReactorNativeFPS && git pull origin stable/reactor-nativefps-baseline && bash tools/start_termux_asset_server.sh`。
+- 上一版仓库交接中给出的 `start_termux_asset_server.sh` 启动命令已作废，改以第57节记录的既有 Termux 方式为准。
 - 脚本默认资源来源为 `~/ReactorNativeFPS-Assets/Download`、仓库内既有模型包/候选资源和 APK 工程 assets。必须资源缺失时会报告缺项并退出；不得把空 manifest 误报为服务已就绪。
 - 当前代码恢复不等于已确认手机资源目录齐全，也不等于 Termux 服务已经在手机上运行。
 
 ### 验证状态
 - 本轮源码/服务器脚本已提交；CI、Android ARM64 构建、host tests 和真机模型加载尚待核验。
 - 真机验收需确认 Termux manifest 能列出 GLB、glTF 与 bin 文件；首次下载显示真实进度并通过 SHA-256；重启应用后从缓存读取；Filament 世界模型、动物和工具模型可正常实例化。首帧门控不得绕过。
+
+
+## 57. Termux 既有资源目录与正式服务器启动方式（2026-12-30，覆盖第56节错误建议）
+
+### 用户确认的现状
+- 用户明确指出：Termux 已安装，所有游戏模型和贴图已经存在于设备上；不需要重新下载模型/贴图，不需要再次执行资源准备器，也不需要迁移或重建资源目录。
+- 既有资源根目录：`~/ReactorNativeFPS-Assets`。
+- 模型/贴图资源位于既有资源目录（包括 `Download/`）；此前交接记录用户设备资源约 87 个文件、约 0.35 GB。该数量/容量属于此前记录值，若目录后来有变化，以设备实际内容为准。
+- 游戏连接本机服务：`http://127.0.0.1:8080`。
+
+### 正式启动方式（优先且唯一默认方式）
+在 Termux 中执行：
+```bash
+cd ~/ReactorNativeFPS-Assets || exit 1
+python -m http.server 8080 --bind 127.0.0.1
+```
+- 这是用户此前已使用的简单 Python HTTP Server 启动方式；直接从现有资源根目录提供文件，不运行 `prepare_local_assets.py`，不重建 manifest，不复制或重新下载资源。
+- 保持 Termux 此前台进程持续运行；游戏在同一台手机上通过 `127.0.0.1:8080` 访问。
+- 可在另一个 Termux 会话测试：`curl http://127.0.0.1:8080/test.txt`。此前记录 `test.txt` 是本地连通性测试文件；若实际目录不存在该文件，不应将其作为服务器启动失败的唯一判断，应改查资源目录中真实存在的文件。
+- 旧配置还记录过 MeFrp 转发 `106.15.47.59:34304` → `127.0.0.1:8080`；该转发仅是可选外部映射，不是本机游戏连接所必需，使用前需以设备/隧道当前配置核实。
+
+### 后续对话必须遵守
+- 不再询问用户安装 Termux、重新下载/准备/整理已有模型贴图，或将 `tools/prepare_local_assets.py` 作为每次启动服务器的必要步骤。
+- 不得把本轮临时新增的 `tools/start_termux_asset_server.sh` 作为正式启动方式；该文件已删除。
+- 若服务器无法访问，优先检查 Termux 当前工作目录、8080 端口占用、Python HTTP Server 进程及真实文件路径；不要擅自改变用户既有资源目录。
+- 资源清单/manifest 与当前客户端协议必须匹配。Python 标准 `http.server` 只提供静态文件，不会自动生成项目自定义的 `manifest.json` 或 SHA-256 元数据；若客户端确实要求自定义 manifest，应在不移动/重下载现有资产的前提下单独修复服务端清单生成/读取兼容性，不能假设普通静态服务器已提供该接口。
+- 本节覆盖第56节中有关资源重新准备、启动脚本和 Termux 启动命令的建议；第56节的模型下载/Filament 加载代码恢复决定仍然有效。
+
+### 当前状态
+- 已删除误新增的启动脚本，避免后续误导用户。
+- 已将本节写入项目交接文档；需要在提交后重新读取验证。
+- Termux 进程仍须用户在手机本地启动；云端 GitHub 操作不能直接启动手机本地进程。
