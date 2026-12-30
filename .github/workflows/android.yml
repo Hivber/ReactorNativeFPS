@@ -692,21 +692,18 @@ jobs:
             fi
           done
 
-      - name: Publish raw APK to GitHub Release (no ZIP artifact)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: android-latest
-          target_commitish: ${{ github.sha }}
-          name: ReactorNativeFPS Android Latest
-          body: |
-            Latest ARM64 Debug APK built by GitHub Actions.
-            The APK embeds audio, VFX, Filament materials/IBL, HDR and all other non-GLB/non-texture runtime resources, plus the starting AK-47, stone axe and stone pickaxe.
-            The Termux loopback resource server provides only GLB models and image textures.
-            Download the .apk asset directly; it is not wrapped in an Actions artifact ZIP.
-          prerelease: true
-          make_latest: false
-          overwrite_files: true
-          fail_on_unmatched_files: true
-          files: |
-            ReactorNativeFPS-Android-ARM64-Debug.apk
-            ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+      - name: Publish raw APK to existing GitHub Release (no ZIP artifact)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Upload assets only: do not PATCH release metadata/target_commitish.
+          gh release upload android-latest \
+            ReactorNativeFPS-Android-ARM64-Debug.apk \
+            ReactorNativeFPS-Android-ARM64-Debug.apk.sha256 \
+            --clobber --repo "$GITHUB_REPOSITORY"
+          release_json="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/android-latest")"
+          echo "$release_json" | jq -e '.assets[] | select(.name == "ReactorNativeFPS-Android-ARM64-Debug.apk") | .size > 0' >/dev/null
+          echo "$release_json" | jq -e '.assets[] | select(.name == "ReactorNativeFPS-Android-ARM64-Debug.apk.sha256") | .size > 0' >/dev/null
+          echo "Verified raw APK and SHA256 sidecar are uploaded to android-latest."
