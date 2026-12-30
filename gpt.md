@@ -3061,3 +3061,12 @@ python -m http.server 8080 --bind 127.0.0.1
 - 新失败点是 `LocalAssetSourceTest.modelLoadingAndDownloadsAreDisabled`：测试仍断言 `ENABLE_MODEL_ASSET_LOADING=false` 且模型读取被禁止；但用户最新决定已恢复 GLB/glTF 模型加载和 SHA-256 下载，当前 `LocalAssetSource.java` 实际设置为 true。这是过期测试与已确认产品行为冲突，不应通过关闭模型加载来迁就旧测试。
 - 已修改 `app/src/test/java/com/terracore/reactor/LocalAssetSourceTest.java`：测试名改为 `modelLoadingAndDownloadsAreEnabled`，断言模型加载开关及 AK47、Quiver Tree bin、barrel 模型读取许可为 true；保留路径安全、外部资源 namespace 和禁止非运行时资源的测试。
 - 本轮测试修改提交：`0ecc131161071e69acf2d58e07bb0467adae002c`。尚未有该提交的 CI 结果；必须等待新的 JVM tests、ARM64 APK 构建、外部资源下载+SHA-256 端到端验证和 Release 步骤完成后再报告结果。Termux Download/ 静态服务映射问题仍未解决，不得把 CI 测试通过等同于手机服务器已兼容。
+
+## 60. CI #1611：模型加载测试修正后的验证进度（2026-12-30）
+
+- 已确认第59节记录的测试修正已进入分支：LocalAssetSourceTest.modelLoadingAndDownloadsAreEnabled 断言 ENABLE_MODEL_ASSET_LOADING=true，并验证 AK47、Quiver Tree .bin、barrel GLB 与纹理路径允许读取。
+- 提交：0ecc131161071e69acf2d58e07bb0467adae002c。
+- CI Run #1611 / ID 52782769574 当前仍在执行；截至本次记录，前置资源/模型/地形/建筑/树木检查、mesh 优化基准、loopback namespace 静态检查、JVM 单元测试和 PNG 无损优化均已成功；ARM64 Debug APK 构建正在进行。
+- APK 构建、外部资源打包策略、GLB/纹理排除、loopback 下载与 SHA-256 端到端验证、APK 签名和 Release 发布尚未完成。不得提供 APK 下载链接或声称构建成功。
+- tools/prepare_local_assets.py 当前文件引用 DOWNLOAD_PATHS、ALIASES、MODEL_PACK、EXTRA、PINNED_DOWNLOAD、REQUIRED，但本次读取的完整文件文本中没有这些名称的定义；后续 CI 的 Verify runtime asset packaging policy and Download mapping 步骤会实际运行该脚本，应检查是否触发 NameError，并按实际仓库资源映射修复，不能跳过运行验证。
+- Termux 兼容性仍未解决：用户现有资源在 ~/ReactorNativeFPS-Assets/Download/，现有启动命令为 python -m http.server 8080 --bind 127.0.0.1；此静态服务器不会自动生成 APK 所需 SHA-256 manifest，也不会将 Download/ 文件映射到 models/、environment/、textures/。后续必须在不移动、复制、重新下载或要求用户整理现有资源的前提下完成服务端兼容改造和端到端验证。
