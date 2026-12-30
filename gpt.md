@@ -2763,3 +2763,104 @@ Release：`android-latest`
 - https://github.com/luanti-org/luanti/blob/master/src/mapgen/cavegen.cpp
 - https://github.com/luanti-org/luanti/blob/master/src/mapgen/mg_biome.cpp
 - https://docs.luanti.org/for-creators/mapgen/
+
+
+## 14. Luanti 噪声、区块调度、矿物与自然装饰源码审计（2026-12-30）
+
+### 14.1 研究边界
+
+- 本项目地形研究只参考 Luanti。Minecraft 不属于参考范围，不做其源码、算法或架构对比。
+- 本节基于 `luanti-org/luanti` 上游 `master` 的实际源码读取。文件总行数、轻量行分类统计不等于正式 cloc/SLOC；统计只用于估算研究范围。
+- 本节仍是源码审计与 Reactor 适配建议，不代表已经移植或实现这些系统。
+
+### 14.2 本轮读取文件与规模
+
+| 上游文件 | 总行数 | 非空、非独立注释行粗略计数 | blob SHA |
+|---|---:|---:|---|
+| `src/noise.cpp` | 751 | 549 | `c6c9e13c33ed8f881e8527fe84288f98d9f7f9a3` |
+| `src/noise.h` | 242 | 172 | `920e8018cbda2d6e225d1050301f1245db2e3aaf` |
+| `src/emerge.cpp` | 814 | 576 | `f32768d5d96d8865687bd5f2c10b67f50fb8bf77` |
+| `src/emerge.h` | 242 | 163 | `e22f5a38c0c8b9679140c1ed04452c788eb6104e` |
+| `src/mapgen/mg_ore.cpp` | 584 | 427 | `bad1c5ab706cd96d4c3db7ce2213d04d7d47c6ae` |
+| `src/mapgen/mg_decoration.cpp` | 473 | 330 | `23a9c2dd9764f51ef63c5fb907d2497894b79102` |
+| `src/mapgen/treegen.cpp` | 889 | 777 | `f59696bea1ba51e967be53effc2bf955cce1e30b` |
+| `src/mapgen/mg_schematic.cpp` | 625 | 446 | `d671d659e1a327a15e5df49d80c2644a856d6dfa` |
+
+以上 8 个支撑文件合计 4,620 行文件文本；按简单逐行过滤空行与独立注释行得到约 3,440 行。该过滤器无法精确解析跨行注释、行内注释和宏，因此不能将其标记为正式 SLOC。加上第 12、13 节已读取的 mapgen.cpp / mapgen_v7.cpp 等文件，研究范围已覆盖地形算法、噪声、区块调度、biome、洞穴、矿物、装饰、树木与 schematic 多个主要模块，但不是 Luanti 全部世界系统的总 LOC。
+
+### 14.3 噪声与随机数实现（noise.cpp / noise.h）
+
+- `PcgRandom` 使用 PCG 状态更新和输出置换；`range(min,max)` 对范围采样采用拒绝采样，避免直接 `next() % bound` 的模偏差。
+- `noise2d_value` / `noise3d_value` 先对整数格点取伪随机值，再分别做双线性/三线性插值；可选 eased interpolation。
+- `NoiseFractal2D` / `NoiseFractal3D` 以 octave 累加分形噪声，频率按 lacunarity 递增、振幅按 persistence 衰减，并支持 spread、offset、scale 和 absvalue。
+- `Noise::noiseMap2D/3D` 为整块采样区域分配/复用 value、result、noise lattice 缓冲区；每个 octave 生成格点并插值成连续采样数组，而非对每个顶点重复独立地计算完整噪声。
+- `updateResults` 为有/无 persistence map、absvalue 等情况分开循环，源码注释说明这种结构是为避免循环内分支并提高性能。
+- `resizeNoiseBuf` 会估算 lattice 缓冲区大小，并检查 spread/octave 组合，拒绝明显无效或过密的参数。
+- Reactor 可借鉴批量采样、缓冲区复用、参数验证和不同生态场独立参数化；不应直接把 Luanti 旧版 value-noise 当成必须替换 FastNoiseLite 的决定。需要先在目标设备上做质量与耗时基准。
+
+### 14.4 区块调度与并发（emerge.cpp / emerge.h）
+
+- `BlockMakeData` 将全局 seed、chunk/block 范围、临时体素访问器、节点定义与液体变换队列作为生成任务输入/输出。
+- `EmergeManager::enqueueBlockEmergeEx` 在队列锁内登记任务、合并相同 blockpos 的重复请求，并将新任务推给当前队列长度最短的 worker。
+- `pushBlockEmergeData` 对总队列、请求 peer 队列及只读磁盘/允许生成请求分别执行限流；`BLOCK_EMERGE_FORCE_QUEUE` 才能绕过一般队列上限。
+- `getBlockOrStartGen` 依次尝试内存中已生成区块、磁盘加载、创建新区块生成任务；磁盘读取不必在持有全局环境锁时完成。
+- `EmergeThread::run` 执行：取队列项 → 检查内存 → 磁盘读取 → `Mapgen::makeChunk` → mapgen 环境回调 → `finishGen` 后处理 → 完成回调/地图修改事件。
+- 每个线程使用自己的 Mapgen 实例；初始化时对 biome、ore、decoration、schematic 管理器及 biome generator 做 clone，避免多个 worker 共享可变的生成器工作状态。
+- `getOptimalThread` 依据 worker 自身队列长度选择目标，而不是严格按 round-robin。
+- 当前源码 `initMapgens` 的默认策略需准确理解：只有 singlenode 类型把 `should_multithread` 设为 true；其他内置 mapgen 默认不会仅因 CPU 核数多就自动启动多 worker，显式 `num_emerge_threads` 设置仍会影响线程数。自动线程数路径会参考处理器数、内存（注释明确提及 Android 低内存多核设备），保留两个核心给主线程及其他工作，并把自动数量上限限制为 4。源码注释也指出锁竞争会限制增加线程的收益。
+- Reactor 适配价值：请求去重、有限队列、worker 负载均衡、独立任务上下文、清晰的完成状态和回调。不要照搬 Luanti 的单一全局锁/线程结构；Android 端还需把 CPU 生成、Filament GPU 上传、Jolt collider 创建拆成不同阶段和线程亲和约束。
+
+### 14.5 区块 seed 与确定性
+
+- `Mapgen::getBlockSeed` 以世界 seed 和区块坐标线性混合。
+- `Mapgen::getBlockSeed2` 使用 X/Y/Z 和世界 seed 的无符号整数混合哈希，避免有符号溢出未定义行为。
+- v7 等 mapgen 使用扩展后的 `full_node_min` 计算 blockseed；生成区域还会在目标区块周边额外 overgenerate，供跨边界的表层/洞穴等处理使用。
+- Ore、Decoration、Tree 等子系统再从 blockseed 派生各自随机序列或子 seed；不同 ore 类型还使用不同常量偏移，减少各系统共享同一随机序列导致的耦合。
+- Reactor 不能仅靠“每个 chunk 一个顺序 RNG”来保证长期稳定：若未来插入一个新资源类型，可能改变后续 RNG 消耗并使既有分布整体变化。建议设计为 `WorldSeed + GeneratorVersion + FeatureType + GlobalCell/FeatureID` 的稳定派生 seed；每种资源、树种、结构独立随机流，并以全局坐标确定 feature 所属 chunk。
+- 跨区块大树/矿脉/结构应定义唯一 owner chunk 或全局 feature ID，并给生成器提供足够的 halo/邻区采样范围；渲染与碰撞边界应共享相同绝对坐标和边缘顶点规则。以上是 Reactor 的设计建议，不是 Luanti 当前所有 decoration 类型都已解决的通用结论。
+
+### 14.6 矿物生成（mg_ore.cpp）
+
+Luanti 实现多种 ore placement 形态，主要包括：
+- Scatter：按区块体积/稀疏度计算 cluster 数，随机选择 cluster 起点，在 cluster 体积内按数量概率放置，并可由 3D 噪声阈值与 biome 白名单限制。
+- Sheet：用 2D 噪声生成横向连续区域，再给每个 X/Z 柱分配高度范围，适合层状矿脉。
+- Blob：在局部 3D cluster 内采样噪声，并叠加离中心距离衰减，形成不规则团块。
+- 另外实现 Puff、Vein、Stratum 等不同空间分布模型。
+- Reactor 可将这些思路映射为地表采集点、地下资源节点/矿脉和 POI 资源密度场；但当前若没有 3D 地下体积表示，不能把体素矿脉算法直接塞进 2D HeightField。资源生成还必须与资源节点持久化、采集耗尽、重生策略和 chunk delta 保存绑定。
+
+### 14.7 Decoration 与树木（mg_decoration.cpp / treegen.cpp / mg_schematic.cpp）
+
+- `DecorationManager::placeAllDecos` 按注册顺序逐项执行装饰规则，并为不同 decoration 派生不同 blockseed。
+- `Decoration::placeDeco` 先检查 Y 范围，再把 X/Z 区域分成 sidelen 小区；可用噪声场控制局部密度，或使用 fill_ratio；低密度时通过概率决定是否放置一个对象。
+- 选点后支持地表高度、液面、所有地板/天花板等放置模式；可限制 biome、place_on 节点、spawnby 邻居条件，并在生成成功时记录 decoration 通知。
+- `DecoSimple` 放置简单节点/小型装饰；`DecoSchematic` 调用 schematic 体积模板；`DecoLSystem` 使用 L-system tree definition。
+- `treegen.cpp` 的 L-system 以 axiom/rules 多轮重写字符串，再由 turtle 状态机执行前进、转向、俯仰、滚转和分支栈操作，生成 trunk/branch/leaves/fruit；种子可来自显式 seed 或树木位置。
+- `mg_schematic.cpp` 管理三维模板数据、旋转、逐层概率、节点替换与放置；可作为大型自然结构/遗迹的概念参考。
+- Reactor 已决定保留实际 GLB 树模型与资源白名单。Luanti treegen 的价值主要是学习“在哪里生成、生成密度、受何种 biome/地表条件约束、如何确保可复现”，不应因此把 GLB 树替换为体素 L-system 树，也不应把树干树叶节点数据移植进当前 Filament 资产管线。
+
+### 14.8 对 ReactorNativeFPS 的明确适配方向（尚未实现）
+
+1. 设计稳定的世界 seed / generator version / feature ID 派生方案，避免资源规则变更造成全地图随机序列漂移。
+2. 设计 ChunkManager 请求队列：去重、有限队列、优先级、worker 负载、取消、失败重试和完成状态。
+3. 分离 CPU terrain generation、自然对象候选生成、Filament 上传、Jolt collider 建立与存档 delta 应用。
+4. 将 Luanti biome 的热量/湿度/垂直范围机制用于生态区与地表材质/植被密度；将 ore scatter/sheet/blob/vein 等作为不同资源分布模式的算法参考。
+5. 对 GLB 树木按全局坐标和树种 feature ID 稳定散布；用地表高度、坡度、海拔、湿度、生态区、邻近水体及碰撞空间作为放置约束。
+6. 为跨区块对象定义 owner/halo 规则；保存被采集/破坏对象的 chunk delta，不能仅依赖重新生成时的随机结果。
+7. 保持连续网格地形 + Filament + Jolt；地下洞穴/矿脉若要实现，需要独立 3D 地下表示，不将 Luanti 体素 MapNode/VoxelArea 直接移植。
+
+### 14.9 本轮完成情况与未做事项
+
+- 已读取：noise.cpp/.h、emerge.cpp/.h、mg_ore.cpp、mg_decoration.cpp、treegen.cpp、mg_schematic.cpp 的当前上游源码；并追踪区块 seed 派生函数。
+- 已完成：随机数/噪声机制、区块队列/线程策略、生成阶段、矿物分布、装饰条件、L-system 树木和 schematic 机制的函数级分析。
+- 未做：没有复制或移植 Luanti 代码；没有修改 ReactorNativeFPS 游戏源码；没有实现 ChunkManager、无限地形、资源散布或树木散布；没有运行 Android 构建、CI 或真机测试。
+- Luanti 官方 mapgen 文档说明其内置 mapgen 使用一致性噪声，并允许自定义 biome/ore/decoration；矿物 API 文档描述 scatter、sheet 等生成模式。
+- 参考：
+  - https://github.com/luanti-org/luanti/blob/master/src/noise.cpp
+  - https://github.com/luanti-org/luanti/blob/master/src/emerge.cpp
+  - https://github.com/luanti-org/luanti/blob/master/src/emerge.h
+  - https://github.com/luanti-org/luanti/blob/master/src/mapgen/mg_ore.cpp
+  - https://github.com/luanti-org/luanti/blob/master/src/mapgen/mg_decoration.cpp
+  - https://github.com/luanti-org/luanti/blob/master/src/mapgen/treegen.cpp
+  - https://github.com/luanti-org/luanti/blob/master/src/mapgen/mg_schematic.cpp
+  - https://docs.luanti.org/for-creators/mapgen/
+  - https://api.luanti.org/ores/
