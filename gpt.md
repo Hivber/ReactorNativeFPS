@@ -3344,3 +3344,13 @@ python -m http.server 8080 --bind 127.0.0.1
 - 已新增 `MainActivity.requestRespawn()`，由 Activity 将请求转发到现有 `audioBridge.respawn()`；新增 `FilamentGameView.respawn()` 委托到 Activity；HUD 原有 `game.respawn()` 现在有真实 Java 调用链。
 - 相关提交：`20f5a472c84fd1d4e80892bf009486cce27e8770`（Activity bridge）、`83a6eade68c141647133bcab332afa113edbe58b`（FilamentGameView bridge）。
 - 上述两个提交各自触发的 CI #1638/#1639 被后续 push 的 concurrency 策略取消；尚未取得修复后的完整构建验证。下一步在 CI 中增加 bridge 断言，并等待最新单次构建完成。
+
+
+### 复活 Java 编译链修复 + 共享 UI 主题第一步（2026-12-31）
+
+- CI #1637 日志确认的编译错误已修复：MainActivity.requestRespawn() -> FilamentGameView.respawn() -> MainActivity.GameRenderer.respawn() -> nativeRespawn()，native 请求在模拟线程消费。修复提交：`20f5a472c84fd1d4e80892bf009486cce27e8770`、`83a6eade68c141647133bcab332afa113edbe58b`。
+- CI 新增完整 Java bridge 静态断言，防止 HUD 到 native 的重生方法链再次断开；workflow 提交将在本节更新后记录。
+- 新增 `GameUiTheme.java`：集中定义方角 UI 色彩、矩形绘制、文字层级和按钮绘制原语。已将 `GameSettingsView.java` 的绘制方法迁移到共享主题，不再拥有独立的按钮/文字/矩形实现。
+- 主题提交：`8082f9a4779ca321203fb57e7b1518f9c553147c`；设置界面迁移提交：`c1c35dd26511f0a200b6452aa899d8638b2bd399`。
+- 因为连续 push 触发 GitHub Actions concurrency cancel-in-progress，桥接修复中间 run #1638/#1639 和包含主题提交的 run #1644 均被取消；这些 run 不构成编译验证。等待最后一次 workflow push 的 run #1645（或实际最新编号）完成，才可判断。
+- 当前 UI 重写进度：共享主题建立并先迁移设置界面；HudView 中的背包/制作/容器/死亡仍待拆分。此项只是架构迁移第一步，不等于全面 UI 重写完成。
