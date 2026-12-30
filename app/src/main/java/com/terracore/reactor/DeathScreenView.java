@@ -49,68 +49,79 @@ final class DeathScreenView extends View {
 
         float w = getWidth();
         float h = getHeight();
-        float panelW = w * 0.72f;
-        float panelH = h * 0.42f;
+        float panelW = w * 0.70f;
+        float panelH = h * 0.52f;
         float left = (w - panelW) * 0.5f;
         float top = (h - panelH) * 0.5f;
         float right = left + panelW;
         float bottom = top + panelH;
 
         paint.setShader(null);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(GameUiTheme.SCREEN_DIM);
-        canvas.drawRect(0, 0, w, h, paint);
+        GameUiTheme.rect(canvas, paint, 0, 0, w, h, GameUiTheme.SCREEN_DIM, false, 1f);
+        GameUiTheme.rect(canvas, paint, left, top, right, bottom, GameUiTheme.PANEL,
+                false, 1f);
+        GameUiTheme.rect(canvas, paint, left, top, right, bottom, GameUiTheme.DANGER_BORDER,
+                true, Math.max(2f, h * 0.0025f));
+        GameUiTheme.rect(canvas, paint, left, top, left + w * 0.006f, bottom,
+                GameUiTheme.DANGER, false, 1f);
+        GameUiTheme.rect(canvas, paint, left + w * 0.006f, top + h * 0.105f,
+                right, top + h * 0.108f, GameUiTheme.BORDER, false, 1f);
 
-        paint.setColor(GameUiTheme.PANEL);
-        canvas.drawRect(left, top, right, bottom, paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(2f, h * 0.0025f));
-        paint.setColor(GameUiTheme.DANGER_BORDER);
-        canvas.drawRect(left, top, right, bottom, paint);
+        GameUiTheme.text(canvas, paint, "SURVIVAL  /  CRITICAL", left + w * 0.035f,
+                top + h * 0.075f, h * 0.018f, GameUiTheme.DANGER_TEXT, true, Paint.Align.LEFT);
+        GameUiTheme.text(canvas, paint, "你已阵亡", w * 0.5f, top + h * 0.225f,
+                h * 0.060f, GameUiTheme.TEXT_PRIMARY, true, Paint.Align.CENTER);
+        GameUiTheme.text(canvas, paint, "选择重生，返回世界继续生存",
+                w * 0.5f, top + h * 0.305f, h * 0.022f,
+                GameUiTheme.TEXT_SECONDARY, false, Paint.Align.CENTER);
 
-        paint.setStyle(Paint.Style.FILL);
-        paint.setTextAlign(Paint.Align.LEFT);
-        paint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        paint.setTextSize(h * 0.018f);
-        paint.setColor(GameUiTheme.DANGER_TEXT);
-        canvas.drawText("SURVIVAL  /  CRITICAL", left + w * 0.035f,
-                top + panelH * 0.16f, paint);
+        float infoTop = top + h * 0.355f;
+        float infoBottom = top + h * 0.455f;
+        float infoGap = w * 0.012f;
+        float infoWidth = (panelW - w * 0.070f - infoGap) * 0.5f;
+        float infoLeft = left + w * 0.035f;
+        float infoRight = infoLeft + infoWidth;
+        GameUiTheme.rect(canvas, paint, infoLeft, infoTop, infoRight, infoBottom,
+                GameUiTheme.PANEL_SUBTLE, false, 1f);
+        GameUiTheme.rect(canvas, paint, infoLeft, infoTop, infoRight, infoBottom,
+                GameUiTheme.BORDER_MUTED, true, 1f);
+        GameUiTheme.text(canvas, paint, "重生位置", infoLeft + w * 0.012f,
+                infoTop + h * 0.036f, h * 0.016f, GameUiTheme.TEXT_MUTED,
+                false, Paint.Align.LEFT);
+        GameUiTheme.text(canvas, paint, "世界出生点", infoLeft + w * 0.012f,
+                infoTop + h * 0.075f, h * 0.021f, GameUiTheme.TEXT_PRIMARY,
+                true, Paint.Align.LEFT);
 
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextSize(h * 0.060f);
-        paint.setColor(GameUiTheme.TEXT_PRIMARY);
-        canvas.drawText("你已阵亡", w * 0.5f, top + panelH * 0.39f, paint);
-
-        paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        paint.setTextSize(h * 0.022f);
-        paint.setColor(GameUiTheme.TEXT_SECONDARY);
-        canvas.drawText("在出生区域重新进入世界", w * 0.5f,
-                top + panelH * 0.54f, paint);
+        float secondLeft = infoRight + infoGap;
+        float secondRight = right - w * 0.035f;
+        GameUiTheme.rect(canvas, paint, secondLeft, infoTop, secondRight, infoBottom,
+                GameUiTheme.PANEL_SUBTLE, false, 1f);
+        GameUiTheme.rect(canvas, paint, secondLeft, infoTop, secondRight, infoBottom,
+                GameUiTheme.BORDER_MUTED, true, 1f);
+        GameUiTheme.text(canvas, paint, "物资状态", secondLeft + w * 0.012f,
+                infoTop + h * 0.036f, h * 0.016f, GameUiTheme.TEXT_MUTED,
+                false, Paint.Align.LEFT);
+        GameUiTheme.text(canvas, paint, "背包完整保留", secondLeft + w * 0.012f,
+                infoTop + h * 0.075f, h * 0.021f, GameUiTheme.SUCCESS,
+                true, Paint.Align.LEFT);
 
         float buttonL = w * 0.38f;
-        float buttonT = h * 0.59f;
+        float buttonT = h * 0.605f;
         float buttonR = w * 0.62f;
-        float buttonB = h * 0.66f;
-        paint.setColor(requestPending ? GameUiTheme.BORDER_MUTED
-                : pressed ? GameUiTheme.ACCENT_PANEL : GameUiTheme.ACCENT);
-        canvas.drawRect(buttonL, buttonT, buttonR, buttonB, paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(1.5f, h * 0.002f));
-        paint.setColor(GameUiTheme.ACCENT_TEXT);
-        canvas.drawRect(buttonL, buttonT, buttonR, buttonB, paint);
+        float buttonB = h * 0.685f;
+        GameUiTheme.rect(canvas, paint, buttonL, buttonT, buttonR, buttonB,
+                requestPending ? GameUiTheme.BORDER_MUTED
+                        : pressed ? GameUiTheme.ACCENT_PANEL : GameUiTheme.ACCENT,
+                false, 1f);
+        GameUiTheme.rect(canvas, paint, buttonL, buttonT, buttonR, buttonB,
+                GameUiTheme.ACCENT_TEXT, true, Math.max(1.5f, h * 0.002f));
+        GameUiTheme.text(canvas, paint, requestPending ? "正在返回世界..." : "重生  /  RESPAWN",
+                w * 0.5f, buttonT + (buttonB - buttonT) * 0.64f,
+                h * 0.026f, GameUiTheme.TEXT_ON_ACCENT, true, Paint.Align.CENTER);
 
-        paint.setStyle(Paint.Style.FILL);
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        paint.setTextSize(h * 0.026f);
-        paint.setColor(GameUiTheme.TEXT_ON_ACCENT);
-        canvas.drawText(requestPending ? "正在返回世界..." : "重生  /  RESPAWN",
-                w * 0.5f, buttonT + (buttonB - buttonT) * 0.64f, paint);
-
-        paint.setTextSize(h * 0.016f);
-        paint.setColor(GameUiTheme.TEXT_MUTED);
-        canvas.drawText("背包物资保留 · 饥饿与口渴状态继续",
-                w * 0.5f, top + panelH * 0.91f, paint);
+        GameUiTheme.text(canvas, paint, "饥饿与口渴状态继续保留",
+                w * 0.5f, top + panelH * 0.94f, h * 0.016f,
+                GameUiTheme.TEXT_MUTED, false, Paint.Align.CENTER);
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
