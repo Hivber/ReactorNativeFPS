@@ -96,6 +96,7 @@ public final class MainActivity extends Activity {
   preflight.setDaemon(true);
   preflight.start();
  }
+ boolean requestRespawn(){return audioBridge!=null&&audioBridge.respawn();}
  private void launchGameplay(StartMenuView menu){
   if(gameState!=GameState.LOADING||isFinishing())return;
   audioBridge=new GameRenderer(this);
