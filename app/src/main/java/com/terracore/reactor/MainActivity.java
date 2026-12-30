@@ -44,7 +44,7 @@ import java.security.SecureRandom;
 public final class MainActivity extends Activity {
  private enum GameState { LOBBY, LOADING, GAMEPLAY }
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
- private FilamentGameView game;private HudView hud;private GameSettingsView settingsView;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private float requestedDisplayRefreshRate;
+ private FilamentGameView game;private HudView hud;private GameSettingsView settingsView;private DeathScreenView deathScreen;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private volatile boolean lastDeathOverlayState=false;private float requestedDisplayRefreshRate;
  private FrameLayout root;private StartMenuView startMenu;private GameState gameState=GameState.LOBBY;
  private final float[] renderedCameraState=new float[11];private final Object renderedCameraStateLock=new Object();
  @Override public void onCreate(Bundle state){
@@ -105,6 +105,7 @@ public final class MainActivity extends Activity {
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
   performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
   settingsView=new GameSettingsView(this,game);root.addView(settingsView,new FrameLayout.LayoutParams(-1,-1));
+  deathScreen=new DeathScreenView(this,()->game.respawn());deathScreen.setVisibility(View.GONE);root.addView(deathScreen,new FrameLayout.LayoutParams(-1,-1));
   if(menu!=null)menu.animate().alpha(0f).setDuration(180L).withEndAction(()->{
    root.removeView(menu);
    if(startMenu==menu)startMenu=null;
@@ -153,7 +154,20 @@ public final class MainActivity extends Activity {
    if(!GameRenderer.nativeRestoreBuildingState(state))android.util.Log.e("ReactorFPS-Save","Building state failed validation after world initialization");
   }catch(RuntimeException error){android.util.Log.e("ReactorFPS-Save","Unable to restore building state",error);}
  }
- void pollAudio(long audioState){int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;long now=System.nanoTime();if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB&&(lastHudRefreshNanos==0L||now-lastHudRefreshNanos>=100_000_000L)){lastHudRefreshNanos=now;hud.refreshIfChanged(shotEvent);}}
+ void pollAudio(long audioState){
+  int shotEvent=audioBridge!=null?audioBridge.pollAudio(audioState):-1;
+  long now=System.nanoTime();
+  if(hud!=null&&ENABLE_HUD_STATE_REFRESH_FOR_AB&&(lastHudRefreshNanos==0L||now-lastHudRefreshNanos>=100_000_000L)){
+   lastHudRefreshNanos=now;
+   hud.refreshIfChanged(shotEvent);
+   boolean dead=hud.isPlayerDead();
+   if(dead!=lastDeathOverlayState){
+    lastDeathOverlayState=dead;
+    DeathScreenView overlay=deathScreen;
+    if(overlay!=null)overlay.post(()->overlay.setDead(dead));
+   }
+  }
+ }
  void publishFilamentLoading(int progress,String message){runOnUiThread(()->{if(loading!=null)loading.setProgress(progress,message);});}
  void publishFilamentFirstFrame(){if(loading!=null)loading.markFirstFrameReady();}
  void publishFilamentTargetProp(float[] state){runOnUiThread(()->{if(hud!=null)hud.setTargetProp(state);});}
@@ -494,21 +508,8 @@ public final class MainActivity extends Activity {
    drawPickupNotices(c,w,h);
    drawMuzzleFlash(c,w,h);drawCombatFeedback(c,w,h);
    if(inventoryOpen&&!isPlayerDead())drawInventory(c,w,h,health,stone,iron,coal,wood,magazine,reserve,hunger,thirst,food,water);
-   if(isPlayerDead()){
-    p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0xb9000000);c.drawRect(0,0,w,h,p);
-    float panelW=w*.72f,panelH=h*.42f,left=(w-panelW)*.5f,top=(h-panelH)*.5f,right=left+panelW,bottom=top+panelH;
-    p.setColor(0xe20d1416);c.drawRect(left,top,right,bottom,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2f,h*.0025f));p.setColor(0xffa85b52);c.drawRect(left,top,right,bottom,p);
-    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.018f);p.setColor(0xffff9a78);c.drawText("SURVIVAL  /  CRITICAL",left+w*.035f,top+panelH*.16f,p);
-    p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.060f);p.setColor(0xfff0e8e2);c.drawText("你已阵亡",w*.5f,top+panelH*.39f,p);
-    p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(h*.022f);p.setColor(0xffc0aaa4);c.drawText("在出生区域重新进入世界",w*.5f,top+panelH*.54f,p);
-    float buttonL=w*.38f,buttonT=h*.59f,buttonR=w*.62f,buttonB=h*.66f;
-    p.setColor(0xffd7ad68);c.drawRect(buttonL,buttonT,buttonR,buttonB,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,h*.002f));p.setColor(0xffffe0a2);c.drawRect(buttonL,buttonT,buttonR,buttonB,p);
-    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.026f);p.setColor(0xff17201d);c.drawText("重生  /  RESPAWN",w*.5f,buttonT+(buttonB-buttonT)*.64f,p);
-    p.setTextSize(h*.016f);p.setColor(0xffaab6ae);c.drawText("背包物资保留 · 饥饿与口渴状态继续",w*.5f,top+panelH*.91f,p);
-   }
-   // Redraw on state/input changes or active feedback timers, not on every display vsync.
+   // Death presentation is owned by DeathScreenView; HUD remains focused on gameplay.
+
   }
   private void hudPill(Canvas c,float l,float t,float r,float b,int color,String label){
    float viewHeight=getHeight();float radius=Math.min(b-t,viewHeight*.018f);
@@ -915,17 +916,6 @@ public final class MainActivity extends Activity {
   void releaseControls(){for(int i=0;i<active.size();i++){int id=active.keyAt(i),control=active.valueAt(i);if(control==0)game.touchExternal(id,2,0,0);else game.control(control,false);}active.clear();stickPointer=-1;invalidate();}
   @Override public boolean onTouchEvent(MotionEvent e){
    int a=e.getActionMasked(),idx=e.getActionIndex();
-   if(isPlayerDead()){
-    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
-     int id=e.getPointerId(idx);active.put(id,12);
-     float x=e.getX(idx),y=e.getY(idx),w=getWidth(),h=getHeight();
-     if(rectHit(x,y,w*.38f,h*.59f,w*.62f,h*.66f)&&game.respawn()){
-      active.delete(id);refreshIfChanged(MainActivity.filamentShotEventCount());invalidate();
-     }
-    }else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP)active.delete(e.getPointerId(idx));
-    else if(a==MotionEvent.ACTION_CANCEL)active.clear();
-    return true;
-   }
    if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
     int id=e.getPointerId(idx),control=hit(e.getX(idx),e.getY(idx));
     active.put(id,control);if(control==0&&e.getX(idx)<getWidth()*.38f&&e.getY(idx)>getHeight()*.48f){stickPointer=id;stickX=e.getX(idx);stickY=e.getY(idx);}
@@ -1047,7 +1037,6 @@ public final class MainActivity extends Activity {
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
   boolean respawn(){return nativeRespawn();}
-  static boolean requestRespawn(){return nativeRespawn();}
   int[] hudStats(){return nativeGetHudStats();}
   float[] cameraState(){return nativeGetCameraState();}
   float[] worldProps(){return nativeGetWorldProps();}
