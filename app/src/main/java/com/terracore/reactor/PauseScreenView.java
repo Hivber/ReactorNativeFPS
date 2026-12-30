@@ -80,10 +80,12 @@ final class PauseScreenView extends View {
             float top = h * 0.020f;
             float right = w * 0.925f;
             float bottom = h * 0.105f;
+            boolean selected = pressedAction == ACTION_PAUSE_ICON;
             GameUiTheme.rect(canvas, paint, left, top, right, bottom,
-                    GameUiTheme.PANEL, false, 1f);
+                    selected ? GameUiTheme.ACCENT_PANEL : GameUiTheme.PANEL, false, 1f);
             GameUiTheme.rect(canvas, paint, left, top, right, bottom,
-                    GameUiTheme.BORDER_MUTED, true, Math.max(1.2f, h * 0.0018f));
+                    selected ? GameUiTheme.ACCENT : GameUiTheme.BORDER_MUTED,
+                    true, Math.max(1.2f, h * 0.0018f));
             float barW = w * 0.006f;
             float barTop = top + h * 0.023f;
             float barBottom = bottom - h * 0.023f;
