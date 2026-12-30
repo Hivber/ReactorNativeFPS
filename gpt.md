@@ -3138,3 +3138,8 @@ python -m http.server 8080 --bind 127.0.0.1
 - CI 测试通过不等于手机 Termux 真机验证通过；还需确认用户设备上仓库已更新、项目服务器可启动，且 APK 能按需获取实际资源。
 - 不得将本地缓存 SHA-256 指纹描述为服务器端可信 SHA-256 校验；若以后需要来源真实性校验，需另行引入可信签名/哈希来源。
 
+### CI 修正记录
+- CI #1619（run ID 52788584833）在 Verify loopback resource namespace parity and non-destructive preparation 失败；原因仅为静态断言要求服务器源码直接包含 models/ 字面量，而服务器当时委托共享白名单函数判断 namespace。不是 Android 编译或资源下载测试失败；后续步骤因此被跳过。
+- 已在 tools/local_asset_server.py 明确声明并检查 models/、environment/、textures/ 前缀，修复该 CI 断言，同时保留共享白名单校验。
+- 修复提交：9c6e89c7d637d031712ddfdf1323b71503e9996c；CI #1620 / run ID 52789073487 已排队。必须等待 #1620 完整验证后才能提供新 APK 或声称通过。
+
