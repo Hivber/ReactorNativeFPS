@@ -2638,3 +2638,66 @@ Release：`android-latest`
 - 追加策略函数 `isModelAssetReadAllowed()` 并在 `read()` 入口实际使用；单元测试现在直接断言 GLB、GLTF、模型目录内 `.bin` 读取被拒绝，同时普通地形贴图和建筑贴图仍被允许。追加提交：`a1b6a1105d7a2bd62ad09819df5a667c5d797319`、`eb01c74f28c5ab4b849c23fc19dc98127f15a2e8`。
 
 - 尚未运行 JVM/Android CI，也未进行网络抓包或真机验证；不得宣称运行时已通过测试。后续 CI 需确认测试、ARM64 构建成功；如需证明没有模型网络请求，应通过专门的调用路径测试/日志或设备网络验证。
+
+
+---
+
+## 12. Luanti 地形生成系统源码审计（2026-12-30）
+
+### 12.1 审计范围与统计口径
+
+- 上游仓库：`luanti-org/luanti`，分支 `master`；本次通过 GitHub 当前文件内容逐个读取，源码可能随上游提交继续变化。
+- 核心目录 `src/mapgen/`：16 个 C++ 实现文件 + 16 个头文件，共 32 个文件。按逐行粗略排除空行和独立注释行统计，约 **8,327 行代码**；仅统计 .cpp 为约 6,893 行，头文件约 1,434 行。
+- 另选 14 个支撑文件（`noise.cpp/.h`、`emerge.cpp/.h`、`map.cpp/.h`、`servermap.cpp/.h`、`voxel.cpp/.h`、`voxelalgorithms.cpp/.h`、`mapblock.cpp/.h`），合计约 **5,953 行代码**。
+- 本次选取的 46 个文件合计约 **14,280 行非空、非独立注释代码行**。这不是 Luanti 全部世界系统的 LOC，也不包括数据库后端、游戏/mod Lua 内容、客户端网格生成、光照、环境实体等其他模块。统计方法是轻量文本扫描，不等同于 cloc 的完整 C/C++ 语法解析。
+- 上次只统计三个文件所得的 1,917 LOC 只是局部子集，不能代表 Luanti 地形生成系统；以后引用时应以本次 32 文件核心目录统计为准，并注明口径。
+
+### 12.2 核心目录模块职责
+
+- `mapgen.cpp/.h`：地图生成器基类、生成器注册/创建、chunk/mapblock 生成通用流程、地表/生物群系/洞穴等通用阶段。
+- `mapgen_v5/v6/v7.cpp`、`mapgen_carpathian.cpp`、`mapgen_valleys.cpp`、`mapgen_flat.cpp`、`mapgen_fractal.cpp`、`mapgen_singlenode.cpp`：多种可切换地形算法；不是一个噪声函数，而是多套地貌生成策略。
+- `mg_biome.cpp`：生物群系定义、注册、选择与环境参数。
+- `cavegen.cpp`、`dungeongen.cpp`：洞穴/大型洞穴与地下结构。
+- `mg_ore.cpp`：矿脉/矿物分布。
+- `mg_decoration.cpp`、`mg_schematic.cpp`、`treegen.cpp`：地表装饰、结构模板和树木生成。
+- `noise.cpp/.h`：跨地形算法使用的噪声实现。
+- `emerge.cpp/.h`：区块生成任务调度/worker 与区块生成请求链路。
+- `map.cpp/.h`、`servermap.cpp/.h`、`mapblock.cpp/.h`、`voxel.cpp/.h`、`voxelalgorithms.cpp/.h`：体素地图数据、mapblock 生命周期、体素操作与地图管理支撑。
+
+### 12.3 关键工程结论
+
+- Luanti 文档列出的内置 mapgen 包括 v5、v6、v7、carpathian、valleys、flat、fractal、singlenode；多数基于 Perlin 噪声，v7 使用 2D/3D 噪声，valleys 生成顺地势流动的河谷。
+- 它的完整世界生成不是单纯高度图：还包括体素地层填充、生物群系表层、洞穴/洞窟、矿物、地牢、装饰、树木、区块生成任务、mapblock 地图数据。
+- Luanti 是体素/节点世界。其算法和任务边界可供参考，但不应把 VoxelArea/MapNode/体素网格作为 ReactorNativeFPS 的地形表示直接移植。
+
+### 12.4 与 ReactorNativeFPS 当前源码的对照
+
+本次检查目标分支 `stable/reactor-nativefps-baseline`，当时 HEAD 为 `ef25ff1e8402169217371a580f422557ee2e5758`：
+
+- `world_terrain_generator.cpp`（blob `da414d5be42e1776bea38921538d7d659618ad0c`）：91 行，独立高度采样器；4 组 FastNoiseLite 噪声层（大陆、丘陵、山脊、细节）。
+- `world_terrain_generator.h`（blob `487da2bf65c63f2788101b67e95d305754de6b15`）：37 行，定义 seed、generator version 和绝对世界坐标高度采样接口。
+- `landscape.cpp`（blob `71cf33f60ba131a8b6acf3750d668fdf49064e22`）：126 行、约 16.3 KB，当前实际地形路径仍使用本文件内的旧 terrain/noise 函数；129×129 网格覆盖约 200×200m，构建单一 VAO/VBO/EBO 并绘制。
+- `landscapeHeight()` 把 X/Z 映射并夹取到固定 [-100,100] 范围；`landscapeCopyCollisionHeights()` 输出同一固定网格的高度样本。
+- `physics_world.cpp`（blob `4a4716dd7bd198d5748c66b2e0202d746e7db97e`）：当前通过 Jolt HeightFieldShape 创建地形碰撞，并把玩家 X/Z 夹取在有限地形边界。
+- `world_terrain_generator.cpp` 已被 CMake 编译，但本次检索未发现它接管 `landscape.cpp` 地形网格/高度查询/碰撞的调用链。不能把独立高度采样器说成当前运行时地形系统。
+- 当前仍未在 C++ 目录发现完整 ChunkManager/流式区块生命周期/区块 LOD/独立 terrain collider 生命周期/区块差分存档链路。
+
+### 12.5 推荐的 ReactorNativeFPS 映射（设计参考，不代表已经实现）
+
+- `WorldSeed + GeneratorVersion` → 现有 WorldTerrainGenerator 的确定性基础；进一步统一整数 chunk 坐标、全局特征 ID 与版本化参数。
+- Luanti 多 mapgen → Reactor 的连续高度场地貌模块（大陆性、丘陵、山脊、山谷、海岸），输出高度/坡度/湿度/温度等场数据，而不是输出体素节点。
+- Luanti Biome → 独立 BiomeGenerator，输出生态区、地表材质层和植被/资源生态规则。
+- Luanti cavegen/dungeongen → 网格地形的洞穴需要独立 3D 体积/洞口/内部网格表示；不能直接假设 2D heightfield 能表达洞穴和悬挑。
+- Luanti decoration/treegen/ore → 采用 seed + feature type + global cell/feature ID 的确定性散布；自然物破坏状态写入区块差分存档。
+- Luanti emerge/mapblock → ChunkManager + 有界 worker queue + CPU-ready/GPU-ready/physics-ready 状态；Filament 管理多块地形 mesh/LOD，Jolt 管理每块独立 HeightField/碰撞体。
+- Luanti voxel map persistence → Reactor 使用 seed + generator version + per-chunk delta；保留建筑、容器、掉落物、采集/破坏状态等玩法对象数据。
+
+### 12.6 本轮状态
+
+- 完成：Luanti mapgen 目录和所选支撑文件源码读取、粗略 LOC 统计、模块职责拆分、与 ReactorNativeFPS 当前地形实现对照。
+- 未做：没有复制或移植 Luanti 代码；没有修改地形运行时；没有实现无限地形；没有运行 Android 构建/CI 或真机测试。
+- 参考链接：
+  - https://github.com/luanti-org/luanti/tree/master/src/mapgen
+  - https://github.com/luanti-org/luanti/blob/master/src/mapgen/mapgen.cpp
+  - https://github.com/luanti-org/luanti/blob/master/src/mapgen/mapgen_v7.cpp
+  - https://docs.luanti.org/for-creators/mapgen/
