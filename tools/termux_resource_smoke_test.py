@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import PurePosixPath
 
 PREFIXES = ("models/", "environment/", "textures/")
-SUFFIXES = (".glb", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
+SUFFIXES = (".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
 REQUIRED = (
     "models/ak47.glb", "models/stone_axe.glb", "models/stone_pickaxe.glb",
     "models/m1911.glb", "models/barrel.glb",
@@ -45,7 +45,8 @@ def safe_path(path: str) -> bool:
     return (bool(path) and not path.startswith("/") and "\\" not in path
             and all(part not in ("", ".", "..") for part in path.split("/"))
             and any(path.startswith(prefix) for prefix in PREFIXES)
-            and PurePosixPath(path).suffix.lower() in SUFFIXES)
+            and PurePosixPath(path).suffix.lower() in SUFFIXES
+            and (PurePosixPath(path).suffix.lower() != ".bin" or path.startswith("models/")) )
 
 def verify_file(base: str, path: str, entry: dict) -> None:
     url = base.rstrip("/") + "/" + urllib.parse.quote(path, safe="/")
