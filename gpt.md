@@ -3292,3 +3292,12 @@ python -m http.server 8080 --bind 127.0.0.1
 - 第一阶段不是完整 UI 重写。下一步必须将单体 HudView 拆分为共享主题/布局、HUD、多用途库存/容器/制作、菜单、死亡界面与 UI 状态层；然后逐屏迁移设置、暂停、加载和管理界面。
 - 性能优先检查 UI 每帧重绘与字符串/对象分配、render-thread 同步、树木剔除、资源解码上传、Jolt/建筑锁竞争；用 p50/p95/p99 和帧尖峰实测，不得降低 100% 渲染分辨率。
 - 设备端仍需用户安装新 APK 并验证；CI 成功不能替代真机验证。
+
+
+### 性能审计补充与第一项低风险优化
+
+- `PerformanceMonitor.java` 已有固定容量 600 帧的低分配环形记录，记录 vsync 间隔、实际提交帧间隔、callback CPU、simulation、world sync、culling、render submit，并输出 p95/p99、hitches、render misses、PSS/native heap 和 Jolt lock/move 计时；可导出 CSV。当前不是“没有性能工具”，而是尚未拿到用户卡顿现场的目标设备记录。
+- `MainActivity.pollAudio()` 的 HUD 状态刷新频率受 100ms 节流；但 `HudView.onDraw()` 末尾原先无条件调用 postInvalidateOnAnimation()，会让整个 HUD 即使没有状态/输入变化也持续每个显示刷新周期重绘。此处属于可直接消除的冗余 UI 工作。
+- 已移除 HudView.onDraw() 末尾的无条件逐帧重绘；状态变化、触控输入、弹道/受击反馈继续触发必要刷新。拾取通知现在按最早到期时间安排下一次刷新，保证过期清理不依赖永久重绘。
+- 这项修改减少不必要的 Canvas 重绘与潜在分配，但尚无设备端前后对比数据，不能声称已经解决明显卡顿。下一步仍需导出 performance CSV / logcat，对照 p50/p95/p99、hitches、callback CPU、world sync、Jolt lock 与 GPU timing。
+- 对应代码提交：`df485a0061a402164f90325affd2b669a5101636`；设计文档更新提交：将在本次更新后记录。
