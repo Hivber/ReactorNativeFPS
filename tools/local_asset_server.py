@@ -6,11 +6,14 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-EXTERNAL_PREFIXES = ("models/", "environment/", "textures/")
-EXTERNAL_SUFFIXES = (".glb", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
+MODEL_SUFFIXES = IMAGE_SUFFIXES + (".glb", ".gltf", ".bin")
 
 def is_external_asset(path: str) -> bool:
- return path.startswith(EXTERNAL_PREFIXES) and Path(path).suffix.lower() in EXTERNAL_SUFFIXES
+ suffix = Path(path).suffix.lower()
+ if path.startswith("models/"):
+  return suffix in MODEL_SUFFIXES
+ return path.startswith(("environment/", "textures/")) and suffix in IMAGE_SUFFIXES
 
 class Handler(SimpleHTTPRequestHandler):
  server_version="ReactorAssetServer/1.1"
