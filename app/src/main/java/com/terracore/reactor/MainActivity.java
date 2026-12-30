@@ -529,15 +529,13 @@ public final class MainActivity extends Activity {
   private final int[] inventorySlotData=new int[48];
   private int inventoryVisibleCount=24;
   private void rounded(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
-   p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);p.setStrokeWidth(stroke?Math.max(1.5f,getHeight()*.0022f):1f);p.setColor(color);c.drawRect(l,t,r,b,p);p.setStyle(Paint.Style.FILL);
+   GameUiTheme.rect(c,p,l,t,r,b,color,stroke,stroke?Math.max(1.5f,getHeight()*.0022f):1f);
   }
   private void inventoryBox(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
-   p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);
-   p.setStrokeWidth(stroke?Math.max(1.2f,getHeight()*.0018f):1f);
-   p.setColor(color);c.drawRect(l,t,r,b,p);p.setStyle(Paint.Style.FILL);
+   GameUiTheme.rect(c,p,l,t,r,b,color,stroke,stroke?Math.max(1.2f,getHeight()*.0018f):1f);
   }
   private void inventoryText(Canvas c,String value,float x,float y,float size,int color,boolean bold,Paint.Align align){
-   p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextAlign(align);p.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));p.setTextSize(size);c.drawText(value,x,y,p);
+   GameUiTheme.text(c,p,value,x,y,size,color,bold,align);
   }
   private void drawItemGlyph(Canvas c,float cx,float cy,float size,int itemId){
    final String resourceName=InventoryItemCatalog.iconResourceName(itemId);
