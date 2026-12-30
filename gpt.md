@@ -3192,3 +3192,32 @@ python -m http.server 8080 --bind 127.0.0.1
 - 后续实施顺序：①网络 UI 调研并整理引用；②审计当前 UI 架构/所有界面；③制定统一 UI 规范与界面清单；④重写 HUD、背包/容器、设置、暂停、加载、死亡/复活等界面；⑤排查死亡状态机并实现可复活；⑥定位和修复明显卡顿；⑦审计并彻底移除雾效；⑧运行单元/静态/Android CI 测试并明确设备验证边界。
 - 本轮仅更新并保存需求，不代表已完成网络调研、UI 重写、复活修复、卡顿修复或雾效移除；以上事项均待后续实际源码审计与实现验证。
 
+
+
+## 68. UI 网络参考初步调研与源码审计（2026-12-31）
+
+### 网络参考（第一轮，后续继续扩展）
+1. Unity 官方《Video Game UI Basics: How Menus, HUDs, and Feedback Help Players》：先列出玩家输入/游戏输出，再按频率和重要性分级；高频关键状态放在易扫视位置；输入必须有即时视觉/声音反馈；减少非必要元素。https://unity.com/blog/video-game-ui-ux-basics
+2. Apple 官方《Designing for games》：保证文本对比度和可读性、触控目标尺寸、不同屏幕比例的自适应布局；避免固定坐标布局；重要信息不能只依赖颜色表达。https://developer.apple.com/design/human-interface-guidelines/designing-for-games
+3. Game Developer《The Long Dark: Survival game HUD UI》：生存状态信息应按语义分区；环境/状态变化可采用情境化提示；生命、饥饿、口渴等关键状态应可快速辨识；红色留给危险/受伤等高优先级反馈。https://www.gamedeveloper.com/design/long-dark-survival-game-hud-ui
+4. RocketBrush《What Is a HUD in Games?》：Call of Duty: Mobile 的移动 FPS 信息布局案例——小地图/比赛状态在顶部，武器与弹药在底部，移动/瞄准/射击触控分布于屏幕边缘。https://rocketbrush.com/blog/designing-practical-and-pretty-hud-in-video-games
+5. Arthur de Padua《Survival Game UI》：生存游戏 UI 应先审计旧界面，再建立统一 design system/style guide；背包、医疗状态、设置、HUD、径向菜单需要一致的尺寸和交互标准。https://arthurdepadua.com/2024/survival-game/
+6. Apple WWDC24《Design advanced games for Apple platforms》：移动触控按钮优先采用足够大的触控热区（常规目标约 44×44 pt），避免关键操作因热区过小而误触。https://developer.apple.com/videos/play/wwdc2024/10085/
+7. GameDesignSkills《Survival Game Design》：生存 HUD 需围绕生命、耐力、饥饿、口渴等必要状态取舍；避免永久显示不必要信息，保持极简。https://gamedesignskills.com/game-design/survival/
+
+### 第一轮源码审计（目标分支 HEAD：f1d97859403321829ea03ee097f8c1ea18e523ab）
+- `MainActivity.java`（blob `a0c4430f34045292431c7008a82324936582143d`）将 `HudView`、`LoadingView` 等界面以内嵌 View 类实现；HUD 不是独立设计系统。当前生命/饥饿/口渴区域在 `HudView.onDraw()` 中直接绘制一个 `0x70202a30` 半透明底色的圆角矩形（`drawRoundRect`），正是用户明确不需要的灰底 UI；需要在整体 HUD 重写时移除，而非仅换色。
+- `GameSettingsView.java`（blob `1861948b75e4cbc51f441ca6ebffc9a22c83b0f5`）是独立 Canvas 自绘设置页；`StartMenuView.java`（blob `f87a9713a613ad3d8f9b8c0dca3f053058a13280`）也使用 Canvas 自绘，说明目前各界面尚未共享统一组件/布局系统。
+- `FilamentGameView.java`（blob `bca2f8068105f25304eb6aae61a02797cb9afcc6`）明确启用了 Filament 雾效：`FogOptions.enabled=true`、distance 24m、cutOffDistance 650m、maximumOpacity 0.68、density 0.012，并调用 `filamentView.setFogOptions(worldFog)`。这是“迷雾不应该存在”的直接源码根因，需移除/禁用此配置并检查其他雾效入口。
+- 同一渲染类已有 frame callback CPU 时间、frame statistics、world sync 分段计时等监测字段；后续应利用现有监测并补充 GPU/帧间隔尖峰/锁等待等数据，而不是盲目调低画质。用户要求保持 100% 渲染分辨率。
+- `reactor_native.cpp`（blob `fc4bcef54f32a02417a87ce25ff82e08aa05d4aa`）中 `updateGameSimulation()` 在 `playerHealth<=0` 时只推进最长 2.5 秒的死亡镜头动画、清除触控并直接 return；JNI 的 `nativeTouch` 与 `nativeControl` 在死亡状态也直接拒绝输入。当前可见代码路径没有玩家死亡后的复活/重生入口，因此死亡后无法操作是状态机/输入门控层面的真实缺陷，不只是死亡 UI 美术问题。
+- `MainActivity.java` 当前是单 Activity + LOBBY/LOADING/GAMEPLAY 状态机，这个既有架构决策应保留；UI 重写不等于替换游戏引擎或破坏启动架构。
+
+### 第一轮设计结论（不是最终规范）
+- 生命/饥饿/口渴采用无底板叠加式 HUD，靠图标、数值/短条、明暗对比和危险状态变化保证可读性，不加灰色底板。
+- 战斗 HUD 需围绕拇指触达区组织，顶部信息、底部武器/弹药、左右边缘移动与战斗操作分区；同时保留真正的多点触控。
+- 生存状态、战斗信息、交互提示、临时拾取/伤害反馈分层；非关键提示按情境出现/淡出，避免永久占据视野。
+- 所有界面建立统一的字体层级、颜色语义、间距、直角边框、控件状态、触控热区和屏幕比例适配规范；保留用户确定的硬边军事工业风格。
+- 死亡界面应提供清晰的死亡原因/状态、可执行的复活/重生操作和必要的等待/确认反馈；具体规则仍需结合当前存档与物品掉落逻辑审计后确定，不能擅自改变死亡惩罚。
+- 以上仅是初步参考与静态源码审计；尚未完成 UI 全面重写、死亡/复活实现、雾效移除、卡顿修复、设备实测或 CI 验证。下一步应继续完整审计背包/容器/建筑/加载/暂停/死亡 UI 和帧时间热点，再分阶段实施。
+
