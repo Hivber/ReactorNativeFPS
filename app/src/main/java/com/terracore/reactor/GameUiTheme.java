@@ -24,6 +24,9 @@ final class GameUiTheme {
     static final int ACCENT_PANEL = 0xff66502e;
     static final int SUCCESS = 0xff79b98d;
     static final int DANGER = 0xffd96a5f;
+    static final int DANGER_BORDER = 0xffa9433d;
+    static final int DANGER_TEXT = 0xffffa39a;
+    static final int TEXT_ON_ACCENT = 0xff171d1b;
     static final int WATER = 0xff65b8d2;
     static final int DANGER_BORDER = 0xffa85b52;
     static final int DANGER_TEXT = 0xffff9a78;
