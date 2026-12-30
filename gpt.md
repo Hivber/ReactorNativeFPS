@@ -2701,3 +2701,65 @@ Release：`android-latest`
   - https://github.com/luanti-org/luanti/blob/master/src/mapgen/mapgen.cpp
   - https://github.com/luanti-org/luanti/blob/master/src/mapgen/mapgen_v7.cpp
   - https://docs.luanti.org/for-creators/mapgen/
+
+
+## 13. Luanti 深入源码研究范围确认与首轮函数级分析（2026-12-30）
+
+### 13.1 用户明确的研究边界
+
+- 用户明确要求：**不要学习 Minecraft，只研究 Luanti**。Minecraft 不再作为 ReactorNativeFPS 的地形生成参考对象，不继续做 Minecraft 源码/算法对比。
+- 后续研究以 Luanti 上游 `luanti-org/luanti` 的真实 C++ 源码为依据；先完成源码分析，再讨论适配。除非用户另行要求，不因研究而直接移植 Luanti 体素实现或改动 ReactorNativeFPS 地形运行时。
+- 当前首轮深入审计范围：`mapgen.cpp`、`mapgen_v7.cpp`、`cavegen.cpp`、`mg_biome.cpp`；必要时继续追踪 `noise.cpp`、`emerge.cpp`、对应头文件及 ore/decoration/treegen 支撑实现。
+
+### 13.2 本轮实际读取的 Luanti 源码
+
+上游路径与当前读取到的 blob SHA / 文件总行数：
+
+- `src/mapgen/mapgen.cpp`：1,169 行；blob `66c0f367ca97970323bd55d0c64634817220f209`。
+- `src/mapgen/mapgen_v7.cpp`：575 行；blob `8e9aca01143664fc7c1bcf68e8601779a6030918`。
+- `src/mapgen/cavegen.cpp`：913 行；blob `910dfad740880816c1673dc46b94479a3531ec98`。
+- `src/mapgen/mg_biome.cpp`：333 行；blob `b1319fc90cd444093e81a353a810d1a670437895`。
+- 文件行数包含空行、注释和代码，不是有效 LOC；不能把它们当成模块有效代码行数或整个 Luanti 系统总量。
+
+### 13.3 已确认的函数级机制
+
+**Mapgen 通用层（mapgen.cpp）**
+- 通过内置 mapgen 注册表和工厂函数创建不同地形生成器；当前包含 v7、valleys、carpathian、v5、flat、fractal、singlenode、v6。
+- 通用层维护世界 seed、水位、mapgen 边界、chunk 尺寸和生成 flags，并提供 block seed、地面高度查询、生物群系表层填充、洞穴/洞窟入口、液体更新等共享能力。
+- `MapgenBasic::generateBiomes()` 并非只为表面贴一个 biome 标签：它沿每个 X/Z 列扫描体素，处理 stone/water/air 的交界，根据 biome 的 top/filler/water/riverbed 深度替换地层节点，并维护 biomemap。
+- block seed 从世界 seed 与区块坐标派生，保证区块内生成使用可重复的伪随机种子；Reactor 可借鉴“全局区块坐标派生 seed”的确定性原则，但需采用适合大世界的稳定整数 hash。
+
+**v7 地形层（mapgen_v7.cpp）**
+- 构造阶段按功能创建多组 2D/3D 噪声：terrain_base、terrain_alt、terrain_persist、height_select、filler_depth；可选 mountain、ridge/river、floatland；洞穴/洞窟噪声参数也由 v7 参数配置传给通用层。
+- 基础地形不是简单相加：先以 persistence 噪声调节 base/alt 两套地形噪声的细节，再用 height_select 在两者之间选择/混合；当 alt 高于 base 时直接采用 alt，以形成不同地貌区。
+- 山脉采用 3D 噪声加随高度变化的 density gradient；山体是否存在由噪声密度与垂直梯度的阈值关系决定。
+- 河道通过 2D 水域/宽度噪声定位横向河道，再结合 3D ridge 噪声与相对水位高度形成河槽/峡谷剖面。
+- `MapgenV7::makeChunk()` 的主要阶段顺序已确认：生成基础地形和山体 → 更新高度图 → 计算 biome noise 并填充 biome 地层 → 噪声交叉隧道 → 可选洞窟 → 随机游走大洞穴 → 矿石 → 地牢 → decorations → biome dust → 液体更新 → 光照。
+- 这说明 Luanti 将地形场生成与后续生态、地下、资源、装饰及光照阶段分开组织；Reactor 应借鉴阶段边界和可独立启停能力，而不是复制体素节点写入过程。
+
+**洞穴层（cavegen.cpp）**
+- `CavesNoiseIntersection` 使用两组独立 3D 噪声，在两个噪声等值轮廓交会区域开挖连续、平滑、网状隧道；构造时对 Y 方向做额外 overgeneration，以处理区块边界和洞顶遮光问题。
+- `CavernsNoise` 使用独立 3D 噪声、阈值和高度限制生成较大洞窟空间。
+- `CavesRandomWalk` 通过伪随机游走/方向变化形成隧道，包含小型与大型洞穴路径；并结合地表高度、biome 与液体规则控制开挖。
+- Luanti 的洞穴生成直接修改体素体积。Reactor 的当前连续 HeightField 不能仅靠高度函数表达地下洞穴；若未来实现，必须另设 3D 洞穴体积/洞口与内部网格、碰撞和区块边界连接方案，不能把 2D 地表高度场误当作完整洞穴系统。
+
+**生物群系层（mg_biome.cpp）**
+- 原始 BiomeGen 同时计算 heat 与 humidity；每项由基础 2D 噪声与 blend 2D 噪声叠加。
+- biome 选择遍历候选 biome，先过滤其 X/Y/Z 有效范围，再计算热量点和湿度点之间的平方距离；可按 biome weight 调整距离，选择最接近的生态参数点。垂直范围及 vertical blend 也参与候选判定。
+- biome 还定义 top/filler/stone/water/river water/riverbed/dust 等地层和水体材料参数，并可与 decorations 等系统关联。
+- Reactor 可借鉴 heat/humidity 环境场、范围过滤、加权生态距离与垂直过渡；材料输出应映射为 PBR 地表材质、植被/资源规则，而不是 MapNode。
+
+### 13.4 与 ReactorNativeFPS 的适配约束
+
+- Reactor 当前目标仍是连续三角网格地形 + Filament + Jolt，不改成 Luanti 体素世界。
+- 可借鉴：确定性 seed、多个独立地貌场、2D/3D 噪声组合、Biome 环境场、阶段化 chunk pipeline、洞穴体积算法、可配置生成参数。
+- 不可直接照搬：VoxelArea/MapNode/MapBlock 的数据布局、体素地层替换、体素网格渲染与 Luanti 特有地图对象管理。
+- 本轮只完成源码读取和函数级分析；没有复制 Luanti 代码，没有修改 ReactorNativeFPS 游戏源码，没有实现无限地形，没有运行 Android CI/构建或真机验证。
+- 后续继续深入 Luanti 的 noise 参数/采样、emerge 区块调度、ore/decoration/treegen 及其跨区块确定性与边界策略；之后再形成适配设计，不把设计建议描述成已实现功能。
+
+参考：
+- https://github.com/luanti-org/luanti/blob/master/src/mapgen/mapgen.cpp
+- https://github.com/luanti-org/luanti/blob/master/src/mapgen/mapgen_v7.cpp
+- https://github.com/luanti-org/luanti/blob/master/src/mapgen/cavegen.cpp
+- https://github.com/luanti-org/luanti/blob/master/src/mapgen/mg_biome.cpp
+- https://docs.luanti.org/for-creators/mapgen/
