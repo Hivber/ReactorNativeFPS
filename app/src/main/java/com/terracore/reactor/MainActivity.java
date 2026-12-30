@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
     int entries=LocalAssetSource.checkServer();
     runOnUiThread(()->{
      if(isFinishing()||gameState!=GameState.LOADING)return;
-     loading.setProgress(3,"资源清单校验完成  /  "+entries+" 项，正在初始化游戏");
+     loading.setProgress(3,"本地资源服务器已连接，正在初始化游戏");
      launchGameplay(menu);
     });
    }catch(Exception error){
@@ -111,7 +111,7 @@ public final class MainActivity extends Activity {
   loading.bringToFront();
   if(cheatOverlay!=null)cheatOverlay.onResume();
   if(game!=null)game.onResume();
-  Log.i("ReactorLifecycle","Resource manifest accepted; Filament runtime initialization started");
+  Log.i("ReactorLifecycle","Local asset server preflight completed; Filament runtime initialization started");
  }
  @Override protected void onPause(){if(loading!=null)loading.pauseStartupWatchdog();PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null){game.onPause();game.savePersistentState(true);}else if(audioBridge!=null)audioBridge.savePersistentState(true);}
  @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(loading!=null)loading.armStartupWatchdog();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
