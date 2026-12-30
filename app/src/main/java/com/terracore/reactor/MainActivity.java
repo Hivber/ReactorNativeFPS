@@ -507,7 +507,7 @@ public final class MainActivity extends Activity {
     p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(h*.026f);p.setColor(0xff17201d);c.drawText("重生  /  RESPAWN",w*.5f,buttonT+(buttonB-buttonT)*.64f,p);
     p.setTextSize(h*.016f);p.setColor(0xffaab6ae);c.drawText("背包物资保留 · 饥饿与口渴状态继续",w*.5f,top+panelH*.91f,p);
    }
-   postInvalidateOnAnimation();
+   // Redraw on state/input changes or active feedback timers, not on every display vsync.
   }
   private void hudPill(Canvas c,float l,float t,float r,float b,int color,String label){
    float viewHeight=getHeight();float radius=Math.min(b-t,viewHeight*.018f);
@@ -799,9 +799,13 @@ public final class MainActivity extends Activity {
   }
   private void drawPickupNotices(Canvas c,float w,float h){
    if(pickupNotices.isEmpty())return;
-   long now=System.currentTimeMillis();
-   for(int i=pickupNotices.size()-1;i>=0;i--)if(now>=pickupNotices.get(i).expiresAtMs)pickupNotices.remove(i);
+   long now=System.currentTimeMillis(),nextExpiry=Long.MAX_VALUE;
+   for(int i=pickupNotices.size()-1;i>=0;i--){
+    long expiry=pickupNotices.get(i).expiresAtMs;
+    if(now>=expiry)pickupNotices.remove(i);else nextExpiry=Math.min(nextExpiry,expiry);
+   }
    if(pickupNotices.isEmpty())return;
+   postInvalidateDelayed(Math.max(1L,nextExpiry-now));
    float unit=Math.min(w,h),cardW=Math.min(w*.34f,unit*.46f),cardH=unit*.060f,gap=unit*.008f;
    float left=(w-cardW)*.5f,top=h*.54f;
    for(int i=0;i<pickupNotices.size();i++){
