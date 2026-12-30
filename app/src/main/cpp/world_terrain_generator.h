@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <memory>
 
-// Global-coordinate procedural terrain sampler.
+// Seeded natural-landform height sampler using absolute world coordinates.
 //
 // The same seed and absolute world coordinates always address the same
 // mathematical terrain field, independent of chunk generation order.
@@ -13,7 +13,7 @@ class WorldTerrainGenerator {
 public:
     // Increment when generation parameters or sampling rules change; this identifies
     // the terrain algorithm for diagnostics and reproducibility.
-    static constexpr std::uint32_t kGeneratorVersion = 1;
+    static constexpr std::uint32_t kGeneratorVersion = 2;
 
     explicit WorldTerrainGenerator(std::uint64_t worldSeed);
     ~WorldTerrainGenerator();

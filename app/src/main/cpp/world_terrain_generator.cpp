@@ -41,20 +41,28 @@ public:
     explicit NoiseSet(std::uint64_t seed)
         : continental(makeNoise(seed, 0x434f4e54U,
               FastNoiseLite::NoiseType_OpenSimplex2S,
-              FastNoiseLite::FractalType_FBm, 4, 0.00022f, 0.48f)),
+              FastNoiseLite::FractalType_FBm, 3, 0.0028f, 0.48f)),
+          region(makeNoise(seed, 0x5245474eU,
+              FastNoiseLite::NoiseType_OpenSimplex2,
+              FastNoiseLite::FractalType_FBm, 3, 0.0065f, 0.5f)),
           hills(makeNoise(seed, 0x48494c4cU,
               FastNoiseLite::NoiseType_OpenSimplex2,
-              FastNoiseLite::FractalType_FBm, 5, 0.0017f, 0.5f)),
+              FastNoiseLite::FractalType_FBm, 4, 0.012f, 0.5f)),
           ridges(makeNoise(seed, 0x52494447U,
               FastNoiseLite::NoiseType_Perlin,
-              FastNoiseLite::FractalType_Ridged, 4, 0.00085f, 0.52f)),
+              FastNoiseLite::FractalType_Ridged, 4, 0.010f, 0.52f)),
+          valleys(makeNoise(seed, 0x56414c4cU,
+              FastNoiseLite::NoiseType_OpenSimplex2S,
+              FastNoiseLite::FractalType_FBm, 3, 0.008f, 0.5f)),
           detail(makeNoise(seed, 0x4445544cU,
               FastNoiseLite::NoiseType_Perlin,
-              FastNoiseLite::FractalType_FBm, 3, 0.018f, 0.5f)) {}
+              FastNoiseLite::FractalType_FBm, 3, 0.035f, 0.5f)) {}
 
     FastNoiseLite continental;
+    FastNoiseLite region;
     FastNoiseLite hills;
     FastNoiseLite ridges;
+    FastNoiseLite valleys;
     FastNoiseLite detail;
 };
 
@@ -71,20 +79,30 @@ double WorldTerrainGenerator::sampleHeight(double worldX, double worldZ) const {
 
     // All layers sample absolute world coordinates. Adjacent chunks therefore
     // share identical edge values even when generated in different orders.
+    // The frequency bands are tuned for the current ~200 m playable footprint:
+    // broad continentalness shapes lowlands, region noise selects uplands, and
+    // higher-frequency fields sculpt rolling hills, mountain ridges and valleys.
     const float continentalness = noise_->continental.GetNoise(worldX, worldZ);
-    const float landMask = smoothStep(-0.22f, 0.20f, continentalness);
-    const float mountainMask = smoothStep(0.08f, 0.58f, continentalness);
+    const float landMask = smoothStep(-0.28f, 0.28f, continentalness);
+    const float region = noise_->region.GetNoise(worldX, worldZ);
+    const float mountainMask = smoothStep(0.02f, 0.52f, region) * landMask;
+    const float hillMask = smoothStep(-0.35f, 0.32f, region) *
+                           landMask * (1.0f - 0.72f * mountainMask);
 
     const float rollingHills = noise_->hills.GetNoise(worldX, worldZ);
     const float ridgeNoise = std::max(0.0f, noise_->ridges.GetNoise(worldX, worldZ));
+    const float valleyNoise = noise_->valleys.GetNoise(worldX, worldZ);
     const float fineDetail = noise_->detail.GetNoise(worldX, worldZ);
 
-    const double oceanAndLowland = -22.0 + static_cast<double>(landMask) * 47.0;
-    const double hillsHeight = static_cast<double>(rollingHills) *
-                               (2.5 + 5.0 * landMask);
-    const double mountainHeight = static_cast<double>(ridgeNoise * ridgeNoise) *
-                                  64.0 * mountainMask;
-    const double detailHeight = static_cast<double>(fineDetail) *
-                                0.65 * landMask;
-    return oceanAndLowland + hillsHeight + mountainHeight + detailHeight;
+    const double lowlandBase = -9.0 + static_cast<double>(landMask) * 17.0;
+    const double hillRelief = static_cast<double>(rollingHills) *
+                              (1.8 + 8.5 * hillMask);
+    const double ridgeShape = static_cast<double>(ridgeNoise);
+    const double mountainRelief = ridgeShape * ridgeShape * 52.0 * mountainMask;
+    const double valleyCarve = std::pow(
+        static_cast<double>(std::max(0.0f, valleyNoise)), 3.0) *
+        10.0 * mountainMask;
+    const double localDetail = static_cast<double>(fineDetail) *
+                               (0.35 + 0.45 * landMask);
+    return lowlandBase + hillRelief + mountainRelief - valleyCarve + localDetail;
 }

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <algorithm>
 #include <limits>
 
 namespace {
@@ -60,6 +61,23 @@ int main() {
     ok &= require(std::isnan(worldA.sampleHeight(
                       0.0, std::numeric_limits<double>::infinity())),
                   "infinite coordinates must be rejected");
+
+    // The current runtime world spans roughly 200 m. Its height field must
+    // contain visible relief at this scale instead of appearing nearly planar.
+    double minHeight = std::numeric_limits<double>::infinity();
+    double maxHeight = -std::numeric_limits<double>::infinity();
+    for (int z = -64; z <= 64; ++z) {
+        for (int x = -64; x <= 64; ++x) {
+            const double h = worldA.sampleHeight(
+                static_cast<double>(x) * (100.0 / 64.0),
+                static_cast<double>(z) * (100.0 / 64.0));
+            ok &= require(std::isfinite(h), "runtime footprint samples must be finite");
+            minHeight = std::min(minHeight, h);
+            maxHeight = std::max(maxHeight, h);
+        }
+    }
+    ok &= require(maxHeight - minHeight > 1.0,
+                  "200 m runtime footprint must contain measurable natural relief");
 
     if (!ok) return 1;
     std::cout << "PASS: deterministic terrain sampling, seed separation, local detail, "
