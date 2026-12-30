@@ -215,6 +215,10 @@ jobs:
           grep -Fq 'GameUiTheme.rect(c,p' app/src/main/java/com/terracore/reactor/MainActivity.java
           grep -Fq 'GameUiTheme.text(c,p' app/src/main/java/com/terracore/reactor/PerformanceMonitorView.java
           grep -Fq 'static final int TEXT_ON_ACCENT' app/src/main/java/com/terracore/reactor/GameUiTheme.java
+          grep -Fq 'final class InventoryScreenRenderer' app/src/main/java/com/terracore/reactor/InventoryScreenRenderer.java
+          grep -Fq 'inventoryRenderer.draw(c,w,h' app/src/main/java/com/terracore/reactor/MainActivity.java
+          grep -Fq 'glyphDrawer.draw(c,' app/src/main/java/com/terracore/reactor/InventoryScreenRenderer.java
+          grep -Fq 'requestNextFrame.run()' app/src/main/java/com/terracore/reactor/InventoryScreenRenderer.java
           echo "Shared UI theme adoption checks passed."
           echo "Hard-edged HUD and inventory geometry checks passed."
           echo "Death respawn path and unbacked survival HUD checks passed."
