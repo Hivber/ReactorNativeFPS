@@ -3326,3 +3326,12 @@ python -m http.server 8080 --bind 127.0.0.1
 - 最终 workflow 修正提交：`b68cc54c2db6e33bbdd3d8727380624a72ad4e59`。
 - 最新 Android workflow run：#1637，run ID `52794726717`，状态 pending；必须继续检查至 completed，不能视为通过。
 - 这一轮代码涉及：无雾、无灰底生存 HUD、方角界面、事件驱动 HUD 重绘、可用且在线程安全的死亡重生请求。完整 UI 组件重写与真机性能/死亡流程验证仍未完成。
+
+
+### UI 源码结构补充审计（2026-12-31）
+
+- 当前并非所有界面都在 HudView：GameSettingsView.java 已是独立方角设置覆盖层，但目前主要提供画质预设、阴影/AO/泛光/抗锯齿和帧率上限，没有完整的分类设置导航/搜索。
+- PerformanceMonitorView.java 已是独立方角性能面板，可显示 P95/P99、>25ms 卡顿帧、未提交帧、callback CPU、模拟、场景同步、剔除、Filament 提交、PSS/native heap，并导出 CSV；GPU 实际耗时目前明确显示尚未取得硬件计时。
+- LoadingView 已独立；HudView 仍同时承载 gameplay HUD、背包/制作、容器交互、建造操作和死亡界面。
+- 本轮未发现独立的游戏内 Pause Screen；Activity onPause 是 Android 生命周期处理，不能等同于游戏暂停菜单。
+- 后续 UI 迁移应保留现有 GameSettingsView / PerformanceMonitorView 的有用职责并统一主题/布局，而不是重复创建同功能视图。必须补齐 Pause Screen、分类设置/搜索和独立 Inventory/Container/Crafting/Death screens。
