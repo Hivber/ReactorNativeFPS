@@ -3150,3 +3150,16 @@ python -m http.server 8080 --bind 127.0.0.1
 - 修复提交：`b81463cfe79d216d618b02137a83a67352aa6297`；CI #1621 / run ID `52790231586` 已启动，当前处于 KTX2 pipeline 验证阶段，前置资产检查、glTF 引用检查和 Python 工具语法检查已通过。CI 触发后的 gpt.md 记录提交为 `37aff4d8810cd868533413e188cd32503a55fe95`（仅文档，不触发新 CI）。需要验证大文件（本次失败请求预期 1,828,928 bytes）完整传输、所有 smoke test 路径、ARM64 APK build、APK 排除策略、签名和 Release。
 - CI #1620 失败后没有可发布的新 APK；此前 Termux 服务器启动成功只证明监听与资源索引初始化，不证明 GET 响应体传输正确。用户手机当前服务器需在后续新提交 CI 通过后重新 `git pull`，再重启进程。
 
+
+
+## 66. CI #1621 全流程通过并更新 ARM64 APK（2026-12-31）
+
+- CI Run #1621 / ID `52790231586`，目标分支 `stable/reactor-nativefps-baseline`，提交 `b81463cfe79d216d618b02137a83a67352aa6297`，最终 `completed / success`。
+- Build job 的所有步骤均成功，包括 KTX2、资源/模型与 glTF 引用检查、JVM 单元测试、ARM64 Debug APK 构建、APK 外置 GLB/图像资源策略、loopback direct GET 端到端测试、APK 内容/ARM64/R8 检查、签名校验和 GitHub Release 发布。
+- 已修复 `tools/local_asset_server.py` 响应体未发送问题：`BaseHTTPRequestHandler` 不提供 `self.copyfile()`，改用 `shutil.copyfileobj(stream, self.wfile, length=1024 * 1024)`；大文件下载端到端测试现已通过。
+- GitHub Release tag `android-latest` 已更新，target commit 为上述 `b81463c...`；Release 页面：https://github.com/Hivber/ReactorNativeFPS/releases/tag/android-latest
+- 原始 ARM64 Debug APK（直接 APK，不是 ZIP）：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk
+- APK 大小：16,855,600 bytes；GitHub Release API digest：`sha256:d86b4c5f3ba75ce19f5dd75ae6bb38348a649390c498895353d4376f3617dbe5`。校验文件：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+- Actions 页面：https://github.com/Hivber/ReactorNativeFPS/actions/runs/52790231586
+- 设备端操作提醒：用户手机上的 Termux 仓库此前拉取到 `03c2788`，尚未包含本次服务器流修复提交 `b81463c`。安装此 APK 前/后，需在 Termux 的游戏仓库执行 `git pull origin stable/reactor-nativefps-baseline`，停止旧服务器进程，再从原有资源目录启动新版：`python tools/local_asset_server.py --root ~/ReactorNativeFPS-Assets --port 8080`。不需要重新下载、复制、移动或整理现有资源。
+- 验证边界：CI 全流程与 CI 端到端下载已成功；尚未确认用户设备已安装该 APK、Termux 已更新并重启新版服务，也未完成真机首次启动/资源加载验证。不得将 CI 成功表述为真机验证成功。
