@@ -172,6 +172,16 @@ jobs:
             echo "::error::Survival vitals must not have a gray backing panel."
             exit 1
           fi
+          grep -Fq 'c.drawRect(statusL,by' "$activity"
+          if grep -Fq 'c.drawRoundRect(statusL,by' "$activity"; then
+            echo "::error::Survival vitals bars must use hard-edged geometry."
+            exit 1
+          fi
+          if grep -Fq 'c.drawRoundRect(l,t,r,b,radius,radius,p)' "$activity"; then
+            echo "::error::HUD/inventory panels must use hard-edged geometry."
+            exit 1
+          fi
+          echo "Hard-edged HUD and inventory geometry checks passed."
           echo "Death respawn path and unbacked survival HUD checks passed."
           echo "Scene-object geometry, no-fog and seed-driven runtime terrain checks passed."
 
