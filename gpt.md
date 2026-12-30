@@ -3308,3 +3308,13 @@ python -m http.server 8080 --bind 127.0.0.1
 - 用户既有规范要求普通 UI 使用直角/方角；本轮将 HUD 功能面板、武器槽、目标状态条、库存方框和缺失图标占位从圆角矩形改为直角矩形。
 - 保留圆形/圆弧仅限功能性触控控件（如摇杆/战斗触控区）及模型/弹药图标本身的造型，不将其用于卡片、菜单面板或普通按钮。
 - 对应代码提交：`a2d10f885e7ff2a2269f6a4636146eb6c9614ca0`；设计规范更新提交：将在本次更新后记录。
+
+
+### 重生线程安全修正（重要）
+
+- 复核后发现，第一版 nativeRespawn 若从 Android UI 线程直接改写玩家模拟全局变量，会与 Filament render/simulation thread 并发，存在数据竞争风险。
+- 已修正为 JNI 只通过 atomic pendingRespawn 发布请求；updateGameSimulation() 在模拟线程死亡分支内消费请求并执行玩家位置、生命、移动、输入、后坐力、武器状态和爆炸清理。
+- 不再在固定步长模拟循环内部重置 simulationAccumulator，避免把当前 fixedStep 扣减成负值或改变下一帧模拟节奏。
+- CI 新增断言，确保 pendingRespawn.store(true) 与 pendingRespawn.exchange(false) 两端均存在。
+- 相关提交：`a0f00e2e11fc1d105b947084c13c8f495b9c4a7a`（队列化重生）、`02c15c1327a060452d35208407956fee8a70a0e4`（保持 fixed-step accumulator）、`36f4a2e7fee209cb2bd0782f4dff47ec06b5b0e8`（CI 检查）。
+- 必须等待 Android CI 和真机测试确认；不能仅凭源码接线声称复活功能已在设备成功。
