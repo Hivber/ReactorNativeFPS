@@ -57,6 +57,17 @@ final class GameUiTheme {
         canvas.drawText(value, x, y, paint);
     }
 
+    static void condensedText(Canvas canvas, Paint paint, String value, float x, float y,
+                               float size, int color, boolean bold, Paint.Align align) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(color);
+        paint.setTextAlign(align);
+        paint.setTypeface(Typeface.create("sans-serif-condensed",
+                bold ? Typeface.BOLD : Typeface.NORMAL));
+        paint.setTextSize(size);
+        canvas.drawText(value, x, y, paint);
+    }
+
     static void button(Canvas canvas, Paint paint, float left, float top, float right, float bottom,
                        float height, String label, boolean selected) {
         rect(canvas, paint, left, top, right, bottom,
