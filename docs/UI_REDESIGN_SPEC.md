@@ -92,7 +92,7 @@ The current MainActivity.HudView is a monolithic Canvas implementation. Replace 
 3. HudOverlayView: gameplay-only HUD and multi-touch controls.
 4. InventoryScreenView: reusable inventory/container/crafting grid and item detail.
 5. MenuScreenView: settings, pause and loading panels.
-6. DeathScreenView: death feedback and respawn action.
+6. DeathScreenView: extracted standalone death/recovery overlay with its own input handling, shared theme tokens, state-driven visibility and native respawn callback.
 7. GameUiState: immutable snapshots from native state; UI mutates native gameplay state only through explicit commands.
 
 Keep the current Java + C++17 + JNI + Filament architecture. Do not introduce a new rendering engine or a large UI framework solely for this redesign. Use reusable Android view/canvas primitives and keep rendering allocations bounded.
@@ -112,6 +112,10 @@ Keep the current Java + C++17 + JNI + Filament architecture. Do not introduce a 
 - Removed the gray background panel and gray bar tracks behind health/hunger/thirst.
 - Converted current HUD utility panels, weapon slots, target bars, inventory boxes and fallback item tiles to hard-edged rectangles; only functional touch controls and authored item silhouettes retain circular/rounded geometry.
 - Replaced the rounded death card with a hard-edged death overlay and explicit respawn action.
+- Extracted death rendering and touch handling from the monolithic HudView into standalone `DeathScreenView.java`; the overlay is shown/hidden from the sampled native health state and invokes the existing `FilamentGameView.respawn()` -> `MainActivity.requestRespawn()` -> native atomic respawn request chain.
+- Redesigned the death screen information hierarchy: critical-state heading, clear death title, world-entry respawn location, explicit inventory-retention state, large rectangular respawn action, and hunger/thirst retention note. The touch hitbox exactly matches the visible action.
+- DeathScreenView uses the shared `GameUiTheme` palette and rectangle/text primitives; GameSettingsView already uses the same shared theme.
+- HUD no longer draws the death panel or owns the respawn touch branch; this separates gameplay HUD responsibilities from recovery flow.
 - Added a native respawn request that is consumed on the simulation thread and returns the player to the original world entry point. Current inventory and hunger/thirst meters are retained; the fixed-step accumulator is not reset inside the simulation loop.
 - Added CI guards for no fog, respawn wiring and the unbacked vitals HUD.
 - Removed unconditional per-vsync invalidation from the gameplay HUD; state/input changes and active feedback timers now schedule redraws. Pickup notices schedule a redraw at their expiry instead of requiring permanent redraws. This reduces avoidable UI-thread work, but target-device frame-time improvement is not yet measured.
