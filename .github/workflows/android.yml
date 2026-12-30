@@ -151,10 +151,14 @@ jobs:
             echo "::error::Fog/haze code is forbidden."
             exit 1
           fi
-          if grep -En 'static float terrain\(|buildTerrainTextureData\(|void landscapeBuildMesh\(' app/src/main/cpp/landscape.cpp; then
-            echo "::warning::Procedural terrain mesh/texture generation is still active and remains an unresolved user requirement."
+          grep -q '#include "world_terrain_generator.h"' app/src/main/cpp/landscape.cpp
+          grep -q 'WorldTerrainGenerator' app/src/main/cpp/landscape.cpp
+          grep -q 'landscapeSetWorldSeed(activeWorldSeed)' app/src/main/cpp/reactor_native.cpp
+          if grep -Fq 'sinf(x*.043f+z*.019f)' app/src/main/cpp/landscape.cpp; then
+            echo "::error::Legacy analytic terrain height function is still active."
+            exit 1
           fi
-          echo "Scene-object geometry and no-fog checks passed; terrain generation remains unresolved."
+          echo "Scene-object geometry, no-fog and seed-driven runtime terrain checks passed."
 
       - name: Verify unified Filament native initialization and save lifecycle
         shell: bash

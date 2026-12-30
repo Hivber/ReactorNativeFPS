@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <cstdint>
 void landscapeInit();
 bool landscapeLoadTexture(const char* name,const unsigned char* bytes,size_t size);
 unsigned int landscapeSkyTexture();
@@ -17,6 +18,7 @@ bool landscapeCopyVertices(float* vertices,size_t capacity);
 bool landscapeCopyIndices(unsigned int* indices,size_t capacity);
 
 void landscapeBuildMesh();
+void landscapeSetWorldSeed(std::uint64_t seed);
 
 void landscapeBuildTextures();
 size_t landscapeTextureByteCount(int index);

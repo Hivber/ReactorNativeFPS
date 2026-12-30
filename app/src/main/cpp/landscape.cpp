@@ -1,4 +1,5 @@
 #include "landscape.h"
+#include "world_terrain_generator.h"
 #include <GLES3/gl3.h>
 #include <android/log.h>
 #include <vector>
@@ -6,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include "stb_image.h"
 
 static GLuint groundProgram=0,groundFallbackProgram=0,groundVao=0,groundVbo=0,groundEbo=0;
@@ -15,10 +17,13 @@ static std::vector<float> terrainVertexData;
 static std::vector<unsigned int> terrainIndexData;
 static std::vector<unsigned char> terrainBaseTextureData,terrainNormalTextureData,terrainOrmTextureData;
 static constexpr int GRID=129, TEX=512;
+static constexpr std::uint64_t DEFAULT_WORLD_SEED=0x4d595df4d0f33173ULL;
+static std::unique_ptr<WorldTerrainGenerator> worldTerrain =
+    std::make_unique<WorldTerrainGenerator>(DEFAULT_WORLD_SEED);
 static float clampf(float v,float a,float b){return std::max(a,std::min(b,v));}
 static float hash(float x,float z){float v=sinf(x*127.1f+z*311.7f)*43758.5453f;return v-floorf(v);}
 static float noise(float x,float z){float ix=floorf(x),iz=floorf(z),fx=x-ix,fz=z-iz;fx=fx*fx*(3-2*fx);fz=fz*fz*(3-2*fz);return (hash(ix,iz)*(1-fx)+hash(ix+1,iz)*fx)*(1-fz)+(hash(ix,iz+1)*(1-fx)+hash(ix+1,iz+1)*fx)*fz;}
-static float terrain(float x,float z){float broad=noise(x*.018f+20,z*.018f+30)-.5f;float hills=sinf(x*.043f+z*.019f)*1.65f+cosf(z*.052f-x*.014f)*1.15f;float ridges=fabsf(sinf(x*.027f+z*.035f))*.8f;return hills+broad*5.2f+ridges-1.1f;}
+static float terrain(float x,float z){return static_cast<float>(worldTerrain->sampleHeight(x,z));}
 // Sample the exact triangulated surface rendered by the terrain mesh. Sampling the
 // analytic height function directly can place props between grid vertices above or
 // below the visible triangles, which is especially noticeable at tree roots.
@@ -67,10 +72,50 @@ static void buildTerrainTextureData(){
 void landscapeBuildTextures(){buildTerrainTextureData();}
 
 void landscapeBuildMesh(){
- if(!terrainVertexData.empty()&&!terrainIndexData.empty())return;terrainVertexData.clear();terrainIndexData.clear();terrainVertexData.reserve(GRID*GRID*6);terrainIndexData.reserve((GRID-1)*(GRID-1)*6);
- for(int z=0;z<GRID;z++)for(int x=0;x<GRID;x++){float wx=-100.f+x*(200.f/(GRID-1)),wz=-100.f+z*(200.f/(GRID-1)),y=terrain(wx,wz);float dx=terrain(wx+.25f,wz)-terrain(wx-.25f,wz),dz=terrain(wx,wz+.25f)-terrain(wx,wz-.25f);float nx=-dx,ny=.5f,nz=-dz,l=sqrtf(nx*nx+ny*ny+nz*nz);terrainVertexData.insert(terrainVertexData.end(),{wx,y,wz,nx/l,ny/l,nz/l});}
- for(int z=0;z<GRID-1;z++)for(int x=0;x<GRID-1;x++){unsigned int a=z*GRID+x,b=a+1,c=a+GRID,d=c+1;terrainIndexData.insert(terrainIndexData.end(),{a,c,b,b,c,d});}
- 
+ if(!terrainVertexData.empty()&&!terrainIndexData.empty())return;
+ terrainVertexData.clear();terrainIndexData.clear();
+ terrainVertexData.reserve(GRID*GRID*6);
+ terrainIndexData.reserve((GRID-1)*(GRID-1)*6);
+ constexpr float origin=-100.0f;
+ constexpr float extent=200.0f;
+ constexpr float normalStep=0.5f;
+ for(int z=0;z<GRID;z++)for(int x=0;x<GRID;x++){
+  const float wx=origin+x*(extent/(GRID-1));
+  const float wz=origin+z*(extent/(GRID-1));
+  const float y=terrain(wx,wz);
+  const float dx=(terrain(wx+normalStep,wz)-terrain(wx-normalStep,wz))/(2.0f*normalStep);
+  const float dz=(terrain(wx,wz+normalStep)-terrain(wx,wz-normalStep))/(2.0f*normalStep);
+  const float nx=-dx,ny=1.0f,nz=-dz;
+  const float invLength=1.0f/std::sqrt(nx*nx+ny*ny+nz*nz);
+  terrainVertexData.insert(terrainVertexData.end(),
+      {wx,y,wz,nx*invLength,ny*invLength,nz*invLength});
+ }
+ for(int z=0;z<GRID-1;z++)for(int x=0;x<GRID-1;x++){
+  const unsigned int a=z*GRID+x,b=a+1,c=a+GRID,d=c+1;
+  terrainIndexData.insert(terrainIndexData.end(),{a,c,b,b,c,d});
+ }
+}
+
+void landscapeSetWorldSeed(std::uint64_t seed){
+ if(seed==0)seed=DEFAULT_WORLD_SEED;
+ worldTerrain=std::make_unique<WorldTerrainGenerator>(seed);
+ terrainVertexData.clear();
+ terrainIndexData.clear();
+ landscapeBuildMesh();
+ // The seed is applied during world initialization. If the legacy GLES terrain
+ // buffers already exist, refresh them from the exact same CPU mesh used by
+ // Filament and Jolt rather than leaving a stale pre-seed surface on screen.
+ if(groundVao&&groundVbo&&groundEbo){
+  glBindVertexArray(groundVao);
+  glBindBuffer(GL_ARRAY_BUFFER,groundVbo);
+  glBufferData(GL_ARRAY_BUFFER,terrainVertexData.size()*sizeof(float),
+               terrainVertexData.data(),GL_DYNAMIC_DRAW);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,groundEbo);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER,terrainIndexData.size()*sizeof(unsigned int),
+               terrainIndexData.data(),GL_DYNAMIC_DRAW);
+  groundIndexCount=static_cast<GLsizei>(terrainIndexData.size());
+  glBindVertexArray(0);
+ }
 }
 void landscapeInit(){groundProgram=program(GVS,GFS);if(!groundProgram){groundFallbackProgram=program(GVS,FALLBACK_FS);__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","using untextured fallback terrain shader");}
  buildTerrainTextureData();
