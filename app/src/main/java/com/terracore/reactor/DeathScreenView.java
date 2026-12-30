@@ -40,7 +40,7 @@ final class DeathScreenView extends View {
         float w = getWidth();
         float h = getHeight();
         return x >= w * 0.38f && x <= w * 0.62f
-                && y >= h * 0.59f && y <= h * 0.66f;
+                && y >= h * 0.675f && y <= h * 0.755f;
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -50,7 +50,7 @@ final class DeathScreenView extends View {
         float w = getWidth();
         float h = getHeight();
         float panelW = w * 0.70f;
-        float panelH = h * 0.52f;
+        float panelH = h * 0.60f;
         float left = (w - panelW) * 0.5f;
         float top = (h - panelH) * 0.5f;
         float right = left + panelW;
@@ -106,9 +106,9 @@ final class DeathScreenView extends View {
                 true, Paint.Align.LEFT);
 
         float buttonL = w * 0.38f;
-        float buttonT = h * 0.605f;
+        float buttonT = h * 0.675f;
         float buttonR = w * 0.62f;
-        float buttonB = h * 0.685f;
+        float buttonB = h * 0.755f;
         GameUiTheme.rect(canvas, paint, buttonL, buttonT, buttonR, buttonB,
                 requestPending ? GameUiTheme.BORDER_MUTED
                         : pressed ? GameUiTheme.ACCENT_PANEL : GameUiTheme.ACCENT,
