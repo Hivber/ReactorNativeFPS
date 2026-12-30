@@ -3397,3 +3397,15 @@ python -m http.server 8080 --bind 127.0.0.1
 - 当前尚未取得这轮新代码的完整 CI 成功结果、APK 发布结果和真机死亡/复活验证。不得将旧 run 或静态检查视为通过。
 - UI 全面重写仍在进行：下一步拆分 Inventory/Container/Crafting，建立统一 GameUiState 与响应式 layout；补齐 Pause Screen、分类设置/搜索；再把 HudView 拆成仅处理 gameplay HUD 与多点触控的 HudOverlayView。
 - 卡顿仍需目标设备性能 CSV / logcat 和 p50/p95/p99 前后对比；本轮只确认减少了无效 HUD 重绘，没有声称真机卡顿已解决。
+
+
+### 共享 UI 主题扩展迁移（2026-12-31）
+
+- 完成 `GameUiTheme` 的死亡/危险语义色补全（DANGER_BORDER、DANGER_TEXT、TEXT_ON_ACCENT），使现有 DeathScreenView 对共享主题的引用完整。
+- MainActivity.HudView 的通用矩形绘制、库存矩形和库存文字现已委托 GameUiTheme。
+- StartMenuView 的文字、面板和按钮绘制已迁移到 GameUiTheme（保留大厅专用的 condensed display typography）。
+- PerformanceMonitorView 的矩形与文字绘制已迁移到 GameUiTheme。
+- GameSettingsView 已迁移；DeathScreenView 从创建时即使用 GameUiTheme。
+- 当前共享主题覆盖 HUD/库存、设置、启动大厅、性能面板和死亡界面的基础绘制原语。仍未完成完整屏幕组件拆分、分类设置/搜索、游戏暂停界面，以及容器/制作从 HudView 中独立出来。
+- 本轮新增/修改提交：`6ec6a7160917af3f056d576ece4c8e595969d77a`（死亡主题颜色）、`fd85e71b4745b203d157a93d106f3b1fea9b10cc`（HUD/库存）、`549a14b71d93d9e27c2a5682b85c44d34013f91d`（窄体字原语）、`8f15113b97ed47a3e4b4b7a412662723659d1295`（大厅）、`af843346a893c42723fbdad32202fff343494841`（性能面板）。
+- 上述提交尚未获得完整 CI 验证；下一次只触发一次最新 Android workflow，等待 JVM 测试、ARM64 APK 构建和发布步骤全部完成。
