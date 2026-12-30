@@ -3096,3 +3096,16 @@ python -m http.server 8080 --bind 127.0.0.1
 - 修复触发 CI #1613（run ID `52785404990`，commit `7775f711010880a0a143de7a850b508f45caa415`）：https://github.com/Hivber/ReactorNativeFPS/actions/runs/52785404990。最新查询状态为 `in_progress`；初始化、资产检查、glTF buffer/texture 引用检查和本地资源工具语法检查已通过，正在执行 KTX2 pipeline 验证；loopback 下载/SHA-256、APK build、签名和发布仍待执行。
 - Termux 现有 `python -m http.server` 与自定义 manifest/虚拟映射协议仍需后续单独兼容；CI loopback 成功不等于用户手机端到端实测成功。
 - 当前没有由此修复 commit 产生并验证的正式 APK 下载链接；不得提供旧 release APK 代替。
+
+
+## 64. CI #1613 全流程通过并发布 ARM64 APK（2026-12-30）
+
+- CI Run #1613 / ID `52785404990`，提交 `7775f711010880a0a143de7a850b508f45caa415`，最终状态 `completed / success`。
+- 全部 32 个主要步骤通过：资源与模型审计、glTF buffer/texture 引用、工具语法、KTX2、Filament/native 初始化、树木扫描、地形与建筑测试、loopback namespace 检查、JVM 单元测试、ARM64 Debug APK 构建、运行时资源映射、APK 中排除 GLB/图像资源、loopback 文件下载及 SHA-256 端到端验证、APK 内容/ARM64/R8 检查、签名与 Release 发布。
+- 第63节中 Quiver Tree `.bin` manifest 路径拒绝问题已通过提交 `7775f711010880a0a143de7a850b508f45caa415` 修复：smoke test 允许 `models/` 命名空间中的 `.gltf` 与 `.bin`，并继续执行安全路径校验。
+- GitHub Release tag：`android-latest`；Release 页面：https://github.com/Hivber/ReactorNativeFPS/releases/tag/android-latest
+- 已发布原始 APK（不是 Actions ZIP）：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk
+- APK 大小：16,855,607 bytes；Release API 报告 SHA-256：`a3f928f1799b9bfa2586911d2c755afb496b1652dea9c828023fa29abfe43b36`。校验文件：https://github.com/Hivber/ReactorNativeFPS/releases/download/android-latest/ReactorNativeFPS-Android-ARM64-Debug.apk.sha256
+- APK 保留启动所需音频、VFX、Filament 材质/IBL、HDR 等非 GLB/非图像运行时资源，并内置初始 AK-47、石斧和石镐；GLB 模型与图像纹理由 Termux loopback 外部资源服务器提供。
+- 重要限制：CI 的 loopback 下载与 SHA-256 端到端测试通过，证明 CI 测试服务器/客户端协议兼容；尚未证明用户手机上既有 `python -m http.server 8080 --bind 127.0.0.1` 的静态服务器能提供客户端要求的 `manifest.json` 和 SHA-256 元数据。手机端服务器兼容与真机安装、首次启动、模型加载仍须独立验证，不得将 CI 成功等同于真机验证成功。
+- 下一步：用户可安装上述 APK；后续优先解决 Termux 现有 Download 目录与客户端 manifest/标准资源 namespace 的兼容，不要求用户重新下载、复制或整理资源；再进行真机启动、模型/纹理下载与首帧检查。
