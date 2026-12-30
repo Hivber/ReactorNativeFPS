@@ -22,10 +22,8 @@ final class StartMenuView extends View {
         StartMenuView(Context context, Runnable onStartGame) { super(context); this.onStartGame = onStartGame; setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
 
         private void text(Canvas c, String s, float x, float y, float size, int color, boolean bold) {
-            p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(color);
-            p.setTextSize(size); p.setTypeface(Typeface.create("sans-serif-condensed",
-                bold ? Typeface.BOLD : Typeface.NORMAL)); p.setTextAlign(Paint.Align.LEFT);
-            c.drawText(s, x, y, p);
+            p.setShader(null);
+            GameUiTheme.condensedText(c, p, s, x, y, size, color, bold, Paint.Align.LEFT);
         }
 
         private void line(Canvas c, float x1, float y1, float x2, float y2, int color, float width) {
@@ -34,20 +32,13 @@ final class StartMenuView extends View {
         }
 
         private void panel(Canvas c, float l, float t, float r, float b, int fill, int stroke) {
-            p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(fill);
-            c.drawRect(l, t, r, b, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.3f); p.setColor(stroke);
-            c.drawRect(l, t, r, b, p); p.setStyle(Paint.Style.FILL);
+            p.setShader(null);
+            GameUiTheme.rect(c, p, l, t, r, b, fill, false, 1f);
+            GameUiTheme.rect(c, p, l, t, r, b, stroke, true, 1.3f);
         }
 
         private void button(Canvas c, String label, float l, float t, float r, float b, boolean primary) {
-            int fill = primary ? 0xffb98545 : 0xc51b292a;
-            int edge = primary ? 0xffffd18a : 0xff64756e;
-            panel(c, l, t, r, b, fill, edge);
-            p.setShader(null); p.setColor(primary ? 0xff171d1b : 0xffe4e8df);
-            p.setTextSize((b-t)*.36f); p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-            p.setTextAlign(Paint.Align.CENTER);
-            c.drawText(label, (l+r)*.5f, (t+b)*.5f+(b-t)*.12f, p);
+            GameUiTheme.button(c, p, l, t, r, b, getHeight(), label, primary);
         }
 
         private void background(Canvas c, float w, float h) {
