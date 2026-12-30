@@ -414,12 +414,12 @@ jobs:
           app_gradle = Path("app/build.gradle").read_text()
           prefixes = ("models/", "environment/", "textures/")
           assert 'isPackagedRuntimeAssetPath' not in java
-          assert 'isExternalAssetPath' in java and 'supportedFile' in java
+          assert 'isExternalAssetPath' in java and 'isSafeRelativePath' in java
           assert 'if (!isExternalAssetPath(path)) return readPackagedAsset(context, path, limit);' in java
           assert 'file("$buildDir/generated/externalRuntimeAssets")' in app_gradle
           assert "from('src/main/assets')" in app_gradle
-          assert "EXTERNAL_SUFFIXES" in server and "is_external_asset" in server
-          assert "EXTERNAL_SUFFIXES" in prep and "is_external_asset_path" in prep
+          assert "IMAGE_SUFFIXES" in server and "MODEL_SUFFIXES" in server and "is_external_asset" in server
+          assert "IMAGE_SUFFIXES" in prep and "MODEL_SUFFIXES" in prep and "is_external_asset_path" in prep
           assert "SUFFIXES" in Path("tools/termux_resource_smoke_test.py").read_text()
           for forbidden in ("audio/", "vfx/", "filament/materials/", "filament/ibl/"):
               assert forbidden not in java, f"Android client must not externalize {forbidden}"
