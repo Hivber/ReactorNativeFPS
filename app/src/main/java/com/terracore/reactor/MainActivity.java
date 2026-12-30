@@ -1047,6 +1047,7 @@ public final class MainActivity extends Activity {
   void touch(int id,int a,float x,float y,int w,int h){nativeTouch(id,a,x,y,w,h);}
   void control(int id,boolean down){nativeControl(id,down);}
   boolean respawn(){return nativeRespawn();}
+  static boolean requestRespawn(){return nativeRespawn();}
   int[] hudStats(){return nativeGetHudStats();}
   float[] cameraState(){return nativeGetCameraState();}
   float[] worldProps(){return nativeGetWorldProps();}
