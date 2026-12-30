@@ -14,8 +14,8 @@ import java.util.*;
 final class LocalAssetSource {
     private static final String TAG = "ReactorLocalAssets";
     private static final String BASE = "http://127.0.0.1:8080";
-    // Keep the model pipeline in source, but prevent runtime model reads/downloads.
-    static final boolean ENABLE_MODEL_ASSET_LOADING = false;
+    // Runtime GLB/glTF model reads and verified downloads are enabled.
+    static final boolean ENABLE_MODEL_ASSET_LOADING = true;
     private static final int CONNECT_MS = 1500, READ_MS = 15000, MANIFEST_LIMIT = 8 * 1024 * 1024;
     private static volatile Map<String, Entry> manifest;
     interface ProgressListener { void onProgress(String path,long received,long total); }
@@ -33,12 +33,14 @@ final class LocalAssetSource {
     static boolean isExternalAssetPath(String path) {
         if (path == null) return false;
         String lower = path.toLowerCase(Locale.ROOT);
-        boolean supportedFile = lower.endsWith(".glb") || lower.endsWith(".png")
-                || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
-                || lower.endsWith(".webp") || lower.endsWith(".tif") || lower.endsWith(".tiff");
-        boolean supportedDirectory = path.startsWith("models/")
-                || path.startsWith("environment/") || path.startsWith("textures/");
-        return supportedDirectory && supportedFile;
+        boolean imageFile = lower.endsWith(".png") || lower.endsWith(".jpg")
+                || lower.endsWith(".jpeg") || lower.endsWith(".webp")
+                || lower.endsWith(".tif") || lower.endsWith(".tiff");
+        if (path.startsWith("models/")) {
+            return imageFile || lower.endsWith(".glb") || lower.endsWith(".gltf")
+                    || lower.endsWith(".bin");
+        }
+        return (path.startsWith("environment/") || path.startsWith("textures/")) && imageFile;
     }
 
     static boolean isModelAssetPath(String path) {
@@ -125,7 +127,7 @@ final class LocalAssetSource {
             Iterator<String> it=files.keys();
             while(it.hasNext()) {
                 String path=it.next();
-                if(!isSafeRelativePath(path)||isModelAssetPath(path)||!isExternalAssetPath(path)) continue;
+                if(!isSafeRelativePath(path)||!isExternalAssetPath(path)) continue;
                 JSONObject item=files.getJSONObject(path); long size=item.getLong("size");
                 String hash=item.getString("sha256").toLowerCase(Locale.ROOT);
                 if(size<=0||!hash.matches("[0-9a-f]{64}")) throw new IOException("Invalid manifest entry: "+path);
