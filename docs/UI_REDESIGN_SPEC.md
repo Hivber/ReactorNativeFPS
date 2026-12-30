@@ -87,7 +87,7 @@ These are representative references relevant to this project's feature set, not 
 
 The current MainActivity.HudView is a monolithic Canvas implementation. Replace it incrementally with a small shared UI layer rather than continuing to add unrelated draw code:
 
-1. GameUiTheme: palette, typography, spacing, borders and responsive scale.
+1. GameUiTheme: palette, typography, spacing, borders and responsive scale. Implemented as a shared primitive and adopted by GameSettingsView; remaining screens must migrate to it.
 2. GameUiLayout: safe-area and normalized layout calculations.
 3. HudOverlayView: gameplay-only HUD and multi-touch controls.
 4. InventoryScreenView: reusable inventory/container/crafting grid and item detail.
