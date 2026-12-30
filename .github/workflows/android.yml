@@ -175,6 +175,11 @@ jobs:
           grep -Fq 'overlay.setDead(dead)' app/src/main/java/com/terracore/reactor/MainActivity.java
           grep -Fq 'final class DeathScreenView extends View' app/src/main/java/com/terracore/reactor/DeathScreenView.java
           grep -Fq 'requestPending = respawnAction.request()' app/src/main/java/com/terracore/reactor/DeathScreenView.java
+          grep -Fq 'final class PauseScreenView extends View' app/src/main/java/com/terracore/reactor/PauseScreenView.java
+          grep -Fq 'new PauseScreenView(this,' app/src/main/java/com/terracore/reactor/MainActivity.java
+          grep -Fq 'if(game!=null&&(pauseScreen==null||!pauseScreen.isOpen()))game.onResume()' app/src/main/java/com/terracore/reactor/MainActivity.java
+          grep -Fq 'if(settingsView!=null&&settingsView.isOpen()){settingsView.close();return;}' app/src/main/java/com/terracore/reactor/MainActivity.java
+          grep -Fq 'void show() { open = true; bringToFront(); invalidate(); }' app/src/main/java/com/terracore/reactor/GameSettingsView.java
           if grep -Fq '你已阵亡' app/src/main/java/com/terracore/reactor/MainActivity.java; then
             echo "::error::Death presentation must remain outside the gameplay HUD."
             exit 1
