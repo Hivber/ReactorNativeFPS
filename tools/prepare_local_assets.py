@@ -16,6 +16,57 @@ from urllib.parse import unquote, urlsplit
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
 MODEL_SUFFIXES = IMAGE_SUFFIXES + (".glb", ".gltf", ".bin")
 
+# Explicit runtime allowlist. These are the only selected model-pack and
+# candidate assets that the current FilamentGameView runtime references.
+# Do not sweep the whole candidate directory: it also contains unused models.
+DOWNLOAD_PATHS: dict[str, str] = {}
+ALIASES: dict[str, tuple[str, ...]] = {
+    "models/ak47.glb": ("ak-47.glb",),
+    "models/stone_axe.glb": ("fiexed_-_stone_axe_free.glb",),
+    "models/stone_pickaxe.glb": ("pickaxe_-_stone_ageprimal.glb",),
+    "models/wooden_storage_box.glb": ("wooden_box存储.glb",),
+}
+MODEL_PACK: dict[str, str] = {
+    "stone.glb": "stone.glb",
+    "iron_ore_free.glb": "iron_ore_free.glb",
+    "coal_burlap.glb": "coal_burlap.glb",
+    "wooden_box.glb": "wooden_box.glb",
+    "wooden_box存储.glb": "wooden_storage_box.glb",
+    "fiexed_-_stone_axe_free.glb": "stone_axe.glb",
+    "pickaxe_-_stone_ageprimal.glb": "stone_pickaxe.glb",
+    "lowpoly_bonfire.glb": "lowpoly_bonfire.glb",
+    "cliff_shrub_for_terrain.glb": "cliff_shrub_for_terrain.glb",
+    "dry_grass.glb": "dry_grass.glb",
+    "ak-47.glb": "ak47.glb",
+}
+EXTRA: dict[str, str] = {
+    "assets/model-candidates/box.glb": "box.glb",
+    "assets/model-candidates/batch-2/bazooka_rocket_launcher_low_poly.glb":
+        "bazooka_rocket_launcher_low_poly.glb",
+    "assets/model-candidates/batch-2/cc0_free_low_poly_military_crate.glb":
+        "cc0_free_low_poly_military_crate.glb",
+    "assets/model-candidates/batch-2/openable_crate__loot_box___chest.glb":
+        "openable_crate__loot_box___chest.glb",
+}
+PINNED_DOWNLOAD: dict[str, tuple[int, str]] = {}
+REQUIRED = (
+    "models/ak47.glb", "models/stone_axe.glb", "models/stone_pickaxe.glb",
+    "models/m1911.glb", "models/barrel.glb",
+    "models/vegetation/coconut_palm/coconut_palm.glb",
+    "models/sakura_tree_01_-_low_poly_model.glb",
+    "environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png",
+    "environment/terrain/rocky_terrain_02/rocky_terrain_02_nor_gl_2k.png",
+    "environment/terrain/rocky_terrain_02/rocky_terrain_02_arm_2k.png",
+    "textures/building/stone/stone_basecolor.png",
+    "textures/building/stone/stone_normal_gl.png",
+    "textures/building/stone/stone_roughness.png",
+    "textures/building/stone/stone_arm.png",
+    "textures/building/stone/stone_ao.png",
+    "models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg",
+    "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg",
+    "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg",
+)
+
 def is_external_asset_path(path: str) -> bool:
     suffix = Path(path).suffix.lower()
     if path.startswith("models/"):
