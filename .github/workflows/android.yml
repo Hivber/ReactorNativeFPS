@@ -184,6 +184,10 @@ jobs:
           grep -Fq 'if(deathScreen!=null&&deathScreen.isDead())return;' app/src/main/java/com/terracore/reactor/MainActivity.java
           grep -Fq 'private final SparseArray<Drawable> inventoryIconCache=new SparseArray<>();' app/src/main/java/com/terracore/reactor/MainActivity.java
           grep -Fq 'inventoryIconCache.indexOfKey(itemId)<0' app/src/main/java/com/terracore/reactor/MainActivity.java
+          for token in DANGER_BORDER DANGER_TEXT TEXT_ON_ACCENT; do
+            count="$(grep -c "static final int ${token} =" app/src/main/java/com/terracore/reactor/GameUiTheme.java)"
+            test "$count" -eq 1 || { echo "::error::Duplicate or missing GameUiTheme token: ${token}"; exit 1; }
+          done
           if grep -Fq '你已阵亡' app/src/main/java/com/terracore/reactor/MainActivity.java; then
             echo "::error::Death presentation must remain outside the gameplay HUD."
             exit 1
