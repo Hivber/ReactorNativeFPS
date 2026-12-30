@@ -3093,6 +3093,6 @@ python -m http.server 8080 --bind 127.0.0.1
 - 根因：`tools/local_asset_server.py` 的 `MODEL_SUFFIXES` 已允许 `.bin`，但 `tools/termux_resource_smoke_test.py` 的 manifest `SUFFIXES` 未包含 `.bin`，导致 glTF buffer manifest 路径被客户端测试拒绝；这不是资源缺失，也不是 APK 编译失败。
 - 已修改 `tools/termux_resource_smoke_test.py`：加入 `.gltf` 与 `.bin` 后缀，并将 `.bin` 限制在 `models/` 命名空间内，保留原有路径穿越与命名空间校验。
 - 修复提交：`7775f711010880a0a143de7a850b508f45caa415`（`fix: allow glTF binary buffers in resource smoke test`）。
-- 本次修复尚未获得新 CI 结果；需查询该 commit 的 push workflow，确认 glTF dependency closure、真实文件下载及 SHA-256 测试通过，再核实 APK 签名与 raw Release 发布。
+- 修复触发 CI #1613（run ID `52785404990`，commit `7775f711010880a0a143de7a850b508f45caa415`）：https://github.com/Hivber/ReactorNativeFPS/actions/runs/52785404990。最新查询状态为 `in_progress`；初始化、资产检查、glTF buffer/texture 引用检查和本地资源工具语法检查已通过，正在执行 KTX2 pipeline 验证；loopback 下载/SHA-256、APK build、签名和发布仍待执行。
 - Termux 现有 `python -m http.server` 与自定义 manifest/虚拟映射协议仍需后续单独兼容；CI loopback 成功不等于用户手机端到端实测成功。
 - 当前没有由此修复 commit 产生并验证的正式 APK 下载链接；不得提供旧 release APK 代替。
