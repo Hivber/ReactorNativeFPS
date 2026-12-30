@@ -3078,3 +3078,9 @@ python -m http.server 8080 --bind 127.0.0.1
 - 已修复 tools/prepare_local_assets.py：补齐 DOWNLOAD_PATHS、ALIASES、MODEL_PACK、EXTRA、PINNED_DOWNLOAD、REQUIRED 定义；MODEL_PACK 仅包含当前运行时实际使用的 11 个白名单模型，EXTRA 仅包含运行时使用的 box、火箭筒和补给箱模型，不扫描/引入整个候选目录，避免把未使用的人工遗迹或建筑模型接入原版世界。Download 匹配支持 AK-47、石斧、石镐和木制储物箱的现有源文件名别名。
 - 修复提交：0a6a535c8c17e4f96eda68316da13c0fd28db352（fix: restore explicit runtime asset mapping allowlist）。新 CI Run #1612 / ID 52784118554 已创建，状态 queued；必须确认后续脚本 dry-run、ARM64 构建、APK 外部资源排除、端到端下载校验和 Release 完整通过。
 - 本轮没有改变 Termux 用户现有目录和启动命令；Download/ 到 APK 标准 namespace 的运行时服务器映射仍需单独实现和验证。不得要求用户重新下载、复制或整理已有资源。
+
+## 62. CI #1612：资源准备器修复后的重新验证（2026-12-30）
+
+- 修复提交 0a6a535c8c17e4f96eda68316da13c0fd28db352 已触发 CI Run #1612 / ID 52784118554；当前状态 in_progress。
+- 截至本次检查，前置模型/资源/地形/建筑/树木检查、mesh 优化基准、Java 与 Android 环境准备已通过；当前处于 Android SDK 组件安装阶段，loopback 静态检查、JVM tests、ARM64 APK build、资源准备器实际 dry-run、APK 外部资源排除、loopback SHA-256 端到端测试及 Release 发布尚待执行。
+- 本次不把 CI 进行中当作成功；需检查实际运行结果，尤其确认 MODEL_PACK NameError 已消失，并验证 REQUIRED 资源映射完整。
