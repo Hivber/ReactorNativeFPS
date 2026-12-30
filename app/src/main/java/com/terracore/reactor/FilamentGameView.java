@@ -422,6 +422,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         }
     };
 
+    boolean respawn() { return activity.requestRespawn(); }
+
     FilamentGameView(MainActivity activity) {
         super(activity);
         this.activity = activity;
