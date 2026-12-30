@@ -3409,3 +3409,33 @@ python -m http.server 8080 --bind 127.0.0.1
 - 当前共享主题覆盖 HUD/库存、设置、启动大厅、性能面板和死亡界面的基础绘制原语。仍未完成完整屏幕组件拆分、分类设置/搜索、游戏暂停界面，以及容器/制作从 HudView 中独立出来。
 - 本轮新增/修改提交：`6ec6a7160917af3f056d576ece4c8e595969d77a`（死亡主题颜色）、`fd85e71b4745b203d157a93d106f3b1fea9b10cc`（HUD/库存）、`549a14b71d93d9e27c2a5682b85c44d34013f91d`（窄体字原语）、`8f15113b97ed47a3e4b4b7a412662723659d1295`（大厅）、`af843346a893c42723fbdad32202fff343494841`（性能面板）。
 - 上述提交尚未获得完整 CI 验证；下一次只触发一次最新 Android workflow，等待 JVM 测试、ARM64 APK 构建和发布步骤全部完成。
+
+
+### 补充 UI 网络调研与最新源码状态校正（2026-12-31）
+
+新增参考：
+- PUBG MOBILE 官方帮助中心：按 Classic / Arena Team 模式配置独立 HUD 控件位置，可保存/复制布局。https://pubgmobile.helpshift.com/hc/en/3-pubg-mobile/faq/280-i-want-to-change-the-location-of-the-control-key/
+- Once Human 官方移动版 FAQ：强调“streamlined, never stripped-down”；移动端采用可快速访问的 radial menu、拾取/工具智能辅助，以及可自定义/隐藏模块的 modular HUD。https://www.oncehuman.game/news/update/20250423/40780_1229512.html
+- DayZ UI 文档：强调最少常驻 UI、以沉浸为目标；Gameplay HUD 仅保留关键状态，Inventory 划分 Vicinity、Character、Hands、Inventory，并支持拖放与快捷栏。https://dayz.wiki.gg/wiki/User_Interface
+- DayZ 官方 Survivor Manual：库存布局明确包含附近物品、角色、手持物、背包、附件槽和 10 格快捷栏。https://cdn.akamai.steamstatic.com/steam/apps/221100/manuals/DayZ_Public_Alpha_Manual.pdf#page=7
+
+新增设计结论：
+1. 移动 HUD 应有布局编辑/保存能力，并按游戏模式保存配置；控件大小、位置与触控区独立配置。
+2. 可把背包/建造/快捷操作放进快速访问层，但不应把高频战斗输入隐藏进多层菜单。
+3. 生存 HUD 采用低干扰常驻状态；库存屏幕按附近物品、角色/装备、手持物、背包、容器/附件、快捷栏分区。
+4. 交互提示和自动拾取应可控，避免重复弹窗和过多 HUD 卡片。
+5. 不复制 PUBG/Once Human/DayZ 的图标或布局；提取模式后按 ReactorNativeFPS 方角规范原创实现。
+
+### UI 架构现状校正（以最新源码为准）
+
+- 先前章节“尚无独立游戏内暂停界面”已过时。最新代码已有 `PauseScreenView.java`，MainActivity 创建并集成暂停覆盖层，包含暂停按钮、继续游戏和设置入口；Activity 返回键会切换暂停状态。实际实现优先于旧审计记录。
+- `LoadingView` 是 MainActivity 内部类，不是独立 `LoadingView.java` 文件。
+- 当前仍缺完整的 Inventory/Container/Crafting 独立界面与统一 GameUiState；GameSettingsView 仍以画质选项为主，分类设置/搜索待实现。
+- 最新暂停按钮触觉/按压反馈代码提交：`514467ea399631246a90e366d6568fe55b7a4b13`。
+- 近期 UI 共享主题重复定义问题：CI #1671 发现 DANGER_BORDER / DANGER_TEXT / TEXT_ON_ACCENT 重复；提交 `3bde104f518e287b454723b364cd050845ca1370` 已删除重复定义，workflow 增加唯一性检查提交 `ce1cb0436b50b31b885f60cc33e687fd26e56c26`。
+- CI #1671 的 Java 编译失败已定位为重复常量；#1672/#1673 因后续 push 的 workflow concurrency 被取消。当前最新代码提交 #1674 对应 run `52799184994`，待查询最终结果。
+
+### CI 并发取消策略
+
+- 当前 workflow 使用 `concurrency.group=android-apk-${{ github.ref }}` 与 `cancel-in-progress: true`。连续提交时，旧的 pending run 可能晚于新 run 启动并取消新 run，造成反复无有效验证。
+- 将策略改为 `cancel-in-progress: false`：保持同分支最多一个运行中和一个最新 pending，避免旧任务取消正在运行的新构建；最新 pending 会替代旧 pending。更改 workflow 后以新 run 验证。
