@@ -186,6 +186,11 @@ jobs:
             echo "::error::HUD/inventory panels must use hard-edged geometry."
             exit 1
           fi
+          grep -Fq 'final class GameUiTheme' app/src/main/java/com/terracore/reactor/GameUiTheme.java
+          grep -Fq 'GameUiTheme.text(canvas, paint' app/src/main/java/com/terracore/reactor/GameSettingsView.java
+          grep -Fq 'GameUiTheme.rect(canvas, paint' app/src/main/java/com/terracore/reactor/GameSettingsView.java
+          grep -Fq 'GameUiTheme.button(canvas, paint' app/src/main/java/com/terracore/reactor/GameSettingsView.java
+          echo "Shared UI theme adoption checks passed."
           echo "Hard-edged HUD and inventory geometry checks passed."
           echo "Death respawn path and unbacked survival HUD checks passed."
           echo "Scene-object geometry, no-fog and seed-driven runtime terrain checks passed."
