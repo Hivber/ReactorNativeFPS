@@ -112,7 +112,7 @@ Keep the current Java + C++17 + JNI + Filament architecture. Do not introduce a 
 - Removed the gray background panel and gray bar tracks behind health/hunger/thirst.
 - Converted current HUD utility panels, weapon slots, target bars, inventory boxes and fallback item tiles to hard-edged rectangles; only functional touch controls and authored item silhouettes retain circular/rounded geometry.
 - Replaced the rounded death card with a hard-edged death overlay and explicit respawn action.
-- Added a native respawn transition to the original world entry point. Current inventory and hunger/thirst meters are retained.
+- Added a native respawn request that is consumed on the simulation thread and returns the player to the original world entry point. Current inventory and hunger/thirst meters are retained; the fixed-step accumulator is not reset inside the simulation loop.
 - Added CI guards for no fog, respawn wiring and the unbacked vitals HUD.
 - Removed unconditional per-vsync invalidation from the gameplay HUD; state/input changes and active feedback timers now schedule redraws. Pickup notices schedule a redraw at their expiry instead of requiring permanent redraws. This reduces avoidable UI-thread work, but target-device frame-time improvement is not yet measured.
 - Full UI component migration and device performance diagnosis remain outstanding.
