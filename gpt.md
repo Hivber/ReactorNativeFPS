@@ -3335,3 +3335,12 @@ python -m http.server 8080 --bind 127.0.0.1
 - LoadingView 已独立；HudView 仍同时承载 gameplay HUD、背包/制作、容器交互、建造操作和死亡界面。
 - 本轮未发现独立的游戏内 Pause Screen；Activity onPause 是 Android 生命周期处理，不能等同于游戏暂停菜单。
 - 后续 UI 迁移应保留现有 GameSettingsView / PerformanceMonitorView 的有用职责并统一主题/布局，而不是重复创建同功能视图。必须补齐 Pause Screen、分类设置/搜索和独立 Inventory/Container/Crafting/Death screens。
+
+
+### CI #1637 失败根因与复活桥接修复（2026-12-31）
+
+- 继续检查 CI #1637（run ID `52794726717`）完整日志，发现前一轮的重生代码存在实际 Java 编译错误：`HudView` 中 `game` 的类型为 `FilamentGameView`，但调用了不存在的 `game.respawn()` 方法。故 :app:testDebugUnitTest 编译阶段失败，后续 APK 构建步骤均被跳过。此前将此轮描述为“已接通可用复活”是不准确的；修复前不应宣称功能可用。
+- 根因是 nativeRespawn JNI 方法实际声明在 `MainActivity.GameRenderer`，而 HUD 持有的是 `FilamentGameView`。
+- 已新增 `MainActivity.requestRespawn()`，由 Activity 将请求转发到现有 `audioBridge.respawn()`；新增 `FilamentGameView.respawn()` 委托到 Activity；HUD 原有 `game.respawn()` 现在有真实 Java 调用链。
+- 相关提交：`20f5a472c84fd1d4e80892bf009486cce27e8770`（Activity bridge）、`83a6eade68c141647133bcab332afa113edbe58b`（FilamentGameView bridge）。
+- 上述两个提交各自触发的 CI #1638/#1639 被后续 push 的 concurrency 策略取消；尚未取得修复后的完整构建验证。下一步在 CI 中增加 bridge 断言，并等待最新单次构建完成。
