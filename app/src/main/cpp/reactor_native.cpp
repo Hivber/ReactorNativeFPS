@@ -2062,7 +2062,6 @@ static void respawnPlayerOnSimulationThread(){
  recoilKick=0.0f;weaponKick=0.0f;cameraFovCurrent=1.18f;cameraImpactOffset=0.0f;
  healthRegenDelay=0;healthRegenTick=0;survivalDamageTicks=0;enemyAttackCooldown=0;
  rocketProjectiles.clear();rocketExplosions.clear();
- simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();
  {std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}
  LOGI("player respawned at world entry point; inventory and survival meters retained");
 }
