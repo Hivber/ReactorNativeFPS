@@ -13,82 +13,14 @@ import shutil
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-EXTERNAL_PREFIXES = ("models/", "environment/", "textures/")
-EXTERNAL_SUFFIXES = (".glb", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
+MODEL_SUFFIXES = IMAGE_SUFFIXES + (".glb", ".gltf", ".bin")
 
 def is_external_asset_path(path: str) -> bool:
-    return path.startswith(EXTERNAL_PREFIXES) and Path(path).suffix.lower() in EXTERNAL_SUFFIXES
-
-MODEL_PACK = {
-    "ak-47.glb": "ak47.glb",
-    "fiexed_-_stone_axe_free.glb": "stone_axe.glb",
-    "pickaxe_-_stone_ageprimal.glb": "stone_pickaxe.glb",
-    "stone.glb": "stone.glb",
-    "iron_ore_free.glb": "iron_ore_free.glb",
-    "coal_burlap.glb": "coal_burlap.glb",
-    "wooden_box.glb": "wooden_box.glb",
-    "wooden_box存储.glb": "wooden_storage_box.glb",
-    "lowpoly_bonfire.glb": "lowpoly_bonfire.glb",
-    "cliff_shrub_for_terrain.glb": "cliff_shrub_for_terrain.glb",
-    "dry_grass.glb": "dry_grass.glb",
-}
-EXTRA = {
-    "assets/model-candidates/box.glb": "box.glb",
-    "assets/model-candidates/batch-2/bazooka_rocket_launcher_low_poly.glb": "bazooka_rocket_launcher_low_poly.glb",
-    "assets/model-candidates/batch-2/cc0_free_low_poly_military_crate.glb": "cc0_free_low_poly_military_crate.glb",
-    "assets/model-candidates/batch-2/openable_crate__loot_box___chest.glb": "openable_crate__loot_box___chest.glb",
-}
-# Explicit paths resolve known duplicate-name cases without guessing.
-DOWNLOAD_PATHS = {
-    "models/sakura_tree_01_-_low_poly_model.glb": "1/sakura_tree_01_-_low_poly_model.glb",
-    "models/vegetation/coconut_palm/coconut_palm.glb": "models/vegetation/coconut_palm/coconut_palm.glb",
-    "models/vegetation/quiver_tree/quiver_tree_02_1k.gltf": "models/vegetation/quiver_tree/quiver_tree_02_1k.gltf",
-    "models/vegetation/quiver_tree/quiver_tree_02.bin": "models/vegetation/quiver_tree/quiver_tree_02.bin",
-    "models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg": "models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg",
-    "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg": "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg",
-    "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg": "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg",
-}
-PINNED_DOWNLOAD = {
-    "models/sakura_tree_01_-_low_poly_model.glb": (2291004, "89695328ecb03ebe2e69d5deb731d2e0220f13272ac55a77c0bad5c4e3fa5dbb"),
-    "models/vegetation/coconut_palm/coconut_palm.glb": (11839872, "bf2efce12b8fb96e50aac9637e927aca2da21fccdacfb888449771a750470e8c"),
-    "models/vegetation/quiver_tree/quiver_tree_02_1k.gltf": (2782, "0fce38561eb4fd0cafa57aa537052cf98c0adf7e7dd53be8ebc9a96b0878d16d"),
-    "models/vegetation/quiver_tree/quiver_tree_02.bin": (2060604, "fd3598b4aea34bc6864452d2dbb37a04e4bfa7ad1ab6062a3b97c485fae258f3"),
-    "models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg": (759729, "5d12b154c534503b68766dca96f6486fa0faeb22734b300c58ede695deb2915e"),
-    "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg": (736321, "546a745ad765529d3c310178321e145909f4817b06679788ad24d29ec7eae7b7"),
-    "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg": (988408, "5073a1d9563331d8a7bc57a36cae9f1d1d69470395be0c460a12c57026b5f1f0"),
-}
-ALIASES = {
-    "textures/building/stone/stone_basecolor.png": ("rock_tile_floor_diff_1k.png",),
-    "textures/building/stone/stone_normal_gl.png": ("rock_tile_floor_nor_gl_1k.png",),
-    "textures/building/stone/stone_roughness.png": ("rock_tile_floor_rough_1k.png",),
-    "textures/building/stone/stone_arm.png": ("rock_tile_floor_arm_1k.png",),
-    "textures/building/stone/stone_ao.png": ("rock_tile_floor_ao_1k.png",),
-}
-REQUIRED = (
-    "models/ak47.glb", "models/stone_axe.glb", "models/stone_pickaxe.glb",
-    "models/barrel.glb", "models/ammo_box.glb", "models/treasure_chest.glb",
-    "models/stone.glb", "models/iron_ore_free.glb", "models/coal_burlap.glb",
-    "models/wooden_box.glb", "models/wooden_storage_box.glb",
-    "models/lowpoly_bonfire.glb", "models/cliff_shrub_for_terrain.glb",
-    "models/dry_grass.glb", "models/sakura_tree_01_-_low_poly_model.glb",
-    "models/box.glb", "models/bazooka_rocket_launcher_low_poly.glb",
-    "models/cc0_free_low_poly_military_crate.glb",
-    "models/openable_crate__loot_box___chest.glb",
-    "models/vegetation/coconut_palm/coconut_palm.glb",
-    "models/chicken.glb", "models/pigeon.glb", "models/coyote.glb",
-    "models/polarbear.glb", "models/apple.glb", "models/m1911.glb",
-    "models/vegetation/quiver_tree/quiver_tree_02_arm_1k.jpg",
-    "models/vegetation/quiver_tree/quiver_tree_02_diff_1k.jpg",
-    "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg",
-    "environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png",
-    "environment/terrain/rocky_terrain_02/rocky_terrain_02_nor_gl_2k.png",
-    "environment/terrain/rocky_terrain_02/rocky_terrain_02_arm_2k.png",
-    "textures/building/stone/stone_basecolor.png",
-    "textures/building/stone/stone_normal_gl.png",
-    "textures/building/stone/stone_roughness.png",
-    "textures/building/stone/stone_arm.png",
-    "textures/building/stone/stone_ao.png",
-)
+    suffix = Path(path).suffix.lower()
+    if path.startswith("models/"):
+        return suffix in MODEL_SUFFIXES
+    return path.startswith(("environment/", "textures/")) and suffix in IMAGE_SUFFIXES
 
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
