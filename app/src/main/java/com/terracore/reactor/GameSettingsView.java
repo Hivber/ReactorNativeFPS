@@ -42,31 +42,16 @@ final class GameSettingsView extends View {
     }
 
     private void text(Canvas canvas, String value, float x, float y, float size, int color, boolean bold) {
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(color);
-        paint.setTextSize(size);
-        paint.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
-        paint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(value, x, y, paint);
+        GameUiTheme.text(canvas, paint, value, x, y, size, color, bold, Paint.Align.LEFT);
     }
 
     private void rect(Canvas canvas, float l, float t, float r, float b, int color, boolean stroke) {
-        paint.setStyle(stroke ? Paint.Style.STROKE : Paint.Style.FILL);
-        paint.setStrokeWidth(Math.max(1.5f, getHeight() * 0.0022f));
-        paint.setColor(color);
-        canvas.drawRect(l, t, r, b, paint);
-        paint.setStyle(Paint.Style.FILL);
+        GameUiTheme.rect(canvas, paint, l, t, r, b, color, stroke,
+                Math.max(1.5f, getHeight() * 0.0022f));
     }
 
     private void button(Canvas canvas, float l, float t, float r, float b, String label, boolean selected) {
-        rect(canvas, l, t, r, b, selected ? 0xff66502e : 0xff202c2a, false);
-        rect(canvas, l, t, r, b, selected ? 0xffe2b66c : 0xff64756d, true);
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        paint.setTextSize(getHeight() * 0.021f);
-        paint.setColor(selected ? 0xffffd58d : 0xffdce5df);
-        canvas.drawText(label, (l + r) * 0.5f, (t + b) * 0.5f + getHeight() * 0.007f, paint);
-        paint.setTextAlign(Paint.Align.LEFT);
+        GameUiTheme.button(canvas, paint, l, t, r, b, getHeight(), label, selected);
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -92,16 +77,16 @@ final class GameSettingsView extends View {
         paint.setStyle(Paint.Style.FILL);
         if (!open) return;
 
-        rect(canvas, 0, 0, w, h, 0xa9000000, false);
+        rect(canvas, 0, 0, w, h, GameUiTheme.SCREEN_DIM, false);
         float l = w * 0.205f, t = h * 0.105f, r = w * 0.795f, b = h * 0.895f;
-        rect(canvas, l, t, r, b, 0xf00d1516, false);
-        rect(canvas, l, t, r, b, 0xff8b9b91, true);
-        rect(canvas, l, t, r, t + h * 0.105f, 0xff202c29, false);
-        text(canvas, "游戏设置", l + w * 0.025f, t + h * 0.070f, h * 0.040f, 0xfff0f2ed, true);
+        rect(canvas, l, t, r, b, GameUiTheme.PANEL, false);
+        rect(canvas, l, t, r, b, GameUiTheme.BORDER_MUTED, true);
+        rect(canvas, l, t, r, t + h * 0.105f, GameUiTheme.PANEL_HEADER, false);
+        text(canvas, "游戏设置", l + w * 0.025f, t + h * 0.070f, h * 0.040f, GameUiTheme.TEXT_PRIMARY, true);
         button(canvas, r - w * 0.105f, t + h * 0.025f, r - w * 0.020f,
                 t + h * 0.090f, "关闭  ×", false);
 
-        text(canvas, "画质预设", l + w * 0.030f, t + h * 0.165f, h * 0.025f, 0xffc5d0c8, true);
+        text(canvas, "画质预设", l + w * 0.030f, t + h * 0.165f, h * 0.025f, GameUiTheme.TEXT_SECONDARY, true);
         String[] presets = {"流畅", "均衡", "高清", "极致"};
         float gap = w * 0.012f, left = l + w * 0.030f, width = (r - l - w * 0.060f - gap * 3) / 4f;
         for (int i = 0; i < presets.length; i++) {
@@ -109,7 +94,7 @@ final class GameSettingsView extends View {
             button(canvas, x, t + h * 0.190f, x + width, t + h * 0.285f, presets[i], qualityPreset == i);
         }
 
-        text(canvas, "画面效果", l + w * 0.030f, t + h * 0.350f, h * 0.025f, 0xffc5d0c8, true);
+        text(canvas, "画面效果", l + w * 0.030f, t + h * 0.350f, h * 0.025f, GameUiTheme.TEXT_SECONDARY, true);
         String[] names = {"动态阴影", "环境光遮蔽", "泛光效果", "抗锯齿"};
         boolean[] enabled = {shadows, ambientOcclusion, bloom, fxaa};
         for (int i = 0; i < names.length; i++) {
@@ -119,7 +104,7 @@ final class GameSettingsView extends View {
                     enabled[i] ? "开启" : "关闭", enabled[i]);
         }
 
-        text(canvas, "帧率上限", l + w * 0.030f, t + h * 0.690f, h * 0.024f, 0xffc5d0c8, true);
+        text(canvas, "帧率上限", l + w * 0.030f, t + h * 0.690f, h * 0.024f, GameUiTheme.TEXT_SECONDARY, true);
         String[] rates = {"跟随屏幕", "60", "90", "120"};
         int[] values = {0, 60, 90, 120};
         for (int i = 0; i < rates.length; i++) {
@@ -128,7 +113,7 @@ final class GameSettingsView extends View {
                     rates[i], targetFps == values[i]);
         }
         text(canvas, "渲染分辨率固定为 100%    设置自动保存", l + w * 0.360f,
-                b - h * 0.035f, h * 0.017f, 0xff8e9d94, false);
+                b - h * 0.035f, h * 0.017f, GameUiTheme.TEXT_MUTED, false);
     }
 
     private boolean inside(float x, float y, float l, float t, float r, float b) {
