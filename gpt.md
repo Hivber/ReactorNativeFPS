@@ -3439,3 +3439,13 @@ python -m http.server 8080 --bind 127.0.0.1
 
 - 当前 workflow 使用 `concurrency.group=android-apk-${{ github.ref }}` 与 `cancel-in-progress: true`。连续提交时，旧的 pending run 可能晚于新 run 启动并取消新 run，造成反复无有效验证。
 - 将策略改为 `cancel-in-progress: false`：保持同分支最多一个运行中和一个最新 pending，避免旧任务取消正在运行的新构建；最新 pending 会替代旧 pending。更改 workflow 后以新 run 验证。
+
+
+### APK Release 发布权限错误与修复（2026-12-31）
+
+- Run #1674（run ID `52799184994`，源提交 `514467ea399631246a90e366d6568fe55b7a4b13`）完整通过 JVM 单元测试、PNG 无损优化、ARM64 Debug APK 构建、资源打包/排除检查、loopback direct GET E2E、APK 内容/R8/签名验证。
+- 仅最后的 `softprops/action-gh-release@v2` 发布步骤失败。日志明确：已找到既有 Release（ID `494029119`），尝试把 target_commitish 从旧提交更新到新提交时，GitHub API 返回 `Resource not accessible by integration`（update a release）。不是 APK 构建或签名问题。
+- Release API 读取确认：`android-latest` 不是 immutable；现有 APK asset 仍是旧版 16,855,600 bytes，SHA256 `d86b4c5f...`。因此不删除既有 release，也不改变 tag。
+- 已将发布步骤替换为 `gh release upload android-latest ... --clobber`，只替换 APK 和 SHA256 两个资产，不 PATCH Release 元数据/target_commitish；上传后通过 release API 校验两个资产均存在且 size>0。
+- workflow 修复提交：`16be9ae4d4fb8fcb438405a99dcae4c742131d79`。对应最新 CI #1676，run ID `52800467454`，pending；需要等待完整 build + raw asset upload 成功。
+- concurrency 已设为 `cancel-in-progress: false`。因此先前 pending 的 #1675 会先结束，最新 #1676 随后执行；不要误把 #1674 的发布失败当作 APK 构建失败。
