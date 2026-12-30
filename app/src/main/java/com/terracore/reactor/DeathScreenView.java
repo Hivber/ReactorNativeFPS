@@ -27,6 +27,8 @@ final class DeathScreenView extends View {
         setContentDescription("死亡界面，重生按钮");
     }
 
+    boolean isDead() { return dead; }
+
     void setDead(boolean value) {
         if (dead == value) return;
         dead = value;
