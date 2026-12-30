@@ -16,6 +16,8 @@ MODEL_SUFFIXES = asset_map.MODEL_SUFFIXES
 
 
 def is_external_asset(path: str) -> bool:
+    if not path.startswith(("models/", "environment/", "textures/")):
+        return False
     return asset_map.is_external_asset_path(path)
 
 
