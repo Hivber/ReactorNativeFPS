@@ -2865,7 +2865,7 @@ Luanti 实现多种 ore placement 形态，主要包括：
   - https://docs.luanti.org/for-creators/mapgen/
   - https://api.luanti.org/ores/
 
-## 51. 原版世界内容边界与地形采样测试基线（2026-12-30）
+## 51. 原版世界内容边界与地形采样测试基线（2026-12-30；历史基线）
 
 ### 原版世界内容边界（用户最新明确）
 - 原版开放生存世界只围绕自然荒野与自然生态展开；不生成任何人工遗迹、废弃掩体、研究设施、人工补给站或人工探索 POI。
@@ -2873,12 +2873,12 @@ Luanti 实现多种 ore placement 形态，主要包括：
 - 自然地貌仍可包含天然洞穴、地下洞窟、峡谷、天然岩拱、瀑布、特殊岩层；地下矿物/资源属于自然生成内容，不属于人工 POI。
 - 这条内容规则不改变当前连续 HeightField + Filament + Jolt 的技术路线。
 
-### 当前地形代码真实状态（重新核对 stable/reactor-nativefps-baseline）
+### 初始接入前的地形代码状态（历史快照；当前状态以第 52 节为准）
 - 分支基准 HEAD：e191748321563cb5cd6b7141a842e0e1a17218ec；本轮地形测试提交见下方。
-- world_terrain_generator.cpp/.h 已进入 CMake 编译，提供带 seed 的 FastNoiseLite 多层高度采样（大陆、丘陵、山脊、细节），但仍未被当前运行时地形函数调用。
-- landscape.cpp 仍使用旧的 terrain() 正弦/哈希噪声生成固定 129×129 网格，范围 -100m..100m；Filament 读取该网格，landscapeHeight() 和 landscapeCopyCollisionHeights() 也使用同一旧高度场。
-- reactor_native.cpp 的 nativeSetWorldSeed() 会调用 landscapeBuildMesh()，但当前 landscapeBuildMesh() 在 mesh vectors 非空时直接 return；因此仅调用它并不会按世界 seed 重建地形。
-- Java 启动顺序为 native 初始化/准备地形 → 读取或创建世界 seed → nativeSetWorldSeed → 获取地形顶点/索引并构建 Filament terrain asset。因此未来接入 seed-based generator 时，必须在 seed 设置后确保地形 mesh 确实重建，并保证 Jolt 高度场、玩家地面查询、建筑放置、动物导航和 Filament 网格使用同一地形。
+- 当时 world_terrain_generator.cpp/.h 已进入 CMake 编译，提供带 seed 的 FastNoiseLite 多层高度采样（大陆、丘陵、山脊、细节），但尚未被运行时地形函数调用。此状态已由第 52 节的提交改变。
+- 初始审计时 landscape.cpp 使用旧的 terrain() 正弦/哈希噪声生成固定 129×129 网格；该旧高度函数已在第 52 节的运行时接入中移除。
+- 初始审计时 nativeSetWorldSeed() 直接调用 landscapeBuildMesh()，无法在 mesh vectors 非空时按 Seed 重建；现已改为调用 landscapeSetWorldSeed()。
+- Java 启动顺序仍为 native 初始化/准备地形 → 读取或创建世界 Seed → nativeSetWorldSeed → 获取地形顶点/索引并构建 Filament terrain asset；当前已在 Seed 设置时重建 CPU 网格，并由 Filament、Jolt 与地面查询共享。
 - 新高度生成器包含低于零的海洋/低地高度，但当前没有与其配套的正式水面几何/水体碰撞/海岸材质闭环。不能只替换高度函数就宣称海洋、河流和海岸系统完成。
 - 用户已明确当前不存在需要保留的旧存档；地形生成器接管时不做旧地形兼容、迁移或旧存档保护逻辑。
 - 当前有限 200m 地图和玩家边界 clamp 仍未解决；不能把独立高度采样器或本轮测试称为无限世界。
@@ -2895,7 +2895,7 @@ Luanti 实现多种 ore placement 形态，主要包括：
 - 文件 blob：测试 fd048507d0672d7c7f2523a425a6a5333763d2f3；workflow d198da95a20f71660187a3b2d527f4805342b4b7。
 - 已重新 fetch 验证分支 HEAD、测试文件和 workflow 内容一致。
 - GitHub Actions Android APK Run #1597（ID 52685371415）已为该提交创建；检查时状态为 pending，尚不能声称测试/构建通过。
-- 本轮没有改动游戏运行时高度函数、地形网格、Jolt 碰撞、Filament 材质、水面或存档格式；没有 Android 真机验证。
+- 当时没有改动游戏运行时高度函数、地形网格或 Jolt 碰撞；后续运行时接入已记录在第 52 节。
 
 ### 下一步地形代码优先顺序
 1. 先让本轮 host terrain tests 通过；若失败，修复采样实现或测试前提。
@@ -2913,7 +2913,7 @@ Luanti 实现多种 ore placement 形态，主要包括：
 
 ### 本轮运行时接入
 - `landscape.cpp` 引入 `WorldTerrainGenerator`，默认地形也由固定默认 Seed 的生成器提供，不再使用旧的正弦/哈希 `terrain()` 高度公式。
-- 新增 `landscapeSetWorldSeed(uint64_t)`：重建 Seed 生成器、清空旧网格 CPU 缓冲、按新 Seed 重建网格；若旧 GLES terrain VBO/EBO 已建立，则同步刷新 GPU buffer。
+- 新增 `landscapeSetWorldSeed(uint64_t)`：重建 Seed 生成器、清空旧网格 CPU 缓冲、按新 Seed 重建网格，并标记 GLES GPU buffer dirty；真正的 VBO/EBO 上传延迟到 `landscapeDraw()`，确保在 GLES 渲染上下文线程执行。
 - `nativeSetWorldSeed()` 现在先把世界 Seed 交给 `landscapeSetWorldSeed()`，再生成世界物件、构建动物导航、生成动物并重建 Jolt 世界。
 - Filament 从 `landscapeCopyVertices/Indices` 取得 Seed 地形网格；Jolt 从 `landscapeCopyCollisionHeights` 取得同一 Seed 高度场；`landscapeHeight()` 继续按网格三角形插值，供地面放置/对象高度查询使用。
 - 地形网格仍为 129×129、约 200m×200m 有限区域；这次只完成 Seed 生成器接管，不等于无限地形或 chunk streaming 已实现。
@@ -2924,7 +2924,7 @@ Luanti 实现多种 ore placement 形态，主要包括：
 - `479f4f58841b649481e9813de2b65868135cd7e9` — `feat: route runtime terrain through world seed generator`
 - 修改：`landscape.cpp`、`landscape.h`、`reactor_native.cpp`、`.github/workflows/android.yml`。
 - CI 新增静态门禁，检查运行时地形确实引用 WorldTerrainGenerator，native 世界 Seed 确实传入 landscape，并拒绝旧解析式高度公式。
-- 提交时 Android CI Run #1598（ID `52686031909`）处于 queued；不能预先宣称通过。
+- Android CI Run #1598（ID `52686031909`）因后续提交触发并发取消策略而被取消，不能作为构建结果；Seed 地形代码修正后的 Run #1600（ID `52686234069`）正在排队/执行，仍需检查最终结果。
 
 ### 后续工作
 1. 等待 Run #1598 的 host terrain tests 与 Android 构建结果；失败则修复后再推进。

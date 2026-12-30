@@ -7,8 +7,8 @@
 //
 // The same seed and absolute world coordinates always address the same
 // mathematical terrain field, independent of chunk generation order.
-// This is the seam-free height source for the future streamed chunk system;
-// it does not allocate chunks or replace the current renderer by itself.
+// This is the shared height source for the runtime landscape mesh, ground
+// queries and collision samples. Chunk streaming remains a separate system.
 class WorldTerrainGenerator {
 public:
     // Increment when generation parameters or sampling rules change; this identifies
