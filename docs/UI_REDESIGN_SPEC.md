@@ -90,7 +90,7 @@ The current MainActivity.HudView is a monolithic Canvas implementation. Replace 
 1. GameUiTheme: palette, typography, spacing, borders and responsive scale. Implemented as a shared primitive and adopted by GameSettingsView; remaining screens must migrate to it.
 2. GameUiLayout: safe-area and normalized layout calculations.
 3. HudOverlayView: gameplay-only HUD and multi-touch controls.
-4. InventoryScreenView: reusable inventory/container/crafting grid and item detail.
+4. InventoryScreenView: reusable inventory/container/crafting grid and item detail. First rendering extraction is now in InventoryScreenRenderer; touch/state ownership remains to be migrated.
 5. MenuScreenView: settings, pause and loading panels.
 6. DeathScreenView: extracted standalone death/recovery overlay with its own input handling, shared theme tokens, state-driven visibility and native respawn callback.
 7. GameUiState: immutable snapshots from native state; UI mutates native gameplay state only through explicit commands.
