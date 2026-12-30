@@ -44,7 +44,7 @@ import java.security.SecureRandom;
 public final class MainActivity extends Activity {
  private enum GameState { LOBBY, LOADING, GAMEPLAY }
  private static final boolean ENABLE_HUD_STATE_REFRESH_FOR_AB = true;
- private FilamentGameView game;private HudView hud;private GameSettingsView settingsView;private DeathScreenView deathScreen;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private volatile boolean lastDeathOverlayState=false;private float requestedDisplayRefreshRate;
+ private FilamentGameView game;private HudView hud;private GameSettingsView settingsView;private PauseScreenView pauseScreen;private DeathScreenView deathScreen;private LoadingView loading;private CheatOverlayView cheatOverlay;private PerformanceMonitorView performanceMonitor;private GameRenderer audioBridge;private long lastHudRefreshNanos;private volatile boolean lastDeathOverlayState=false;private float requestedDisplayRefreshRate;
  private FrameLayout root;private StartMenuView startMenu;private GameState gameState=GameState.LOBBY;
  private final float[] renderedCameraState=new float[11];private final Object renderedCameraStateLock=new Object();
  @Override public void onCreate(Bundle state){
@@ -105,6 +105,10 @@ public final class MainActivity extends Activity {
   hud=new HudView();root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
   performanceMonitor=new PerformanceMonitorView(this);root.addView(performanceMonitor,new FrameLayout.LayoutParams(-1,-1));
   settingsView=new GameSettingsView(this,game);root.addView(settingsView,new FrameLayout.LayoutParams(-1,-1));
+  pauseScreen=new PauseScreenView(this,
+   ()->{if(hud!=null)hud.releaseControls();if(game!=null){game.releaseTouches();game.onPause();}},
+   ()->{if(game!=null)game.onResume();},settingsView);
+  root.addView(pauseScreen,new FrameLayout.LayoutParams(-1,-1));
   deathScreen=new DeathScreenView(this,()->game.respawn());deathScreen.setVisibility(View.GONE);root.addView(deathScreen,new FrameLayout.LayoutParams(-1,-1));
   if(menu!=null)menu.animate().alpha(0f).setDuration(180L).withEndAction(()->{
    root.removeView(menu);
@@ -116,7 +120,14 @@ public final class MainActivity extends Activity {
   Log.i("ReactorLifecycle","Local asset server preflight completed; Filament runtime initialization started");
  }
  @Override protected void onPause(){if(loading!=null)loading.pauseStartupWatchdog();PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null){game.onPause();game.savePersistentState(true);}else if(audioBridge!=null)audioBridge.savePersistentState(true);}
- @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null)game.onResume();if(loading!=null)loading.armStartupWatchdog();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
+ @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null&&(pauseScreen==null||!pauseScreen.isOpen()))game.onResume();if(loading!=null)loading.armStartupWatchdog();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
+ @Override public void onBackPressed(){
+  if(pauseScreen!=null){
+   if(pauseScreen.isOpen())pauseScreen.resumeGame();else pauseScreen.showPause();
+   return;
+  }
+  super.onBackPressed();
+ }
  @Override protected void onDestroy(){if(loading!=null)loading.pauseStartupWatchdog();PerformanceMonitor.stopBackgroundSampler();if(game!=null)game.shutdown();if(audioBridge!=null)audioBridge.release();PerformanceMonitor.shutdownStartupDiagnostics();super.onDestroy();}
  private void applyPreferredDisplayRefreshRate(){
   Display display=getWindowManager().getDefaultDisplay();
