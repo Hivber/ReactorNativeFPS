@@ -436,7 +436,7 @@ public final class MainActivity extends Activity {
     p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(h*.017f);p.setColor(0xffe8eef0);c.drawText(labels[i],statusL,rowY[i],p);
     p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(i==0&&value<=25?0xffff786b:0xffe8eef0);c.drawText(String.format(java.util.Locale.US,"%d%%",Math.round(value)),statusR,rowY[i],p);
     float by=rowY[i]+h*.012f,bh=Math.max(3f,h*.006f);
-    p.setColor(i==0&&value<=25?0xffe76e62:fills[i]);if(value>0)c.drawRoundRect(statusL,by,statusL+(statusR-statusL)*value/100f,by+bh,bh,bh,p);
+    p.setColor(i==0&&value<=25?0xffe76e62:fills[i]);if(value>0)c.drawRect(statusL,by,statusL+(statusR-statusL)*value/100f,by+bh,p);
    }
    // Compass remains camera-driven and centered along the top edge.
    drawCompass(c,w,h);
@@ -470,8 +470,8 @@ public final class MainActivity extends Activity {
    for(int slot=0;slot<3;slot++){
     float cx=w*(.40f+slot*.10f),left=cx-w*.045f,top=h*.875f,right=cx+w*.045f,bottom=h*.985f;
     boolean selected=selectedTool==slotTools[slot];
-    p.setStyle(Paint.Style.FILL);p.setColor(selected?0x9b75552b:0x70202a30);c.drawRoundRect(left,top,right,bottom,h*.010f,h*.010f,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,h*.0018f));p.setColor(selected?0xffe5bd70:0x7795a2a7);c.drawRoundRect(left,top,right,bottom,h*.010f,h*.010f,p);
+    p.setStyle(Paint.Style.FILL);p.setColor(selected?0x9b75552b:0x70202a30);c.drawRect(left,top,right,bottom,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,h*.0018f));p.setColor(selected?0xffe5bd70:0x7795a2a7);c.drawRect(left,top,right,bottom,p);
     p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(Math.max(10,h*.021f));p.setColor(0xfff0f3f3);c.drawText(weaponSlots[slot],cx,top+h*.039f,p);
     if(slot==0){p.setTextSize(Math.max(9,h*.018f));p.setColor(magazine<=5?0xffff8277:0xffe3c27d);c.drawText(magazine+" / "+reserve,cx,top+h*.077f,p);if(reloading){p.setTextSize(h*.012f);p.setColor(0xffffd27a);c.drawText("换弹中",cx,bottom-h*.006f,p);}}
    }
@@ -486,8 +486,8 @@ public final class MainActivity extends Activity {
    if(hasTargetProp&&(Math.round(targetPropState[0])==21||Math.round(targetPropState[0])==22)&&!inventoryOpen){
     float ratio=Math.max(0f,Math.min(1f,targetPropState[9]/Math.max(1f,targetPropState[10]))),bw=w*.105f,bh=Math.max(4f,h*.008f),cx=w*.5f,by=h*.5f+h*.062f;
     if(Math.round(targetPropState[0])==22){p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.017f);p.setColor(0xffe7d2a8);c.drawText(String.format(java.util.Locale.US,"耐久 %.0f / %.0f",targetPropState[9],targetPropState[10]),cx,by-h*.010f,p);}
-    p.setStyle(Paint.Style.FILL);p.setColor(0x99070b0d);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);p.setColor(Math.round(targetPropState[0])==22?0xffd6ad62:0xffd95f52);if(ratio>0)c.drawRoundRect(cx-bw*.5f,by,cx-bw*.5f+bw*ratio,by+bh,bh,bh,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(0x99e5e9e4);c.drawRoundRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,bh,bh,p);
+    p.setStyle(Paint.Style.FILL);p.setColor(0x99070b0d);c.drawRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,p);p.setColor(Math.round(targetPropState[0])==22?0xffd6ad62:0xffd95f52);if(ratio>0)c.drawRect(cx-bw*.5f,by,cx-bw*.5f+bw*ratio,by+bh,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(0x99e5e9e4);c.drawRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,p);
    }
    if(isContainerTarget()&&!inventoryOpen)drawOpenButton(c,w,h);
    drawPickupNotices(c,w,h);
@@ -511,8 +511,8 @@ public final class MainActivity extends Activity {
   }
   private void hudPill(Canvas c,float l,float t,float r,float b,int color,String label){
    float viewHeight=getHeight();float radius=Math.min(b-t,viewHeight*.018f);
-   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x70202a30);c.drawRoundRect(l,t,r,b,radius,radius,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,getHeight()*.0016f));p.setColor(0x7796a4aa);c.drawRoundRect(l,t,r,b,radius,radius,p);
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x70202a30);c.drawRect(l,t,r,b,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,getHeight()*.0016f));p.setColor(0x7796a4aa);c.drawRect(l,t,r,b,p);
    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(Math.max(11f,(b-t)*.31f));p.setColor(color);c.drawText(label,(l+r)*.5f,(t+b)*.5f+(b-t)*.11f,p);
   }
     private void panel(Canvas c,float l,float t,float r,float b,boolean accent){
@@ -527,7 +527,7 @@ public final class MainActivity extends Activity {
   private final int[] inventorySlotData=new int[48];
   private int inventoryVisibleCount=24;
   private void rounded(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
-   p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);p.setStrokeWidth(stroke?Math.max(1.5f,getHeight()*.0022f):1f);p.setColor(color);c.drawRoundRect(l,t,r,b,radius,radius,p);p.setStyle(Paint.Style.FILL);
+   p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);p.setStrokeWidth(stroke?Math.max(1.5f,getHeight()*.0022f):1f);p.setColor(color);c.drawRect(l,t,r,b,p);p.setStyle(Paint.Style.FILL);
   }
   private void inventoryBox(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
    p.setStyle(stroke?Paint.Style.STROKE:Paint.Style.FILL);
@@ -545,7 +545,7 @@ public final class MainActivity extends Activity {
     if(icon!=null){int half=Math.round(size*.48f);icon.setBounds(Math.round(cx)-half,Math.round(cy)-half,Math.round(cx)+half,Math.round(cy)+half);icon.draw(c);return;}
    }
    p.setStyle(Paint.Style.FILL);p.setColor(0xff89958f);
-   c.drawRoundRect(cx-size*.34f,cy-size*.34f,cx+size*.34f,cy+size*.34f,size*.08f,size*.08f,p);
+   c.drawRect(cx-size*.34f,cy-size*.34f,cx+size*.34f,cy+size*.34f,p);
   }
   private void drawInventory(Canvas c,float w,float h,int health,int stone,int iron,int coal,int wood,int mag,int reserve,int hunger,int thirst,int food,int water){
    p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(0x68030a0d);c.drawRect(0,0,w,h,p);
