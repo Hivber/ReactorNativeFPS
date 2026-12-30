@@ -86,13 +86,10 @@ public final class MainActivity extends Activity {
    }catch(Exception error){
     Log.e("ReactorLifecycle","Local resource server preflight failed",error);
     runOnUiThread(()->{
-     if(gameState!=GameState.LOADING)return;
-     loading.setProgress(100,"本体已启动；外部游戏资源服务未连接，请在 Termux 启动 127.0.0.1:8080");
-     gameState=GameState.LOBBY;
-     loading.postDelayed(()->{
-      if(loading!=null){root.removeView(loading);loading=null;}
-      if(menu!=null){menu.setVisibility(View.VISIBLE);menu.setAlpha(1f);}
-     },4500L);
+     if(isFinishing()||gameState!=GameState.LOADING)return;
+     Log.w("ReactorLifecycle","External game resource service unavailable; continuing with locally packaged/runtime-available assets",error);
+     loading.setProgress(3,"外部资源服务未连接；跳过资源预检，继续启动本体");
+     launchGameplay(menu);
     });
    }
   },"Reactor-Resource-Preflight");
