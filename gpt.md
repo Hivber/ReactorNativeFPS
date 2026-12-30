@@ -3084,3 +3084,15 @@ python -m http.server 8080 --bind 127.0.0.1
 - 修复提交 0a6a535c8c17e4f96eda68316da13c0fd28db352 已触发 CI Run #1612 / ID 52784118554；当前状态 in_progress。
 - 截至本次检查，前置模型/资源/地形/建筑/树木检查、mesh 优化基准、Java 与 Android 环境准备已通过；当前处于 Android SDK 组件安装阶段，loopback 静态检查、JVM tests、ARM64 APK build、资源准备器实际 dry-run、APK 外部资源排除、loopback SHA-256 端到端测试及 Release 发布尚待执行。
 - 本次不把 CI 进行中当作成功；需检查实际运行结果，尤其确认 MODEL_PACK NameError 已消失，并验证 REQUIRED 资源映射完整。
+
+
+## 63. CI #1612 失败根因与 glTF .bin 校验修复（2026-12-30）
+
+- CI #1612（run ID `52784118554`）最终失败；ARM64 Debug APK 编译、运行时资源映射、APK 中排除 GLB/贴图等步骤均通过。
+- 失败步骤为 `End-to-end loopback external game-content download and SHA-256 test`。日志明确报错：`Unsafe or unsupported manifest path: models/vegetation/quiver_tree/quiver_tree_02.bin`。
+- 根因：`tools/local_asset_server.py` 的 `MODEL_SUFFIXES` 已允许 `.bin`，但 `tools/termux_resource_smoke_test.py` 的 manifest `SUFFIXES` 未包含 `.bin`，导致 glTF buffer manifest 路径被客户端测试拒绝；这不是资源缺失，也不是 APK 编译失败。
+- 已修改 `tools/termux_resource_smoke_test.py`：加入 `.gltf` 与 `.bin` 后缀，并将 `.bin` 限制在 `models/` 命名空间内，保留原有路径穿越与命名空间校验。
+- 修复提交：`7775f711010880a0a143de7a850b508f45caa415`（`fix: allow glTF binary buffers in resource smoke test`）。
+- 本次修复尚未获得新 CI 结果；需查询该 commit 的 push workflow，确认 glTF dependency closure、真实文件下载及 SHA-256 测试通过，再核实 APK 签名与 raw Release 发布。
+- Termux 现有 `python -m http.server` 与自定义 manifest/虚拟映射协议仍需后续单独兼容；CI loopback 成功不等于用户手机端到端实测成功。
+- 当前没有由此修复 commit 产生并验证的正式 APK 下载链接；不得提供旧 release APK 代替。
