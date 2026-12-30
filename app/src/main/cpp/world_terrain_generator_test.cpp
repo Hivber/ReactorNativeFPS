@@ -44,14 +44,14 @@ int main() {
     ok &= require(std::abs(nearbyA - nearbyB) > 1.0e-8,
                   "nearby world positions must not collapse to one sample");
 
-    // Adjacent chunks must evaluate their shared border from the same absolute
-    // coordinates, regardless of which chunk requested the point.
+    // The future chunk sampler will pass shared borders as identical global
+    // coordinates. Independent generator instances must therefore agree exactly.
     for (int i = -32; i <= 32; ++i) {
         const double z = static_cast<double>(i) * 3.125;
-        const double leftEdge = worldA.sampleHeight(200.0, z);
-        const double rightEdge = worldA.sampleHeight(200.0, z);
-        ok &= require(leftEdge == rightEdge,
-                      "shared chunk-edge coordinates must return identical heights");
+        const double fromLeftChunk = worldA.sampleHeight(200.0, z);
+        const double fromRightChunk = worldARepeat.sampleHeight(200.0, z);
+        ok &= require(fromLeftChunk == fromRightChunk,
+                      "independent chunks must agree at shared global edge coordinates");
     }
 
     ok &= require(std::isnan(worldA.sampleHeight(
