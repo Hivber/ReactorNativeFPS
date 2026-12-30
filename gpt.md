@@ -2864,3 +2864,42 @@ Luanti 实现多种 ore placement 形态，主要包括：
   - https://github.com/luanti-org/luanti/blob/master/src/mapgen/mg_schematic.cpp
   - https://docs.luanti.org/for-creators/mapgen/
   - https://api.luanti.org/ores/
+
+## 51. 原版世界内容边界与地形采样测试基线（2026-12-30）
+
+### 原版世界内容边界（用户最新明确）
+- 原版开放生存世界只围绕自然荒野与自然生态展开；不生成任何人工遗迹、废弃掩体、研究设施、人工补给站或人工探索 POI。
+- 用户进一步明确：当前不需要考虑 Mod，也不设计 Mod 扩展接口、Mod 注册表、Mod 世界生成钩子或 Mod 存档兼容。除非用户将来重新提出，否则地形代码只服务原版世界。
+- 自然地貌仍可包含天然洞穴、地下洞窟、峡谷、天然岩拱、瀑布、特殊岩层；地下矿物/资源属于自然生成内容，不属于人工 POI。
+- 这条内容规则不改变当前连续 HeightField + Filament + Jolt 的技术路线。
+
+### 当前地形代码真实状态（重新核对 stable/reactor-nativefps-baseline）
+- 分支基准 HEAD：e191748321563cb5cd6b7141a842e0e1a17218ec；本轮地形测试提交见下方。
+- world_terrain_generator.cpp/.h 已进入 CMake 编译，提供带 seed 的 FastNoiseLite 多层高度采样（大陆、丘陵、山脊、细节），但仍未被当前运行时地形函数调用。
+- landscape.cpp 仍使用旧的 terrain() 正弦/哈希噪声生成固定 129×129 网格，范围 -100m..100m；Filament 读取该网格，landscapeHeight() 和 landscapeCopyCollisionHeights() 也使用同一旧高度场。
+- reactor_native.cpp 的 nativeSetWorldSeed() 会调用 landscapeBuildMesh()，但当前 landscapeBuildMesh() 在 mesh vectors 非空时直接 return；因此仅调用它并不会按世界 seed 重建地形。
+- Java 启动顺序为 native 初始化/准备地形 → 读取或创建世界 seed → nativeSetWorldSeed → 获取地形顶点/索引并构建 Filament terrain asset。因此未来接入 seed-based generator 时，必须在 seed 设置后确保地形 mesh 确实重建，并保证 Jolt 高度场、玩家地面查询、建筑放置、动物导航和 Filament 网格使用同一地形。
+- 新高度生成器包含低于零的海洋/低地高度，但当前没有与其配套的正式水面几何/水体碰撞/海岸材质闭环。不能只替换高度函数就宣称海洋、河流和海岸系统完成。
+- 改变地形会影响已存档建筑、玩家位置、资源与世界物件。接入前必须设计 generator version/save compatibility；旧存档不得静默切换到不同高度场。
+- 当前有限 200m 地图和玩家边界 clamp 仍未解决；不能把独立高度采样器或本轮测试称为无限世界。
+
+### 本轮实际代码工作
+- 新增 app/src/main/cpp/world_terrain_generator_test.cpp，覆盖：
+  - 同一 seed + 同一绝对坐标的重复采样确定性；
+  - 不同 seed 对地形场的区分；
+  - 相邻位置的局部细节采样；
+  - 独立生成器实例在相同全局边界坐标上的一致性；
+  - NaN/Infinity 坐标拒绝。
+- 在 .github/workflows/android.yml 增加独立 host C++17 测试步骤，直接编译 world_terrain_generator.cpp 和测试源文件；该测试在 Android NDK 构建前执行。
+- 提交：96bf70a305380ec26e9910d4053659e0f84fe7fe（test: tighten terrain edge determinism checks，包含前一笔测试基线提交的最终修正）。
+- 文件 blob：测试 fd048507d0672d7c7f2523a425a6a5333763d2f3；workflow d198da95a20f71660187a3b2d527f4805342b4b7。
+- 已重新 fetch 验证分支 HEAD、测试文件和 workflow 内容一致。
+- GitHub Actions Android APK Run #1597（ID 52685371415）已为该提交创建；检查时状态为 pending，尚不能声称测试/构建通过。
+- 本轮没有改动游戏运行时高度函数、地形网格、Jolt 碰撞、Filament 材质、水面或存档格式；没有 Android 真机验证。
+
+### 下一步地形代码优先顺序
+1. 先让本轮 host terrain tests 通过；若失败，修复采样实现或测试前提。
+2. 为旧存档与新地形生成版本制定兼容方案，避免地形切换破坏已有建筑/世界状态。
+3. 明确水面/海岸系统与高度生成器的接口，再把 seed-based WorldTerrainGenerator 接入唯一的地形采样路径。
+4. 统一 Filament 网格、Jolt HeightField、玩家/建筑/动物/资源地面查询，确保同一高度和边界规则。
+5. 再提升网格分辨率、自然地貌层次和区块化生成；无限世界必须等 chunk streaming、LOD、碰撞分块、卸载和差分存档完成后才可宣称。
