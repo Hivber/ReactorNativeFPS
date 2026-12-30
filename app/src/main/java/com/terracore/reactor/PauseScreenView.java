@@ -27,7 +27,7 @@ final class PauseScreenView extends View {
         this.settingsView = settingsView;
         setClickable(true);
         setFocusable(true);
-        setContentDescription("暂停菜单");
+        setContentDescription("暂停菜单，点击打开；打开后可继续游戏或进入设置");
     }
 
     boolean isOpen() {
@@ -150,6 +150,13 @@ final class PauseScreenView extends View {
                 true, Paint.Align.CENTER);
     }
 
+    @Override public boolean performClick() {
+        super.performClick();
+        if (open) resumeGame();
+        else showPause();
+        return true;
+    }
+
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
@@ -174,7 +181,7 @@ final class PauseScreenView extends View {
             boolean activate = selected != 0 && selected == hit(event.getX(), event.getY());
             pressedAction = 0;
             if (activate) {
-                if (selected == ACTION_PAUSE_ICON) showPause();
+                if (selected == ACTION_PAUSE_ICON) performClick();
                 else if (selected == ACTION_RESUME) resumeGame();
                 else if (selected == ACTION_SETTINGS) {
                     open = false;
