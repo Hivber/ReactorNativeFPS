@@ -415,12 +415,15 @@ jobs:
           prefixes = ("models/", "environment/", "textures/")
           assert 'isPackagedRuntimeAssetPath' not in java
           assert 'isExternalAssetPath' in java and 'isSafeRelativePath' in java
-          assert 'if (!isExternalAssetPath(path)) return readPackagedAsset(context, path, limit);' in java
+          assert 'getManifest' not in java and 'manifest.json' not in java
+          assert 'new URL(url)' in java and 'getContentLengthLong()' in java
           assert 'file("$buildDir/generated/externalRuntimeAssets")' in app_gradle
           assert "from('src/main/assets')" in app_gradle
           assert "IMAGE_SUFFIXES" in server and "MODEL_SUFFIXES" in server and "is_external_asset" in server
+          assert "choose_download" in server and 'root / "Download"' in server
           assert "IMAGE_SUFFIXES" in prep and "MODEL_SUFFIXES" in prep and "is_external_asset_path" in prep
-          assert "SUFFIXES" in Path("tools/termux_resource_smoke_test.py").read_text()
+          smoke = Path("tools/termux_resource_smoke_test.py").read_text()
+          assert "manifest.json" in smoke and "direct asset requests" in smoke
           for forbidden in ("audio/", "vfx/", "filament/materials/", "filament/ibl/"):
               assert forbidden not in java, f"Android client must not externalize {forbidden}"
               assert forbidden not in server, f"Loopback server must not expose {forbidden}"
@@ -511,24 +514,25 @@ jobs:
           print("PASS: all GLB models and image textures are external; non-GLB/non-texture runtime resources are embedded.")
           PY
 
-      - name: End-to-end loopback external game-content download and SHA-256 test
+      - name: End-to-end loopback direct game-content download test
         shell: bash
         run: |
           set -euo pipefail
           ASSET_ROOT="$RUNNER_TEMP/termux-resource-root"
-          mkdir -p "$RUNNER_TEMP/empty-download"
+          mkdir -p "$RUNNER_TEMP/empty-download" "$ASSET_ROOT/Download/nested"
           python3 tools/prepare_local_assets.py --repo "$GITHUB_WORKSPACE" --destination "$ASSET_ROOT" --download "$RUNNER_TEMP/empty-download" --apply
+          printf 'direct-download-alias-test' > "$ASSET_ROOT/Download/nested/direct-download-smoke.bin"
           python3 tools/local_asset_server.py --root "$ASSET_ROOT" --port 8080 > "$RUNNER_TEMP/resource-server.log" 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
           ready=0
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:8080/manifest.json >/dev/null; then ready=1; break; fi
+            if curl --head --fail --silent http://127.0.0.1:8080/ >/dev/null; then ready=1; break; fi
             sleep 1
           done
           test "$ready" -eq 1 || { cat "$RUNNER_TEMP/resource-server.log"; exit 1; }
-          python3 tools/termux_resource_smoke_test.py --base http://127.0.0.1:8080 --all
-          echo "Loopback GLB/texture-only manifest and SHA-256 downloads passed."
+          python3 tools/termux_resource_smoke_test.py --base http://127.0.0.1:8080 --path models/direct-download-smoke.bin
+          echo "Loopback direct GLB/texture/buffer downloads passed without manifest or asset preparation on the device."
 
       - name: Verify APK contents, ARM64 runtime and R8 obfuscation
         shell: bash
