@@ -3044,3 +3044,12 @@ python -m http.server 8080 --bind 127.0.0.1
 - 已删除误新增的启动脚本，避免后续误导用户。
 - 已将本节写入项目交接文档；需要在提交后重新读取验证。
 - Termux 进程仍须用户在手机本地启动；云端 GitHub 操作不能直接启动手机本地进程。
+
+
+## 58. CI #1609 失败定位与修复（2026-12-30）
+
+- Run #1609 / ID `52778599697` 对应提交 `fd7d14dd4fbe61542bb2b8b67b4b906071c19911`，最终结论为 failure。
+- 唯一失败步骤：`Verify loopback resource namespace parity and non-destructive preparation`；Python 静态断言在第 10 行失败。该断言错误要求 Java 文件包含不存在且并非当前实现契约的 `supportedFile`；同一检查还错误要求服务器和准备脚本定义 `EXTERNAL_SUFFIXES`，而实际实现使用 `IMAGE_SUFFIXES` 与 `MODEL_SUFFIXES`。
+- 已修复 workflow 静态检查，使其验证当前代码真实存在的 `isSafeRelativePath`、`IMAGE_SUFFIXES`、`MODEL_SUFFIXES`，不再依赖过期符号。提交：`d5d8b83710a9cc5960631b950c65e309e4f9f446`（`Fix stale loopback asset CI assertions`）。
+- 新 CI Run #1610 / ID `52782062261` 已排队，状态尚未完成；不能据此宣称 CI 通过或 APK 已构建/发布。
+- 该修复仅纠正 CI 静态检查与现有代码的契约不一致，不代表已解决 Termux `Download/` 目录到 APK 标准资源 namespace 的映射问题。用户既有 `python -m http.server 8080 --bind 127.0.0.1` 启动方式仍不会自动生成所需 SHA-256 manifest，也不会自动把 `Download/` 内容映射到 `models/`、`environment/`、`textures/`；后续需单独实现并端到端验证，且不得要求用户重新下载、复制或整理现有资源。
