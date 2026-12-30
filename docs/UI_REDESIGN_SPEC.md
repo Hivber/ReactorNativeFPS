@@ -110,6 +110,7 @@ Keep the current Java + C++17 + JNI + Filament architecture. Do not introduce a 
 
 - Removed Filament FogOptions configuration entirely.
 - Removed the gray background panel and gray bar tracks behind health/hunger/thirst.
+- Converted current HUD utility panels, weapon slots, target bars, inventory boxes and fallback item tiles to hard-edged rectangles; only functional touch controls and authored item silhouettes retain circular/rounded geometry.
 - Replaced the rounded death card with a hard-edged death overlay and explicit respawn action.
 - Added a native respawn transition to the original world entry point. Current inventory and hunger/thirst meters are retained.
 - Added CI guards for no fog, respawn wiring and the unbacked vitals HUD.
