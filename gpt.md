@@ -3449,3 +3449,12 @@ python -m http.server 8080 --bind 127.0.0.1
 - 已将发布步骤替换为 `gh release upload android-latest ... --clobber`，只替换 APK 和 SHA256 两个资产，不 PATCH Release 元数据/target_commitish；上传后通过 release API 校验两个资产均存在且 size>0。
 - workflow 修复提交：`16be9ae4d4fb8fcb438405a99dcae4c742131d79`。对应最新 CI #1676，run ID `52800467454`，pending；需要等待完整 build + raw asset upload 成功。
 - concurrency 已设为 `cancel-in-progress: false`。因此先前 pending 的 #1675 会先结束，最新 #1676 随后执行；不要误把 #1674 的发布失败当作 APK 构建失败。
+
+
+### Inventory UI 第一阶段拆分（2026-12-31）
+
+- 新增 `InventoryScreenRenderer.java`，将 HudView.drawInventory() 中的背包遮罩、装备区、背包 24 格、快捷栏、物品详情、拖拽预览和制作按钮的 Canvas 绘制移出 HudView。
+- HudView 现在只收集 native inventory slot snapshot、持有触摸/拖拽状态，并通过 InventoryScreenRenderer 绘制；物品图标继续走 HudView 的 SparseArray Drawable 缓存回调，拖动中由 renderer 请求下一帧。
+- 当前这是“绘制职责拆分”，不是完整 InventoryScreenView：库存输入命中、拖拽/拆分/丢弃命令和配方按钮点击仍由 HudView 处理；后续需要将它们迁移到独立屏幕控制器/视图，并引入 GameUiState snapshot。
+- 相关提交：`53455c57db5d3f98fded23490c92f87479b97cb2`（新增 renderer 初稿）、`236f043cbefb10dfdcf30d4f31b9035194217210`（HUD 委托）、`f914c8fd6b716ebe04c8e3019e3f6ab0b18ec9c9`（修正 renderer 结构）。
+- 这项拆分尚未完成编译/CI 验证；最新 workflow guard 将检查 renderer 存在、HUD 委托和图标回调。
