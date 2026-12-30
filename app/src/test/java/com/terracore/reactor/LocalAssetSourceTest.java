@@ -9,12 +9,12 @@ public final class LocalAssetSourceTest {
   assertFalse(LocalAssetSource.isSafeRelativePath("models\\tree.glb"));
   assertFalse(LocalAssetSource.isSafeRelativePath("models//tree.glb"));
  }
- @Test public void modelLoadingAndDownloadsAreDisabled() {
-  assertFalse(LocalAssetSource.ENABLE_MODEL_ASSET_LOADING);
+ @Test public void modelLoadingAndDownloadsAreEnabled() {
+  assertTrue(LocalAssetSource.ENABLE_MODEL_ASSET_LOADING);
   assertTrue(LocalAssetSource.isModelAssetPath("models/ak47.glb"));
-  assertFalse(LocalAssetSource.isModelAssetReadAllowed("models/ak47.glb"));
-  assertFalse(LocalAssetSource.isModelAssetReadAllowed("models/vegetation/quiver_tree/quiver_tree_02.bin"));
-  assertFalse(LocalAssetSource.isModelAssetReadAllowed("environment/props/barrel.glb"));
+  assertTrue(LocalAssetSource.isModelAssetReadAllowed("models/ak47.glb"));
+  assertTrue(LocalAssetSource.isModelAssetReadAllowed("models/vegetation/quiver_tree/quiver_tree_02.bin"));
+  assertTrue(LocalAssetSource.isModelAssetReadAllowed("environment/props/barrel.glb"));
   assertTrue(LocalAssetSource.isModelAssetReadAllowed("environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png"));
   assertTrue(LocalAssetSource.isModelAssetReadAllowed("textures/building/stone/stone_basecolor.png"));
   assertTrue(LocalAssetSource.isModelAssetPath("models/vegetation/quiver_tree/quiver_tree_02.bin"));
