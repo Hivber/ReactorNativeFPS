@@ -33,6 +33,8 @@ final class GameSettingsView extends View {
         setClickable(true);
     }
 
+    void show() { open = true; bringToFront(); invalidate(); }
+
     private void apply() {
         preferences.edit().putInt("quality_preset", qualityPreset)
                 .putBoolean("shadows", shadows).putBoolean("ambient_occlusion", ambientOcclusion)
