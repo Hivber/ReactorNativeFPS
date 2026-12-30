@@ -2202,6 +2202,27 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeReleaseTouches(JNIEnv*,jclass){clearTouches();}
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeControl(JNIEnv*,jclass,jint control,jboolean down){if(playerHealth<=0)return;hudControl(control,down==JNI_TRUE);}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRespawn(JNIEnv*,jclass){
+ if(playerHealth>0||!nativeStateInitialized||!nativeWorldInitialized)return JNI_FALSE;
+ // Return to the original world entry point. Keep the current inventory and survival
+ // meters; death must not silently erase player progress.
+ px=0.0f;pz=13.0f;yaw=0.0f;pitch=0.0f;
+ playerHealth=100;hudHealth.store(100,std::memory_order_relaxed);
+ playerDeathElapsed=-1.0f;
+ jumpOffset=0.0f;jumpVelocity=0.0f;jumpRequested.store(false,std::memory_order_relaxed);
+ fallbackVelocityX=0.0f;fallbackVelocityZ=0.0f;
+ moving=false;lookActive=false;fireHeld=false;hudFireHeld=false;aimHeld=false;crouched=false;
+ joyX=0.0f;joyY=0.0f;clearTouches();
+ cooldown=0;reloadTicks=0;hudReloadTicks.store(0,std::memory_order_relaxed);
+ toolSwingTicks=0;toolSwingCooldownTicks=0;weaponSwitchCooldownTicks=0;
+ recoilKick=0.0f;weaponKick=0.0f;cameraFovCurrent=1.18f;cameraImpactOffset=0.0f;
+ healthRegenDelay=0;healthRegenTick=0;survivalDamageTicks=0;enemyAttackCooldown=0;
+ rocketProjectiles.clear();rocketExplosions.clear();
+ simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();
+ {std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}
+ LOGI("player respawned at world entry point; inventory and survival meters retained");
+ return JNI_TRUE;
+}
 
 extern "C" JNIEXPORT jint JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeAddBuildingCollider(
     JNIEnv*, jclass, jfloat x, jfloat y, jfloat z, jfloat halfX, jfloat halfY,
