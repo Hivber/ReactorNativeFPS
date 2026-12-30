@@ -611,19 +611,8 @@ final class FilamentGameView extends SurfaceView implements UiHelper.RendererCal
         softShadows.maxPenumbraRatio = 4.0f;
         softShadows.maxSearchRadius = 0.65f;
         filamentView.setSoftShadowOptions(softShadows);
-        View.FogOptions worldFog = new View.FogOptions();
-        worldFog.enabled = true;
-        worldFog.distance = 24.0f;
-        worldFog.cutOffDistance = 650.0f;
-        worldFog.maximumOpacity = 0.68f;
-        worldFog.height = 0.0f;
-        worldFog.heightFalloff = 0.035f;
-        worldFog.color = new float[]{0.66f, 0.73f, 0.76f};
-        worldFog.density = 0.012f;
-        worldFog.inScatteringStart = 28.0f;
-        worldFog.inScatteringSize = 65.0f;
-        worldFog.fogColorFromIbl = true;
-        filamentView.setFogOptions(worldFog);
+        // Fog is intentionally disabled: world visibility must come from geometry,
+        // terrain LOD and sky/lighting, never distance or volumetric fog.
         activity.publishFilamentLoading(1, "正在预热着色器");
         materialProvider = new UbershaderProvider(engine);
         assetLoader = new AssetLoader(engine, materialProvider, EntityManager.get());
