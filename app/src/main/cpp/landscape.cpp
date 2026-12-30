@@ -20,6 +20,7 @@ static constexpr int GRID=129, TEX=512;
 static constexpr std::uint64_t DEFAULT_WORLD_SEED=0x4d595df4d0f33173ULL;
 static std::unique_ptr<WorldTerrainGenerator> worldTerrain =
     std::make_unique<WorldTerrainGenerator>(DEFAULT_WORLD_SEED);
+static bool terrainGpuDirty=false;
 static float clampf(float v,float a,float b){return std::max(a,std::min(b,v));}
 static float hash(float x,float z){float v=sinf(x*127.1f+z*311.7f)*43758.5453f;return v-floorf(v);}
 static float noise(float x,float z){float ix=floorf(x),iz=floorf(z),fx=x-ix,fz=z-iz;fx=fx*fx*(3-2*fx);fz=fz*fz*(3-2*fz);return (hash(ix,iz)*(1-fx)+hash(ix+1,iz)*fx)*(1-fz)+(hash(ix,iz+1)*(1-fx)+hash(ix+1,iz+1)*fx)*fz;}
@@ -102,26 +103,29 @@ void landscapeSetWorldSeed(std::uint64_t seed){
  terrainVertexData.clear();
  terrainIndexData.clear();
  landscapeBuildMesh();
- // The seed is applied during world initialization. If the legacy GLES terrain
- // buffers already exist, refresh them from the exact same CPU mesh used by
- // Filament and Jolt rather than leaving a stale pre-seed surface on screen.
- if(groundVao&&groundVbo&&groundEbo){
-  glBindVertexArray(groundVao);
-  glBindBuffer(GL_ARRAY_BUFFER,groundVbo);
-  glBufferData(GL_ARRAY_BUFFER,terrainVertexData.size()*sizeof(float),
-               terrainVertexData.data(),GL_DYNAMIC_DRAW);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,groundEbo);
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER,terrainIndexData.size()*sizeof(unsigned int),
-               terrainIndexData.data(),GL_DYNAMIC_DRAW);
-  groundIndexCount=static_cast<GLsizei>(terrainIndexData.size());
-  glBindVertexArray(0);
- }
+ // Defer GPU upload to landscapeDraw(), which runs with the GLES context current.
+ // CPU mesh data is immediately available to Filament and Jolt after this call.
+ terrainGpuDirty=true;
+}
+
+static void uploadTerrainMeshBuffers(){
+ if(!terrainGpuDirty||!groundVao||!groundVbo||!groundEbo)return;
+ glBindVertexArray(groundVao);
+ glBindBuffer(GL_ARRAY_BUFFER,groundVbo);
+ glBufferData(GL_ARRAY_BUFFER,terrainVertexData.size()*sizeof(float),
+              terrainVertexData.data(),GL_DYNAMIC_DRAW);
+ glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,groundEbo);
+ glBufferData(GL_ELEMENT_ARRAY_BUFFER,terrainIndexData.size()*sizeof(unsigned int),
+              terrainIndexData.data(),GL_DYNAMIC_DRAW);
+ groundIndexCount=static_cast<GLsizei>(terrainIndexData.size());
+ glBindVertexArray(0);
+ terrainGpuDirty=false;
 }
 void landscapeInit(){groundProgram=program(GVS,GFS);if(!groundProgram){groundFallbackProgram=program(GVS,FALLBACK_FS);__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","using untextured fallback terrain shader");}
  buildTerrainTextureData();
  texture(groundBase,terrainBaseTextureData,GL_SRGB8_ALPHA8);texture(groundNormal,terrainNormalTextureData,GL_RGBA8);texture(groundOrm,terrainOrmTextureData,GL_RGBA8);
  landscapeBuildMesh();
- groundIndexCount=(GLsizei)terrainIndexData.size();glGenVertexArrays(1,&groundVao);glBindVertexArray(groundVao);glGenBuffers(1,&groundVbo);glBindBuffer(GL_ARRAY_BUFFER,groundVbo);glBufferData(GL_ARRAY_BUFFER,terrainVertexData.size()*sizeof(float),terrainVertexData.data(),GL_STATIC_DRAW);glGenBuffers(1,&groundEbo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,groundEbo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,terrainIndexData.size()*sizeof(unsigned int),terrainIndexData.data(),GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));glEnable(GL_DEPTH_TEST);}
+ groundIndexCount=(GLsizei)terrainIndexData.size();glGenVertexArrays(1,&groundVao);glBindVertexArray(groundVao);glGenBuffers(1,&groundVbo);glBindBuffer(GL_ARRAY_BUFFER,groundVbo);glBufferData(GL_ARRAY_BUFFER,terrainVertexData.size()*sizeof(float),terrainVertexData.data(),GL_STATIC_DRAW);glGenBuffers(1,&groundEbo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,groundEbo);glBufferData(GL_ELEMENT_ARRAY_BUFFER,terrainIndexData.size()*sizeof(unsigned int),terrainIndexData.data(),GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));glEnable(GL_DEPTH_TEST);terrainGpuDirty=false;}
 bool landscapeLoadTexture(const char* name,const unsigned char* bytes,size_t size){
  if(!name||!bytes||size==0||size>64*1024*1024)return false;
  if(!strcmp(name,"kloofendal_48d_puresky")){
@@ -156,7 +160,7 @@ bool landscapeLoadTexture(const char* name,const unsigned char* bytes,size_t siz
  glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexImage2D(GL_TEXTURE_2D,0,internal,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);glGenerateMipmap(GL_TEXTURE_2D);
  stbi_image_free(pixels);return glGetError()==GL_NO_ERROR;
 }
-void landscapeDraw(const float* vp){if(!groundVao||groundIndexCount<=0){static bool reported=false;if(!reported){__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","terrain mesh unavailable: vao=%u indices=%d",groundVao,(int)groundIndexCount);reported=true;}return;}glDisable(GL_CULL_FACE);if(groundProgram){glUseProgram(groundProgram);glUniformMatrix4fv(glGetUniformLocation(groundProgram,"uVP"),1,GL_FALSE,vp);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,groundBase);glUniform1i(glGetUniformLocation(groundProgram,"uBase"),0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,groundNormal);glUniform1i(glGetUniformLocation(groundProgram,"uNormal"),1);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,groundOrm);glUniform1i(glGetUniformLocation(groundProgram,"uOrm"),2);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,groundRoughness?groundRoughness:groundOrm);glUniform1i(glGetUniformLocation(groundProgram,"uRough"),3);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,groundAO?groundAO:groundOrm);glUniform1i(glGetUniformLocation(groundProgram,"uAO"),4);}else if(groundFallbackProgram){glUseProgram(groundFallbackProgram);glUniformMatrix4fv(glGetUniformLocation(groundFallbackProgram,"uVP"),1,GL_FALSE,vp);}else{glEnable(GL_CULL_FACE);return;}glBindVertexArray(groundVao);glDrawElements(GL_TRIANGLES,groundIndexCount,GL_UNSIGNED_INT,0);GLenum err=glGetError();if(err!=GL_NO_ERROR){static GLenum lastError=GL_NO_ERROR;if(err!=lastError){__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","terrain draw GL error: 0x%x",err);lastError=err;}}glEnable(GL_CULL_FACE);}
+void landscapeDraw(const float* vp){uploadTerrainMeshBuffers();if(!groundVao||groundIndexCount<=0){static bool reported=false;if(!reported){__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","terrain mesh unavailable: vao=%u indices=%d",groundVao,(int)groundIndexCount);reported=true;}return;}glDisable(GL_CULL_FACE);if(groundProgram){glUseProgram(groundProgram);glUniformMatrix4fv(glGetUniformLocation(groundProgram,"uVP"),1,GL_FALSE,vp);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,groundBase);glUniform1i(glGetUniformLocation(groundProgram,"uBase"),0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,groundNormal);glUniform1i(glGetUniformLocation(groundProgram,"uNormal"),1);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,groundOrm);glUniform1i(glGetUniformLocation(groundProgram,"uOrm"),2);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,groundRoughness?groundRoughness:groundOrm);glUniform1i(glGetUniformLocation(groundProgram,"uRough"),3);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,groundAO?groundAO:groundOrm);glUniform1i(glGetUniformLocation(groundProgram,"uAO"),4);}else if(groundFallbackProgram){glUseProgram(groundFallbackProgram);glUniformMatrix4fv(glGetUniformLocation(groundFallbackProgram,"uVP"),1,GL_FALSE,vp);}else{glEnable(GL_CULL_FACE);return;}glBindVertexArray(groundVao);glDrawElements(GL_TRIANGLES,groundIndexCount,GL_UNSIGNED_INT,0);GLenum err=glGetError();if(err!=GL_NO_ERROR){static GLenum lastError=GL_NO_ERROR;if(err!=lastError){__android_log_print(ANDROID_LOG_ERROR,"ReactorFPS-Terrain","terrain draw GL error: 0x%x",err);lastError=err;}}glEnable(GL_CULL_FACE);}
 GLuint landscapeSkyTexture(){return skyHdri;}
 
 size_t landscapeVertexFloatCount(){return terrainVertexData.size();}
