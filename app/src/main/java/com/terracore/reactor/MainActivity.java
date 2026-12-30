@@ -16,6 +16,7 @@ import android.graphics.Canvas;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
 import android.graphics.Typeface;
 import android.graphics.Color;
 import android.graphics.Path;
@@ -23,6 +24,7 @@ import android.graphics.RadialGradient;
 import android.graphics.LinearGradient;
 import android.graphics.Shader;
 import android.util.SparseIntArray;
+import android.util.SparseArray;
 import android.util.Log;
 import android.util.Base64;
 import java.nio.ByteBuffer;
@@ -539,6 +541,7 @@ public final class MainActivity extends Activity {
   private float inventoryPointerX,inventoryPointerY,inventoryDownX,inventoryDownY;
   private boolean inventoryDragging=false;
   private final int[] inventorySlotData=new int[48];
+  private final SparseArray<Drawable> inventoryIconCache=new SparseArray<>();
   private int inventoryVisibleCount=24;
   private void rounded(Canvas c,float l,float t,float r,float b,float radius,int color,boolean stroke){
    GameUiTheme.rect(c,p,l,t,r,b,color,stroke,stroke?Math.max(1.5f,getHeight()*.0022f):1f);
@@ -550,11 +553,19 @@ public final class MainActivity extends Activity {
    GameUiTheme.text(c,p,value,x,y,size,color,bold,align);
   }
   private void drawItemGlyph(Canvas c,float cx,float cy,float size,int itemId){
-   final String resourceName=InventoryItemCatalog.iconResourceName(itemId);
-   final int resourceId=getResources().getIdentifier(resourceName,"drawable",getContext().getPackageName());
-   if(resourceId!=0){
-    android.graphics.drawable.Drawable icon=getContext().getDrawable(resourceId);
-    if(icon!=null){int half=Math.round(size*.48f);icon.setBounds(Math.round(cx)-half,Math.round(cy)-half,Math.round(cx)+half,Math.round(cy)+half);icon.draw(c);return;}
+   if(inventoryIconCache.indexOfKey(itemId)<0){
+    String resourceName=InventoryItemCatalog.iconResourceName(itemId);
+    int resourceId=getResources().getIdentifier(resourceName,"drawable",getContext().getPackageName());
+    Drawable icon=resourceId==0?null:getContext().getDrawable(resourceId);
+    if(icon!=null)icon=icon.mutate();
+    inventoryIconCache.put(itemId,icon);
+   }
+   Drawable icon=inventoryIconCache.get(itemId);
+   if(icon!=null){
+    int half=Math.round(size*.48f);
+    icon.setBounds(Math.round(cx)-half,Math.round(cy)-half,Math.round(cx)+half,Math.round(cy)+half);
+    icon.draw(c);
+    return;
    }
    p.setStyle(Paint.Style.FILL);p.setColor(0xff89958f);
    c.drawRect(cx-size*.34f,cy-size*.34f,cx+size*.34f,cy+size*.34f,p);
