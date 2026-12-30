@@ -119,7 +119,7 @@ static constexpr float kCameraPitchLimit=1.55334306f; // 89 degrees
 static bool thirdPersonView=false;static int shotFlashTicks=0;static int ammo=30,reserveAmmo=120,kills=0;static std::atomic<int> hudAmmo{30},hudReserve{120},hudKills{0},hudHealth{100},hudReloadTicks{0},hudHunger{100},hudThirst{100},hudFood{0},hudWater{0};static int playerHealth=100,enemyAttackCooldown=0,healthRegenDelay=0,healthRegenTick=0;
 static std::atomic<int> cheatFlags{0};
 static constexpr int CHEAT_FREE_BUILD=1,CHEAT_GOD_MODE=2,CHEAT_FREEZE_SURVIVAL=4,CHEAT_INFINITE_AMMO=8;
-static constexpr int CHEAT_NO_RECOIL=16,CHEAT_NO_SPREAD=32,CHEAT_DAMAGE_BOOST=64,CHEAT_RAPID_FIRE=128,CHEAT_SPEED_BOOST=256,CHEAT_HIGH_JUMP=512,CHEAT_ROCKET_AMMO=1024;static float playerDeathElapsed=-1.0f;static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
+static constexpr int CHEAT_NO_RECOIL=16,CHEAT_NO_SPREAD=32,CHEAT_DAMAGE_BOOST=64,CHEAT_RAPID_FIRE=128,CHEAT_SPEED_BOOST=256,CHEAT_HIGH_JUMP=512,CHEAT_ROCKET_AMMO=1024;static float playerDeathElapsed=-1.0f;static std::atomic<bool> pendingRespawn{false};static int playerHunger=100,playerThirst=100,foodSupplies=0,waterSupplies=0,hungerDrainTicks=0,thirstDrainTicks=0,survivalDamageTicks=0;
 static int inventoryStone=0,inventoryIronOre=0,inventoryCoal=0,inventoryWood=0;
 static std::atomic<int> hudStone{0},hudIronOre{0},hudCoal{0},hudWood{0},hudSelectedTool{0};
 
@@ -1528,7 +1528,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
 static void initializeNativeGameStateForFilament(){
  nativeStateInitialized=false;nativeWorldInitialized=false;
  stoneImpactEvents.store(0);woodImpactEvents.store(0);buildingImpactEvents.store(0);lastBuildingImpactTier.store(2);
- playerDeathElapsed=-1.0f;cheatFlags.store(0,std::memory_order_relaxed);
+ playerDeathElapsed=-1.0f;pendingRespawn.store(false,std::memory_order_relaxed);cheatFlags.store(0,std::memory_order_relaxed);
  {std::lock_guard<std::mutex> lock(cheatDropsMutex);cheatDrops.clear();pendingCheatSpawns.clear();nextCheatDropId=1;}
  rocketProjectiles.clear();rocketExplosions.clear();nextRocketProjectileId=1;
  playerHealth=100;hudHealth.store(100);
@@ -1547,7 +1547,7 @@ static void initializeNativeGameStateForFilament(){
  LOGI("Filament simulation state initialized without legacy GLES renderer");
 }
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInitializeFilamentState(JNIEnv*,jclass){initializeNativeGameStateForFilament();}
-extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){nativeStateInitialized=false;nativeWorldInitialized=false;stoneImpactEvents.store(0);woodImpactEvents.store(0);buildingImpactEvents.store(0);lastBuildingImpactTier.store(2);playerDeathElapsed=-1.0f;cheatFlags.store(0,std::memory_order_relaxed);{std::lock_guard<std::mutex> lock(cheatDropsMutex);cheatDrops.clear();pendingCheatSpawns.clear();nextCheatDropId=1;}rocketProjectiles.clear();rocketExplosions.clear();nextRocketProjectileId=1;playerHealth=100;hudHealth.store(100);for(auto& slot:inventorySlots)slot=InventoryStack{};{std::lock_guard<std::mutex> lock(inventoryCommandMutex);inventoryMoveCommands.clear();}syncInventoryCounters();playerHunger=100;playerThirst=100;hudHunger.store(100);hudThirst.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;weaponSwitchCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=2;hudSelectedTool.store(2,std::memory_order_relaxed);firearmSelected=true;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);pendingAmmoCrafts.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();{std::lock_guard<std::mutex> lock(buildingMutex);builtPieces.clear();invalidateBuildingSpatialIndex();nextBuiltPieceId=1;}physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);nativeStateInitialized=true;}
+extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeInit(JNIEnv*,jclass){nativeStateInitialized=false;nativeWorldInitialized=false;stoneImpactEvents.store(0);woodImpactEvents.store(0);buildingImpactEvents.store(0);lastBuildingImpactTier.store(2);playerDeathElapsed=-1.0f;pendingRespawn.store(false,std::memory_order_relaxed);cheatFlags.store(0,std::memory_order_relaxed);{std::lock_guard<std::mutex> lock(cheatDropsMutex);cheatDrops.clear();pendingCheatSpawns.clear();nextCheatDropId=1;}rocketProjectiles.clear();rocketExplosions.clear();nextRocketProjectileId=1;playerHealth=100;hudHealth.store(100);for(auto& slot:inventorySlots)slot=InventoryStack{};{std::lock_guard<std::mutex> lock(inventoryCommandMutex);inventoryMoveCommands.clear();}syncInventoryCounters();playerHunger=100;playerThirst=100;hudHunger.store(100);hudThirst.store(100);toolSwingTicks=0;toolSwingCooldownTicks=0;weaponSwitchCooldownTicks=0;toolSwingEvents.store(0,std::memory_order_relaxed);selectedTool=2;hudSelectedTool.store(2,std::memory_order_relaxed);firearmSelected=true;pendingFoodUses.store(0,std::memory_order_relaxed);pendingWaterUses.store(0,std::memory_order_relaxed);pendingAmmoCrafts.store(0,std::memory_order_relaxed);ammo=30;reserveAmmo=120;reloadTicks=0;glbReleaseModels();worldProps.clear();{std::lock_guard<std::mutex> lock(buildingMutex);builtPieces.clear();invalidateBuildingSpatialIndex();nextBuiltPieceId=1;}physicsWorldShutdown();if(!physicsWorldInit())LOGI("Jolt physics initialization failed; using fallback movement");simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();hudAmmo.store(ammo);hudReserve.store(reserveAmmo);hudKills.store(kills);hudHealth.store(playerHealth);{std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}landscapeInit();createSkybox();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glClearColor(.035f,.065f,.07f,1);nativeStateInitialized=true;}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeGetPersistentState(JNIEnv* env,jclass){
  constexpr jint SAVE_MAGIC=0x52535431;
  if(!nativeStateInitialized)return nullptr;
@@ -1605,7 +1605,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00
  pendingWaterUses.store(0,std::memory_order_relaxed);
  pendingAmmoCrafts.store(0,std::memory_order_relaxed);
  reloadTicks=0;hudReloadTicks.store(0,std::memory_order_relaxed);
- playerDeathElapsed=-1.0f;
+ playerDeathElapsed=-1.0f;pendingRespawn.store(false,std::memory_order_relaxed);
  LOGI("Persistent player state restored: health=%d hunger=%d thirst=%d inventory=%d/%d/%d/%d",playerHealth,playerHunger,playerThirst,inventoryStone,inventoryIronOre,inventoryCoal,inventoryWood);
  return JNI_TRUE;
 }
@@ -2048,13 +2048,35 @@ static void drawAnimals(M4 vp,V3 eye){
   glbDrawModel("apple",vp.v,world.v,viewPos,0.f,-1,true);
  }
 }
+static void respawnPlayerOnSimulationThread(){
+ // Return to the original world entry point. Keep inventory and current survival meters.
+ px=0.0f;pz=13.0f;yaw=0.0f;pitch=0.0f;
+ playerHealth=100;hudHealth.store(100,std::memory_order_relaxed);
+ playerDeathElapsed=-1.0f;
+ jumpOffset=0.0f;jumpVelocity=0.0f;jumpRequested.store(false,std::memory_order_relaxed);
+ fallbackVelocityX=0.0f;fallbackVelocityZ=0.0f;
+ moving=false;lookActive=false;fireHeld=false;hudFireHeld=false;aimHeld=false;crouched=false;
+ joyX=0.0f;joyY=0.0f;clearTouches();
+ cooldown=0;reloadTicks=0;hudReloadTicks.store(0,std::memory_order_relaxed);
+ toolSwingTicks=0;toolSwingCooldownTicks=0;weaponSwitchCooldownTicks=0;
+ recoilKick=0.0f;weaponKick=0.0f;cameraFovCurrent=1.18f;cameraImpactOffset=0.0f;
+ healthRegenDelay=0;healthRegenTick=0;survivalDamageTicks=0;enemyAttackCooldown=0;
+ rocketProjectiles.clear();rocketExplosions.clear();
+ simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();
+ {std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}
+ LOGI("player respawned at world entry point; inventory and survival meters retained");
+}
 static void updateGameSimulation(){
  if(playerHealth<=0){
-  if(playerDeathElapsed<0.0f){playerDeathElapsed=0.0f;LOGI("player death camera animation started");}
-  else playerDeathElapsed=std::min(2.5f,playerDeathElapsed+1.0f/60.0f);
-  moving=false;fireHeld=false;hudFireHeld=false;aimHeld=false;joyX=0.0f;joyY=0.0f;
-  for(auto& touch:touches)touch=TouchState{};
-  return;
+  if(pendingRespawn.exchange(false,std::memory_order_acq_rel)){
+   respawnPlayerOnSimulationThread();
+  }else{
+   if(playerDeathElapsed<0.0f){playerDeathElapsed=0.0f;LOGI("player death camera animation started");}
+   else playerDeathElapsed=std::min(2.5f,playerDeathElapsed+1.0f/60.0f);
+   moving=false;fireHeld=false;hudFireHeld=false;aimHeld=false;joyX=0.0f;joyY=0.0f;
+   for(auto& touch:touches)touch=TouchState{};
+   return;
+  }
  }
  std::vector<InventoryCommand> moveCommands;{std::lock_guard<std::mutex> lock(inventoryCommandMutex);moveCommands.swap(inventoryMoveCommands);}
  for(const auto& command:moveCommands){
@@ -2203,24 +2225,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024G
 
 extern "C" JNIEXPORT void JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeControl(JNIEnv*,jclass,jint control,jboolean down){if(playerHealth<=0)return;hudControl(control,down==JNI_TRUE);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_terracore_reactor_MainActivity_00024GameRenderer_nativeRespawn(JNIEnv*,jclass){
- if(playerHealth>0||!nativeStateInitialized||!nativeWorldInitialized)return JNI_FALSE;
- // Return to the original world entry point. Keep the current inventory and survival
- // meters; death must not silently erase player progress.
- px=0.0f;pz=13.0f;yaw=0.0f;pitch=0.0f;
- playerHealth=100;hudHealth.store(100,std::memory_order_relaxed);
- playerDeathElapsed=-1.0f;
- jumpOffset=0.0f;jumpVelocity=0.0f;jumpRequested.store(false,std::memory_order_relaxed);
- fallbackVelocityX=0.0f;fallbackVelocityZ=0.0f;
- moving=false;lookActive=false;fireHeld=false;hudFireHeld=false;aimHeld=false;crouched=false;
- joyX=0.0f;joyY=0.0f;clearTouches();
- cooldown=0;reloadTicks=0;hudReloadTicks.store(0,std::memory_order_relaxed);
- toolSwingTicks=0;toolSwingCooldownTicks=0;weaponSwitchCooldownTicks=0;
- recoilKick=0.0f;weaponKick=0.0f;cameraFovCurrent=1.18f;cameraImpactOffset=0.0f;
- healthRegenDelay=0;healthRegenTick=0;survivalDamageTicks=0;enemyAttackCooldown=0;
- rocketProjectiles.clear();rocketExplosions.clear();
- simulationAccumulator=0.0f;lastFrameTimestamp=std::chrono::steady_clock::now();
- {std::lock_guard<std::mutex> lock(weaponTransformMutex);publishedWeaponTransform=currentWeaponTransform();}
- LOGI("player respawned at world entry point; inventory and survival meters retained");
+ if(hudHealth.load(std::memory_order_acquire)>0)return JNI_FALSE;
+ pendingRespawn.store(true,std::memory_order_release);
  return JNI_TRUE;
 }
 
