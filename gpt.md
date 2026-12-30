@@ -3363,3 +3363,37 @@ python -m http.server 8080 --bind 127.0.0.1
 - Android workflow #1648（run ID `52796576204`）在 KTX2 工具验证步骤期间被取消，未执行 JVM 编译或 APK 构建。该结果既不是成功，也没有新的编译错误证据。
 - 尝试通过 GitHub API 重跑该已取消 job，API 未提供可用重跑（run 已不可重试）。本次 gpt.md 更新将触发新的完整 push workflow；以最新 run 为准，期间不再追加无关 push，避免并发取消。
 - 新增共享主题尚只迁移 GameSettingsView；StartMenuView、PerformanceMonitorView、DeathScreenView 和 MainActivity.HudView 仍需统一迁移。LoadingView 的实际实现位置仍需从 MainActivity 内部类/其他文件继续定位。
+
+
+### 独立死亡/重生界面拆分与第二阶段 UI 迁移（2026-12-31）
+
+#### CI 故障根因与当前接线
+
+- 已读取失败的 CI #1637（run ID `52794726717`）完整构建日志：`MainActivity.java:921` 调用 `game.respawn()`，当时 CI checkout 的 `FilamentGameView` 未提供该方法，导致 `compileDebugJavaWithJavac` 编译失败。不是 NDK/JNI 或设备问题。
+- 当前分支的真实调用链已补齐并再次核实：`HudView/DeathScreenView -> FilamentGameView.respawn() -> MainActivity.requestRespawn() -> GameRenderer.respawn() -> nativeRespawn()`；native 层通过 `pendingRespawn` 原子请求，在模拟线程中执行重生状态切换。
+- #1637 的失败必须保留为历史失败记录，后续 CI 必须重新编译验证；#1638–#1652 中间 run 因 push 触发 concurrency cancel-in-progress 被取消，不构成通过证据。
+
+#### 已完成的独立 UI 组件拆分
+
+- 新增 `app/src/main/java/com/terracore/reactor/DeathScreenView.java`。死亡标题、恢复信息、重生按钮绘制和触摸处理已从 MainActivity.HudView 拆出；HudView 不再绘制死亡界面，也不再负责死亡状态下的按钮触摸分支。
+- `MainActivity.launchGameplay()` 将 DeathScreenView 作为独立顶层 overlay 加入 root；`pollAudio()` 在 HUD 状态快照变化时读取死亡状态，并通过 View.post 切回 UI 线程更新 overlay 可见性，避免从 Filament/render callback 直接改动 View 层级。
+- DeathScreenView 的重生按钮调用 `game.respawn()`；按钮按下态、请求等待态和实际触摸命中矩形已对齐。只有 native 接受请求才显示“正在返回世界…”，实际隐藏界面仍等待生命值快照恢复。
+- 死亡界面现采用更完整的信息层级：危急状态标签、死亡标题、重生位置（世界出生点）、背包保留状态、直角重生按钮、饥饿/口渴状态保留说明。没有虚构掉落惩罚或额外恢复机制。
+- DeathScreenView 使用现有 `GameUiTheme` 共享颜色、矩形、文字绘制原语；`GameSettingsView` 已经使用相同主题。新增危险边框、危险文字和按钮文字色彩 token。
+- CI 增加独立死亡界面类、native 重生请求、UI 状态绑定和 HUD 不再包含死亡文案的检查。
+
+#### 本轮修改文件与提交
+
+- `MainActivity.java`：独立死亡 overlay 创建与状态更新；移除 HUD 内死亡绘制/触摸逻辑。提交 `86e955c0ed65dd391ec21ff345f94349fddb9b13`。
+- `DeathScreenView.java`：新增独立死亡/重生视图。提交 `2e4ad3b2f9bfb353314f32781ae2cc2cd8133fc8`；共享主题迁移 `f3d44ea9cc833fc50f3d4de483ac27568e664335`；版式改进 `9cca31ece0349f129e12be5d16c225c53f5f6b83`；按钮命中区域对齐 `a961bf2ce2238dd36163967f1a893921ac98e790`。
+- `GameUiTheme.java`：新增死亡 UI 色彩 token。提交 `d53978b1934df674e1444b34bc53686d10d95e14`。
+- `.github/workflows/android.yml`：增加 DeathScreenView 集成/独立性断言。提交 `6e16c39d53f7851f16aba335dc1bac6664170f12`。
+- `docs/UI_REDESIGN_SPEC.md`：更新组件拆分状态和死亡界面设计。提交 `2527a03aa097a611e74318932551323ae33f5c46`。
+
+#### 验证状态与下一步
+
+- 逐文件回读确认：DeathScreenView 存在；MainActivity 创建 overlay 并在 UI 线程更新可见性；HudView 中不再出现死亡标题或原死亡按钮触摸区域；死亡按钮命中区域与新绘制区域一致；共享主题方法/颜色 token 均存在；CI 静态断言已更新。
+- 最新代码/CI 检查提交为 `6e16c39d53f7851f16aba335dc1bac6664170f12`；随后文档提交 `2527a03aa097a611e74318932551323ae33f5c46` 会触发新的 Android workflow，必须以该文档提交对应的最新 run 结果为准。
+- 当前尚未取得这轮新代码的完整 CI 成功结果、APK 发布结果和真机死亡/复活验证。不得将旧 run 或静态检查视为通过。
+- UI 全面重写仍在进行：下一步拆分 Inventory/Container/Crafting，建立统一 GameUiState 与响应式 layout；补齐 Pause Screen、分类设置/搜索；再把 HudView 拆成仅处理 gameplay HUD 与多点触控的 HudOverlayView。
+- 卡顿仍需目标设备性能 CSV / logcat 和 p50/p95/p99 前后对比；本轮只确认减少了无效 HUD 重绘，没有声称真机卡顿已解决。
