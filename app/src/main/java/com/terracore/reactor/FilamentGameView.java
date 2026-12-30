@@ -69,9 +69,9 @@ import java.util.concurrent.CountDownLatch;
 final class FilamentGameView extends SurfaceView implements UiHelper.RendererCallback {
     private static final String TAG = "ReactorFilament";
     private static final int MAX_ASSET_BYTES = 64 * 1024 * 1024;
-    // Imported GLB/glTF world and equipment models are intentionally disabled.
-    // Procedural terrain/buildings and all texture/material loading remain enabled.
-    private static final boolean ENABLE_IMPORTED_GLTF_MODELS = false;
+    // Imported GLB/glTF world, animal, and equipment models are enabled.
+    // Procedural terrain/buildings remain available alongside imported models.
+    private static final boolean ENABLE_IMPORTED_GLTF_MODELS = true;
     private static final boolean ENABLE_SHADOWS = true;
     private static final boolean ENABLE_POST_PROCESSING = true;
     private static final boolean ENABLE_DYNAMIC_RESOLUTION = false;
