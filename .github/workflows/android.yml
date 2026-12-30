@@ -167,6 +167,7 @@ jobs:
           grep -Fq 'pendingRespawn.store(true' app/src/main/cpp/reactor_native.cpp
           grep -Fq 'pendingRespawn.exchange(false' app/src/main/cpp/reactor_native.cpp
           grep -Fq 'game.respawn()' app/src/main/java/com/terracore/reactor/MainActivity.java
+          grep -Fq 'boolean respawn(){return nativeRespawn();}' app/src/main/java/com/terracore/reactor/MainActivity.java
           grep -Fq 'boolean requestRespawn(){return audioBridge!=null&&audioBridge.respawn();}' app/src/main/java/com/terracore/reactor/MainActivity.java
           grep -Fq 'boolean respawn() { return activity.requestRespawn(); }' app/src/main/java/com/terracore/reactor/FilamentGameView.java
           grep -Fq '重生  /  RESPAWN' app/src/main/java/com/terracore/reactor/DeathScreenView.java
