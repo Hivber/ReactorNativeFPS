@@ -34,6 +34,8 @@ final class GameSettingsView extends View {
     }
 
     void show() { open = true; bringToFront(); invalidate(); }
+    boolean isOpen() { return open; }
+    void close() { if (open) { open = false; invalidate(); } }
 
     private void apply() {
         preferences.edit().putInt("quality_preset", qualityPreset)
