@@ -3318,3 +3318,11 @@ python -m http.server 8080 --bind 127.0.0.1
 - CI 新增断言，确保 pendingRespawn.store(true) 与 pendingRespawn.exchange(false) 两端均存在。
 - 相关提交：`a0f00e2e11fc1d105b947084c13c8f495b9c4a7a`（队列化重生）、`02c15c1327a060452d35208407956fee8a70a0e4`（保持 fixed-step accumulator）、`36f4a2e7fee209cb2bd0782f4dff47ec06b5b0e8`（CI 检查）。
 - 必须等待 Android CI 和真机测试确认；不能仅凭源码接线声称复活功能已在设备成功。
+
+
+### 最终 CI 修正与当前运行（2026-12-31）
+
+- CI 对方角 HUD/库存的断言已增加；复核脚本时发现新增 grep 使用了未在该 step 定义的 activity 变量，已补充该变量定义，避免 CI 脚本自身失败。
+- 最终 workflow 修正提交：`b68cc54c2db6e33bbdd3d8727380624a72ad4e59`。
+- 最新 Android workflow run：#1637，run ID `52794726717`，状态 pending；必须继续检查至 completed，不能视为通过。
+- 这一轮代码涉及：无雾、无灰底生存 HUD、方角界面、事件驱动 HUD 重绘、可用且在线程安全的死亡重生请求。完整 UI 组件重写与真机性能/死亡流程验证仍未完成。
