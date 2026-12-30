@@ -28,9 +28,6 @@ final class GameUiTheme {
     static final int DANGER_TEXT = 0xffffa39a;
     static final int TEXT_ON_ACCENT = 0xff171d1b;
     static final int WATER = 0xff65b8d2;
-    static final int DANGER_BORDER = 0xffa85b52;
-    static final int DANGER_TEXT = 0xffff9a78;
-    static final int TEXT_ON_ACCENT = 0xff17201d;
 
     private GameUiTheme() {}
 
