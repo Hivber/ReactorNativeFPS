@@ -151,6 +151,10 @@ jobs:
             echo "::error::Fog/haze code is forbidden."
             exit 1
           fi
+          if grep -En 'FogOptions|setFogOptions|worldFog' app/src/main/java/com/terracore/reactor/FilamentGameView.java; then
+            echo "::error::Filament fog configuration is forbidden."
+            exit 1
+          fi
           grep -q '#include "world_terrain_generator.h"' app/src/main/cpp/landscape.cpp
           grep -q 'WorldTerrainGenerator' app/src/main/cpp/landscape.cpp
           grep -q 'landscapeSetWorldSeed(activeWorldSeed)' app/src/main/cpp/reactor_native.cpp
