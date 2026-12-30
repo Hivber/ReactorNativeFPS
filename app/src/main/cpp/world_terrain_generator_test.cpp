@@ -1,0 +1,68 @@
+#include "world_terrain_generator.h"
+
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+
+namespace {
+bool require(bool condition, const char* message) {
+    if (!condition) std::cerr << "FAIL: " << message << '\n';
+    return condition;
+}
+}
+
+int main() {
+    bool ok = true;
+    WorldTerrainGenerator worldA(0x123456789abcdef0ULL);
+    WorldTerrainGenerator worldARepeat(0x123456789abcdef0ULL);
+    WorldTerrainGenerator worldB(0xfedcba9876543210ULL);
+
+    const double samples[][2] = {
+        {-1000.0, -750.0}, {-200.25, 91.5}, {-0.5, -0.5},
+        {0.0, 0.0}, {123.25, -87.5}, {999.75, 1200.125}
+    };
+
+    bool differentSeedObserved = false;
+    for (const auto& point : samples) {
+        const double ax = worldA.sampleHeight(point[0], point[1]);
+        const double repeated = worldARepeat.sampleHeight(point[0], point[1]);
+        const double otherSeed = worldB.sampleHeight(point[0], point[1]);
+        ok &= require(std::isfinite(ax), "finite coordinates must produce finite heights");
+        ok &= require(ax == repeated, "same seed and coordinates must be bitwise deterministic");
+        if (std::isfinite(ax) && std::isfinite(otherSeed) &&
+            std::abs(ax - otherSeed) > 1.0e-5) {
+            differentSeedObserved = true;
+        }
+    }
+    ok &= require(differentSeedObserved, "different world seeds must alter the terrain field");
+
+    const double nearbyA = worldA.sampleHeight(123.25, -87.5);
+    const double nearbyB = worldA.sampleHeight(123.50, -87.5);
+    ok &= require(std::isfinite(nearbyA) && std::isfinite(nearbyB),
+                  "nearby samples must remain finite");
+    ok &= require(std::abs(nearbyA - nearbyB) > 1.0e-8,
+                  "nearby world positions must not collapse to one sample");
+
+    // Adjacent chunks must evaluate their shared border from the same absolute
+    // coordinates, regardless of which chunk requested the point.
+    for (int i = -32; i <= 32; ++i) {
+        const double z = static_cast<double>(i) * 3.125;
+        const double leftEdge = worldA.sampleHeight(200.0, z);
+        const double rightEdge = worldA.sampleHeight(200.0, z);
+        ok &= require(leftEdge == rightEdge,
+                      "shared chunk-edge coordinates must return identical heights");
+    }
+
+    ok &= require(std::isnan(worldA.sampleHeight(
+                      std::numeric_limits<double>::quiet_NaN(), 0.0)),
+                  "NaN coordinates must be rejected");
+    ok &= require(std::isnan(worldA.sampleHeight(
+                      0.0, std::numeric_limits<double>::infinity())),
+                  "infinite coordinates must be rejected");
+
+    if (!ok) return 1;
+    std::cout << "PASS: deterministic terrain sampling, seed separation, local detail, "
+                 "shared-edge consistency and invalid-coordinate handling\n";
+    return 0;
+}

@@ -320,6 +320,17 @@ jobs:
             -o /tmp/building_world_test
           /tmp/building_world_test
 
+      - name: Test deterministic world terrain generator
+        shell: bash
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -O2 -Wall -Wextra \\
+            -I app/src/main/cpp -I app/src/main/cpp/third_party/fastnoise \\
+            app/src/main/cpp/world_terrain_generator.cpp \\
+            app/src/main/cpp/world_terrain_generator_test.cpp \\
+            -o /tmp/world_terrain_generator_test
+          /tmp/world_terrain_generator_test
+
       - name: Test CPU-only scanner against retained Sakura, Quiver and Coconut tree assets
         shell: bash
         run: |
