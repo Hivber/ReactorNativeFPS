@@ -172,6 +172,7 @@ jobs:
             echo "::error::Survival vitals must not have a gray backing panel."
             exit 1
           fi
+          activity=app/src/main/java/com/terracore/reactor/MainActivity.java
           grep -Fq 'c.drawRect(statusL,by' "$activity"
           if grep -Fq 'c.drawRoundRect(statusL,by' "$activity"; then
             echo "::error::Survival vitals bars must use hard-edged geometry."
