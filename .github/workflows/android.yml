@@ -184,6 +184,9 @@ jobs:
           grep -Fq 'if(deathScreen!=null&&deathScreen.isDead())return;' app/src/main/java/com/terracore/reactor/MainActivity.java
           grep -Fq 'private final SparseArray<Drawable> inventoryIconCache=new SparseArray<>();' app/src/main/java/com/terracore/reactor/MainActivity.java
           grep -Fq 'inventoryIconCache.indexOfKey(itemId)<0' app/src/main/java/com/terracore/reactor/MainActivity.java
+          grep -Fq 'final class InventoryScreenRenderer' app/src/main/java/com/terracore/reactor/InventoryScreenRenderer.java
+          grep -Fq 'inventoryRenderer.draw(c,w,h' app/src/main/java/com/terracore/reactor/MainActivity.java
+          grep -Fq 'glyphDrawer.draw(c,' app/src/main/java/com/terracore/reactor/InventoryScreenRenderer.java
           for token in DANGER_BORDER DANGER_TEXT TEXT_ON_ACCENT; do
             count="$(grep -c "static final int ${token} =" app/src/main/java/com/terracore/reactor/GameUiTheme.java)"
             test "$count" -eq 1 || { echo "::error::Duplicate or missing GameUiTheme token: ${token}"; exit 1; }
