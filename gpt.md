@@ -2976,3 +2976,15 @@ Luanti 实现多种 ore placement 形态，主要包括：
 ### 验证状态
 - 本轮仅完成代码/交接文档提交后，仍需检查 GitHub Actions 的 host tests、Android ARM64 build 与 APK 发布结果。
 - 尚无本轮修改后的真机启动/首次渲染验证。
+
+
+## 55. 离线预检回退后的场景资源连接失败（2026-12-30）
+
+- 用户在安装离线预检回退 APK 后反馈：`渲染初始化失败：ConnectException: Failed to connect to /127.0.0.1:8080`。
+- 重新核对分支 HEAD：`8cd785c6367c36aba66c749677b84f80f4e67727`；`MainActivity.java` SHA `01e12f993125ae52d0a832be078be81a89db4574`；`FilamentGameView.java` SHA `0dc5ed3cc7d3cb3f4ea4bcbe1ce16d79e95fa8fa`；`LocalAssetSource.java` SHA `7c6790767a3804b47bc3a5d56ec4fd6a1b90210a`。
+- 根因已定位：第54节改动只让 `MainActivity.startGameplay()` 在 `LocalAssetSource.checkServer()` 预检失败后继续调用 `launchGameplay()`；它没有让外置资源离线可用。
+- `FilamentGameView.loadGameScene()` 随后通过 `readAsset()` 读取外置模型/纹理等资源；`LocalAssetSource.read()` 对外置资源仍会调用 `getManifest()`，而 `getManifest()` 在 manifest 未缓存于进程时必然请求 `http://127.0.0.1:8080/manifest.json`。下载缺失缓存资源也必须连接同一服务。
+- 当前缓存校验依赖在线 manifest 的 size/SHA-256 元数据；manifest 仅保存在进程静态字段，没有持久化离线副本。因此即使已有文件缓存，进程重启后也不能保证服务关闭时离线读取缓存。
+- 结论：该 ConnectException 是外置资源服务不可达，不是已经证实的 Filament GPU/着色器故障。当前 APK 不包含完整游戏资源，冷启动且无资源缓存时不能在服务关闭状态下完成完整场景初始化。第54节的“离线继续启动”只代表绕过预检，不能称为离线进入可玩场景。
+- 当前未修改游戏代码，未运行新 CI，也未做真机复测。用户可先在 Termux 准备资源目录并启动服务：`git pull origin stable/reactor-nativefps-baseline`；`python tools/prepare_local_assets.py --destination ~/ReactorNativeFPS-Assets`；`python tools/local_asset_server.py --root ~/ReactorNativeFPS-Assets --port 8080`，保持进程运行后再启动游戏。
+- 后续可选技术改进：将已验证 manifest 元数据持久化，并在服务不可用时优先使用本地已校验缓存；对尚未缓存的必需资源仍必须明确报告缺失，不能伪造离线加载成功。是否进一步实现此离线缓存能力，需结合用户实际希望支持的离线场景确认。
