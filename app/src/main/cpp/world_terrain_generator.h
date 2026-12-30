@@ -11,8 +11,8 @@
 // it does not allocate chunks or replace the current renderer by itself.
 class WorldTerrainGenerator {
 public:
-    // Increment when generation parameters or sampling rules change; saves
-    // must retain this value so old worlds are never silently regenerated.
+    // Increment when generation parameters or sampling rules change; this identifies
+    // the terrain algorithm for diagnostics and reproducibility.
     static constexpr std::uint32_t kGeneratorVersion = 1;
 
     explicit WorldTerrainGenerator(std::uint64_t worldSeed);

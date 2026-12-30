@@ -2880,7 +2880,7 @@ Luanti 实现多种 ore placement 形态，主要包括：
 - reactor_native.cpp 的 nativeSetWorldSeed() 会调用 landscapeBuildMesh()，但当前 landscapeBuildMesh() 在 mesh vectors 非空时直接 return；因此仅调用它并不会按世界 seed 重建地形。
 - Java 启动顺序为 native 初始化/准备地形 → 读取或创建世界 seed → nativeSetWorldSeed → 获取地形顶点/索引并构建 Filament terrain asset。因此未来接入 seed-based generator 时，必须在 seed 设置后确保地形 mesh 确实重建，并保证 Jolt 高度场、玩家地面查询、建筑放置、动物导航和 Filament 网格使用同一地形。
 - 新高度生成器包含低于零的海洋/低地高度，但当前没有与其配套的正式水面几何/水体碰撞/海岸材质闭环。不能只替换高度函数就宣称海洋、河流和海岸系统完成。
-- 改变地形会影响已存档建筑、玩家位置、资源与世界物件。接入前必须设计 generator version/save compatibility；旧存档不得静默切换到不同高度场。
+- 用户已明确当前不存在需要保留的旧存档；地形生成器接管时不做旧地形兼容、迁移或旧存档保护逻辑。
 - 当前有限 200m 地图和玩家边界 clamp 仍未解决；不能把独立高度采样器或本轮测试称为无限世界。
 
 ### 本轮实际代码工作
@@ -2899,7 +2899,35 @@ Luanti 实现多种 ore placement 形态，主要包括：
 
 ### 下一步地形代码优先顺序
 1. 先让本轮 host terrain tests 通过；若失败，修复采样实现或测试前提。
-2. 为旧存档与新地形生成版本制定兼容方案，避免地形切换破坏已有建筑/世界状态。
-3. 明确水面/海岸系统与高度生成器的接口，再把 seed-based WorldTerrainGenerator 接入唯一的地形采样路径。
-4. 统一 Filament 网格、Jolt HeightField、玩家/建筑/动物/资源地面查询，确保同一高度和边界规则。
-5. 再提升网格分辨率、自然地貌层次和区块化生成；无限世界必须等 chunk streaming、LOD、碰撞分块、卸载和差分存档完成后才可宣称。
+2. 明确水面/海岸系统与高度生成器的接口，避免将负海拔直接误认为已经实现水面。
+3. 统一 Filament 网格、Jolt HeightField、玩家/建筑/动物/资源地面查询，确保同一高度和边界规则。
+4. 再提升网格分辨率、自然地貌层次和区块化生成；无限世界必须等 chunk streaming、LOD、碰撞分块、卸载和差分存档完成后才可宣称。
+
+
+## 52. Seed 地形生成器接管运行时（2026-12-30）
+
+### 用户决定
+- 当前不存在需要兼容的旧存档；不实现旧地形兼容、迁移或旧世界转换。新地形直接作为当前世界的唯一地形来源。
+- 当前不考虑 Mod；原版只生成自然荒野、自然地貌、自然资源与生态，不生成人工遗迹/人工 POI。
+- 世界 Seed 继续保留：创建世界时随机生成并持久化；相同 Seed 应复现相同地形。
+
+### 本轮运行时接入
+- `landscape.cpp` 引入 `WorldTerrainGenerator`，默认地形也由固定默认 Seed 的生成器提供，不再使用旧的正弦/哈希 `terrain()` 高度公式。
+- 新增 `landscapeSetWorldSeed(uint64_t)`：重建 Seed 生成器、清空旧网格 CPU 缓冲、按新 Seed 重建网格；若旧 GLES terrain VBO/EBO 已建立，则同步刷新 GPU buffer。
+- `nativeSetWorldSeed()` 现在先把世界 Seed 交给 `landscapeSetWorldSeed()`，再生成世界物件、构建动物导航、生成动物并重建 Jolt 世界。
+- Filament 从 `landscapeCopyVertices/Indices` 取得 Seed 地形网格；Jolt 从 `landscapeCopyCollisionHeights` 取得同一 Seed 高度场；`landscapeHeight()` 继续按网格三角形插值，供地面放置/对象高度查询使用。
+- 地形网格仍为 129×129、约 200m×200m 有限区域；这次只完成 Seed 生成器接管，不等于无限地形或 chunk streaming 已实现。
+- 生成器仍包含负海拔低地，但水面几何、海岸线材质、水体碰撞与河流系统尚未接入；不得将其描述为已完成。
+- 仍需 CI 编译验证和 Android 真机检查，尤其确认 Seed 设置时 GLES buffer 更新发生在有效 GL context/thread 上，并观察地形外观、Jolt 碰撞及建筑/资源地面贴合。
+
+### 代码提交
+- `479f4f58841b649481e9813de2b65868135cd7e9` — `feat: route runtime terrain through world seed generator`
+- 修改：`landscape.cpp`、`landscape.h`、`reactor_native.cpp`、`.github/workflows/android.yml`。
+- CI 新增静态门禁，检查运行时地形确实引用 WorldTerrainGenerator，native 世界 Seed 确实传入 landscape，并拒绝旧解析式高度公式。
+- 提交时 Android CI Run #1598（ID `52686031909`）处于 queued；不能预先宣称通过。
+
+### 后续工作
+1. 等待 Run #1598 的 host terrain tests 与 Android 构建结果；失败则修复后再推进。
+2. 真机检查 Seed 变更后的地形网格、Jolt 高度场、玩家脚下碰撞、树木根部/建筑地基贴合。
+3. 评估 129×129 网格在当前 200m 地图的地形细节是否足够，再决定提高分辨率或引入 chunk。
+4. 单独实现水面/海岸几何与自然河流；不得把负海拔地形本身视为水体实现。
