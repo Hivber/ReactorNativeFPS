@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
-"""Verify the Termux loopback asset server, manifest, glTF closure and SHA-256."""
+"""Smoke-test direct GLB/glTF/buffer/texture downloads from the Termux loopback server."""
 from __future__ import annotations
 
 import argparse
 import hashlib
-import json
-import re
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import PurePosixPath
 
-PREFIXES = ("models/", "environment/", "textures/")
-SUFFIXES = (".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")
 REQUIRED = (
-    "models/ak47.glb", "models/stone_axe.glb", "models/stone_pickaxe.glb",
-    "models/m1911.glb", "models/barrel.glb",
+    "models/ak47.glb",
+    "models/stone_axe.glb",
+    "models/stone_pickaxe.glb",
+    "models/m1911.glb",
+    "models/barrel.glb",
     "models/vegetation/coconut_palm/coconut_palm.glb",
     "models/sakura_tree_01_-_low_poly_model.glb",
+    "models/vegetation/quiver_tree/quiver_tree_02.bin",
     "environment/terrain/rocky_terrain_02/rocky_terrain_02_diff_2k.png",
     "environment/terrain/rocky_terrain_02/rocky_terrain_02_nor_gl_2k.png",
     "environment/terrain/rocky_terrain_02/rocky_terrain_02_arm_2k.png",
@@ -32,104 +31,56 @@ REQUIRED = (
     "models/vegetation/quiver_tree/quiver_tree_02_nor_gl_1k.jpg",
 )
 
-def get_bytes(url: str, limit: int | None = None) -> bytes:
-    request = urllib.request.Request(url, headers={"Accept-Encoding": "identity"})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        data = response.read() if limit is None else response.read(limit + 1)
-    if limit is not None and len(data) > limit:
-        raise RuntimeError(f"Response exceeds {limit} bytes: {url}")
-    return data
 
-def safe_path(path: str) -> bool:
-    p = PurePosixPath(path)
-    return (bool(path) and not path.startswith("/") and "\\" not in path
-            and all(part not in ("", ".", "..") for part in path.split("/"))
-            and any(path.startswith(prefix) for prefix in PREFIXES)
-            and PurePosixPath(path).suffix.lower() in SUFFIXES
-            and (PurePosixPath(path).suffix.lower() != ".bin" or path.startswith("models/")) )
-
-def verify_file(base: str, path: str, entry: dict) -> None:
+def fetch(base: str, path: str) -> tuple[bytes, int]:
     url = base.rstrip("/") + "/" + urllib.parse.quote(path, safe="/")
-    digest = hashlib.sha256()
-    total = 0
     request = urllib.request.Request(url, headers={"Accept-Encoding": "identity"})
     with urllib.request.urlopen(request, timeout=60) as response:
-        while True:
-            block = response.read(1024 * 1024)
-            if not block:
-                break
-            total += len(block)
-            digest.update(block)
-    if total != int(entry["size"]) or digest.hexdigest() != entry["sha256"]:
-        raise RuntimeError(
-            f"SIZE/SHA-256 mismatch: {path} bytes={total} sha256={digest.hexdigest()}"
-        )
+        data = response.read()
+        declared = response.headers.get("Content-Length")
+        if declared is not None and int(declared) != len(data):
+            raise RuntimeError(f"Content-Length mismatch for {path}: {declared} != {len(data)}")
+    if not data:
+        raise RuntimeError(f"Empty runtime asset: {path}")
+    return data, len(data)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="http://127.0.0.1:8080")
-    parser.add_argument("--all", action="store_true",
-                        help="download and SHA-256 verify every manifest entry")
+    parser.add_argument("--path", action="append", default=[],
+                        help="Additional canonical runtime path to request")
     args = parser.parse_args()
     base = args.base.rstrip("/")
     if not base.startswith("http://127.0.0.1:"):
         raise SystemExit("Only the same-device 127.0.0.1 resource server is permitted.")
+
     try:
-        raw = get_bytes(base + "/manifest.json", 8 * 1024 * 1024)
-        manifest = json.loads(raw)
-        if manifest.get("version") != 1 or not isinstance(manifest.get("files"), dict):
-            raise RuntimeError("Invalid resource manifest version/shape")
-        files = manifest["files"]
-        for path, entry in files.items():
-            if not safe_path(path):
-                raise RuntimeError(f"Unsafe or unsupported manifest path: {path}")
-            if not isinstance(entry, dict) or int(entry.get("size", 0)) <= 0:
-                raise RuntimeError(f"Invalid manifest metadata: {path}")
-            if not re.fullmatch(r"[0-9a-f]{64}", str(entry.get("sha256", ""))):
-                raise RuntimeError(f"Invalid SHA-256 in manifest: {path}")
-        missing = [path for path in REQUIRED if path not in files]
-        if missing:
-            raise RuntimeError("Required runtime resources missing:\n  " + "\n  ".join(missing))
+        request = urllib.request.Request(base + "/", method="HEAD")
+        with urllib.request.urlopen(request, timeout=10) as response:
+            if response.status != 200:
+                raise RuntimeError(f"Server root returned HTTP {response.status}")
 
-        gltf_checked = 0
-        for path in sorted(p for p in files if p.lower().endswith(".gltf")):
-            document = json.loads(get_bytes(
-                base + "/" + urllib.parse.quote(path, safe="/"), 16 * 1024 * 1024
-            ))
-            parent = str(PurePosixPath(path).parent)
-            for section in ("buffers", "images"):
-                for item in document.get(section, []):
-                    uri = item.get("uri") if isinstance(item, dict) else None
-                    if not uri or uri.startswith("data:"):
-                        continue
-                    parsed = urllib.parse.urlsplit(uri)
-                    if parsed.scheme or parsed.netloc or "\\" in parsed.path:
-                        raise RuntimeError(f"Unsafe glTF URI {uri!r} in {path}")
-                    joined = PurePosixPath(parent, urllib.parse.unquote(parsed.path))
-                    normalized = []
-                    for part in joined.parts:
-                        if part == "..":
-                            if not normalized:
-                                raise RuntimeError(f"glTF URI escapes resource root: {uri!r}")
-                            normalized.pop()
-                        elif part not in ("", "."):
-                            normalized.append(part)
-                    dependency = "/".join(normalized)
-                    if dependency not in files:
-                        raise RuntimeError(f"Missing glTF dependency {dependency!r} referenced by {path}")
-                    gltf_checked += 1
+        # A manifest is intentionally not part of the direct-download protocol.
+        try:
+            urllib.request.urlopen(base + "/manifest.json", timeout=10)
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise RuntimeError(f"manifest.json should be absent (expected 404, got {error.code})")
+        else:
+            raise RuntimeError("Unexpected manifest endpoint: direct downloads must not depend on it")
 
-        verify_paths = sorted(files) if args.all else list(REQUIRED)
-        for index, path in enumerate(verify_paths, 1):
-            verify_file(base, path, files[path])
-            print(f"OK {index}/{len(verify_paths)} {path}")
-        print(f"PASS: {len(files)} manifest entries, {gltf_checked} glTF dependencies, "
-              f"{len(verify_paths)} SHA-256 downloads verified.")
+        paths = list(dict.fromkeys(REQUIRED + tuple(args.path)))
+        for index, path in enumerate(paths, 1):
+            data, size = fetch(base, path)
+            digest = hashlib.sha256(data).hexdigest()
+            print(f"OK {index}/{len(paths)} {path} ({size} bytes, sha256={digest})")
+        print(f"PASS: {len(paths)} direct asset requests succeeded; no manifest required.")
         return 0
-    except (OSError, urllib.error.URLError, json.JSONDecodeError, KeyError,
-            TypeError, ValueError, RuntimeError) as error:
+    except (OSError, urllib.error.URLError, ValueError, RuntimeError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
