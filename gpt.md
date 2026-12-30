@@ -39,7 +39,7 @@
 > 对话上下文可能因长度限制而丢失；每次围绕本项目开展工作时，开始前应优先读取本文件，结束前应将本次新增的有效信息更新到本文件并提交到项目仓库。
 > 不要只依赖 ChatGPT Memory 或当前对话。仓库中的本文件用于让后续对话能够恢复项目状态、约束、决策和下一步工作。
 
-最后更新：2026-12-30  
+最后更新：2026-12-31  
 主仓库：`Hivber/ReactorNativeFPS`  
 工作分支：`stable/reactor-nativefps-baseline`
 
@@ -3221,3 +3221,74 @@ python -m http.server 8080 --bind 127.0.0.1
 - 死亡界面应提供清晰的死亡原因/状态、可执行的复活/重生操作和必要的等待/确认反馈；具体规则仍需结合当前存档与物品掉落逻辑审计后确定，不能擅自改变死亡惩罚。
 - 以上仅是初步参考与静态源码审计；尚未完成 UI 全面重写、死亡/复活实现、雾效移除、卡顿修复、设备实测或 CI 验证。下一步应继续完整审计背包/容器/建筑/加载/暂停/死亡 UI 和帧时间热点，再分阶段实施。
 
+
+
+## 69. UI 参考研究与第一阶段实际修复（2026-12-31）
+
+### 网络调研补充与设计结论
+
+本轮扩展检索并建立独立设计文档：`docs/UI_REDESIGN_SPEC.md`。参考来源与可借鉴模式：
+
+1. Game Developer《The Long Dark: Survival game HUD UI》：生存状态按语义分组，关键生存指标可快速发现；情境提示减少常驻 HUD 杂讯；危险颜色保留给高优先级状态。
+   https://www.gamedeveloper.com/design/long-dark-survival-game-hud-ui
+2. Activision《Getting a Grip on the Call of Duty: Mobile Controls》：移动与视角拖动分区，战斗控制与辅助功能围绕触屏可达性布局；大逃杀 UI 包含罗盘、装备和复活交互。
+   https://blog.activision.com/call-of-duty/2019-10/Getting-a-Grip-on-the-Call-of-Duty-Mobile-Controls
+3. Facepunch/Rust 官方 UI 更新：物品信息、库存、制作界面采用统一交互模式；设置分类和搜索改善导航；物品详情可提供模型预览与动作。
+   https://rust.facepunch.com/news/harder-core
+4. Unity《Video Game UI Basics》：按重要性和变化频率排列信息，使用明确 affordance，输入必须有即时反馈，并减少不必要元素。
+   https://unity.com/blog/video-game-ui-ux-basics
+5. Game Developer《Death and Consequence in Game Design》及《Designing Player Death》：死亡惩罚应符合游戏体验，提供合理玩家能动性，避免无意义挫败。
+   https://www.gamedeveloper.com/design/death-and-consequence-in-game-design
+   https://www.gamedeveloper.com/design/designing-player-death-using-intention-and-meaning-to-add-depth
+6. GDC《The Gamer's Brain》：可见按钮必须让玩家清楚知道如何触发；死亡界面应使重生动作和触控区域一致。
+   https://media.gdcvault.com/gdc2016/Presentations/Hodent_Celia_TheGamersBrain.pdf
+7. Rust 官方更新还体现库存物品详情、制作与设置界面的组件统一；该研究只借鉴交互规律，不复制素材、图标或像素布局。
+
+不能字面穷尽互联网所有游戏 UI；应持续覆盖与项目功能相关的移动 FPS、生存、开放世界游戏及具体界面类型。所有最终设计均须原创。
+
+### 当前源码确认的真实问题
+
+以本轮操作前目标分支实际源码为准：
+
+- `MainActivity.java` 的 HUD 为单体 Canvas 绘制。生命/饥饿/口渴共用灰色半透明圆角底板，且每条状态条还有灰色轨道，违反用户明确要求。
+- `FilamentGameView.java` 明确启用了 Filament FogOptions：distance=24、cutOffDistance=650、maximumOpacity=0.68、density=0.012，并调用 setFogOptions；这是明确迷雾来源。
+- 死亡时 native updateGameSimulation() 进入 playerHealth<=0 分支并停止正常模拟；Java 端死亡触摸只把触点记为 control 12，没有调用任何重生动作；nativeControl 在 playerHealth<=0 时直接 return。因此原代码没有可工作的复活通路。
+- 现有 Filament 帧循环已采集 callback CPU、world sync、player/animal/building sync、tree culling、render submit、GPU frame timing 等指标，并每 5 秒输出统计；动态分辨率开关仍受 ENABLE_DYNAMIC_RESOLUTION 控制，scale min/max 均为 1.0。当前明显卡顿的具体根因尚未由目标设备数据确认，不得臆断。
+- MainActivity.HudView 是大型单体实现，HUD、背包、容器、建造、死亡等职责混合；完整 UI 组件迁移仍是后续任务。
+
+### 第一阶段代码修改（已提交）
+
+1. `app/src/main/java/com/terracore/reactor/FilamentGameView.java`
+   - 删除整段 FogOptions 配置与 setFogOptions 调用。
+   - 保留 100% 渲染分辨率设置，不通过降低 scale 处理性能问题。
+2. `app/src/main/java/com/terracore/reactor/MainActivity.java`
+   - 删除生命、饥饿、口渴状态组的灰色底板和灰色进度轨道，状态文字与彩色填充直接叠加世界画面。
+   - 将死亡界面改为直角矩形视觉，明确显示“重生 / RESPAWN”操作。
+   - 死亡触摸处理只在按钮矩形区域触发重生，不再吞掉所有点击。
+   - 新增 GameRenderer.respawn() JNI 桥接。
+3. `app/src/main/cpp/reactor_native.cpp`
+   - 新增 nativeRespawn：死亡后回到原世界出生入口坐标 (0,13)，恢复生命值，重置跳跃/移动/输入/换弹/后坐力/相机反馈和模拟计时。
+   - 当前保守规则：保留玩家库存、当前饥饿值与口渴值；不擅自引入死亡掉落或物品损失机制。
+4. `.github/workflows/android.yml`
+   - 增加 Filament FogOptions/setFogOptions 禁止检查。
+   - 增加 JNI 重生桥接、重生 UI 和无灰底生存状态 HUD 检查。
+5. 新增 `docs/UI_REDESIGN_SPEC.md`
+   - 记录研究来源、全局视觉规范、HUD、库存/容器、制作、设置、暂停/加载、死亡/重生规范、UI 架构迁移计划和性能验收标准。
+
+### 提交链
+
+- native 重生：`bad31232f5de55da1641aad6a7a88279c90a2b75`
+- Filament 移除雾效：`0ceaded6c65db4db1b7a942d272bbaaf7279ed97`
+- HUD/死亡界面与 JNI 接线：`bd14bc3f35cf8883df15116439c7d18e8f599102`
+- CI 迷雾与重生/状态栏断言：`0710cd3aae8512699e32e46726b83f489564467f`
+- CI 补充无灰底 HUD 和重生检查：`3d1d0369f2290e811339e6c823f3d2616cd5cb01`
+- UI 设计规范：`6b5e211dd3dd28e95f08e18a1aa7e4189af8c7db`
+
+### 验证边界与下一步
+
+- 上述代码和设计文档已推送至 `stable/reactor-nativefps-baseline`，提交后已重新读取源码确认对应变更存在。
+- CI 已由最后的代码/文档提交触发；当前结果需要继续查询，不得提前记为成功。
+- 尚未完成 Android 编译验证、真机死亡/重生验证、HUD 实际观感确认、无雾远景验证和卡顿前后帧时间对比。
+- 第一阶段不是完整 UI 重写。下一步必须将单体 HudView 拆分为共享主题/布局、HUD、多用途库存/容器/制作、菜单、死亡界面与 UI 状态层；然后逐屏迁移设置、暂停、加载和管理界面。
+- 性能优先检查 UI 每帧重绘与字符串/对象分配、render-thread 同步、树木剔除、资源解码上传、Jolt/建筑锁竞争；用 p50/p95/p99 和帧尖峰实测，不得降低 100% 渲染分辨率。
+- 设备端仍需用户安装新 APK 并验证；CI 成功不能替代真机验证。
