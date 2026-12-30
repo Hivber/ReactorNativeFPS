@@ -11,8 +11,8 @@ import java.util.Locale;
 final class PerformanceMonitorView extends View {
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private boolean open,tracking;private float downX,downY;
  PerformanceMonitorView(Context c){super(c);setClickable(true);}
- private void rect(Canvas c,float l,float t,float r,float b,int color){p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawRect(l,t,r,b,p);}
- private void label(Canvas c,String s,float x,float y,float size,int color,boolean bold){p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTextSize(size);p.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));p.setTextAlign(Paint.Align.LEFT);c.drawText(s,x,y,p);}
+ private void rect(Canvas c,float l,float t,float r,float b,int color){GameUiTheme.rect(c,p,l,t,r,b,color,false,1f);}
+ private void label(Canvas c,String s,float x,float y,float size,int color,boolean bold){GameUiTheme.text(c,p,s,x,y,size,color,bold,Paint.Align.LEFT);}
  @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),u=Math.min(w/16f,h/9f),l=w*.715f,t=h*.075f,r=w*.805f,b=h*.165f;
   rect(c,l,t,r,b,0xe0121a1d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(open?0xffffca75:0xff89968e);c.drawRect(l,t,r,b,p);label(c,"性能",l+(r-l)*.22f,t+(b-t)*.65f,Math.max(11,u*.17f),0xffedf1ec,true);if(!open)return;
   PerformanceMonitor.Snapshot s=PerformanceMonitor.snapshot();float pl=w*.31f,pt=h*.205f,pr=w*.805f,pb=h*.805f;rect(c,pl,pt,pr,pb,0xf20b1114);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xff87958c);c.drawRect(pl,pt,pr,pb,p);
