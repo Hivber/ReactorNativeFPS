@@ -3143,3 +3143,10 @@ python -m http.server 8080 --bind 127.0.0.1
 - 已在 tools/local_asset_server.py 明确声明并检查 models/、environment/、textures/ 前缀，修复该 CI 断言，同时保留共享白名单校验。
 - 修复提交：9c6e89c7d637d031712ddfdf1323b71503e9996c；CI #1620 / run ID 52789073487 已排队。必须等待 #1620 完整验证后才能提供新 APK 或声称通过。
 
+### CI #1620 失败根因及直接下载流修复（2026-12-31）
+- CI #1620 / run ID 52789073487 最终 failure，失败步骤为 End-to-end loopback direct game-content download test。原始日志显示 Python 3.14 的 `http.client.IncompleteRead: IncompleteRead(0 bytes read, 1828928 more expected)`，服务端已发送完整 Content-Length，但响应体未写出。
+- 根因已定位：`tools/local_asset_server.py` 的 `Handler` 继承 `BaseHTTPRequestHandler`，却调用了仅由 `SimpleHTTPRequestHandler` 提供的 `self.copyfile()`。该调用不存在，响应头已发送后处理线程抛出 AttributeError，客户端收到 0 字节响应体。这是服务端实现错误，不是 Download 资源缺失或 APK 编译问题。
+- 已改为导入 `shutil` 并使用 `shutil.copyfileobj(stream, self.wfile, length=1024 * 1024)` 流式发送文件，保留 Content-Length、HEAD/GET、路径限制及资源映射逻辑。
+- 修复提交：`b81463cfe79d216d618b02137a83a67352aa6297`。需要验证大文件（本次失败请求预期 1,828,928 bytes）完整传输、所有 smoke test 路径、ARM64 APK build、APK 排除策略、签名和 Release。
+- CI #1620 失败后没有可发布的新 APK；此前 Termux 服务器启动成功只证明监听与资源索引初始化，不证明 GET 响应体传输正确。用户手机当前服务器需在后续新提交 CI 通过后重新 `git pull`，再重启进程。
+
