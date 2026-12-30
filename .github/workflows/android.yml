@@ -197,6 +197,11 @@ jobs:
           grep -Fq 'GameUiTheme.text(canvas, paint' app/src/main/java/com/terracore/reactor/GameSettingsView.java
           grep -Fq 'GameUiTheme.rect(canvas, paint' app/src/main/java/com/terracore/reactor/GameSettingsView.java
           grep -Fq 'GameUiTheme.button(canvas, paint' app/src/main/java/com/terracore/reactor/GameSettingsView.java
+          grep -Fq 'GameUiTheme.DANGER_BORDER' app/src/main/java/com/terracore/reactor/DeathScreenView.java
+          grep -Fq 'GameUiTheme.condensedText' app/src/main/java/com/terracore/reactor/StartMenuView.java
+          grep -Fq 'GameUiTheme.rect(c,p' app/src/main/java/com/terracore/reactor/MainActivity.java
+          grep -Fq 'GameUiTheme.text(c,p' app/src/main/java/com/terracore/reactor/PerformanceMonitorView.java
+          grep -Fq 'static final int TEXT_ON_ACCENT' app/src/main/java/com/terracore/reactor/GameUiTheme.java
           echo "Shared UI theme adoption checks passed."
           echo "Hard-edged HUD and inventory geometry checks passed."
           echo "Death respawn path and unbacked survival HUD checks passed."
