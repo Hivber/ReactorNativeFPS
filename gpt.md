@@ -3354,3 +3354,12 @@ python -m http.server 8080 --bind 127.0.0.1
 - 主题提交：`8082f9a4779ca321203fb57e7b1518f9c553147c`；设置界面迁移提交：`c1c35dd26511f0a200b6452aa899d8638b2bd399`。
 - 因为连续 push 触发 GitHub Actions concurrency cancel-in-progress，桥接修复中间 run #1638/#1639 和包含主题提交的 run #1644 均被取消；这些 run 不构成编译验证。等待最后一次 workflow push 的 run #1645（或实际最新编号）完成，才可判断。
 - 当前 UI 重写进度：共享主题建立并先迁移设置界面；HudView 中的背包/制作/容器/死亡仍待拆分。此项只是架构迁移第一步，不等于全面 UI 重写完成。
+
+
+### 最新 CI 状态校正（2026-12-31）
+
+- Java 重生桥接和共享 UI 主题代码均已合入目标分支；CI workflow 增加桥接完整性与 GameUiTheme 被 GameSettingsView 实际采用的断言。
+- 对应 workflow 提交：`c8eee1cb7c818e85c48550e11739b254ccb9a77b`。
+- Android workflow #1648（run ID `52796576204`）在 KTX2 工具验证步骤期间被取消，未执行 JVM 编译或 APK 构建。该结果既不是成功，也没有新的编译错误证据。
+- 尝试通过 GitHub API 重跑该已取消 job，API 未提供可用重跑（run 已不可重试）。本次 gpt.md 更新将触发新的完整 push workflow；以最新 run 为准，期间不再追加无关 push，避免并发取消。
+- 新增共享主题尚只迁移 GameSettingsView；StartMenuView、PerformanceMonitorView、DeathScreenView 和 MainActivity.HudView 仍需统一迁移。LoadingView 的实际实现位置仍需从 MainActivity 内部类/其他文件继续定位。
