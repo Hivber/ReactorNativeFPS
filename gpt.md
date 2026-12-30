@@ -3070,3 +3070,11 @@ python -m http.server 8080 --bind 127.0.0.1
 - APK 构建、外部资源打包策略、GLB/纹理排除、loopback 下载与 SHA-256 端到端验证、APK 签名和 Release 发布尚未完成。不得提供 APK 下载链接或声称构建成功。
 - tools/prepare_local_assets.py 当前文件引用 DOWNLOAD_PATHS、ALIASES、MODEL_PACK、EXTRA、PINNED_DOWNLOAD、REQUIRED，但本次读取的完整文件文本中没有这些名称的定义；后续 CI 的 Verify runtime asset packaging policy and Download mapping 步骤会实际运行该脚本，应检查是否触发 NameError，并按实际仓库资源映射修复，不能跳过运行验证。
 - Termux 兼容性仍未解决：用户现有资源在 ~/ReactorNativeFPS-Assets/Download/，现有启动命令为 python -m http.server 8080 --bind 127.0.0.1；此静态服务器不会自动生成 APK 所需 SHA-256 manifest，也不会将 Download/ 文件映射到 models/、environment/、textures/。后续必须在不移动、复制、重新下载或要求用户整理现有资源的前提下完成服务端兼容改造和端到端验证。
+
+## 61. CI #1611 失败根因与资源映射白名单修复（2026-12-30）
+
+- CI Run #1611 / ID 52782769574 最终 failure。前置资源与场景检查、loopback namespace 静态检查、JVM 单元测试、PNG 无损优化和 ARM64 Debug APK 编译均成功。
+- 失败步骤为 Verify runtime asset packaging policy and Download mapping；tools/prepare_local_assets.py 在 main() 第117行引用未定义的 MODEL_PACK，触发 NameError。后续 APK 排除检查、loopback 下载/SHA-256、APK 内容/签名与 Release 发布均被跳过。虽然 ARM64 APK 编译步骤成功，但该 APK 未完成发布前验证，不可提供为正式下载。
+- 已修复 tools/prepare_local_assets.py：补齐 DOWNLOAD_PATHS、ALIASES、MODEL_PACK、EXTRA、PINNED_DOWNLOAD、REQUIRED 定义；MODEL_PACK 仅包含当前运行时实际使用的 11 个白名单模型，EXTRA 仅包含运行时使用的 box、火箭筒和补给箱模型，不扫描/引入整个候选目录，避免把未使用的人工遗迹或建筑模型接入原版世界。Download 匹配支持 AK-47、石斧、石镐和木制储物箱的现有源文件名别名。
+- 修复提交：0a6a535c8c17e4f96eda68316da13c0fd28db352（fix: restore explicit runtime asset mapping allowlist）。新 CI Run #1612 / ID 52784118554 已创建，状态 queued；必须确认后续脚本 dry-run、ARM64 构建、APK 外部资源排除、端到端下载校验和 Release 完整通过。
+- 本轮没有改变 Termux 用户现有目录和启动命令；Download/ 到 APK 标准 namespace 的运行时服务器映射仍需单独实现和验证。不得要求用户重新下载、复制或整理已有资源。
