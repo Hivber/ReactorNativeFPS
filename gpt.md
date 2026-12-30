@@ -3053,3 +3053,11 @@ python -m http.server 8080 --bind 127.0.0.1
 - 已修复 workflow 静态检查，使其验证当前代码真实存在的 `isSafeRelativePath`、`IMAGE_SUFFIXES`、`MODEL_SUFFIXES`，不再依赖过期符号。提交：`d5d8b83710a9cc5960631b950c65e309e4f9f446`（`Fix stale loopback asset CI assertions`）。
 - 新 CI Run #1610 / ID `52782062261` 已排队，状态尚未完成；不能据此宣称 CI 通过或 APK 已构建/发布。
 - 该修复仅纠正 CI 静态检查与现有代码的契约不一致，不代表已解决 Termux `Download/` 目录到 APK 标准资源 namespace 的映射问题。用户既有 `python -m http.server 8080 --bind 127.0.0.1` 启动方式仍不会自动生成所需 SHA-256 manifest，也不会自动把 `Download/` 内容映射到 `models/`、`environment/`、`textures/`；后续需单独实现并端到端验证，且不得要求用户重新下载、复制或整理现有资源。
+
+
+## 59. CI #1610：修正过期的模型加载单元测试（2026-12-30）
+
+- CI Run #1610 / ID `52782062261` 已完成，结果为 failure。第58节修正的 loopback namespace 静态检查现已通过，之前所有资源/模型/地形/建筑静态检查也通过。
+- 新失败点是 `LocalAssetSourceTest.modelLoadingAndDownloadsAreDisabled`：测试仍断言 `ENABLE_MODEL_ASSET_LOADING=false` 且模型读取被禁止；但用户最新决定已恢复 GLB/glTF 模型加载和 SHA-256 下载，当前 `LocalAssetSource.java` 实际设置为 true。这是过期测试与已确认产品行为冲突，不应通过关闭模型加载来迁就旧测试。
+- 已修改 `app/src/test/java/com/terracore/reactor/LocalAssetSourceTest.java`：测试名改为 `modelLoadingAndDownloadsAreEnabled`，断言模型加载开关及 AK47、Quiver Tree bin、barrel 模型读取许可为 true；保留路径安全、外部资源 namespace 和禁止非运行时资源的测试。
+- 本轮测试修改提交：`0ecc131161071e69acf2d58e07bb0467adae002c`。尚未有该提交的 CI 结果；必须等待新的 JVM tests、ARM64 APK 构建、外部资源下载+SHA-256 端到端验证和 Release 步骤完成后再报告结果。Termux Download/ 静态服务映射问题仍未解决，不得把 CI 测试通过等同于手机服务器已兼容。
