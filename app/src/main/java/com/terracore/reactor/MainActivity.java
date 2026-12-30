@@ -124,6 +124,7 @@ public final class MainActivity extends Activity {
  @Override protected void onPause(){if(loading!=null)loading.pauseStartupWatchdog();PerformanceMonitor.stopBackgroundSampler();if(hud!=null)hud.releaseControls();if(game!=null)game.releaseTouches();if(cheatOverlay!=null)cheatOverlay.onPause();super.onPause();if(game!=null){game.onPause();game.savePersistentState(true);}else if(audioBridge!=null)audioBridge.savePersistentState(true);}
  @Override protected void onResume(){super.onResume();applyPreferredDisplayRefreshRate();PerformanceMonitor.startBackgroundSampler();if(game!=null&&(pauseScreen==null||!pauseScreen.isOpen()))game.onResume();if(loading!=null)loading.armStartupWatchdog();if(cheatOverlay!=null){cheatOverlay.onResume();requestCheatOverlayRender();}}
  @Override public void onBackPressed(){
+  if(deathScreen!=null&&deathScreen.isDead())return;
   if(settingsView!=null&&settingsView.isOpen()){settingsView.close();return;}
   if(pauseScreen!=null){
    if(pauseScreen.isOpen())pauseScreen.resumeGame();else pauseScreen.showPause();
