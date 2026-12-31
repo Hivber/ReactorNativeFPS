@@ -6,28 +6,28 @@ import android.graphics.Typeface;
 import android.view.View;
 
 /**
- * Shared hard-edged visual language for all game UI surfaces.
+ * Shared natural-survival visual language for all game UI surfaces.
  * Geometry is deliberately rectangular; round shapes are reserved for functional touch controls.
  */
 final class GameUiTheme {
-    static final int SCREEN_DIM = 0xa9000000;
-    static final int PANEL = 0xf00d1516;
-    static final int PANEL_HEADER = 0xff202c29;
-    static final int PANEL_SUBTLE = 0xff202c2a;
-    static final int BORDER = 0xff64756d;
-    static final int BORDER_MUTED = 0xff8b9b91;
-    static final int TEXT_PRIMARY = 0xfff0f2ed;
-    static final int TEXT_SECONDARY = 0xffc5d0c8;
-    static final int TEXT_MUTED = 0xff8e9d94;
-    static final int ACCENT = 0xffe2b66c;
-    static final int ACCENT_TEXT = 0xffffd58d;
-    static final int ACCENT_PANEL = 0xff66502e;
-    static final int SUCCESS = 0xff79b98d;
-    static final int DANGER = 0xffd96a5f;
-    static final int DANGER_BORDER = 0xffa9433d;
-    static final int DANGER_TEXT = 0xffffa39a;
-    static final int TEXT_ON_ACCENT = 0xff171d1b;
-    static final int WATER = 0xff65b8d2;
+    static final int SCREEN_DIM = 0x99080604;
+    static final int PANEL = 0xed171511;
+    static final int PANEL_HEADER = 0xff30291f;
+    static final int PANEL_SUBTLE = 0xff29251e;
+    static final int BORDER = 0xff88775f;
+    static final int BORDER_MUTED = 0xffa99a80;
+    static final int TEXT_PRIMARY = 0xfff2ecdf;
+    static final int TEXT_SECONDARY = 0xffd4c9b4;
+    static final int TEXT_MUTED = 0xffa79b87;
+    static final int ACCENT = 0xffc88c4e;
+    static final int ACCENT_TEXT = 0xffffd6a3;
+    static final int ACCENT_PANEL = 0xff503b27;
+    static final int SUCCESS = 0xff91ad72;
+    static final int DANGER = 0xffd66b50;
+    static final int DANGER_BORDER = 0xffa94b3b;
+    static final int DANGER_TEXT = 0xffffb09a;
+    static final int TEXT_ON_ACCENT = 0xff21180f;
+    static final int WATER = 0xff70b7ca;
 
     private GameUiTheme() {}
 
