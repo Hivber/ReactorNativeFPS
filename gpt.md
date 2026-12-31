@@ -3545,3 +3545,10 @@ python -m http.server 8080 --bind 127.0.0.1
 - `MainActivity.java`：HudView 从 `assets/ui/` 加载并缓存两张 Bitmap；局内圆形按钮使用 `ui_action_button.png` 绘制底图，原有图标、触控命中区域和按下反馈保留；图片加载失败时回退原 Canvas 圆形绘制。代码更新提交 `9cdae8f66e7f4ed1211a50a9f4cbe0a9c0b8fae6`。
 - `InventoryScreenRenderer.java`：物品槽和快捷栏绘制 `ui_inventory_slot.png`，保留原底色、选中/拖动状态、物品图标、物品名称与数量；缺图时回退原边框绘制。`HudView` 将缓存 Bitmap 传入 Renderer。代码更新提交 `ac767650cccc0b9ca415788fab890bf70aeaf40a`。
 - 静态回读确认：MainActivity 存在两张图片加载、按钮 Bitmap 绘制和 Renderer 传参；InventoryScreenRenderer 存在 slotTexture 绘制；GitHub 远端资产目录列出两张 PNG。尚未完成 Android 编译、CI、APK 和设备视觉验证；不能声称已在设备上确认最终显示效果。
+
+
+## 2026-12-31 CI 修复：HUD 图片资源加载
+- CI run 52991614980（commit f2a0cb6）失败；ARM64 Debug APK 编译本身成功，失败点是 `Verify runtime asset packaging policy and Download mapping`。
+- 根因：`MainActivity.java` 的 `HudView.loadUiTexture()` 直接调用 `getAssets().open()`，触发仓库策略检查（禁止 LocalAssetSource 以外的 Activity 直接访问 APK AssetManager）。
+- 已修复：提交 `70c02a30cd61b981b1a14020813a1100fa8c70e5`，改为 `LocalAssetSource.read(MainActivity.this, path, 8*1024*1024)` 后用 `BitmapFactory.decodeByteArray` 解码，继续保留 ARGB_8888、inSampleSize=4 缓存策略；资源路径 `ui/ui_inventory_slot.png`、`ui/ui_action_button.png` 仍通过统一资源入口读取。该修复尚待新 CI 验证，不能宣称已通过。
+- 后续：检查新 CI 的所有步骤；若再次失败，读取失败 job 日志并按实际根因修复。另需复核 `InventoryScreenRenderer` 中 PNG 槽位绘制是否覆盖选中/拖动轮廓，确保图片底板绘制后仍显示状态描边。
