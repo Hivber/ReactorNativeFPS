@@ -3500,3 +3500,10 @@ python -m http.server 8080 --bind 127.0.0.1
 - 追加 Loading/HUD/设置迁移后，Android workflow #1696（run ID `52985469107`）已取消，未执行 job；原因尚未从可用作业日志中取得，不能视为代码失败或成功。
 - 随后更新 `docs/UI_REDESIGN_SPEC.md` 触发 Android workflow #1697（run ID `52985538216`），当前状态 pending，尚未进入可读取的 job 列表。最新代码分支已确认包含 MainActivity、GameSettingsView、GameUiTheme、StartMenuView、InventoryScreenRenderer、PerformanceMonitorView 的自然生存风格迁移；最新 handoff 文档也已同步。
 - #1697 是目前应继续追踪的验证任务；在它完成前，不发布“最新代码已通过编译/APK 构建”的结论。设备端视觉与触控验证仍未完成。
+
+
+### 加载页面文案纠正（2026-12-31）
+
+用户指出加载页面不应出现“开放世界 / 单人生存”这类解释游戏类型的文案。已按要求修改 `MainActivity.LoadingView`：删除“开放世界 / 单人生存”、“NATIVE SURVIVAL / WORLD INITIALIZATION”、“正在进入世界”以及“请保持游戏运行，首次进入可能需要更长时间”。加载页面现在只保留 REACTOR 游戏标识、由真实启动状态驱动的阶段文字、真实百分比与底部进度条，以及自然风景背景。实际阶段文字仍来自 `setProgress` / `displayStage`，没有伪造进度或用固定宣传语替代真实阶段。
+
+代码提交：`4c2865613f39599932ae51fa6fbefe11a6f3f48b`（删除类型标语）和 `9d6fdf1faabb5707b358c751d0200bc4dca97e0d`（进一步删除通用进入世界/操作说明）。尚未声称 CI 或真机验证通过。
