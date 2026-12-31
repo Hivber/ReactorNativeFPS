@@ -63,12 +63,12 @@ final class GameSettingsView extends View {
         float w = getWidth(), h = getHeight();
         float gx = w * 0.965f, gy = h * 0.052f, gr = Math.min(w, h) * 0.030f;
         rect(canvas, gx - gr * 1.25f, gy - gr * 1.25f, gx + gr * 1.25f,
-                gy + gr * 1.25f, 0x99202a30, false);
+                gy + gr * 1.25f, GameUiTheme.PANEL, false);
         rect(canvas, gx - gr * 1.25f, gy - gr * 1.25f, gx + gr * 1.25f,
-                gy + gr * 1.25f, 0x99a8b6ad, true);
+                gy + gr * 1.25f, GameUiTheme.BORDER, true);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(2.2f, gr * 0.15f));
-        paint.setColor(0xffe7ece8);
+        paint.setColor(GameUiTheme.TEXT_PRIMARY);
         for (int i = 0; i < 8; i++) {
             double a = Math.PI * i / 4.0;
             float x1 = gx + (float) Math.cos(a) * gr * 0.55f;
@@ -103,7 +103,7 @@ final class GameSettingsView extends View {
         boolean[] enabled = {shadows, ambientOcclusion, bloom, fxaa};
         for (int i = 0; i < names.length; i++) {
             float y = t + h * (0.390f + i * 0.095f);
-            text(canvas, names[i], l + w * 0.035f, y + h * 0.038f, h * 0.024f, 0xffe1e8e2, false);
+            text(canvas, names[i], l + w * 0.035f, y + h * 0.038f, h * 0.024f, GameUiTheme.TEXT_SECONDARY, false);
             button(canvas, r - w * 0.145f, y, r - w * 0.035f, y + h * 0.065f,
                     enabled[i] ? "开启" : "关闭", enabled[i]);
         }
