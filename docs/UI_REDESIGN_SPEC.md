@@ -158,3 +158,8 @@ Implementation begun: shared GameUiTheme tokens shifted from green-gray/amber in
 ### Loading screen copy rule (2026-12-31)
 
 The loading screen must not explain the game genre, mode, or premise. Do not display copy such as “开放世界 / 单人生存”, “NATIVE SURVIVAL / WORLD INITIALIZATION”, “正在进入世界”, or generic instructions such as “请保持游戏运行，首次进入可能需要更长时间”. Keep only the game name/logo, the actual live startup stage, percentage and real progress bar, over the natural world background. The stage text must come from the real startup callback/state (e.g. shader warmup); never replace it with a generic slogan or fabricate progress.
+
+
+## 10. Image/drawable-driven UI implementation (2026-12-31)
+
+The first implementation slice replaces the lobby's programmatically painted button plates with reusable Android drawable skins. `StartMenuView` now draws primary/secondary selector drawables and overlays the live button label in code. The drawable selectors provide normal, pressed, selected and disabled visual states; the touch handler tracks press/move/cancel and only activates when the same button is pressed and released inside its hit region. Dynamic text and navigation remain runtime-driven. Added resources under `app/src/main/res/drawable/`: primary and secondary selectors, normal/pressed/selected variants, and a shared disabled state. This is a first asset-driven component slice, not completion of the full lobby artwork or all game screens. The existing procedural landscape background remains unchanged and is still scheduled for replacement with a high-quality natural-scene image or real-time 3D presentation.
