@@ -1,5 +1,12 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient android:angle="90" android:startColor="#39291d" android:endColor="#62472f"/>
-    <stroke android:width="2dp" android:color="#f2c48b"/>
-    <padding android:left="8dp" android:top="4dp" android:right="8dp" android:bottom="4dp"/>
-</shape>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="480dp"
+    android:height="112dp"
+    android:viewportWidth="480"
+    android:viewportHeight="112">
+    <path android:fillColor="#39291D" android:pathData="M0,0 H480 V112 H0 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#F2C48B" android:strokeWidth="3" android:pathData="M3,3 H477 V109 H3 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#765537" android:strokeWidth="1.5" android:pathData="M10,10 H470 V102 H10 Z"/>
+    <path android:fillColor="#D9A36C" android:pathData="M18,17 H86 V20 H18 Z M394,17 H462 V20 H394 Z"/>
+    <path android:fillColor="#F2C48B" android:pathData="M18,95 H70 V98 H18 Z M410,95 H462 V98 H410 Z"/>
+    <path android:fillColor="#D9A36C" android:pathData="M18,17 H30 V20 H18 Z M450,17 H462 V20 H450 Z M18,92 H30 V95 H18 Z M450,92 H462 V95 H450 Z"/>
+</vector>
