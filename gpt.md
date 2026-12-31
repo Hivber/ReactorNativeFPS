@@ -3521,3 +3521,14 @@ python -m http.server 8080 --bind 127.0.0.1
 
 已将用户确认的 UI 技术方向提升为长期规范：大厅背景采用高质量自然环境图片或实时 3D 场景；按钮、按钮装饰、功能图标、武器/物品图标优先采用独立图片或图集；按钮支持正常/按下/选中/禁用状态；动态文字、玩家信息、数值、进度条和生存状态由程序绘制，交互与动画由程序控制；可复用面板使用九宫格/切片适配分辨率，合理使用图集与 GPU 纹理复用；动态文字和数值不得烘焙进图片。美术方向继续遵循自然开放世界生存主题和直角 UI，不采用军事工业风格。
 
+
+
+### 图片/Drawable 驱动 UI 第一阶段执行记录（2026-12-31）
+
+- 修改 `app/src/main/java/com/terracore/reactor/StartMenuView.java`：大厅按钮底板不再调用 `GameUiTheme.button(...)` 通过 Canvas 直接画矩形；改为加载 `R.drawable.lobby_button_primary` / `lobby_button_secondary` selector Drawable，按钮标签仍实时绘制。Drawable 缓存为 View 字段，避免每帧重新 inflate。
+- 新增 `app/src/main/res/drawable/` 资源：`lobby_button_primary.xml`、`lobby_button_secondary.xml` 两个状态选择器，以及主/次按钮 normal、pressed、selected 皮肤和共用 disabled 皮肤。所有按钮保持硬边直角与自然石材/木色/苔绿配色。
+- 触控改为 ACTION_DOWN / MOVE / CANCEL 状态跟踪；仅当按下和抬起属于同一按钮热区时才触发，防止在空白区域按下后滑到按钮上误触发。
+- 静态回读验证：StartMenuView 已引用两个 Drawable selector，不再调用共享 Canvas 按钮绘制；按下/移动/取消和同一按钮释放判断均存在；9 个 Drawable XML 与源码、文档均已重新从目标分支读取。
+- 本轮提交包括：`00930cc0dee276730592301614c29deae23749f4`（按钮 Drawable 接入）、`2d40d410300870df91ebfde7a6a966fcd535b760` 至 `384c1eb8aa89a231d43008456c79a61ed791abd9`（按钮 Drawable 资源）、`a61deb33cda7fb0a911dd272d0475ddb833b3125`（触控按下/抬起约束）、`678d1832feddb85d858454cef7b8f15f2e00b0de`（UI 规范）、`ae754f4c3fe9acf1be214167c576456c0bb28dc5`（本交接记录）。
+- Android workflow #1711（run ID `52986289135`）对最新代码提交触发后显示 cancelled，查询 jobs 返回空；不能视为编译成功或失败，也没有 APK/真机验证证据。此前相邻 push workflow #1701/#1710 也取消，尚需减少连续 push 后重新获得可验证构建。
+- 下一阶段：将高质量自然环境主视觉作为独立可替换图片资源接入大厅（优先复用仓库现有资源，不迁移/清理用户外部资产）；随后把背包/设置/暂停/死亡/容器等屏幕拆成可复用图片皮肤 + 程序动态文字/数据的组件。当前大厅背景仍是 Canvas 程序绘制示意图，不得声称已完成图片化。
