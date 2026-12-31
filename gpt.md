@@ -3537,3 +3537,11 @@ python -m http.server 8080 --bind 127.0.0.1
 ### 按钮矢量图形素材补充（2026-12-31）
 
 第一阶段按钮皮肤进一步升级为 Android VectorDrawable 矢量图形资源：主/次按钮 normal、pressed、selected 六种状态使用独立矢量图，包含双层直角边框、内沿线和克制的角部装饰；selector 仍提供 disabled 状态。它们是可缩放图像资源，按钮标签继续由程序绘制。注意：这不等于已接入大厅摄影级背景图、真实物品图标或所有界面的位图素材。
+
+### 用户提供的物品框与局内操作按钮 PNG 接入（2026-12-31）
+
+- 用户明确指定两张本地 PNG 的用途：`直角.png`（仓库重命名为 `app/src/main/assets/ui/ui_inventory_slot.png`）用于背包物品槽和快捷栏物品框；`圆形.png`（仓库重命名为 `app/src/main/assets/ui/ui_action_button.png`）用于局内开火、换弹、瞄准、跳跃等圆形操作按钮底图。图标、动态文字、数量和交互逻辑继续由程序绘制。
+- 用户在 Termux 通过 Git 成功推送两张 PNG，初始提交 `adf969c`，目标分支 `stable/reactor-nativefps-baseline`。图片远端大小：`ui_action_button.png` 1,257,033 bytes，`ui_inventory_slot.png` 1,571,933 bytes；GitHub 目录 API 已确认两个文件均存在。
+- `MainActivity.java`：HudView 从 `assets/ui/` 加载并缓存两张 Bitmap；局内圆形按钮使用 `ui_action_button.png` 绘制底图，原有图标、触控命中区域和按下反馈保留；图片加载失败时回退原 Canvas 圆形绘制。代码更新提交 `9cdae8f66e7f4ed1211a50a9f4cbe0a9c0b8fae6`。
+- `InventoryScreenRenderer.java`：物品槽和快捷栏绘制 `ui_inventory_slot.png`，保留原底色、选中/拖动状态、物品图标、物品名称与数量；缺图时回退原边框绘制。`HudView` 将缓存 Bitmap 传入 Renderer。代码更新提交 `ac767650cccc0b9ca415788fab890bf70aeaf40a`。
+- 静态回读确认：MainActivity 存在两张图片加载、按钮 Bitmap 绘制和 Renderer 传参；InventoryScreenRenderer 存在 slotTexture 绘制；GitHub 远端资产目录列出两张 PNG。尚未完成 Android 编译、CI、APK 和设备视觉验证；不能声称已在设备上确认最终显示效果。
