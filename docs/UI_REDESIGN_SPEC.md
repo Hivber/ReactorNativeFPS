@@ -143,3 +143,13 @@ Implementation begun: shared GameUiTheme tokens shifted from green-gray/amber in
 - Static read-back confirms the lobby no longer contains reactor-stack/industrial-skyline art, the inventory renderer and performance panel no longer contain literal palette colors, and all affected files are present on the target branch.
 - Android workflow #1692 (run ID `52985185082`) was created for the palette/lobby/inventory change set and was pending at the time of this record. No compile/APK/device result is claimed yet.
 - Remaining art-direction work: inspect HUD, loading, container/crafting, item details, settings and all death/pause copy for military metaphors or stale palette literals; then complete the functional component split and validate with CI and device testing.
+
+
+## 10. Loading, settings and gameplay HUD palette pass (2026-12-31)
+
+- `MainActivity.LoadingView` now uses shared natural-survival theme tokens for background layers, heading, stage text, progress track, progress gradient and failure state. Copy changed from “隔离区 / 单人行动” to “开放世界 / 单人生存”; stage heading changed to “正在进入世界”. Progress remains driven by actual startup callbacks.
+- `MainActivity.HudView` primary UI colors (vitals, survival bars, build actions, touch-control surfaces, weapon slots, target durability and contextual labels) now use semantic `GameUiTheme` tokens where the colors are part of the UI palette. Functional circular touch controls remain circular; this is an input affordance, not a decorative rounded panel.
+- `GameSettingsView` panel, border and row text colors now use the same natural palette.
+- Commits: `5c10120d13022da55f8ec8e03e54c748d57fb137` (loading/HUD initial palette pass), `d6c8f201b15d7bed6015159de30be4bfc832ef74` (settings), `25f1a7a8da7826e79cd637c3e517ea21ba0f36f8` (remaining HUD palette migration).
+- Static read-back confirms the loading copy no longer references an exclusion zone, loading and gameplay HUD reference shared semantic tokens, and settings no longer has literal palette colors. A few literal HUD colors remain only for alpha shadows/gradient endpoints and explicit hit/impact effects; those require semantic review rather than blind replacement.
+- CI state: the earlier Android workflow #1692 (run ID `52985185082`) was cancelled before a job ran. The latest code commits have not yet produced a verifiable completed Android build. Do not claim compilation, APK publication or device validation.
