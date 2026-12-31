@@ -385,6 +385,8 @@ public final class MainActivity extends Activity {
   private volatile boolean spawnMenuOpen=false;private int selectedBuildType=-1;private int lastShotFlashEvent=0;private long flashUntilMs=0,smokeUntilMs=0;private volatile Bitmap muzzleVfx,sparkVfx,smokeVfx;private final float[] muzzleWeaponTransform=new float[16],muzzleCameraState=new float[8],muzzleScreenPoint=new float[2];private final float[] targetPropState=new float[13];private boolean hasTargetProp=false;
   private static final class CombatText{float x,y;int damage;long born;boolean kill;CombatText(float x,float y,int damage,long born,boolean kill){this.x=x;this.y=y;this.damage=damage;this.born=born;this.kill=kill;}}
   private static final class PickupNotice{int itemId,amount,inventoryTotal;long expiresAtMs;PickupNotice(int itemId,int amount,int inventoryTotal,long expiresAtMs){this.itemId=itemId;this.amount=amount;this.inventoryTotal=inventoryTotal;this.expiresAtMs=expiresAtMs;}}
+  private final Bitmap inventorySlotTexture=loadUiTexture("ui/ui_inventory_slot.png");private final Bitmap actionButtonTexture=loadUiTexture("ui/ui_action_button.png");
+  private Bitmap loadUiTexture(String path){try(InputStream input=getAssets().open(path)){return BitmapFactory.decodeStream(input);}catch(Exception error){Log.e("ReactorUI","Unable to load UI texture: "+path,error);return null;}}
   HudView(){super(MainActivity.this);initNativeCheatFontAtlas();loadVfx("vfx/kenney/muzzle_01.png",0);loadVfx("vfx/kenney/spark_04.png",1);loadVfx("vfx/kenney/smoke_05.png",2);}
   private void initNativeCheatFontAtlas(){Bitmap atlas=Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(atlas);Paint font=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);font.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));font.setTextSize(31f);font.setColor(GameUiTheme.ACCENT_TEXT);canvas.drawText("单机调试控制台",8,43,font);String[] labels={"关闭建造限制","无敌模式","停止饥饿与口渴","无限弹药","无后坐力","无散布","伤害倍率 ×5","快速射击","移动速度增强","跳跃高度增强","火箭弹模式"};font.setTextSize(27f);font.setColor(GameUiTheme.TEXT_PRIMARY);for(int i=0;i<labels.length;i++)canvas.drawText(labels[i],8,64+i*40+30,font);font.setTextSize(27f);font.setColor(GameUiTheme.SUCCESS);canvas.drawText("开启",560,40,font);font.setColor(GameUiTheme.TEXT_SECONDARY);canvas.drawText("关闭",560,104,font);font.setColor(GameUiTheme.TEXT_PRIMARY);canvas.drawText("刷出物品",560,168,font);font.setColor(GameUiTheme.ACCENT_TEXT);canvas.drawText("模型物品刷出",8,543,font);String[] spawnNames={"油桶","弹药箱","宝箱","苹果","鸡","郊狼","鸽子","北极熊","AK-47"};font.setTextSize(27f);font.setColor(GameUiTheme.TEXT_PRIMARY);for(int i=0;i<spawnNames.length;i++)canvas.drawText(spawnNames[i],8,560+i*40+30,font);canvas.drawText("返回",700,168,font);MainActivity.filamentSetCheatConsoleFontAtlas(atlas);atlas.recycle();}
   void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18||model==20||model==21||model==22)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
@@ -440,11 +442,8 @@ public final class MainActivity extends Activity {
   private void button(Canvas c,float x,float y,float r,int type,boolean large){
    boolean down=isPressed(type);float br=r*(large?1.22f:1.06f);
    p.setShader(null);p.setStyle(Paint.Style.FILL);
-   p.setColor(0x30000000);c.drawCircle(x,y+Math.max(1.5f,r*.10f),br*1.08f,p);
-   p.setColor(down?GameUiTheme.ACCENT_PANEL:GameUiTheme.PANEL_SUBTLE);c.drawCircle(x,y,br,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,r*.045f));
-   p.setColor(down?GameUiTheme.ACCENT_TEXT:GameUiTheme.TEXT_PRIMARY);c.drawCircle(x,y,br,p);
-   p.setStrokeWidth(Math.max(1f,r*.018f));p.setColor(GameUiTheme.BORDER_MUTED);c.drawCircle(x,y,br*.84f,p);
+   if(actionButtonTexture!=null){float scale=down?.94f:1f,half=br*scale;Paint texturePaint=p;texturePaint.setAlpha(down?220:255);c.drawBitmap(actionButtonTexture,null,new android.graphics.RectF(x-half,y-half,x+half,y+half),texturePaint);texturePaint.setAlpha(255);}
+   else{p.setColor(0x30000000);c.drawCircle(x,y+Math.max(1.5f,r*.10f),br*1.08f,p);p.setColor(down?GameUiTheme.ACCENT_PANEL:GameUiTheme.PANEL_SUBTLE);c.drawCircle(x,y,br,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,r*.045f));p.setColor(down?GameUiTheme.ACCENT_TEXT:GameUiTheme.TEXT_PRIMARY);c.drawCircle(x,y,br,p);p.setStrokeWidth(Math.max(1f,r*.018f));p.setColor(GameUiTheme.BORDER_MUTED);c.drawCircle(x,y,br*.84f,p);}
    icon(c,x,y,r*.78f,type);p.setStyle(Paint.Style.FILL);p.setShader(null);
   }
   @Override protected void onDraw(Canvas c){
@@ -573,7 +572,7 @@ public final class MainActivity extends Activity {
    inventoryVisibleCount=24;
    inventoryRenderer.draw(c,w,h,health,stone,iron,coal,wood,mag,reserve,hunger,thirst,food,water,
     inventorySlotData,selectedInventorySlot,inventoryDragging,inventoryDragSource,inventoryDragTarget,
-    inventoryPointerX,inventoryPointerY,this::drawItemGlyph,this::postInvalidateOnAnimation);
+    inventoryPointerX,inventoryPointerY,inventorySlotTexture,this::drawItemGlyph,this::postInvalidateOnAnimation);
   }
   private int inventorySlotAt(float x,float y){
    float w=getWidth(),h=getHeight(),l=w*.035f,t=h*.045f,r=w*.965f,b=h*.955f;
