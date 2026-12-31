@@ -2,7 +2,6 @@ package com.terracore.reactor;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -15,7 +14,6 @@ import android.view.View;
 final class StartMenuView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Runnable onStartGame;
-        private final int amber = GameUiTheme.ACCENT;
         private int page = 0; // 0 login, 1 home, 2 settings
         private long startedAt = System.currentTimeMillis();
 
@@ -122,11 +120,11 @@ final class StartMenuView extends View {
             float w=getWidth(), h=getHeight(), unit=Math.min(w/16f,h/9f);
             background(c,w,h);
             // top identity strip
-            text(c,"REACTOR",w*.055f,h*.105f,unit*.62f,0xfff0eee4,true);
-            text(c,"OPEN WORLD  /  SURVIVAL",w*.057f,h*.145f,unit*.16f,0xffa9b7ad,false);
-            line(c,w*.055f,h*.18f,w*.34f,h*.18f,0xffa77d4d,2f);
-            text(c,"荒野探索  ·  采集建造  ·  生存",w*.055f,h*.84f,unit*.20f,0xffc2c9be,false);
-            text(c,"单人模式   /   本地档案",w*.055f,h*.885f,unit*.15f,0xff81918a,false);
+            text(c,"REACTOR",w*.055f,h*.105f,unit*.62f,GameUiTheme.TEXT_PRIMARY,true);
+            text(c,"OPEN WORLD  /  SURVIVAL",w*.057f,h*.145f,unit*.16f,GameUiTheme.TEXT_SECONDARY,false);
+            line(c,w*.055f,h*.18f,w*.34f,h*.18f,GameUiTheme.ACCENT,2f);
+            text(c,"荒野探索  ·  采集建造  ·  生存",w*.055f,h*.84f,unit*.20f,GameUiTheme.TEXT_SECONDARY,false);
+            text(c,"单人模式   /   本地档案",w*.055f,h*.885f,unit*.15f,GameUiTheme.TEXT_MUTED,false);
             if(page==0) drawLogin(c,w,h,unit);
             else if(page==1) drawHome(c,w,h,unit);
             else drawSettings(c,w,h,unit);
@@ -134,33 +132,33 @@ final class StartMenuView extends View {
 
         private void drawLogin(Canvas c,float w,float h,float u) {
             float l=w*.58f, r=w*.91f;
-            text(c,"EXPLORE THE",l,h*.31f,u*.24f,0xffaebbb1,true);
-            text(c,"WILD FRONTIER",l,h*.40f,u*.62f,0xfff0eee4,true);
-            text(c,"探索自然世界，收集资源并建立自己的家园。",l,h*.47f,u*.19f,0xffb5c0b7,false);
-            panel(c,l,h*.55f,r,h*.78f,0xb9101a1b,0xff53645d);
-            text(c,"玩家档案",l+u*.22f,h*.61f,u*.20f,0xffd5b36b,true);
-            text(c,"本地访客档案 · 无需联网",l+u*.22f,h*.67f,u*.16f,0xffc4cec4,false);
+            text(c,"EXPLORE THE",l,h*.31f,u*.24f,GameUiTheme.TEXT_SECONDARY,true);
+            text(c,"WILD FRONTIER",l,h*.40f,u*.62f,GameUiTheme.TEXT_PRIMARY,true);
+            text(c,"探索自然世界，收集资源并建立自己的家园。",l,h*.47f,u*.19f,GameUiTheme.TEXT_SECONDARY,false);
+            panel(c,l,h*.55f,r,h*.78f,0xb9171511,GameUiTheme.BORDER);
+            text(c,"玩家档案",l+u*.22f,h*.61f,u*.20f,GameUiTheme.ACCENT_TEXT,true);
+            text(c,"本地访客档案 · 无需联网",l+u*.22f,h*.67f,u*.16f,GameUiTheme.TEXT_SECONDARY,false);
             button(c,"进入主界面",l+u*.20f,h*.71f,r-u*.20f,h*.77f,true);
-            text(c,"在线账号登录将在服务器认证接入后开放",l,h*.84f,u*.12f,0xff89968f,false);
-            text(c,"版本  /  DEVELOPMENT BUILD",w*.82f,h*.95f,u*.12f,0xff74827a,false);
+            text(c,"在线账号登录将在服务器认证接入后开放",l,h*.84f,u*.12f,GameUiTheme.TEXT_MUTED,false);
+            text(c,"版本  /  DEVELOPMENT BUILD",w*.82f,h*.95f,u*.12f,GameUiTheme.TEXT_MUTED,false);
         }
 
         private void drawHome(Canvas c,float w,float h,float u) {
             float l=w*.58f, r=w*.91f;
-            text(c,"开放世界",l,h*.31f,u*.66f,0xfff0eee4,true);
-            text(c,"探索 · 采集 · 建造 · 生存",l,h*.37f,u*.22f,0xffd3ad70,true);
-            text(c,"收集自然资源，制作工具，探索广阔天地",l,h*.43f,u*.17f,0xffb5c0b7,false);
+            text(c,"开放世界",l,h*.31f,u*.66f,GameUiTheme.TEXT_PRIMARY,true);
+            text(c,"探索 · 采集 · 建造 · 生存",l,h*.37f,u*.22f,GameUiTheme.ACCENT_TEXT,true);
+            text(c,"收集自然资源，制作工具，探索广阔天地",l,h*.43f,u*.17f,GameUiTheme.TEXT_SECONDARY,false);
             button(c,"开始游戏",l,h*.51f,r,h*.60f,true);
             button(c,"玩家档案",l,h*.63f,r,h*.70f,false);
             button(c,"系统设置",l,h*.73f,r,h*.80f,false);
-            text(c,"本地单人  /  在线联机功能后续开放",l,h*.88f,u*.14f,0xff89968f,false);
+            text(c,"本地单人  /  在线联机功能后续开放",l,h*.88f,u*.14f,GameUiTheme.TEXT_MUTED,false);
         }
 
         private void drawSettings(Canvas c,float w,float h,float u) {
             float l=w*.58f, r=w*.91f;
-            text(c,"系统设置",l,h*.32f,u*.55f,0xfff0eee4,true);
-            text(c,"显示与输入设置将在游戏内设置页统一管理。",l,h*.42f,u*.17f,0xffb5c0b7,false);
-            text(c,"当前启动页：横屏沉浸模式",l,h*.50f,u*.16f,0xffd3ad70,false);
+            text(c,"系统设置",l,h*.32f,u*.55f,GameUiTheme.TEXT_PRIMARY,true);
+            text(c,"显示与输入设置将在游戏内设置页统一管理。",l,h*.42f,u*.17f,GameUiTheme.TEXT_SECONDARY,false);
+            text(c,"当前启动页：横屏沉浸模式",l,h*.50f,u*.16f,GameUiTheme.ACCENT_TEXT,false);
             button(c,"返回主界面",l,h*.64f,r,h*.73f,true);
         }
 
