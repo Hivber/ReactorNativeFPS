@@ -3473,3 +3473,13 @@ python -m http.server 8080 --bind 127.0.0.1
 - 参考 Rust 的背包/制作交互、The Long Dark 的自然氛围与克制 HUD、Once Human 的移动端信息组织；不复制任何专有图标、素材、文案或逐像素布局。
 - 本轮源码修改：`GameUiTheme.java` 共享调色板转向自然土色/石色/苔绿/水蓝；`StartMenuView.java` 移除工业设施天际线，改为原创山脊、树林、河谷自然背景，并更新大厅文案；`InventoryScreenRenderer.java` 将硬编码军绿/灰绿配色迁移到共享自然主题 token；`docs/UI_REDESIGN_SPEC.md` 更新产品视觉规范和方向纠正记录。
 - 本轮只完成全局主题和大厅/库存绘制的第一轮方向纠正。暂停、设置、死亡、性能和其他 UI 仍需逐屏检查硬编码颜色、背景、文案及交互；不得宣称全面视觉重做完成。
+
+
+### 自然生存 UI 第一轮主题迁移补充（2026-12-31）
+
+- 继续将自然生存调色板应用到大厅和性能面板：`StartMenuView.java` 所有主要 UI 文本、边框、强调色改用 GameUiTheme 语义 token；删除未使用的 Color import/旧 amber 字段。大厅保留自然地貌自绘背景。
+- `PerformanceMonitorView.java` 的入口按钮、面板、边框、性能数据文本、卡顿告警和 CSV 操作按钮全部改用共享主题 token。
+- 最新代码提交：`44e5696c6144dc8819cc884b692e740c8f345647`（GameUiTheme）、`67fe21902df04972d70179687f8765e3d291d3f9`（大厅自然背景）、`21c29158d6717bfad8c5f809496c5c773f21b0a4`（库存语义色）、`f6fa8dee4a6531f8a790d1351c130fa3eaff9e19`（大厅主题 token）、`6e23bdc7ea7bbd19bc8a79305af1106d43c1dd4c`（性能面板主题 token）。
+- 静态回读确认：StartMenuView 不再包含工业设施/反应堆烟囱背景；InventoryScreenRenderer 和 PerformanceMonitorView 均无硬编码颜色值；暂停与死亡界面已使用共享主题 token，因此自动继承新调色板。
+- Android workflow #1692，run ID `52985185082`，已创建，当前查询时处于 pending；尚无编译、APK 或真机验证结论。
+- 下一步逐屏检查 HUD、Loading、容器/制作、物品详情、设置和死亡/暂停文案，清除剩余军事隐喻和旧配色；继续把库存输入/状态从 HudView 拆出，之后再做 CI 和设备验证。
