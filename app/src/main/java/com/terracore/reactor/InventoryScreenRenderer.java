@@ -13,7 +13,7 @@ final class InventoryScreenRenderer {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float viewHeight;
 
-    void draw(Canvas c,float w,float h,int health,int stone,int iron,int coal,int wood,int mag,int reserve,int hunger,int thirst,int food,int water,int[] inventorySlotData,int selectedInventorySlot,boolean inventoryDragging,int inventoryDragSource,int inventoryDragTarget,float inventoryPointerX,float inventoryPointerY,ItemGlyphDrawer glyphDrawer,Runnable requestNextFrame) {
+    void draw(Canvas c,float w,float h,int health,int stone,int iron,int coal,int wood,int mag,int reserve,int hunger,int thirst,int food,int water,int[] inventorySlotData,int selectedInventorySlot,boolean inventoryDragging,int inventoryDragSource,int inventoryDragTarget,float inventoryPointerX,float inventoryPointerY,android.graphics.Bitmap slotTexture,ItemGlyphDrawer glyphDrawer,Runnable requestNextFrame) {
         viewHeight = h;
 
    p.setStyle(Paint.Style.FILL);p.setShader(null);p.setColor(GameUiTheme.SCREEN_DIM);c.drawRect(0,0,w,h,p);
@@ -79,7 +79,8 @@ final class InventoryScreenRenderer {
     int fill=dragTarget?GameUiTheme.ACCENT_PANEL:(selected?GameUiTheme.ACCENT_PANEL:GameUiTheme.PANEL_SUBTLE);
     int outline=dragTarget?GameUiTheme.TEXT_PRIMARY:(selected?GameUiTheme.ACCENT_TEXT:GameUiTheme.BORDER_MUTED);
     inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,fill,false);
-    inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,outline,true);
+    if(slotTexture!=null){p.setAlpha(255);c.drawBitmap(slotTexture,null,new android.graphics.RectF(x,y,x+cellW,y+cellH),p);}
+    else inventoryBox(c,x,y,x+cellW,y+cellH,h*.008f,outline,true);
     int item=inventorySlotData[i*2],count=inventorySlotData[i*2+1];
     if(item>0&&count>0&&!(inventoryDragging&&i==inventoryDragSource)){
      String itemName=InventoryItemCatalog.name(item);
@@ -94,7 +95,8 @@ final class InventoryScreenRenderer {
    for(int i=0;i<6;i++){
     float x=qx+i*(qw+qgap);
     inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,GameUiTheme.PANEL_SUBTLE,false);
-    inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,GameUiTheme.BORDER,true);
+    if(slotTexture!=null)c.drawBitmap(slotTexture,null,new android.graphics.RectF(x,qy,x+qw,qy+qh),p);
+    else inventoryBox(c,x,qy,x+qw,qy+qh,h*.009f,GameUiTheme.BORDER,true);
     inventoryText(c,String.valueOf(i+1),x+qw*.5f,qy+qh*.76f,h*.018f,GameUiTheme.TEXT_PRIMARY,true,Paint.Align.CENTER);
    }
    if(inventoryDragging&&inventoryDragSource>=0){
