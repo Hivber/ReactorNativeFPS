@@ -335,38 +335,38 @@ public final class MainActivity extends Activity {
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);
    float w=getWidth(),h=getHeight(),u=Math.min(w/16f,h/9f);
-   p.setShader(new LinearGradient(0,0,w,h,new int[]{0xff101b1d,0xff203431,0xff0b1214},null,Shader.TileMode.CLAMP));
+   p.setShader(new LinearGradient(0,0,w,h,new int[]{GameUiTheme.PANEL_HEADER,GameUiTheme.PANEL_SUBTLE,GameUiTheme.PANEL},null,Shader.TileMode.CLAMP));
    c.drawRect(0,0,w,h,p);p.setShader(null);
-   p.setColor(0xff172624);c.drawRect(0,h*.13f,w,h*.87f,p);
-   p.setColor(0xff2c4039);c.drawRect(0,h*.13f,w,h*.135f,p);c.drawRect(0,h*.865f,w,h*.87f,p);
-   label(c,"REACTOR",w*.075f,h*.22f,u*.28f,0xfff0eee4,true);
-   label(c,"NATIVE SURVIVAL  /  WORLD INITIALIZATION",w*.075f,h*.265f,u*.13f,0xff91a39a,false);
-   label(c,"正在部署",w*.075f,h*.43f,u*.48f,0xfff0eee4,true);
-   label(c,"隔离区  /  单人行动",w*.075f,h*.82f,u*.14f,0xff87968e,false);
-   label(c,"请保持游戏运行，首次进入可能需要更长时间",w*.075f,h*.86f,u*.12f,0xff6f8178,false);
+   p.setColor(GameUiTheme.PANEL);c.drawRect(0,h*.13f,w,h*.87f,p);
+   p.setColor(GameUiTheme.BORDER);c.drawRect(0,h*.13f,w,h*.135f,p);c.drawRect(0,h*.865f,w,h*.87f,p);
+   label(c,"REACTOR",w*.075f,h*.22f,u*.28f,GameUiTheme.TEXT_PRIMARY,true);
+   label(c,"NATIVE SURVIVAL  /  WORLD INITIALIZATION",w*.075f,h*.265f,u*.13f,GameUiTheme.TEXT_SECONDARY,false);
+   label(c,"正在进入世界",w*.075f,h*.43f,u*.48f,GameUiTheme.TEXT_PRIMARY,true);
+   label(c,"开放世界  /  单人生存",w*.075f,h*.82f,u*.14f,GameUiTheme.TEXT_MUTED,false);
+   label(c,"请保持游戏运行，首次进入可能需要更长时间",w*.075f,h*.86f,u*.12f,GameUiTheme.TEXT_MUTED,false);
 
    // Bottom-anchored loading strip. Width is driven only by the real renderer callback.
    float left=w*.055f,right=w*.945f,barY=h*.965f,barH=Math.max(3.0f,u*.055f);
    String stage=displayStage();
-   label(c,stage,left,h*.925f,u*.19f,startupGate.isFailed()?0xffff9c88:0xffd8dfd8,true);
+   label(c,stage,left,h*.925f,u*.19f,startupGate.isFailed()?GameUiTheme.DANGER_TEXT:GameUiTheme.TEXT_SECONDARY,true);
    p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
    p.setTextSize(u*.19f);p.setTextAlign(Paint.Align.RIGHT);
-   p.setColor(startupGate.isFailed()?0xffff9c88:0xffe3b66f);
+   p.setColor(startupGate.isFailed()?GameUiTheme.DANGER_TEXT:GameUiTheme.ACCENT_TEXT);
    c.drawText(progress+"%",right,h*.925f,p);
    p.setTextAlign(Paint.Align.LEFT);
 
-   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0xff344943);
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(GameUiTheme.PANEL_SUBTLE);
    c.drawRect(left,barY,right,barY+barH,p);
    float filled=left+(right-left)*(progress/100.0f);
    if(filled>left){
     p.setShader(new LinearGradient(left,barY,Math.max(left+1f,filled),barY,
-      new int[]{0xffa9783d,0xffffd18a,0xffd5a45d},null,Shader.TileMode.CLAMP));
+      new int[]{GameUiTheme.ACCENT,GameUiTheme.ACCENT_TEXT,GameUiTheme.ACCENT},null,Shader.TileMode.CLAMP));
     c.drawRect(left,barY,filled,barY+barH,p);p.setShader(null);
    }
    // Fine end marker and restrained track divisions.
-   p.setColor(0x66899a8e);p.setStrokeWidth(1f);
+   p.setColor(GameUiTheme.BORDER_MUTED);p.setStrokeWidth(1f);
    for(int i=1;i<20;i++){float tick=left+(right-left)*i/20f;c.drawLine(tick,barY,tick,barY+barH,p);}
-   p.setColor(startupGate.isFailed()?0xffff9c88:0xffffd18a);
+   p.setColor(startupGate.isFailed()?GameUiTheme.DANGER_TEXT:GameUiTheme.ACCENT_TEXT);
    c.drawRect(Math.max(left,filled-1f),barY-1f,Math.min(right,filled+1f),barY+barH+1f,p);
    p.setStyle(Paint.Style.FILL);
 
@@ -375,7 +375,7 @@ public final class MainActivity extends Activity {
     postInvalidateDelayed(80);
    }else if(progress>=100){
     label(c,startupGate.isFailed()?"渲染初始化异常，请检查日志":"正在等待首帧渲染",
-      left,h*.885f,u*.14f,startupGate.isFailed()?0xffff9c88:0xffffd18a,false);
+      left,h*.885f,u*.14f,startupGate.isFailed()?GameUiTheme.DANGER_TEXT:GameUiTheme.ACCENT_TEXT,false);
     postInvalidateDelayed(250);
    }
   }
@@ -390,7 +390,7 @@ public final class MainActivity extends Activity {
   private static final class CombatText{float x,y;int damage;long born;boolean kill;CombatText(float x,float y,int damage,long born,boolean kill){this.x=x;this.y=y;this.damage=damage;this.born=born;this.kill=kill;}}
   private static final class PickupNotice{int itemId,amount,inventoryTotal;long expiresAtMs;PickupNotice(int itemId,int amount,int inventoryTotal,long expiresAtMs){this.itemId=itemId;this.amount=amount;this.inventoryTotal=inventoryTotal;this.expiresAtMs=expiresAtMs;}}
   HudView(){super(MainActivity.this);initNativeCheatFontAtlas();loadVfx("vfx/kenney/muzzle_01.png",0);loadVfx("vfx/kenney/spark_04.png",1);loadVfx("vfx/kenney/smoke_05.png",2);}
-  private void initNativeCheatFontAtlas(){Bitmap atlas=Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(atlas);Paint font=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);font.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));font.setTextSize(31f);font.setColor(0xffffd27a);canvas.drawText("单机调试控制台",8,43,font);String[] labels={"关闭建造限制","无敌模式","停止饥饿与口渴","无限弹药","无后坐力","无散布","伤害倍率 ×5","快速射击","移动速度增强","跳跃高度增强","火箭弹模式"};font.setTextSize(27f);font.setColor(0xffe8eee8);for(int i=0;i<labels.length;i++)canvas.drawText(labels[i],8,64+i*40+30,font);font.setTextSize(27f);font.setColor(0xff79c99a);canvas.drawText("开启",560,40,font);font.setColor(0xffc0c9c1);canvas.drawText("关闭",560,104,font);font.setColor(0xffe8eee8);canvas.drawText("刷出物品",560,168,font);font.setColor(0xffffd27a);canvas.drawText("模型物品刷出",8,543,font);String[] spawnNames={"油桶","弹药箱","宝箱","苹果","鸡","郊狼","鸽子","北极熊","AK-47"};font.setTextSize(27f);font.setColor(0xffe8eee8);for(int i=0;i<spawnNames.length;i++)canvas.drawText(spawnNames[i],8,560+i*40+30,font);canvas.drawText("返回",700,168,font);MainActivity.filamentSetCheatConsoleFontAtlas(atlas);atlas.recycle();}
+  private void initNativeCheatFontAtlas(){Bitmap atlas=Bitmap.createBitmap(1024,1024,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(atlas);Paint font=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);font.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));font.setTextSize(31f);font.setColor(GameUiTheme.ACCENT_TEXT);canvas.drawText("单机调试控制台",8,43,font);String[] labels={"关闭建造限制","无敌模式","停止饥饿与口渴","无限弹药","无后坐力","无散布","伤害倍率 ×5","快速射击","移动速度增强","跳跃高度增强","火箭弹模式"};font.setTextSize(27f);font.setColor(GameUiTheme.TEXT_PRIMARY);for(int i=0;i<labels.length;i++)canvas.drawText(labels[i],8,64+i*40+30,font);font.setTextSize(27f);font.setColor(GameUiTheme.SUCCESS);canvas.drawText("开启",560,40,font);font.setColor(GameUiTheme.TEXT_SECONDARY);canvas.drawText("关闭",560,104,font);font.setColor(GameUiTheme.TEXT_PRIMARY);canvas.drawText("刷出物品",560,168,font);font.setColor(GameUiTheme.ACCENT_TEXT);canvas.drawText("模型物品刷出",8,543,font);String[] spawnNames={"油桶","弹药箱","宝箱","苹果","鸡","郊狼","鸽子","北极熊","AK-47"};font.setTextSize(27f);font.setColor(GameUiTheme.TEXT_PRIMARY);for(int i=0;i<spawnNames.length;i++)canvas.drawText(spawnNames[i],8,560+i*40+30,font);canvas.drawText("返回",700,168,font);MainActivity.filamentSetCheatConsoleFontAtlas(atlas);atlas.recycle();}
   void setTargetProp(float[] target){int model=target!=null&&target.length>=13?(int)target[0]:-1;boolean valid=target!=null&&target.length>=13&&(model==1||model==2||model==3||model==4||model==5||model==6||model==7||(model>=11&&model<=13)||model==17||model==18||model==20||model==21||model==22)&&target[8]<0.5f;boolean changed=valid!=hasTargetProp;if(valid){for(int i=0;i<13;i++){if(Math.abs(targetPropState[i]-target[i])>0.025f){changed=true;break;}}System.arraycopy(target,0,targetPropState,0,13);}hasTargetProp=valid;if(changed)postInvalidate();}
   void refreshIfChanged(int shot){boolean changed=!hasHudSnapshot||shot!=lastObservedShotEvent;int pickups=MainActivity.filamentPickupEventCount();if(pickups!=lastObservedPickupEvent){lastObservedPickupEvent=pickups;changed=true;}synchronized(currentHudStats){game.hudStatsInto(currentHudStats);for(int i=0;i<currentHudStats.length;i++){int value=currentHudStats[i];if(i==4)value=value>0?1:0;if(!hasHudSnapshot||lastHudStats[i]!=value)changed=true;lastHudStats[i]=value;}}if(changed){hasHudSnapshot=true;lastObservedShotEvent=shot;postInvalidate();}}
   private void loadVfx(String asset,int slot){Thread worker=new Thread(()->{try{byte[] bytes=LocalAssetSource.read(MainActivity.this,asset,8*1024*1024);BitmapFactory.Options options=new BitmapFactory.Options();options.inPreferredConfig=Bitmap.Config.ARGB_8888;options.inSampleSize=2;Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);post(()->{if(slot==0)muzzleVfx=bitmap;else if(slot==1)sparkVfx=bitmap;else smokeVfx=bitmap;invalidate();});}catch(Exception error){android.util.Log.e("ReactorVFX","External VFX unavailable: "+asset,error);}},"Reactor-VFX-"+slot);worker.setDaemon(true);worker.start();}
@@ -447,8 +447,8 @@ public final class MainActivity extends Activity {
    p.setColor(0x30000000);c.drawCircle(x,y+Math.max(1.5f,r*.10f),br*1.08f,p);
    p.setColor(down?0xb34c5146:0x80202a31);c.drawCircle(x,y,br,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,r*.045f));
-   p.setColor(down?0xffe7bd70:0x99e1e9ed);c.drawCircle(x,y,br,p);
-   p.setStrokeWidth(Math.max(1f,r*.018f));p.setColor(0x557f9098);c.drawCircle(x,y,br*.84f,p);
+   p.setColor(down?0xffe7bd70:GameUiTheme.TEXT_PRIMARY);c.drawCircle(x,y,br,p);
+   p.setStrokeWidth(Math.max(1f,r*.018f));p.setColor(GameUiTheme.BORDER_MUTED);c.drawCircle(x,y,br*.84f,p);
    icon(c,x,y,r*.78f,type);p.setStyle(Paint.Style.FILL);p.setShader(null);
   }
   @Override protected void onDraw(Canvas c){
@@ -460,32 +460,32 @@ public final class MainActivity extends Activity {
    final float statusL=w*.038f,statusR=w*.228f;
    final float rowY[]={h*.071f,h*.126f,h*.181f};
    final int vals[]={health,hunger,thirst};final String labels[]={"生命","饥饿","口渴"};
-   final int fills[]={0xff80cba0,0xffd9b36a,0xff78bed3};
+   final int fills[]={GameUiTheme.SUCCESS,GameUiTheme.ACCENT,GameUiTheme.WATER};
    for(int i=0;i<3;i++){
     float value=Math.max(0,Math.min(100,vals[i]));
-    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(h*.017f);p.setColor(0xffe8eef0);c.drawText(labels[i],statusL,rowY[i],p);
-    p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(i==0&&value<=25?0xffff786b:0xffe8eef0);c.drawText(String.format(java.util.Locale.US,"%d%%",Math.round(value)),statusR,rowY[i],p);
+    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(h*.017f);p.setColor(GameUiTheme.TEXT_PRIMARY);c.drawText(labels[i],statusL,rowY[i],p);
+    p.setTextAlign(Paint.Align.RIGHT);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setColor(i==0&&value<=25?GameUiTheme.DANGER_TEXT:GameUiTheme.TEXT_PRIMARY);c.drawText(String.format(java.util.Locale.US,"%d%%",Math.round(value)),statusR,rowY[i],p);
     float by=rowY[i]+h*.012f,bh=Math.max(3f,h*.006f);
-    p.setColor(i==0&&value<=25?0xffe76e62:fills[i]);if(value>0)c.drawRect(statusL,by,statusL+(statusR-statusL)*value/100f,by+bh,p);
+    p.setColor(i==0&&value<=25?GameUiTheme.DANGER:fills[i]);if(value>0)c.drawRect(statusL,by,statusL+(statusR-statusL)*value/100f,by+bh,p);
    }
    // Compass remains camera-driven and centered along the top edge.
    drawCompass(c,w,h);
    // Top utility controls use the same restrained capsule treatment.
-   hudPill(c,w*.405f,h*.095f,w*.535f,h*.165f,buildingMode?0xffe2b76d:0xffe7edf0,buildingMode?"退出建造":"建造");
-   hudPill(c,w*.555f,h*.095f,w*.695f,h*.165f,managementOpen?0xffe2b76d:0xffe7edf0,managementOpen?"关闭管理":"单机管理");
-   hudPill(c,w*.815f,h*.075f,w*.985f,h*.165f,0xffe7edf0,thirdPersonMode?"第三人称":"第一人称");
+   hudPill(c,w*.405f,h*.095f,w*.535f,h*.165f,buildingMode?GameUiTheme.ACCENT:GameUiTheme.TEXT_PRIMARY,buildingMode?"退出建造":"建造");
+   hudPill(c,w*.555f,h*.095f,w*.695f,h*.165f,managementOpen?GameUiTheme.ACCENT:GameUiTheme.TEXT_PRIMARY,managementOpen?"关闭管理":"单机管理");
+   hudPill(c,w*.815f,h*.075f,w*.985f,h*.165f,GameUiTheme.TEXT_PRIMARY,thirdPersonMode?"第三人称":"第一人称");
    if(buildingMode){
-    hudPill(c,w*.35f,h*.185f,w*.47f,h*.255f,selectedBuildType==0?0xffffd27a:0xffe7edf0,"石地基");
-    hudPill(c,w*.48f,h*.185f,w*.60f,h*.255f,selectedBuildType==1?0xffffd27a:0xffe7edf0,"石墙");
-    hudPill(c,w*.61f,h*.185f,w*.72f,h*.255f,0xffe7edf0,"旋转");
-    if(selectedBuildType>=0){hudPill(c,w*.405f,h*.265f,w*.50f,h*.325f,0xffffd27a,"确认放置");hudPill(c,w*.505f,h*.265f,w*.60f,h*.325f,0xffe7edf0,"取消选择");}
+    hudPill(c,w*.35f,h*.185f,w*.47f,h*.255f,selectedBuildType==0?GameUiTheme.ACCENT_TEXT:GameUiTheme.TEXT_PRIMARY,"石地基");
+    hudPill(c,w*.48f,h*.185f,w*.60f,h*.255f,selectedBuildType==1?GameUiTheme.ACCENT_TEXT:GameUiTheme.TEXT_PRIMARY,"石墙");
+    hudPill(c,w*.61f,h*.185f,w*.72f,h*.255f,GameUiTheme.TEXT_PRIMARY,"旋转");
+    if(selectedBuildType>=0){hudPill(c,w*.405f,h*.265f,w*.50f,h*.325f,GameUiTheme.ACCENT_TEXT,"确认放置");hudPill(c,w*.505f,h*.265f,w*.60f,h*.325f,GameUiTheme.TEXT_PRIMARY,"取消选择");}
    }
    // Left movement stick and independent left fire control.
    p.setStyle(Paint.Style.FILL);p.setColor(0x30000000);c.drawCircle(w*.15f,h*.77f,r*2.12f,p);
-   p.setColor(0x75202b33);c.drawCircle(w*.15f,h*.77f,r*1.96f,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.3f,r*.045f));p.setColor(0x88e0e8ec);c.drawCircle(w*.15f,h*.77f,r*1.96f,p);
-   p.setStyle(Paint.Style.FILL);p.setColor(0x665b747d);float sx=stickPointer>=0?stickX:w*.15f,sy=stickPointer>=0?stickY:h*.77f;c.drawCircle(sx,sy,r*.80f,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,r*.035f));p.setColor(0x667d929a);c.drawCircle(sx,sy,r*.80f,p);p.setStyle(Paint.Style.FILL);
+   p.setColor(GameUiTheme.PANEL);c.drawCircle(w*.15f,h*.77f,r*1.96f,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.3f,r*.045f));p.setColor(GameUiTheme.BORDER_MUTED);c.drawCircle(w*.15f,h*.77f,r*1.96f,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(GameUiTheme.ACCENT_PANEL);float sx=stickPointer>=0?stickX:w*.15f,sy=stickPointer>=0?stickY:h*.77f;c.drawCircle(sx,sy,r*.80f,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,r*.035f));p.setColor(GameUiTheme.BORDER);c.drawCircle(sx,sy,r*.80f,p);p.setStyle(Paint.Style.FILL);
    button(c,w*.085f,h*.56f,r*.78f,1,false);
    // Right combat cluster: fire, aim, jump, crouch, prone, reload and interaction.
    button(c,w*.90f,h*.70f,r*1.30f,1,true);
@@ -500,24 +500,24 @@ public final class MainActivity extends Activity {
    for(int slot=0;slot<3;slot++){
     float cx=w*(.40f+slot*.10f),left=cx-w*.045f,top=h*.875f,right=cx+w*.045f,bottom=h*.985f;
     boolean selected=selectedTool==slotTools[slot];
-    p.setStyle(Paint.Style.FILL);p.setColor(selected?0x9b75552b:0x70202a30);c.drawRect(left,top,right,bottom,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,h*.0018f));p.setColor(selected?0xffe5bd70:0x7795a2a7);c.drawRect(left,top,right,bottom,p);
-    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(Math.max(10,h*.021f));p.setColor(0xfff0f3f3);c.drawText(weaponSlots[slot],cx,top+h*.039f,p);
-    if(slot==0){p.setTextSize(Math.max(9,h*.018f));p.setColor(magazine<=5?0xffff8277:0xffe3c27d);c.drawText(magazine+" / "+reserve,cx,top+h*.077f,p);if(reloading){p.setTextSize(h*.012f);p.setColor(0xffffd27a);c.drawText("换弹中",cx,bottom-h*.006f,p);}}
+    p.setStyle(Paint.Style.FILL);p.setColor(selected?GameUiTheme.ACCENT_PANEL:GameUiTheme.PANEL_SUBTLE);c.drawRect(left,top,right,bottom,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,h*.0018f));p.setColor(selected?GameUiTheme.ACCENT:GameUiTheme.BORDER_MUTED);c.drawRect(left,top,right,bottom,p);
+    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextSize(Math.max(10,h*.021f));p.setColor(GameUiTheme.TEXT_PRIMARY);c.drawText(weaponSlots[slot],cx,top+h*.039f,p);
+    if(slot==0){p.setTextSize(Math.max(9,h*.018f));p.setColor(magazine<=5?GameUiTheme.DANGER_TEXT:GameUiTheme.ACCENT_TEXT);c.drawText(magazine+" / "+reserve,cx,top+h*.077f,p);if(reloading){p.setTextSize(h*.012f);p.setColor(GameUiTheme.ACCENT_TEXT);c.drawText("换弹中",cx,bottom-h*.006f,p);}}
    }
    // Contextual selected tool label stays close to the equipment strip, not floating on the screen edge.
-   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.018f);p.setColor(0xffe8eef0);
+   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.018f);p.setColor(GameUiTheme.TEXT_PRIMARY);
    c.drawText(selectedTool==2?"自动步枪":selectedTool==1?"石斧":"石镐",w*.72f,h*.855f,p);
-   if(selectedTool==2&&magazine==0&&!reloading){p.setTextSize(h*.014f);p.setColor(0xffff786b);c.drawText("弹匣为空",w*.72f,h*.875f,p);}
+   if(selectedTool==2&&magazine==0&&!reloading){p.setTextSize(h*.014f);p.setColor(GameUiTheme.DANGER_TEXT);c.drawText("弹匣为空",w*.72f,h*.875f,p);}
    // Minimal center reticle and interaction feedback.
    long reticleNow=System.currentTimeMillis();float shotPulse=reticleNow<flashUntilMs?1f-(flashUntilMs-reticleNow)/105f:0f;float reticleGap=h*(.004f+shotPulse*.004f),reticleArm=h*(.012f+shotPulse*.004f);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,h*.0018f));p.setColor(reticleNow<hitMarkerUntilMs?0xffffe8b0:reticleNow<flashUntilMs?0xffffd27a:0x99e7eef0);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,h*.0018f));p.setColor(reticleNow<hitMarkerUntilMs?GameUiTheme.ACCENT_TEXT:reticleNow<flashUntilMs?GameUiTheme.ACCENT_TEXT:GameUiTheme.TEXT_PRIMARY);
    c.drawLine(w*.5f-reticleArm,h*.5f,w*.5f-reticleGap,h*.5f,p);c.drawLine(w*.5f+reticleGap,h*.5f,w*.5f+reticleArm,h*.5f,p);c.drawLine(w*.5f,h*.5f-reticleArm,w*.5f,h*.5f-reticleGap,p);c.drawLine(w*.5f,h*.5f+reticleGap,w*.5f,h*.5f+reticleArm,p);
    if(hasTargetProp&&(Math.round(targetPropState[0])==21||Math.round(targetPropState[0])==22)&&!inventoryOpen){
     float ratio=Math.max(0f,Math.min(1f,targetPropState[9]/Math.max(1f,targetPropState[10]))),bw=w*.105f,bh=Math.max(4f,h*.008f),cx=w*.5f,by=h*.5f+h*.062f;
-    if(Math.round(targetPropState[0])==22){p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.017f);p.setColor(0xffe7d2a8);c.drawText(String.format(java.util.Locale.US,"耐久 %.0f / %.0f",targetPropState[9],targetPropState[10]),cx,by-h*.010f,p);}
-    p.setStyle(Paint.Style.FILL);p.setColor(0x99070b0d);c.drawRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,p);p.setColor(Math.round(targetPropState[0])==22?0xffd6ad62:0xffd95f52);if(ratio>0)c.drawRect(cx-bw*.5f,by,cx-bw*.5f+bw*ratio,by+bh,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(0x99e5e9e4);c.drawRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,p);
+    if(Math.round(targetPropState[0])==22){p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(h*.017f);p.setColor(GameUiTheme.TEXT_SECONDARY);c.drawText(String.format(java.util.Locale.US,"耐久 %.0f / %.0f",targetPropState[9],targetPropState[10]),cx,by-h*.010f,p);}
+    p.setStyle(Paint.Style.FILL);p.setColor(GameUiTheme.PANEL);c.drawRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,p);p.setColor(Math.round(targetPropState[0])==22?GameUiTheme.ACCENT:GameUiTheme.DANGER);if(ratio>0)c.drawRect(cx-bw*.5f,by,cx-bw*.5f+bw*ratio,by+bh,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1f);p.setColor(GameUiTheme.TEXT_PRIMARY);c.drawRect(cx-bw*.5f,by,cx+bw*.5f,by+bh,p);
    }
    if(isContainerTarget()&&!inventoryOpen)drawOpenButton(c,w,h);
    drawPickupNotices(c,w,h);
@@ -528,13 +528,13 @@ public final class MainActivity extends Activity {
   }
   private void hudPill(Canvas c,float l,float t,float r,float b,int color,String label){
    float viewHeight=getHeight();float radius=Math.min(b-t,viewHeight*.018f);
-   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x70202a30);c.drawRect(l,t,r,b,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,getHeight()*.0016f));p.setColor(0x7796a4aa);c.drawRect(l,t,r,b,p);
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(GameUiTheme.PANEL_SUBTLE);c.drawRect(l,t,r,b,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,getHeight()*.0016f));p.setColor(GameUiTheme.BORDER_MUTED);c.drawRect(l,t,r,b,p);
    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(Math.max(11f,(b-t)*.31f));p.setColor(color);c.drawText(label,(l+r)*.5f,(t+b)*.5f+(b-t)*.11f,p);
   }
     private void panel(Canvas c,float l,float t,float r,float b,boolean accent){
-   p.setStyle(Paint.Style.FILL);p.setColor(0xe00b1113);c.drawRect(l,t,r,b,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent?0xffc49a55:0xff65756f);c.drawRect(l,t,r,b,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(GameUiTheme.PANEL);c.drawRect(l,t,r,b,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent?0xffc49a55:GameUiTheme.BORDER);c.drawRect(l,t,r,b,p);
    p.setStyle(Paint.Style.FILL);
   }
   private int selectedInventorySlot=-1;private final int[] inventoryItemTypes=new int[7];
@@ -748,7 +748,7 @@ public final class MainActivity extends Activity {
     p.setStyle(Paint.Style.FILL);drawItemGlyph(c,left+unit*.030f,y+cardH*.5f,unit*.040f,notice.itemId);
     p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);p.setTextSize(unit*.020f);p.setColor(0xffedf2ed);
     c.drawText(InventoryItemCatalog.name(notice.itemId),left+unit*.060f,y+cardH*.39f,p);
-    p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(unit*.020f);p.setColor(0xffffd27a);c.drawText("+"+notice.amount,left+cardW-unit*.012f,y+cardH*.39f,p);
+    p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(unit*.020f);p.setColor(GameUiTheme.ACCENT_TEXT);c.drawText("+"+notice.amount,left+cardW-unit*.012f,y+cardH*.39f,p);
     p.setTextAlign(Paint.Align.LEFT);p.setTextSize(unit*.016f);p.setColor(0xffc3cec5);c.drawText("背包累计  "+notice.inventoryTotal,left+unit*.060f,y+cardH*.79f,p);
     c.restoreToCount(layer);
    }
@@ -803,15 +803,15 @@ public final class MainActivity extends Activity {
     float relative=((bearing-heading+540f)%360f)-180f;
     if(Math.abs(relative)>90f)continue;
     float x=center+relative*scale;boolean major=bearing%45==0;
-    p.setColor(Math.abs(relative)<7.5f?0xffffd27a:0xffdce8e2);p.setStrokeWidth(major?2.2f:1.2f);p.setStyle(Paint.Style.STROKE);
+    p.setColor(Math.abs(relative)<7.5f?GameUiTheme.ACCENT_TEXT:0xffdce8e2);p.setStrokeWidth(major?2.2f:1.2f);p.setStyle(Paint.Style.STROKE);
     c.drawLine(x,h*.035f,x,h*(major?.052f:.044f),p);
     if(major){
      String label;
      switch((bearing/45)%8){case 0:label="N";break;case 1:label="NE";break;case 2:label="E";break;case 3:label="SE";break;case 4:label="S";break;case 5:label="SW";break;case 6:label="W";break;default:label="NW";break;}
-     p.setStyle(Paint.Style.FILL);p.setColor(Math.abs(relative)<22.5f?0xffffd27a:0xffdce8e2);p.setTextSize(h*.019f);c.drawText(label,x,h*.078f,p);
+     p.setStyle(Paint.Style.FILL);p.setColor(Math.abs(relative)<22.5f?GameUiTheme.ACCENT_TEXT:0xffdce8e2);p.setTextSize(h*.019f);c.drawText(label,x,h*.078f,p);
     }
    }
-   p.setStyle(Paint.Style.FILL);p.setTextSize(h*.014f);p.setColor(0xffffd27a);
+   p.setStyle(Paint.Style.FILL);p.setTextSize(h*.014f);p.setColor(GameUiTheme.ACCENT_TEXT);
    c.drawText(String.format(java.util.Locale.US,"%03.0f°",heading),center,h*.03f,p);
   }
   private boolean isContainerTarget(){if(!hasTargetProp)return false;int model=Math.round(targetPropState[0]);return model==1||model==2||model==6||model==7||model==17||model==18||model==20;}
