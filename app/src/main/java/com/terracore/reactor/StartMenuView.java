@@ -15,7 +15,7 @@ import android.view.View;
 final class StartMenuView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Runnable onStartGame;
-        private final int amber = Color.rgb(218, 166, 91);
+        private final int amber = GameUiTheme.ACCENT;
         private int page = 0; // 0 login, 1 home, 2 settings
         private long startedAt = System.currentTimeMillis();
 
@@ -42,34 +42,79 @@ final class StartMenuView extends View {
         }
 
         private void background(Canvas c, float w, float h) {
-            p.setShader(new LinearGradient(0, 0, w, h, new int[]{0xff111e20,0xff263b39,0xff111719},
-                null, Shader.TileMode.CLAMP)); c.drawRect(0,0,w,h,p); p.setShader(null);
-            // Distant ridgelines and an abandoned industrial skyline, drawn as UI backdrop art.
-            Path ridge = new Path(); ridge.moveTo(0,h*.61f); ridge.lineTo(w*.12f,h*.43f);
-            ridge.lineTo(w*.22f,h*.53f); ridge.lineTo(w*.36f,h*.35f); ridge.lineTo(w*.48f,h*.54f);
-            ridge.lineTo(w*.66f,h*.39f); ridge.lineTo(w*.79f,h*.52f); ridge.lineTo(w,h*.37f);
-            ridge.lineTo(w,h); ridge.lineTo(0,h); ridge.close();
-            p.setColor(0xff1a2b2b); c.drawPath(ridge,p);
-            p.setColor(0xff10191a); c.drawRect(0,h*.68f,w,h,p);
-            // distant reactor stacks
-            p.setColor(0xff263635);
-            c.drawRect(w*.69f,h*.36f,w*.715f,h*.66f,p);
-            c.drawRect(w*.75f,h*.43f,w*.775f,h*.66f,p);
-            c.drawRect(w*.83f,h*.31f,w*.855f,h*.66f,p);
-            c.drawRect(w*.675f,h*.35f,w*.73f,h*.38f,p);
-            c.drawRect(w*.815f,h*.30f,w*.87f,h*.335f,p);
-            // warm horizon glow
-            p.setShader(new LinearGradient(0,h*.46f,0,h*.79f,0x00d99c56,0x443b251c,Shader.TileMode.CLAMP));
-            c.drawRect(0,h*.42f,w,h*.82f,p); p.setShader(null);
-            // subtle foreground silhouettes
-            p.setColor(0xff0c1415);
-            c.drawRect(w*.02f,h*.70f,w*.16f,h*.91f,p);
-            c.drawRect(w*.12f,h*.76f,w*.24f,h*.94f,p);
-            c.drawRect(w*.88f,h*.73f,w*.98f,h*.98f,p);
-            line(c,0,h*.91f,w,h*.91f,0x665b7067,1.2f);
-            // vignette-like side panels
-            p.setShader(new LinearGradient(0,0,w*.42f,0,0xee0b1214,0x000b1214,Shader.TileMode.CLAMP));
-            c.drawRect(0,0,w*.46f,h,p); p.setShader(null);
+            p.setShader(new LinearGradient(0, 0, w, h,
+                    new int[]{0xff29352c, 0xff65715a, 0xff29352c},
+                    null, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, p);
+            p.setShader(null);
+
+            // Original natural landscape: layered mountain ridges, treeline and river valley.
+            Path farRidge = new Path();
+            farRidge.moveTo(0, h * .60f);
+            farRidge.lineTo(w * .13f, h * .36f);
+            farRidge.lineTo(w * .25f, h * .50f);
+            farRidge.lineTo(w * .43f, h * .29f);
+            farRidge.lineTo(w * .58f, h * .49f);
+            farRidge.lineTo(w * .76f, h * .33f);
+            farRidge.lineTo(w, h * .54f);
+            farRidge.lineTo(w, h);
+            farRidge.lineTo(0, h);
+            farRidge.close();
+            p.setColor(0xff465744);
+            c.drawPath(farRidge, p);
+
+            Path nearRidge = new Path();
+            nearRidge.moveTo(0, h * .68f);
+            nearRidge.lineTo(w * .16f, h * .53f);
+            nearRidge.lineTo(w * .31f, h * .64f);
+            nearRidge.lineTo(w * .49f, h * .47f);
+            nearRidge.lineTo(w * .67f, h * .64f);
+            nearRidge.lineTo(w * .84f, h * .49f);
+            nearRidge.lineTo(w, h * .65f);
+            nearRidge.lineTo(w, h);
+            nearRidge.lineTo(0, h);
+            nearRidge.close();
+            p.setColor(0xff344536);
+            c.drawPath(nearRidge, p);
+
+            p.setColor(0xff26352a);
+            c.drawRect(0, h * .70f, w, h, p);
+            for (int i = 0; i < 18; i++) {
+                float tx = w * (0.025f + i * 0.056f);
+                float base = h * (0.73f + (i % 3) * 0.018f);
+                float crown = h * (0.075f + (i % 4) * 0.012f);
+                p.setColor((i % 2 == 0) ? 0xff1e2c22 : 0xff29392a);
+                p.setStyle(Paint.Style.FILL);
+                p.setStrokeWidth(1f);
+                p.setShader(null);
+                c.drawRect(tx - w * .006f, base - crown * .35f, tx + w * .006f, base, p);
+                Path tree = new Path();
+                tree.moveTo(tx, base - crown);
+                tree.lineTo(tx - w * .018f, base - crown * .22f);
+                tree.lineTo(tx + w * .018f, base - crown * .22f);
+                tree.close();
+                c.drawPath(tree, p);
+            }
+            Path river = new Path();
+            river.moveTo(w * .52f, h);
+            river.lineTo(w * .57f, h * .82f);
+            river.lineTo(w * .54f, h * .73f);
+            river.lineTo(w * .62f, h * .65f);
+            river.lineTo(w * .65f, h * .68f);
+            river.lineTo(w * .59f, h * .82f);
+            river.lineTo(w * .61f, h);
+            river.close();
+            p.setColor(0x886fa9ad);
+            c.drawPath(river, p);
+            p.setShader(new LinearGradient(0, h * .50f, 0, h * .86f,
+                    0x00d4a46b, 0x443d2d1d, Shader.TileMode.CLAMP));
+            c.drawRect(0, h * .48f, w, h * .88f, p);
+            p.setShader(null);
+            line(c, 0, h * .91f, w, h * .91f, 0x667d8169, 1.2f);
+            p.setShader(new LinearGradient(0, 0, w * .42f, 0,
+                    0xe91a1c15, 0x001a1c15, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w * .46f, h, p);
+            p.setShader(null);
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -78,9 +123,9 @@ final class StartMenuView extends View {
             background(c,w,h);
             // top identity strip
             text(c,"REACTOR",w*.055f,h*.105f,unit*.62f,0xfff0eee4,true);
-            text(c,"NATIVE SURVIVAL  /  ANDROID",w*.057f,h*.145f,unit*.16f,0xffa9b7ad,false);
+            text(c,"OPEN WORLD  /  SURVIVAL",w*.057f,h*.145f,unit*.16f,0xffa9b7ad,false);
             line(c,w*.055f,h*.18f,w*.34f,h*.18f,0xffa77d4d,2f);
-            text(c,"隔离区外围  ·  生存行动",w*.055f,h*.84f,unit*.20f,0xffc2c9be,false);
+            text(c,"荒野探索  ·  采集建造  ·  生存",w*.055f,h*.84f,unit*.20f,0xffc2c9be,false);
             text(c,"单人模式   /   本地档案",w*.055f,h*.885f,unit*.15f,0xff81918a,false);
             if(page==0) drawLogin(c,w,h,unit);
             else if(page==1) drawHome(c,w,h,unit);
@@ -89,9 +134,9 @@ final class StartMenuView extends View {
 
         private void drawLogin(Canvas c,float w,float h,float u) {
             float l=w*.58f, r=w*.91f;
-            text(c,"SURVIVE THE",l,h*.31f,u*.24f,0xffaebbb1,true);
-            text(c,"FRONTIER",l,h*.40f,u*.62f,0xfff0eee4,true);
-            text(c,"在失序世界中建立你的生存据点。",l,h*.47f,u*.19f,0xffb5c0b7,false);
+            text(c,"EXPLORE THE",l,h*.31f,u*.24f,0xffaebbb1,true);
+            text(c,"WILD FRONTIER",l,h*.40f,u*.62f,0xfff0eee4,true);
+            text(c,"探索自然世界，收集资源并建立自己的家园。",l,h*.47f,u*.19f,0xffb5c0b7,false);
             panel(c,l,h*.55f,r,h*.78f,0xb9101a1b,0xff53645d);
             text(c,"玩家档案",l+u*.22f,h*.61f,u*.20f,0xffd5b36b,true);
             text(c,"本地访客档案 · 无需联网",l+u*.22f,h*.67f,u*.16f,0xffc4cec4,false);
@@ -102,9 +147,9 @@ final class StartMenuView extends View {
 
         private void drawHome(Canvas c,float w,float h,float u) {
             float l=w*.58f, r=w*.91f;
-            text(c,"隔离区",l,h*.31f,u*.66f,0xfff0eee4,true);
-            text(c,"开放世界生存行动",l,h*.37f,u*.22f,0xffd3ad70,true);
-            text(c,"搜集物资 · 建造据点 · 探索未知区域",l,h*.43f,u*.17f,0xffb5c0b7,false);
+            text(c,"开放世界",l,h*.31f,u*.66f,0xfff0eee4,true);
+            text(c,"探索 · 采集 · 建造 · 生存",l,h*.37f,u*.22f,0xffd3ad70,true);
+            text(c,"收集自然资源，制作工具，探索广阔天地",l,h*.43f,u*.17f,0xffb5c0b7,false);
             button(c,"开始游戏",l,h*.51f,r,h*.60f,true);
             button(c,"玩家档案",l,h*.63f,r,h*.70f,false);
             button(c,"系统设置",l,h*.73f,r,h*.80f,false);
