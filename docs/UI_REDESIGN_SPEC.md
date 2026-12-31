@@ -131,3 +131,15 @@ New direction: natural open-world survival UI. Use warm charcoal overlays, weath
 Reference synthesis: Rust for inventory/crafting interaction patterns; The Long Dark for restrained survival-state presentation and natural atmosphere; Once Human for mobile information density and quick-access organization. These are interaction/art-direction references only; no proprietary art, icons, copy or exact layouts are to be copied.
 
 Implementation begun: shared GameUiTheme tokens shifted from green-gray/amber industrial colors to warm earth, stone, moss, clay and water colors; StartMenuView backdrop replaced with an original natural landscape; InventoryScreenRenderer migrated from hard-coded green tactical colors to shared natural-survival theme tokens. This is an in-progress correction, not a claim that every screen is fully restyled.
+
+
+## 9. Natural-survival theme rollout record (2026-12-31)
+
+- `GameUiTheme.java`: replaced the green-gray/amber industrial palette with warm charcoal, weathered stone/wood neutrals, moss/sage green, clay/amber accents, terracotta danger and water blue. Rectangular geometry is unchanged.
+- `StartMenuView.java`: removed the industrial/reactor-stack skyline; added an original layered mountain, treeline and river-valley backdrop. Lobby copy now describes open-world exploration, gathering, crafting and survival rather than an exclusion-zone operation.
+- `InventoryScreenRenderer.java`: migrated its former hard-coded gray-green/olive slot, border, text and selected-state colors to shared `GameUiTheme` semantic tokens. It now contains no literal color values.
+- `PerformanceMonitorView.java`: migrated the diagnostic panel's hard-coded olive/amber/gray colors to shared semantic tokens. Pause and death overlays already consumed shared tokens and therefore inherit the corrected palette.
+- Commit sequence: `44e5696c6144dc8819cc884b692e740c8f345647` (shared palette), `67fe21902df04972d70179687f8765e3d291d3f9` (natural lobby backdrop/copy), `21c29158d6717bfad8c5f809496c5c773f21b0a4` (inventory semantic colors), `f6fa8dee4a6531f8a790d1351c130fa3eaff9e19` (lobby theme tokens), `6e23bdc7ea7bbd19bc8a79305af1106d43c1dd4c` (performance panel theme tokens).
+- Static read-back confirms the lobby no longer contains reactor-stack/industrial-skyline art, the inventory renderer and performance panel no longer contain literal palette colors, and all affected files are present on the target branch.
+- Android workflow #1692 (run ID `52985185082`) was created for the palette/lobby/inventory change set and was pending at the time of this record. No compile/APK/device result is claimed yet.
+- Remaining art-direction work: inspect HUD, loading, container/crafting, item details, settings and all death/pause copy for military metaphors or stale palette literals; then complete the functional component split and validate with CI and device testing.
