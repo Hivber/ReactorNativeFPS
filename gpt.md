@@ -3493,3 +3493,10 @@ python -m http.server 8080 --bind 127.0.0.1
 - 新增提交：`5c10120d13022da55f8ec8e03e54c748d57fb137`（Loading/HUD 初步配色）、`d6c8f201b15d7bed6015159de30be4bfc832ef74`（设置界面）、`25f1a7a8da7826e79cd637c3e517ea21ba0f36f8`（HUD 余下主要配色）。
 - 静态回读确认：Loading 不再出现“隔离区”文案；Loading/HUD 使用共享语义颜色；GameSettingsView 无硬编码颜色值。HUD 剩余字面颜色主要是透明阴影、命中/受击反馈渐变端点，不能不区分语义地全部替换。
 - CI #1692（run ID `52985185082`）在 job 开始前已取消；最新代码提交尚无可核实的完整 Android 构建结果。不得宣称已编译、APK 已发布或真机验证完成。
+
+
+### 本轮最新 CI 状态（2026-12-31）
+
+- 追加 Loading/HUD/设置迁移后，Android workflow #1696（run ID `52985469107`）已取消，未执行 job；原因尚未从可用作业日志中取得，不能视为代码失败或成功。
+- 随后更新 `docs/UI_REDESIGN_SPEC.md` 触发 Android workflow #1697（run ID `52985538216`），当前状态 pending，尚未进入可读取的 job 列表。最新代码分支已确认包含 MainActivity、GameSettingsView、GameUiTheme、StartMenuView、InventoryScreenRenderer、PerformanceMonitorView 的自然生存风格迁移；最新 handoff 文档也已同步。
+- #1697 是目前应继续追踪的验证任务；在它完成前，不发布“最新代码已通过编译/APK 构建”的结论。设备端视觉与触控验证仍未完成。
