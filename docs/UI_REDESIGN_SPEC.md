@@ -153,3 +153,8 @@ Implementation begun: shared GameUiTheme tokens shifted from green-gray/amber in
 - Commits: `5c10120d13022da55f8ec8e03e54c748d57fb137` (loading/HUD initial palette pass), `d6c8f201b15d7bed6015159de30be4bfc832ef74` (settings), `25f1a7a8da7826e79cd637c3e517ea21ba0f36f8` (remaining HUD palette migration).
 - Static read-back confirms the loading copy no longer references an exclusion zone, loading and gameplay HUD reference shared semantic tokens, and settings no longer has literal palette colors. A few literal HUD colors remain only for alpha shadows/gradient endpoints and explicit hit/impact effects; those require semantic review rather than blind replacement.
 - CI state: the earlier Android workflow #1692 (run ID `52985185082`) was cancelled before a job ran. The latest code commits have not yet produced a verifiable completed Android build. Do not claim compilation, APK publication or device validation.
+
+
+### Loading screen copy rule (2026-12-31)
+
+The loading screen must not explain the game genre, mode, or premise. Do not display copy such as “开放世界 / 单人生存”, “NATIVE SURVIVAL / WORLD INITIALIZATION”, “正在进入世界”, or generic instructions such as “请保持游戏运行，首次进入可能需要更长时间”. Keep only the game name/logo, the actual live startup stage, percentage and real progress bar, over the natural world background. The stage text must come from the real startup callback/state (e.g. shader warmup); never replace it with a generic slogan or fabricate progress.
