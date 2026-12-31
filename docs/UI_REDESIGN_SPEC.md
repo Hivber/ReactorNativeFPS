@@ -6,7 +6,7 @@ Updated: 2026-12-31
 ## 1. Product constraints
 
 - Mobile-first Android survival FPS; landscape orientation and simultaneous multi-touch are first-class requirements.
-- Hard-edged rectangular geometry and restrained military-industrial visual language. No rounded cards, rounded buttons or pill-shaped panels.
+- Hard-edged rectangular geometry with a natural open-world survival visual language; avoid military-industrial, tactical-command and camouflage styling. No rounded cards, rounded buttons or pill-shaped panels.
 - Health, hunger and thirst HUD indicators are drawn directly over the world. No gray backing panels, gray cards or gray bar tracks.
 - No fog. UI and scene composition must not use haze/fog to hide missing world geometry or loading boundaries.
 - Keep 100% render resolution. Performance work targets frame-time spikes, CPU/GPU cost, synchronization, allocations, resource decode/upload and lock contention rather than lowering render scale.
@@ -38,8 +38,8 @@ These are representative references relevant to this project's feature set, not 
 ## 3. Global visual system
 
 - Geometry: square corners, straight edges, aligned rectangular grids, consistent 1 px / 2 px border hierarchy.
-- Palette: near-black/graphite overlays only where a full menu needs separation; neutral white text; muted green for safe/normal; amber for selected/actionable; red for damage/critical; blue for hydration; avoid gray plates behind vitals.
-- Typography: condensed bold for short headings and numeric combat data; neutral sans-serif for descriptions and settings; fixed hierarchy for title, section, body and metadata.
+- Palette: warm charcoal overlays; weathered stone and wood neutrals; forest/moss greens; restrained clay/amber action accents; terracotta danger states; river/water blue. Avoid camouflage patterns, military olive drab, steel-blue command panels and gray plates behind vitals.
+- Typography: readable contemporary sans-serif for descriptions and settings, with restrained condensed display type only for short headings/numeric combat data; fixed hierarchy for title, section, body and metadata.
 - Layout: normalized anchors plus safe-area insets; do not rely on a single hard-coded device resolution. Maintain readable hit targets on narrow and wide landscape screens.
 - Motion: short, functional transitions only; no long blocking transitions. Do not animate persistent HUD elements unnecessarily.
 - Feedback: contextual world action prompts, pickup icon + quantity, damage direction/health change, reload state and invalid placement preview. Avoid generic toast spam.
@@ -87,7 +87,7 @@ These are representative references relevant to this project's feature set, not 
 
 The current MainActivity.HudView is a monolithic Canvas implementation. Replace it incrementally with a small shared UI layer rather than continuing to add unrelated draw code:
 
-1. GameUiTheme: palette, typography, spacing, borders and responsive scale. Implemented as a shared primitive and adopted by GameSettingsView; remaining screens must migrate to it.
+1. GameUiTheme: palette, typography, spacing, borders and responsive scale. Implemented as a shared primitive; its palette is corrected to natural open-world survival rather than military-industrial.
 2. GameUiLayout: safe-area and normalized layout calculations.
 3. HudOverlayView: gameplay-only HUD and multi-touch controls.
 4. InventoryScreenView: reusable inventory/container/crafting grid and item detail. First rendering extraction is now in InventoryScreenRenderer; touch/state ownership remains to be migrated.
@@ -120,3 +120,14 @@ Keep the current Java + C++17 + JNI + Filament architecture. Do not introduce a 
 - Added CI guards for no fog, respawn wiring and the unbacked vitals HUD.
 - Removed unconditional per-vsync invalidation from the gameplay HUD; state/input changes and active feedback timers now schedule redraws. Pickup notices schedule a redraw at their expiry instead of requiring permanent redraws. This reduces avoidable UI-thread work, but target-device frame-time improvement is not yet measured.
 - Full UI component migration and device performance diagnosis remain outstanding.
+
+
+## 8. Visual direction correction (2026-12-31)
+
+The previous military-industrial visual direction was explicitly rejected by the user as inconsistent with the actual game genre. ReactorNativeFPS is an open-world survival FPS, not a military simulator or tactical command game. Do not use camouflage, military olive-drab palettes, command-console motifs, artificial reactor-facility skylines or military briefing/death-screen language as the global UI identity. Preserve the separately confirmed hard-edged rectangular geometry and no-gray-backing vitals requirement.
+
+New direction: natural open-world survival UI. Use warm charcoal overlays, weathered stone and wood neutrals, forest/moss greens, restrained clay/amber actions, terracotta danger states and river/water blue. Keep the HUD low-interference and let the world remain visually dominant. The start-menu backdrop depicts natural terrain (mountain ridges, treeline, river/valley) and must not imply vanilla artificial ruins, facilities or POIs. Functional touch controls remain shaped for usability; decorative panels stay square-edged.
+
+Reference synthesis: Rust for inventory/crafting interaction patterns; The Long Dark for restrained survival-state presentation and natural atmosphere; Once Human for mobile information density and quick-access organization. These are interaction/art-direction references only; no proprietary art, icons, copy or exact layouts are to be copied.
+
+Implementation begun: shared GameUiTheme tokens shifted from green-gray/amber industrial colors to warm earth, stone, moss, clay and water colors; StartMenuView backdrop replaced with an original natural landscape; InventoryScreenRenderer migrated from hard-coded green tactical colors to shared natural-survival theme tokens. This is an in-progress correction, not a claim that every screen is fully restyled.
