@@ -3483,3 +3483,13 @@ python -m http.server 8080 --bind 127.0.0.1
 - 静态回读确认：StartMenuView 不再包含工业设施/反应堆烟囱背景；InventoryScreenRenderer 和 PerformanceMonitorView 均无硬编码颜色值；暂停与死亡界面已使用共享主题 token，因此自动继承新调色板。
 - Android workflow #1692，run ID `52985185082`，已创建，当前查询时处于 pending；尚无编译、APK 或真机验证结论。
 - 下一步逐屏检查 HUD、Loading、容器/制作、物品详情、设置和死亡/暂停文案，清除剩余军事隐喻和旧配色；继续把库存输入/状态从 HudView 拆出，之后再做 CI 和设备验证。
+
+
+### 自然生存 UI 第二轮：Loading、HUD 与设置（2026-12-31）
+
+- `MainActivity.LoadingView` 背景层、标题、阶段文字、进度轨道、进度渐变和错误状态改用 GameUiTheme 自然生存 token；文案从“隔离区 / 单人行动”改为“开放世界 / 单人生存”，阶段标题改为“正在进入世界”。进度仍严格使用真实启动回调，不伪造进度。
+- `MainActivity.HudView` 的生命/饥饿/口渴颜色、建造操作、触控区域底色、武器槽、目标耐久和提示文字等 UI 颜色迁移到 GameUiTheme 语义 token。功能性圆形触控控件仍保留圆形以满足触控操作；装饰性面板仍为直角。
+- `GameSettingsView` 的面板、边框和选项文字改用共享自然主题 token。
+- 新增提交：`5c10120d13022da55f8ec8e03e54c748d57fb137`（Loading/HUD 初步配色）、`d6c8f201b15d7bed6015159de30be4bfc832ef74`（设置界面）、`25f1a7a8da7826e79cd637c3e517ea21ba0f36f8`（HUD 余下主要配色）。
+- 静态回读确认：Loading 不再出现“隔离区”文案；Loading/HUD 使用共享语义颜色；GameSettingsView 无硬编码颜色值。HUD 剩余字面颜色主要是透明阴影、命中/受击反馈渐变端点，不能不区分语义地全部替换。
+- CI #1692（run ID `52985185082`）在 job 开始前已取消；最新代码提交尚无可核实的完整 Android 构建结果。不得宣称已编译、APK 已发布或真机验证完成。
