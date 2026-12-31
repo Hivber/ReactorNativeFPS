@@ -212,7 +212,7 @@ final class StartMenuView extends View {
                 pressedButton=0; invalidate(); return true;
             }
             if(e.getAction()!=MotionEvent.ACTION_UP) return true;
-            int clicked=hitButton(x,y);
+            int clicked=pressedButton==hitButton(x,y)?pressedButton:0;
             pressedButton=0;
             if(page==0) {
                 if(clicked==1) page=1;
