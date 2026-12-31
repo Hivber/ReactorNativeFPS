@@ -445,9 +445,9 @@ public final class MainActivity extends Activity {
    boolean down=isPressed(type);float br=r*(large?1.22f:1.06f);
    p.setShader(null);p.setStyle(Paint.Style.FILL);
    p.setColor(0x30000000);c.drawCircle(x,y+Math.max(1.5f,r*.10f),br*1.08f,p);
-   p.setColor(down?0xb34c5146:0x80202a31);c.drawCircle(x,y,br,p);
+   p.setColor(down?GameUiTheme.ACCENT_PANEL:GameUiTheme.PANEL_SUBTLE);c.drawCircle(x,y,br,p);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,r*.045f));
-   p.setColor(down?0xffe7bd70:GameUiTheme.TEXT_PRIMARY);c.drawCircle(x,y,br,p);
+   p.setColor(down?GameUiTheme.ACCENT_TEXT:GameUiTheme.TEXT_PRIMARY);c.drawCircle(x,y,br,p);
    p.setStrokeWidth(Math.max(1f,r*.018f));p.setColor(GameUiTheme.BORDER_MUTED);c.drawCircle(x,y,br*.84f,p);
    icon(c,x,y,r*.78f,type);p.setStyle(Paint.Style.FILL);p.setShader(null);
   }
@@ -534,7 +534,7 @@ public final class MainActivity extends Activity {
   }
     private void panel(Canvas c,float l,float t,float r,float b,boolean accent){
    p.setStyle(Paint.Style.FILL);p.setColor(GameUiTheme.PANEL);c.drawRect(l,t,r,b,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent?0xffc49a55:GameUiTheme.BORDER);c.drawRect(l,t,r,b,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(accent?GameUiTheme.ACCENT:GameUiTheme.BORDER);c.drawRect(l,t,r,b,p);
    p.setStyle(Paint.Style.FILL);
   }
   private int selectedInventorySlot=-1;private final int[] inventoryItemTypes=new int[7];
@@ -568,7 +568,7 @@ public final class MainActivity extends Activity {
     icon.draw(c);
     return;
    }
-   p.setStyle(Paint.Style.FILL);p.setColor(0xff89958f);
+   p.setStyle(Paint.Style.FILL);p.setColor(GameUiTheme.TEXT_MUTED);
    c.drawRect(cx-size*.34f,cy-size*.34f,cx+size*.34f,cy+size*.34f,p);
   }
   private final InventoryScreenRenderer inventoryRenderer=new InventoryScreenRenderer();
@@ -743,13 +743,13 @@ public final class MainActivity extends Activity {
     PickupNotice notice=pickupNotices.get(i);float y=top+i*(cardH+gap);
     float remaining=notice.expiresAtMs-now;int alpha=(int)(255f*Math.min(1f,remaining/350f));
     int layer=c.saveLayerAlpha(left,y,left+cardW,y+cardH,Math.max(0,Math.min(255,alpha)));
-    p.setStyle(Paint.Style.FILL);p.setColor(0xe51a2424);c.drawRect(left,y,left+cardW,y+cardH,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,unit*.0018f));p.setColor(0xff87978d);c.drawRect(left,y,left+cardW,y+cardH,p);
+    p.setStyle(Paint.Style.FILL);p.setColor(GameUiTheme.PANEL);c.drawRect(left,y,left+cardW,y+cardH,p);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,unit*.0018f));p.setColor(GameUiTheme.TEXT_MUTED);c.drawRect(left,y,left+cardW,y+cardH,p);
     p.setStyle(Paint.Style.FILL);drawItemGlyph(c,left+unit*.030f,y+cardH*.5f,unit*.040f,notice.itemId);
-    p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);p.setTextSize(unit*.020f);p.setColor(0xffedf2ed);
+    p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);p.setTextSize(unit*.020f);p.setColor(GameUiTheme.TEXT_PRIMARY);
     c.drawText(InventoryItemCatalog.name(notice.itemId),left+unit*.060f,y+cardH*.39f,p);
     p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(unit*.020f);p.setColor(GameUiTheme.ACCENT_TEXT);c.drawText("+"+notice.amount,left+cardW-unit*.012f,y+cardH*.39f,p);
-    p.setTextAlign(Paint.Align.LEFT);p.setTextSize(unit*.016f);p.setColor(0xffc3cec5);c.drawText("背包累计  "+notice.inventoryTotal,left+unit*.060f,y+cardH*.79f,p);
+    p.setTextAlign(Paint.Align.LEFT);p.setTextSize(unit*.016f);p.setColor(GameUiTheme.TEXT_SECONDARY);c.drawText("背包累计  "+notice.inventoryTotal,left+unit*.060f,y+cardH*.79f,p);
     c.restoreToCount(layer);
    }
   }
@@ -803,12 +803,12 @@ public final class MainActivity extends Activity {
     float relative=((bearing-heading+540f)%360f)-180f;
     if(Math.abs(relative)>90f)continue;
     float x=center+relative*scale;boolean major=bearing%45==0;
-    p.setColor(Math.abs(relative)<7.5f?GameUiTheme.ACCENT_TEXT:0xffdce8e2);p.setStrokeWidth(major?2.2f:1.2f);p.setStyle(Paint.Style.STROKE);
+    p.setColor(Math.abs(relative)<7.5f?GameUiTheme.ACCENT_TEXT:GameUiTheme.TEXT_SECONDARY);p.setStrokeWidth(major?2.2f:1.2f);p.setStyle(Paint.Style.STROKE);
     c.drawLine(x,h*.035f,x,h*(major?.052f:.044f),p);
     if(major){
      String label;
      switch((bearing/45)%8){case 0:label="N";break;case 1:label="NE";break;case 2:label="E";break;case 3:label="SE";break;case 4:label="S";break;case 5:label="SW";break;case 6:label="W";break;default:label="NW";break;}
-     p.setStyle(Paint.Style.FILL);p.setColor(Math.abs(relative)<22.5f?GameUiTheme.ACCENT_TEXT:0xffdce8e2);p.setTextSize(h*.019f);c.drawText(label,x,h*.078f,p);
+     p.setStyle(Paint.Style.FILL);p.setColor(Math.abs(relative)<22.5f?GameUiTheme.ACCENT_TEXT:GameUiTheme.TEXT_SECONDARY);p.setTextSize(h*.019f);c.drawText(label,x,h*.078f,p);
     }
    }
    p.setStyle(Paint.Style.FILL);p.setTextSize(h*.014f);p.setColor(GameUiTheme.ACCENT_TEXT);
@@ -817,12 +817,12 @@ public final class MainActivity extends Activity {
   private boolean isContainerTarget(){if(!hasTargetProp)return false;int model=Math.round(targetPropState[0]);return model==1||model==2||model==6||model==7||model==17||model==18||model==20;}
   private void drawOpenButton(Canvas c,float w,float h){
    float unit=Math.min(w,h),left=w*.5f+unit*.055f,top=h*.5f+unit*.012f,right=left+unit*.112f,bottom=top+unit*.060f;
-   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(0x99535b60);c.drawRect(left,top,right,bottom,p);
-   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,unit*.0022f));p.setColor(0x99d8dddf);c.drawRect(left,top,right,bottom,p);
-   float corner=unit*.012f;p.setStrokeWidth(Math.max(1.4f,unit*.0028f));p.setColor(0xbfe4e8e9);
+   p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(GameUiTheme.PANEL_SUBTLE);c.drawRect(left,top,right,bottom,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.1f,unit*.0022f));p.setColor(GameUiTheme.TEXT_PRIMARY);c.drawRect(left,top,right,bottom,p);
+   float corner=unit*.012f;p.setStrokeWidth(Math.max(1.4f,unit*.0028f));p.setColor(GameUiTheme.TEXT_PRIMARY);
    c.drawLine(left,top,left+corner,top,p);c.drawLine(left,top,left,top+corner,p);
    c.drawLine(right-corner,bottom,right,bottom,p);c.drawLine(right,bottom-corner,right,bottom,p);
-   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(Math.max(11f,unit*.031f));p.setColor(0xe8f0f1f1);
+   p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));p.setTextSize(Math.max(11f,unit*.031f));p.setColor(GameUiTheme.TEXT_PRIMARY);
    p.setTextSize(Math.max(11f,unit*.031f));
    c.drawText(Math.round(targetPropState[0])==20?"拾取":"打开",(left+right)*.5f,(top+bottom)*.5f-(p.ascent()+p.descent())*.5f,p);
   }
@@ -836,7 +836,7 @@ public final class MainActivity extends Activity {
    if(remaining>0){
     float fade=Math.min(1f,remaining/105f),size=unit*.205f;
     if(muzzleVfx!=null){p.setAlpha((int)(255*fade));c.drawBitmap(muzzleVfx,null,new android.graphics.RectF(cx-size*1.15f,cy-size*.58f,cx+size*1.15f,cy+size*.58f),p);}
-    else{float radius=size*.62f;p.setAlpha((int)(255*fade));p.setShader(new RadialGradient(cx,cy,radius,new int[]{0xffffffff,0xffffe3a0,0xffff9b32,0x00ff6a00},null,Shader.TileMode.CLAMP));c.drawCircle(cx,cy,radius,p);p.setShader(null);}
+    else{float radius=size*.62f;p.setAlpha((int)(255*fade));p.setShader(new RadialGradient(cx,cy,radius,new int[]{0xffffffff,GameUiTheme.ACCENT_TEXT,0xffff9b32,0x00ff6a00},null,Shader.TileMode.CLAMP));c.drawCircle(cx,cy,radius,p);p.setShader(null);}
     if(sparkVfx!=null){p.setAlpha((int)(235*fade));c.save();c.rotate(-14,cx,cy);c.drawBitmap(sparkVfx,null,new android.graphics.RectF(cx-size*.78f,cy-size*.78f,cx+size*.78f,cy+size*.78f),p);c.restore();}
    }
    if(smokeRemaining>0&&smokeVfx!=null){float fade=Math.min(1f,smokeRemaining/310f),rise=(1f-fade)*unit*.045f,size=unit*.16f;p.setAlpha((int)(150*fade));c.drawBitmap(smokeVfx,null,new android.graphics.RectF(cx-size*.65f,cy-size*.72f-rise,cx+size*.65f,cy+size*.58f-rise),p);}
