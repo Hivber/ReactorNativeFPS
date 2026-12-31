@@ -340,8 +340,6 @@ public final class MainActivity extends Activity {
    p.setColor(GameUiTheme.PANEL);c.drawRect(0,h*.13f,w,h*.87f,p);
    p.setColor(GameUiTheme.BORDER);c.drawRect(0,h*.13f,w,h*.135f,p);c.drawRect(0,h*.865f,w,h*.87f,p);
    label(c,"REACTOR",w*.075f,h*.22f,u*.28f,GameUiTheme.TEXT_PRIMARY,true);
-   label(c,"正在进入世界",w*.075f,h*.43f,u*.48f,GameUiTheme.TEXT_PRIMARY,true);
-   label(c,"请保持游戏运行，首次进入可能需要更长时间",w*.075f,h*.86f,u*.12f,GameUiTheme.TEXT_MUTED,false);
 
    // Bottom-anchored loading strip. Width is driven only by the real renderer callback.
    float left=w*.055f,right=w*.945f,barY=h*.965f,barH=Math.max(3.0f,u*.055f);
